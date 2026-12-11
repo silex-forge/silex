@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.9.0</span>
+      <span class="version">0.9.1</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -35,6 +35,7 @@
       <ol>
         <li><a href="dev.html#modele">Le modèle de programmation</a></li>
         <li><a href="dev.html#aujourdhui">Ce qu'on peut écrire aujourd'hui</a></li>
+        <li><a href="dev.html#identite">Identité et confinement</a></li>
         <li><a href="dev.html#chemin">Le chemin vers la première application</a></li>
         <li><a href="dev.html#contribuer">Où contribuer</a></li>
       </ol>
@@ -66,6 +67,16 @@
         <p>Rien qui ressemble à une application. Le seul programme en espace utilisateur est l'<code>init</code> de test de Basalte, écrit en Rust <code>no_std</code> sur la crate <code>basalte-sys</code> (appels système bruts). Sur la machine de travail, on peut déjà utiliser et tester les crates pures de Jaspe (géométrie, rastériseur, texte, widgets), de Géode (format des paquets) et d'Ardoise (format du système de fichiers, outil <code>ardoise</code> qui fabrique et relit une image).</p>
       </section>
 
+      <section id="identite" aria-labelledby="identite-titre">
+        <h2 id="identite-titre">Identité et confinement</h2>
+        <p>Règle décidée le 11 décembre 2026 (principe P1) : tout ce qui n'est pas le noyau s'exécute en espace utilisateur et en bac à sable — les services du système comme les applications.</p>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (jalons 3.1, 3.6 et 3.8)</p>
+          <p>L'identité d'un processus est le couple (utilisateur, application). L'application ne la déclare jamais : <code>permd</code> la calcule à partir du binaire, et le numéro de l'utilisateur est fixé par <code>sessiond</code> dans l'étiquette du lanceur, si bien qu'une session ne peut pas lancer au nom d'un autre. Une application reçoit au lancement ses trois dossiers (<code>config</code>, <code>cache</code>, <code>data</code>), propres à cet utilisateur, créés par <code>permd</code> à sa première exécution, et rien d'autre sans demande : pas de chemin global, pas de <code>/home</code>, pas de super-utilisateur à qui demander. Ce qu'elle veut de plus, elle le déclare dans sa fiche et l'obtient par une demande du système.</p>
+          <p>Un programme qui analyse des données hostiles le fait dans un processus sans capacité (comme <code>geode-parse</code>, ou le <code>vt</code> de la console qui lit les séquences des programmes) ; les macros procédurales du compilateur tourneront dans un processus à part.</p>
+        </aside>
+      </section>
+
       <section id="chemin" aria-labelledby="chemin-titre">
         <h2 id="chemin-titre">Le chemin vers la première application</h2>
         <div class="table-wrap">
@@ -74,11 +85,11 @@
             <thead><tr><th scope="col">Étape</th><th scope="col">Ce qu'elle apporte</th><th scope="col">Projet</th></tr></thead>
             <tbody>
               <tr><td>1.7, 1.8</td><td><code>init</code> qui lance des services d'après un manifeste ; plusieurs cœurs</td><td>Basalte</td></tr>
-              <tr><td>2</td><td>pilotes et leurs protocoles (disque, écran, entrées), anneaux partagés</td><td>Silex</td></tr>
-              <tr><td>3</td><td>bibliothèque d'exécution <code>rt</code>, lancement de programmes, fichiers, terminal, shell, autorisations</td><td>Silex, Ardoise, rustty</td></tr>
+              <tr><td>2</td><td>pilotes et leurs protocoles (disque, écran, entrées), anneaux partagés, IOMMU</td><td>Silex (conception), Quartz (code, à créer)</td></tr>
+              <tr><td>3</td><td>bibliothèque d'exécution <code>rt</code>, lancement de programmes, fichiers, terminal, shell, autorisations ; comptes et connexion (3.8), chiffrement par utilisateur (3.9)</td><td>Silex, Ardoise, rustty</td></tr>
               <tr><td>4</td><td><code>std</code> : un programme Rust ordinaire tourne sur Silex</td><td>Pyrite</td></tr>
               <tr><td>5</td><td><code>rustc</code> et l'outil de construction sur Silex</td><td>Pyrite</td></tr>
-              <tr><td>6</td><td>compositeur et protocole des fenêtres ; boîte à outils graphique ; installation d'applications</td><td>Silex, Jaspe, Géode</td></tr>
+              <tr><td>6</td><td>compositeur et protocole des fenêtres ; boîte à outils graphique ; installation d'applications ; connexion graphique (6.5) ; effets visuels dans une version future, calculés par le compositeur seul</td><td>Silex, Jaspe, Géode</td></tr>
               <tr><td>7</td><td>prises réseau par capacités</td><td>Silex</td></tr>
             </tbody>
           </table>
@@ -96,6 +107,7 @@
           <dt>Chargeur de démarrage, menu</dt><dd>Galet</dd>
           <dt>Pilotes, intégration des fichiers et du terminal, shell, compositeur, session, réseau, conception d'ensemble</dt><dd>Silex</dd>
           <dt>Format sur disque, cœur et service du système de fichiers</dt><dd>Ardoise</dd>
+          <dt>Pilotes (à partir de l'étape 2)</dt><dd>Quartz, à créer</dd>
           <dt>Émulateur de terminal</dt><dd>rustty</dd>
           <dt>Boîte à outils graphique, charte, icônes, polices</dt><dd>Jaspe</dd>
           <dt>Bibliothèque standard, compilateur, outils de construction</dt><dd>Pyrite</dd>

@@ -22,6 +22,10 @@ projet à soi.
 | 7 | Réseau, pare-feu, DNS, SSH | ici : [`design/2026-12-07-silex-etape-7-reseau-parefeu.md`](design/2026-12-07-silex-etape-7-reseau-parefeu.md) | pas encore | pas encore |
 | — | Répertoire d'applications : paquets, signatures, dépôt, client | Géode, `docs/design/conception.md` | Géode, `docs/plans/` (G.1 à G.10) | Géode |
 | 3 | Système de fichiers : format sur disque, cœur, outil hôte, service `fs` | Ardoise, `docs/design/conception.md` | Ardoise, `docs/plans/` (A.1 à A.6) | Ardoise (A.1 fini, sur l'hôte) |
+| 3, 6 | Comptes, connexion, sessions par utilisateur, chiffrement par utilisateur (prévus, jalons 3.8, 3.9, 6.5) | ici : [`design/comptes-et-connexion.md`](design/comptes-et-connexion.md) ; décisions : [`design/exigences-2026-12-11.md`](design/exigences-2026-12-11.md) | pas encore (3.8, 3.9 et 6.5 sans plan) | pas encore |
+| — | Principe P1 : tout hors Basalte confiné en espace utilisateur | ici : conception d'ensemble §2 ; audit : [`design/tout-en-espace-utilisateur.md`](design/tout-en-espace-utilisateur.md) | travail inscrit dans les jalons cités | — |
+| 1 (Galet) | Galet sur Jaspe (menu graphique sous 256 Kio) | ici : [`design/galet-sur-jaspe.md`](design/galet-sur-jaspe.md) | Galet 0.2 (à faire) | pas encore |
+| 2 | Pilotes (code) | conception ici | plans ici | **Quartz**, à créer à l'ouverture de l'étape 2 |
 | 3, 6 | Émulateur de terminal (cœur portable réutilisé par la console et le terminal) | rustty, `README.md` et `docs/` | rustty | rustty (alpha, sur Linux, macOS et Windows) |
 
 Les dépôts frères, tous publics, dans l'organisation `silex-forge`
@@ -40,7 +44,7 @@ https://github.com/yrbane/rustty. Site : https://silex-forge.github.io/.
 |---|---|
 | [`design/`](design/) | Conception d'ensemble, décisions transversales, étapes 2, 3, 6 et 7 ; renvois pour les étapes 4 et 5. |
 | [`design/exigences-2026-12-11.md`](design/exigences-2026-12-11.md) | Les quatre exigences du 2026-12-11 (Galet sur Jaspe, effets visuels, tout hors Basalte confiné, comptes et connexion) : décisions, et leurs documents de détail. |
-| [`exigences-entre-projets.md`](exigences-entre-projets.md) | Ce que chaque projet attend des autres, et le jalon où chaque exigence doit exister. |
+| [`exigences-entre-projets.md`](exigences-entre-projets.md) | Ce que chaque projet attend des autres : qui demande, à qui, pour quel jalon, état réel vérifié dans chaque dépôt, incohérences ouvertes. |
 | [`plans/etape-2/`](plans/etape-2/00-decoupage.md) | Plans proposés des jalons de l'étape 2 (2.1 à 2.7, dont le jalon IOMMU 2.5, adopté le 2026-12-11). |
 | [`plans/etape-3/`](plans/etape-3/00-decoupage.md) | Plans proposés des jalons de l'étape 3 (3.1 à 3.7 : `rt` et lanceur, GPT et `blocksvc`, Ardoise en lecture puis en écriture, console, `permd`, interpréteur). |
 | [`design/desktop/`](design/desktop/README.md) | Ce qui reste de l'atelier des maquettes du bureau (outils de dérivation, maquettes des Réglages), le reste étant parti dans Jaspe. |

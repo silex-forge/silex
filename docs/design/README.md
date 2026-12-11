@@ -180,6 +180,14 @@ et Silex.
 | Multi-fil partout où c'est possible (5) | toutes | performance sur plusieurs cœurs sans état partagé inutile | plus d'état partagé à prouver ; parades en 5 |
 | Pile réseau `smoltcp` à un seul fil propriétaire ; fils de bord par file | étape 7, 6 | **la sécurité l'emporte sur la performance** : pile éprouvée, pas d'état TCP partagé | débit borné par un cœur ; éclats de connexions sur mesure seulement |
 | Attente par adresse (*futex*) dans le noyau (N18) | étape 3, 15 ; étape 4, 6 | performance (aucun appel système sans contention) ; variante de `std` la plus éprouvée | un ajout du noyau de plus |
+| **Principe P1** : tout hors Basalte est confiné en espace utilisateur ; liste fermée de ce que Basalte garde (P1.1 à P1.13) ; exception bornée de Galet (256 Kio, aucune entrée de plus) ; violations inscrites avec leur jalon (décidé le 2026-12-11) | CE §2 ; [`tout-en-espace-utilisateur.md`](tout-en-espace-utilisateur.md) | exigence du propriétaire ; sécurité | `IoPort` au noyau, `power`, `sysupdate`, console scindée, serveur de macros à part |
+| Jalon IOMMU 2.5 (VT-d sous QEMU) : DMA confinée par fonction, interruptions remappées (décidé le 2026-12-11) | étape 2, 18 ; [`../plans/etape-2/jalon-2.5-iommu.md`](../plans/etape-2/jalon-2.5-iommu.md) | P1 (V1) : un pilote compromis n'écrit plus toute la mémoire | ≈ 2 000 lignes ; versions décalées d'une mineure |
+| Pilotes dans un projet à eux, **Quartz**, créé à l'ouverture de l'étape 2 ; `silex-spawn` et `rt` minimal dès 2.3, restés dans Silex (décidé le 2026-12-11) | étape 2 ; [`../plans/etape-2/00-decoupage.md`](../plans/etape-2/00-decoupage.md) | un dépôt par sujet ; le lanceur sert les pilotes avant l'étape 3 | noms de crates fixés à la création de Quartz |
+| Système de fichiers = projet **Ardoise** (ses plans font foi pour le format et le cœur) ; terminal = **rustty** (cœur `rustty-vt-core`) ; `permd` (3.6) avant l'interpréteur (3.7) ; lots atomiques, `rename` qui remplace, création exclusive (décidé le 2026-12-11) | étape 3 ; [`../plans/etape-3/00-decoupage.md`](../plans/etape-3/00-decoupage.md) | ne pas réécrire ce qui existe ; aucun programme lancé hors du bac à sable | trois dépôts à épingler (`ardoise.rev`, `rustty.rev`) |
+| Comptes et sessions dans Silex (`accountd`, `sessiond`, « Cornaline » réservé) ; pas de super-utilisateur, approbation action par action ; identité = (utilisateur, application) ; `Ctrl+Alt+Suppr` avant tout mot de passe ; 15 caractères (8 avec TPM ou clé) ; jalons 3.8, 3.9, 6.5 (décidé le 2026-12-11) | CE §8 ; [`comptes-et-connexion.md`](comptes-et-connexion.md) | exigence du propriétaire ; aucune autorité ambiante | une saisie de mot de passe par action d'administration ; versions renumérotées |
+| Chiffrement authentifié par utilisateur réservé dans le format v2 d'Ardoise (une étiquette de 16 octets par étendue) (décidé le 2026-12-11) | étape 3 (3.4, 3.9) | disque volé illisible ; `fs` compromis limité aux connectés | un lecteur v1 refuse tout volume chiffré |
+| Transparence, flou, micro-effets 3D prévus pour une version future, calculés par le compositeur seul, jamais dans la couche système (décidé le 2026-12-11) | étape 6 ; [`effets-visuels.md`](effets-visuels.md) | exigence du propriétaire ; sécurité du chemin de confiance | tampon de composition de 4 à 8 Mio quand un effet est visible |
+| Signatures Ed25519 seules chez Géode derrière une interface hybride, tant qu'aucune SLH-DSA Rust n'est auditée (écart provisoire assumé, décidé le 2026-12-11) | Géode D16 | pas de cryptographie non auditée | risque quantique de long terme non couvert d'ici là |
 
 ## 5. Règle transversale : multi-fil partout où c'est possible
 
@@ -281,8 +289,9 @@ disposition et une police si besoin — aucun code.
 | N17 | Stockage local aux fils : base `FS` à la création, `thread_set_tls`, sauvegarde de `FS_BASE` | étapes 3, 4 | 1.5 |
 | N18 | Attente par adresse privée au processus (`futex_wait`, `futex_wake`) | étapes 3, 4 | 1.5 |
 | N19 | Plusieurs fils en réception sur un `Endpoint`, réponse par le fil receveur | étape 3 (services multi-fils) | 1.6 |
+| N20 | Objet `IoPort` : plage de ports permise par la carte d'E/S du TSS, donnée au seul service `power` (proposé le 2026-12-11, principe P1) | comptes, arrêt ordonné (étape 3) | à fixer (après 1.8) |
 
-Les étapes 5, 6 et 7 n'ajoutent rien. Limites assumées : battement de
+Les étapes 5, 6 et 7 n'ajoutent rien (N20 vient du principe P1, pas d'une étape). L'état de chacun, vérifié dans Basalte, est dans [`../exigences-entre-projets.md`](../exigences-entre-projets.md). Limites assumées : battement de
 10 ms pour les échéances (une minuterie ponctuelle amenderait 1.3 si une
 mesure l'exige). L'étape 5 demande 8 Gio de mémoire physique — tenus
 depuis 0.2.13 (scénario `big-memory`) — et des espaces d'adressage de

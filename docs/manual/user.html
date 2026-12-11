@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.9.0</span>
+      <span class="version">0.9.1</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -35,6 +35,7 @@
       <ol>
         <li><a href="user.html#aujourdhui">Ce qu'est Silex aujourd'hui</a></li>
         <li><a href="user.html#demarrer">Voir Silex démarrer</a></li>
+        <li><a href="user.html#comptes">Comptes et connexion</a></li>
         <li><a href="user.html#autorisations">Autorisations</a></li>
         <li><a href="user.html#quotas">Quotas et stockage</a></li>
         <li><a href="user.html#parefeu">Pare-feu</a></li>
@@ -65,11 +66,23 @@
         <p>La sortie série s'affiche dans le terminal ; la bannière du système commence par <samp>silex</samp> suivi de la version du noyau. Les prérequis, la lecture de la sortie ligne à ligne, le menu de démarrage (ses touches, le chaînage vers les autres systèmes) et les questions fréquentes sont dans le guide de l'utilisateur du manuel de Basalte (<code>docs/manual/user.html</code>, sections « Démarrer Silex dans QEMU » et « Le menu de démarrage »).</p>
       </section>
 
+      <section id="comptes" aria-labelledby="comptes-titre">
+        <h2 id="comptes-titre">Comptes et connexion</h2>
+        <p>Aujourd'hui, il n'y a ni compte ni connexion : le seul programme est l'<code>init</code> de test du noyau. Ce qui suit est décidé (le 11 décembre 2026) mais pas encore construit.</p>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (jalons 3.8, 3.9 et 6.5)</p>
+          <p>Chaque personne a son compte. Avant de taper son mot de passe, on appuie sur <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Suppr</kbd> : aucune application ne reçoit cette combinaison, si bien que l'écran qui apparaît ensuite est forcément celui du système (l'administrateur peut régler cette exigence). Le mot de passe compte au moins 15 caractères, ou 8 si la machine a un module TPM ou une clé matérielle ; après plusieurs échecs, les essais suivants sont retardés.</p>
+          <p>Une fois connecté, on ne voit que ses propres fichiers et ses applications ; les fichiers d'un autre compte sont inaccessibles, et chiffrés sous sa clé (jalon 3.9). Une application a des données séparées pour chaque personne qui s'en sert. La connexion se fait d'abord dans la console texte (3.8), puis par un écran de connexion graphique, avec verrouillage et changement rapide d'utilisateur (6.5).</p>
+          <p>Il n'y a pas de super-utilisateur. Un administrateur ne reçoit aucun pouvoir permanent : chaque action du système (créer un compte, installer pour tous, changer le pare-feu) lui demande d'approuver cette action précise, en retapant son mot de passe. Il ne peut pas lire les données des autres.</p>
+        </aside>
+      </section>
+
       <section id="autorisations" aria-labelledby="autorisations-titre">
         <h2 id="autorisations-titre">Autorisations</h2>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étapes 3 et 6)</p>
           <p>Une application ne reçoit rien par défaut. Elle déclare ce qu'elle veut — un dossier, l'appareil photo, le réseau vers un hôte, le presse-papiers — et dit pourquoi. Silex le demande à l'utilisateur au premier usage, dans une demande dessinée par le système, qu'aucune application ne peut imiter ni recouvrir. Le choix se revoit et se retire à tout moment dans les Réglages, page de l'application ; un indicateur montre ce qui est en usage. Le choix d'un fichier passe par le sélecteur du système : l'application ne reçoit que le fichier choisi.</p>
+          <p>Les autorisations sont propres à chaque personne : ce que l'une a accordé à une application ne vaut pas pour une autre. Les demandes du système restent toujours opaques et sans effet visuel, même quand le bureau aura de la transparence (version future).</p>
         </aside>
       </section>
 
@@ -103,6 +116,7 @@
           <li>Machine virtuelle seulement (QEMU et OVMF) ; jamais démarré sur un ordinateur réel.</li>
           <li>Le chargeur n'est pas signé : Secure Boot doit être désactivé.</li>
           <li>Port série seulement, un seul cœur, un seul programme (l'<code>init</code> de test).</li>
+          <li>Ni compte, ni connexion, ni chiffrement : prévus (jalons 3.8, 3.9, 6.5), pas encore construits.</li>
         </ul>
       </section>
     </article>

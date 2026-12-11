@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.9.1 — 2026-12-11 · « Les exigences remises à plat »
+
+- **`docs/exigences-entre-projets.md` réécrit** : toutes les exigences
+  entre projets (N1 à N20, E1 à E10, K, O, P de l'étape 3, R de rustty,
+  A de Pyrite, X de Géode, J et J-G1 à J-G8 de Jaspe, celles d'Ardoise,
+  celles des comptes et du principe P1), classées par projet à qui elles
+  s'adressent, avec qui demande, le jalon et l'**état réel vérifié à la
+  tête committée** de chaque dépôt (Basalte `132f475`, Galet `e627090`,
+  Jaspe `ca835e2`, Pyrite `8c4ff43`, Géode `0480a11`, Ardoise `1cea8de`,
+  rustty `fe3fe12`) ; dix incohérences encore ouvertes (Galet épinglé à
+  Basalte 0.5.16 sans changement du protocole depuis, N14 contre E2, X1,
+  versions et ordre de l'étape 3 cités par Géode et Pyrite, domaines
+  d'`appdata`, réservations d'Ardoise, code de `fs`, macros
+  procédurales, numérotation de Silex, README de Jaspe).
+- Constatés en vérifiant : J-V1 (charte sans « définitivement ») et R1
+  (licence de rustty) sont **faits** ; Jaspe est à 0.31.0, Ardoise à
+  0.2.1 (README mis à jour).
+- **Index des décisions** (`docs/design/README.md` §4) : principe P1,
+  jalon IOMMU 2.5, Quartz et `silex-spawn` en 2.3, Ardoise et rustty,
+  comptes et sessions, chiffrement dans le format v2 d'Ardoise, effets
+  visuels, signatures Ed25519 seules chez Géode ; N20 (`IoPort`) ajouté
+  aux ajouts au noyau.
+- **Table « quelle étape vit où »** : comptes et connexion, principe P1,
+  Galet sur Jaspe, Quartz pour le code des pilotes.
+- **Manuel** : utilisateur — comptes et connexion, autorisations par
+  personne ; administrateur — principe P1, comptes et approbations,
+  quotas, chiffrement, services prévus, signatures ; développeur —
+  identité (utilisateur, application) et confinement ; tout marqué
+  **Prévu** et non construit. Manuel à 0.9.1.
+
 ## 0.9.0 — 2026-12-11 · « Les quatre exigences du 2026-12-11 »
 
 - **Documents versés** dans `docs/design/` (relus, chemins de machine

@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.9.0</span>
+      <span class="version">0.9.1</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -36,6 +36,9 @@
         <li><a href="admin.html#installer">Installer aujourd'hui</a></li>
         <li><a href="admin.html#securite">Sécurité : état réel</a></li>
         <li><a href="admin.html#services">Services du système</a></li>
+        <li><a href="admin.html#comptes">Comptes et approbations</a></li>
+        <li><a href="admin.html#quotas">Quotas</a></li>
+        <li><a href="admin.html#chiffrement">Chiffrement</a></li>
         <li><a href="admin.html#applications">Applications</a></li>
         <li><a href="admin.html#versions">Versions des projets</a></li>
       </ol>
@@ -65,15 +68,42 @@
         <p>Les protections déjà appliquées par le noyau (isolation des espaces d'adressage, droits décroissants des capacités, SMEP, SMAP, UMIP, parades aux attaques par exécution spéculative) et ce qui manque encore sont tenus à jour dans le manuel de Basalte, section « Sécurité : état réel » du guide de l'administrateur. Au-dessus du noyau, rien n'existe encore : pas de pilote, pas de service, pas d'utilisateur.</p>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étape 2)</p>
-          <p>Les pilotes tournent en espace utilisateur ; un pilote qui meurt est arrêté côté matériel puis relancé sans que ses clients perdent une donnée engagée. Quand la machine a une unité IOMMU, chaque périphérique ne peut écrire en mémoire que dans la part qui lui est donnée.</p>
+          <p>Les pilotes tournent en espace utilisateur ; un pilote qui meurt est arrêté côté matériel puis relancé sans que ses clients perdent une donnée engagée. Quand la machine a une unité IOMMU, chaque périphérique ne peut écrire en mémoire que dans la part qui lui est donnée (jalon 2.5, adopté le 11 décembre 2026) ; sans unité IOMMU, la limite est affichée.</p>
         </aside>
+        <p>Règle décidée le 11 décembre 2026 (principe P1 de la conception d'ensemble) : tout ce qui n'est pas le noyau Basalte s'exécute en espace utilisateur, confiné, avec des capacités nommées et un quota. Le noyau ne garde qu'une liste fermée de fonctions ; le chargeur Galet, qui s'exécute avant lui, est la seule exception, bornée (256 Kio, aucune donnée lue en plus du noyau et de son image). Les écarts connus (DMA sans IOMMU, console à scinder, arrêt de la machine, mise à jour du système, aléa sans <code>RDRAND</code>) sont inscrits avec le jalon qui les corrige.</p>
       </section>
 
       <section id="services" aria-labelledby="services-titre">
         <h2 id="services-titre">Services du système</h2>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étapes 1.7, 2 et 3)</p>
-          <p><code>init</code> lance les services d'après un manifeste : chaque service reçoit exactement les capacités qui y sont écrites, avec une politique de relance. Les services prévus sont, entre autres, le gestionnaire de périphériques et les pilotes (étape 2), le service de fichiers, le gardien des autorisations et le service de langue (étape 3), le compositeur et la session (étape 6), la pile réseau et le pare-feu (étape 7).</p>
+          <p><code>init</code> lance les services d'après un manifeste : chaque service reçoit exactement les capacités qui y sont écrites, avec une politique de relance. Les services prévus sont, entre autres, le gestionnaire de périphériques et les pilotes (étape 2), le service de fichiers, le gardien des autorisations, le service de langue, les comptes (<code>accountd</code>) et les sessions (<code>sessiond</code>) (étape 3), les services d'arrêt (<code>power</code>) et de mise à jour du système (<code>sysupdate</code>, proposés), le compositeur et la session (étape 6), la pile réseau et le pare-feu (étape 7).</p>
+        </aside>
+      </section>
+
+      <section id="comptes" aria-labelledby="comptes-titre">
+        <h2 id="comptes-titre">Comptes et approbations</h2>
+        <p>Aujourd'hui, aucun compte n'existe. Ce qui suit est décidé, pas construit.</p>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (jalons 3.8 et 6.5)</p>
+          <p>Les comptes sont tenus par le service <code>accountd</code> ; les sessions sont ouvertes par <code>sessiond</code>, une par personne connectée, et tout ce qu'elle lance en descend. Au premier démarrage, on crée le premier compte administrateur et une clé de récupération. Il en faut toujours au moins un : le dernier rôle d'administrateur ne peut pas être retiré.</p>
+          <p>Il n'y a pas de super-utilisateur : l'administrateur ne reçoit jamais de capacité. Quand il crée ou supprime un compte, installe une application pour tous, ajoute un dépôt, règle le pare-feu ou met à jour le système, le service concerné ouvre une demande d'approbation pour cette action précise et exige son mot de passe ; l'approbation ne vaut que pour elle, pas pour une durée. L'administrateur règle aussi l'exigence de <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Suppr</kbd> avant la saisie du mot de passe, exigée par défaut. Longueur minimale : 15 caractères, 8 avec TPM ou clé matérielle. Les mots de passe sont dérivés par Argon2id ; les essais sont retardés de plus en plus après des échecs.</p>
+        </aside>
+      </section>
+
+      <section id="quotas" aria-labelledby="quotas-titre">
+        <h2 id="quotas-titre">Quotas</h2>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (jalon 3.6)</p>
+          <p>Chaque processus a une identité faite de deux parts : la personne et l'application. Le courtier <code>permd</code> crée les dossiers et les domaines de quota d'une application la première fois qu'une personne la lance (et non à l'installation) : chacun a donc son propre quota pour la même application. Mémoire, part de processeur, cœurs et espace disque sont bornés ; une demande qui dépasse est refusée sans gêner les autres.</p>
+        </aside>
+      </section>
+
+      <section id="chiffrement" aria-labelledby="chiffrement-titre">
+        <h2 id="chiffrement-titre">Chiffrement</h2>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (jalon 3.9, format v2 d'Ardoise)</p>
+          <p>Les fichiers de chaque personne (contenu et noms) sont chiffrés et authentifiés sous une clé qui lui est propre, ouverte par son mot de passe ; les clés dérivées ne sont jamais écrites sur le disque et sont retirées à la déconnexion. Un disque volé ne livre rien, et un bloc modifié hors ligne est refusé. Les fichiers du système ne sont pas chiffrés : leur intégrité viendra des empreintes de Géode et d'un démarrage vérifié. Tant que le démarrage n'est ni vérifié ni mesuré, une clé n'est jamais scellée au TPM et le risque d'une machine trafiquée en votre absence est affiché.</p>
         </aside>
       </section>
 
@@ -81,7 +111,7 @@
         <h2 id="applications-titre">Applications</h2>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (Géode)</p>
-          <p>Les applications s'installent depuis un dépôt par le client de Géode. Chaque paquet est signé, chaque fichier désigné par l'empreinte de son contenu et vérifié avant d'être exécuté ; ce qu'une application déclare vouloir est montré avant l'installation, et une mise à jour qui demande davantage redemande l'accord. Le retour à la version précédente est toujours possible.</p>
+          <p>Les applications s'installent depuis un dépôt par le client de Géode. Chaque paquet est signé, chaque fichier désigné par l'empreinte de son contenu et vérifié avant d'être exécuté ; ce qu'une application déclare vouloir est montré avant l'installation, et une mise à jour qui demande davantage redemande l'accord. Le retour à la version précédente est toujours possible. Les signatures sont pour l'instant en Ed25519 seul, derrière une interface prévue pour y ajouter une signature post-quantique (SLH-DSA) dès qu'une implantation Rust auditée existera.</p>
         </aside>
       </section>
 
