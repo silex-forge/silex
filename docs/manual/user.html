@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.10.1</span>
+      <span class="version">0.10.2</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -38,6 +38,9 @@
         <li><a href="user.html#comptes">Comptes et connexion</a></li>
         <li><a href="user.html#autorisations">Autorisations</a></li>
         <li><a href="user.html#quotas">Quotas et stockage</a></li>
+        <li><a href="user.html#coffre">Coffre de mots de passe</a></li>
+        <li><a href="user.html#magasin">Applications et magasin</a></li>
+        <li><a href="user.html#maj">Mises à jour du système</a></li>
         <li><a href="user.html#parefeu">Pare-feu</a></li>
         <li><a href="user.html#langue">Langue et apparence</a></li>
         <li><a href="user.html#limites">Limites connues</a></li>
@@ -94,6 +97,37 @@
         </aside>
       </section>
 
+      <section id="coffre" aria-labelledby="coffre-titre">
+        <h2 id="coffre-titre">Coffre de mots de passe</h2>
+        <p>Aujourd'hui, il n'y a pas de coffre. Ce qui suit est décidé le 11 décembre 2026 (principes) et proposé (détail) ; il sera construit par le projet Obsidienne.</p>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (Obsidienne ; jalons 3.8, 3.9, 6.6 et 7.7 de Silex)</p>
+          <p>Le système garde vos mots de passe, vos codes à usage unique (TOTP) et, plus tard, vos clés SSH. <strong>Aucune application ne lit le coffre.</strong> Quand une application a besoin d'un mot de passe, elle demande au système de le remplir ; le système vous montre, sur une surface qu'aucune application ne peut imiter, quelle application demande et pour quel compte. Si vous acceptez, le mot de passe est remis <strong>une fois</strong>, à cette application seulement : un mot de passe enregistré pour une application n'est jamais proposé à une autre, et un mot de passe enregistré pour un site n'est proposé que pour ce site exact.</p>
+          <p>Le coffre s'ouvre avec votre session et se referme quand vous verrouillez l'écran ou après cinq minutes d'inactivité. Pour <strong>révéler</strong>, <strong>copier</strong> ou <strong>exporter</strong> un mot de passe, le système redemande votre mot de passe de session. Copier un mot de passe dans le presse-papiers est <strong>désactivé par défaut</strong> ; si vous l'activez, le mot de passe ne se colle qu'une fois et s'efface au bout de 30 secondes. Les surfaces du coffre n'apparaissent jamais sur une capture d'écran.</p>
+          <p>Le générateur propose des mots de passe de 20 caractères ou des phrases de passe, et affiche leur force en bits. L'export n'existe que chiffré, sous une phrase de passe d'export.</p>
+          <p>Limite à connaître : une application à qui l'on remplit un mot de passe le connaît (elle doit l'envoyer au site). Le coffre protège vos autres secrets et rend chaque remise visible et consentie.</p>
+        </aside>
+      </section>
+
+      <section id="magasin" aria-labelledby="magasin-titre">
+        <h2 id="magasin-titre">Applications et magasin</h2>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (Géode ; étapes 3, 6 et 7)</p>
+          <p>Les applications s'installent par Géode, le répertoire d'applications de Silex, d'abord en texte, puis dans l'application Magasin. La fiche d'une application dit, en phrases, ce qu'elle pourra demander (fichiers, réseau, appareils) et quels quotas elle réclame ; un <strong>avis de confiance</strong>, tiré des signatures et non du texte de l'éditeur, dit qui la publie, depuis quand, si sa clé de signature a changé récemment et si la construction a été reproduite par d'autres. Les applications d'un dépôt ajouté à la main portent un avertissement permanent.</p>
+          <p>On installe une application pour soi, ou pour tous les comptes avec l'approbation d'un administrateur. Les mises à jour suivent la politique choisie par application : automatiques, sur avis, ou manuelles ; une application ouverte n'est pas remplacée sous vos pieds. Une mise à jour qui demande plus d'autorisations que la version installée vous montre seulement la différence.</p>
+          <p>Les téléchargements passent toujours par une connexion chiffrée (TLS), pour que personne sur le réseau ne sache quelles applications vous installez ; l'authenticité, elle, vient des signatures. Les recherches se font sur un index local : le serveur ne les voit pas.</p>
+        </aside>
+      </section>
+
+      <section id="maj" aria-labelledby="maj-titre">
+        <h2 id="maj-titre">Mises à jour du système</h2>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (Géode et Galet ; dès l'étape 3, par clé USB)</p>
+          <p>Le système (noyau, chargeur, services, pilotes) se met à jour par Géode, comme une application, mais d'un bloc : jamais un noyau neuf avec des services anciens. La nouvelle version s'écrit à côté de l'ancienne ; au redémarrage suivant, le système l'essaie. S'il ne démarre pas correctement trois fois de suite, Galet revient tout seul à la version précédente et vous le dit. Une version plus ancienne que la dernière qui a démarré correctement est refusée.</p>
+          <p>Une mise à jour du système demande l'approbation d'un administrateur ; le redémarrage vous est proposé, jamais imposé pendant que vous travaillez. Avant que le réseau existe, la mise à jour se fait depuis une clé USB.</p>
+        </aside>
+      </section>
+
       <section id="parefeu" aria-labelledby="parefeu-titre">
         <h2 id="parefeu-titre">Pare-feu</h2>
         <aside class="callout planned" aria-label="Prévu">
@@ -117,6 +151,7 @@
           <li>Le chargeur n'est pas signé : Secure Boot doit être désactivé.</li>
           <li>Port série seulement, un seul cœur, un seul programme (l'<code>init</code> de test).</li>
           <li>Ni compte, ni connexion, ni chiffrement : prévus (jalons 3.8, 3.9, 6.5), pas encore construits.</li>
+          <li>Ni coffre de mots de passe, ni magasin, ni mise à jour du système : prévus (Obsidienne, Géode), pas encore construits.</li>
         </ul>
       </section>
     </article>

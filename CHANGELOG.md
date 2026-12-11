@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.10.2 — 2026-12-11 · « Exigences et manuel à jour »
+
+- **`docs/exigences-entre-projets.md`** : état relu à la tête committée de
+  chaque dépôt (Basalte `f203177` 0.5.26, Galet `e627090` 0.1.2, Jaspe
+  `8363ac9` 0.32.0, Pyrite `8c4ff43` 0.1.1, Géode `e788f0d` 0.4.1, Ardoise
+  `406d598` 0.2.2, rustty `fe3fe12`, Obsidienne sans commit) ; faits
+  constatés : notifications et interruptions liées, `endpoint_revoke`
+  (N15) et `basalte-interleave` (O1) dans Basalte ; J-G1, J-G4 à J-G8
+  dans Jaspe (sous-ensemble de démarrage mesuré). **Nouvelles
+  exigences** : vers Basalte (K-A6 suivi, banc `irq-latency`), Galet
+  (GA-B1 à GA-B3 : `galet-bootctl`, compteur d'essais décrémenté avant de
+  lancer, signature et `min_version`), Jaspe (`MaskedText`, surfaces non
+  capturables, presse-papiers sensible, avis de confiance), Géode (GM-1 à
+  GM-4 : mise à jour du système, TLS obligatoire, magasin complété,
+  renumérotation ; GÉ-D14), Ardoise (`ardoise-crypt`, chiffrement des
+  noms), **Obsidienne** (nouvelle section : principes décidés, O.1, O.2,
+  primitives, versions), Silex et Quartz (K-A1 à K-A5, anneaux dès 2.3,
+  clé de service du coffre, `silex-proto-update`, pile TLS,
+  `silex-proto-fill`, agent SSH).
+- **Incohérences relues une à une** : fermées — code de `fs` (confirmé),
+  numérotation de Silex (découplée) ; allégée — versions citées par les
+  frères (table de correspondance) ; toujours ouvertes — Galet épinglé à
+  Basalte 0.5.16 (aucun commit du protocole depuis), N14 contre E2, X1,
+  domaines d'`appdata` chez Géode, réservations d'Ardoise (v2 non
+  committé), macros procédurales chez Pyrite, README de Jaspe ;
+  nouvelles — noms de fichiers chiffrés, mise à jour du système chez
+  Géode, ramasse-miettes D14, Galet qui écrit, TLS.
+- **Index des décisions** (`docs/design/README.md` §4) : pilotes hors du
+  noyau (propriétaire), anneaux dès la conception, coffre et Obsidienne,
+  mise à jour du système par Géode, TLS obligatoire, versions
+  découplées, `fs` dans Ardoise ; règle de versions du §1 remplacée.
+- **Manuel** (tout marqué **Prévu**) : utilisateur — coffre de mots de
+  passe, applications et magasin, mises à jour du système ;
+  administrateur — mise à jour du système (A/B, essais, retour, anti-retour,
+  approbation, TLS), coffre (`vaultd`, deux couches de chiffrement), pilotes
+  tous hors du noyau ; développeur — mots de passe et secrets
+  (`vault:fill`, remplissage) ; manuel à 0.10.2.
+- README : états des dépôts frères à leur tête committée.
+
 ## 0.10.1 — 2026-12-11 · « Les plans manquants de l'étape 3 »
 
 - **Plan 3.8 — connexion en console** (`docs/plans/etape-3/jalon-3.8-connexion-console.md`,

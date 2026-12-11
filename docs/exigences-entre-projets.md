@@ -1,6 +1,6 @@
 # Exigences entre projets
 
-Date : 2026-12-11 (remis à plat en 0.9.1) · Ce document rassemble ce que
+Date : 2026-12-11 (remis à plat en 0.9.1 ; décisions de l'après-midi et état relu en 0.10.2) · Ce document rassemble ce que
 chaque projet de Silex attend des autres : pour chaque exigence, **qui
 demande, à qui, pour quel jalon, et son état réel aujourd'hui**, vérifié
 à la tête committée du dépôt concerné (pas supposé). Il ne remplace pas
@@ -22,6 +22,7 @@ encore dans le code.
 | **R** | Écarts entre rustty et les règles de Silex, [`design/etape-3-rustty.md`](design/etape-3-rustty.md) §3 | Silex |
 | **V** | Violations du principe P1, [`design/tout-en-espace-utilisateur.md`](design/tout-en-espace-utilisateur.md) §3 | Silex |
 | **U, AR-v2, GÉ** | Comptes, connexion, chiffrement, [`design/exigences-2026-12-11.md`](design/exigences-2026-12-11.md) et [`design/comptes-et-connexion.md`](design/comptes-et-connexion.md) | Silex |
+| **K-A, VT, GM, O** | Placement des pilotes ([`design/placement-des-pilotes.md`](design/placement-des-pilotes.md) §4.1), coffre de mots de passe ([`design/coffre-de-mots-de-passe.md`](design/coffre-de-mots-de-passe.md) §12), Géode : mise à jour et magasin ([`design/geode-mise-a-jour-et-magasin.md`](design/geode-mise-a-jour-et-magasin.md) §8) ; décisions : [`design/exigences-2026-12-11b.md`](design/exigences-2026-12-11b.md) | Silex |
 | **A** | Exigences amont de Pyrite, `docs/exigences-amont.md` | Pyrite |
 | **X** | Interfaces attendues des autres projets, `docs/design/conception.md` §7 | Géode |
 | **J** | Ce qu'attend Jaspe, `docs/architecture.md` §7 et §11 | Jaspe |
@@ -32,14 +33,15 @@ encore dans le code.
 
 | Dépôt | Tête committée | Version | Ce qui est fait |
 |---|---|---|---|
-| Basalte | `132f475` | 0.5.24 | jalons 1.1 à 1.5 clos ; 1.6 en cours (tâches 1 à 4 faites et relues ; notifications et interruptions liées en cours dans l'arbre de travail, non committées) |
-| Galet | `e627090` | 0.1.2 | menu texte, chaînage, chargement de Basalte ; épingle Basalte à la révision de 0.5.16 |
-| Jaspe | `ca835e2` | 0.31.0 | crates pures sur l'hôte ; menus (0.30.0) ; effets réservés et charte sans « définitivement » (0.31.0) |
+| Basalte | `f203177` | 0.5.26 | jalons 1.1 à 1.5 clos ; 1.6 en cours : tâches 1 à 6 committées (tâche 5 en 0.5.25 : `notification_bind`, `interrupt_bind`, `interrupt_ack`, crate `basalte-interleave` ; tâche 6 en 0.5.26 : `endpoint_revoke`) ; l'arbre de travail a des changements non committés |
+| Galet | `e627090` | 0.1.2 | menu texte, chaînage, chargement de Basalte ; épingle Basalte à la révision de 0.5.16 (`f99f31e`) |
+| Jaspe | `8363ac9` | 0.32.0 | crates pures sur l'hôte ; menus (0.30.0) ; effets réservés (0.31.0) ; **sous-ensemble de démarrage pour Galet** construit pour `x86_64-unknown-uefi` et `x86_64-unknown-none`, tailles mesurées, variante retenue (0.32.0, `docs/design/galet.md`) |
 | Pyrite | `8c4ff43` | 0.1.1 | conception et plans, aucun code |
-| Géode | `0480a11` | 0.4.0 | G.1 (format, Merkle) et G.2 (fiche et paquet) |
-| Ardoise | `1cea8de` | 0.2.1 | A.1 (format v1, lecture vérifiée, outil, fuzzing) |
+| Géode | `e788f0d` | 0.4.1 | G.1 (format, Merkle) et G.2 (fiche et paquet) ; README pour le dépôt public ; l'arbre de travail a des changements non committés |
+| Ardoise | `406d598` | 0.2.2 | A.1 (format v1, lecture vérifiée, outil, fuzzing) ; relecture adversariale n° 1, première passe ; **format v2** (avec les réservations du chiffrement, §5.13) en préparation dans l'arbre de travail, **non committé** |
 | rustty | `fe3fe12` | 0.1.0-alpha.199 | terminal alpha sur l'hôte ; MIT OR Apache-2.0 |
-| Silex | ce dépôt | 0.9.1 | documents seulement ; étapes 2 à 7 pas commencées |
+| Obsidienne | — | — | dépôt local créé, **aucun commit** (décidé le 2026-12-11 : huitième projet, `silex-forge/obsidienne`) |
+| Silex | ce dépôt | 0.10.2 | documents seulement ; étapes 2 à 7 pas commencées ; version découplée des jalons (CE §5) |
 | Quartz | — | — | n'existe pas : créé à l'ouverture de l'étape 2 (décidé le 2026-12-11) |
 
 ## 1. Ce que l'on attend de Basalte (le noyau)
@@ -50,8 +52,8 @@ encore dans le code.
 | N3 | Message MSI d'un `Interrupt` ; interruption dirigée vers un cœur | étape 2 | 1.4 ; dirigée : 1.8 | MSI fait ; dirigée à faire |
 | N5, N8, N11, N13, N16, N17, N18 | Heure réelle, `process_grant` et mort des descendants, comptes, budget par groupe, priorités, TLS, `futex` | étapes 2, 3, 4 ; Géode (X2) | 1.5 | fait (jalon clos) |
 | N4, N6, N19 | Échéances absolues, `PeerClosed`, plusieurs receveurs | étapes 2, 3 | 1.6 | fait (tâches 1 à 4, relues) |
-| — | Notifications et interruptions liées à une `Endpoint` | étapes 2, 3 | 1.6 | en cours (non committé) |
-| N15 | Révocation par étiquette (`endpoint_revoke`) | étape 3 (`permd`) | 1.6 | à faire (`NotSupported` à la tête) |
+| — | Notifications et interruptions liées à une `Endpoint` | étapes 2, 3 | 1.6 | **fait** (tâche 5, 0.5.25, `f203177`) |
+| N15 | Révocation par étiquette (`endpoint_revoke`) | étape 3 (`permd`) | 1.6 | **fait** (tâche 6, 0.5.26 ; relecture du jalon à venir) |
 | N10 | Tables ACPI en lecture seule pour `init` | étape 2 | 1.7 | à faire |
 | N14 | Affinité par processus (`process_set_cpus`) | étape 3 ; Géode (X2) | 1.8 | à faire |
 | N20 | Objet `IoPort` (plage de ports par la carte d'E/S du TSS), donné au seul service `power` (P1, V10) | Silex (comptes, arrêt ordonné) | avant l'arrêt ordonné (étape 3) ; jalon du noyau à fixer | à faire (proposé) |
@@ -71,40 +73,48 @@ encore dans le code.
 | K7 | Genre `quota = rest:<pourcentage>` dans `basalte-manifest` | étape 3 (interpréteur) ; Pyrite | 1.7 | à faire |
 | K8 = A10 | `RDRAND` sous TCG ; machine de test avec et sans `RDRAND`, 8 Gio, 8 vCPU | étape 3 ; Pyrite | maintenant (banc) | à vérifier |
 | K9 | Borne écrite du nombre de poignées par processus, `QuotaExceeded` | étape 3 | référence | à faire |
-| O1 | Explorateur d'entrelacements en crate (`basalte-interleave`), utilisable hors du noyau | étapes 2, 3 | 1.8 | à faire (seul un test interne existe) |
+| O1 | Explorateur d'entrelacements en crate (`basalte-interleave`), utilisable hors du noyau | étapes 2, 3 | 1.8 | **fait** (crate sans dépendance ni `unsafe`, SC et x86-TSO, 0.5.25) ; usage hors du noyau à prouver en 2.3 |
 | A2 | Projections contiguës de plusieurs Gio fusionnées | Pyrite | 1.8 | à faire (bloquant pour Pyrite) |
 | A12 | Nombre de fils et de processus d'une construction : mesure | Pyrite | 1.8 (mesure) ; 3.6 (quotas) | à faire |
 | V2 | `init` abandonne ce qu'il a donné (tampon GOP, tables ACPI, image de démarrage) ; série réduite en construction livrée (V19) | Silex (P1) | 1.7, 1.8 | à faire (décidé) |
 | X1 | `Memory` remplie, **scellée**, transférée puis projetée en exécution par un autre processus | Géode (G.7) | 1.5 | partiel : le sceau existe, aucun scénario ne prouve le cas exact (voir incohérences) |
 | X2 | Quotas, budget, affinité fixés par le lanceur ; `clock_now(Utc)` ; aléa pour `geode-fetch` | Géode (G.7) | 1.4 à 1.8 | quotas, budget, horloge faits ; affinité à faire (1.8) |
 | J | Étiquette posée par la session (N12), `handle_info` avant projection (N7), pas de faute si un client détruit sa `Memory` (N9) | Jaspe (compositeur) | 1.4 | fait |
+| K-A6 | Aller-retour `call`/`reply` suivi à chaque jalon ; viser ≤ 1,2 µs **sans retirer de protection** (aujourd'hui 1 392 ns en profil « performance ») | Silex (pilotes hors du noyau, décidé par le propriétaire le 2026-12-11) | chaque jalon | suivi (banc `ipc-bench`) ; rien d'obligatoire |
+| K-A-irq | Banc `irq-latency` : interruption → pilote réveillé, mesuré (le dossier l'**estime** à 0,8–1 µs) | Silex (placement des pilotes §1.1) | 1.6 ou 1.8 | à faire (demandé) |
 
 ## 2. Ce que l'on attend de Galet (le chargeur)
 
 | N° | Exigence | Demandée par | Jalon | État réel |
 |---|---|---|---|---|
-| — | Suivre le protocole de démarrage de Basalte (`basalte-boot-info`, `-paging`, `-elf`, `-arch`, `-tsc`, révision épinglée) ; Basalte épingle Galet en retour (`galet.rev`) | Basalte | à chaque changement du protocole | suivi, mais en retard : Galet épingle la révision de Basalte 0.5.16, Basalte est à 0.5.24 |
+| — | Suivre le protocole de démarrage de Basalte (`basalte-boot-info`, `-paging`, `-elf`, `-arch`, `-tsc`, révision épinglée) ; Basalte épingle Galet en retour (`galet.rev`) | Basalte | à chaque changement du protocole | suivi, mais en retard : Galet épingle la révision de Basalte 0.5.16, Basalte est à 0.5.26 ; aucun des dix commits depuis `f99f31e` ne touche les crates du protocole (vérifié le 2026-12-11) |
 | E4 | Tampon GOP et géométrie dans `BootInfo` | étape 2 | 1.7 | fait (déjà dans `BootInfo`) |
 | G-0.2 | Menu sur Jaspe (apparence et tracé), **plafond de 256 Kio** vérifié à la construction, aucune entrée de plus que le menu texte, repli en texte ; variante la plus complète qui tient dans le plafond | Silex (exigence « Il faut que galet utilise l'ui de jaspe ») | Galet 0.2 | décidé (G1) ; à faire ; attend J-G1 à J-G8 et la mesure de Jaspe |
 | — | Vérifier la signature de `kernel.elf` et `boot.img` avant toute analyse ; étendre PCR 4 ; préalable à tout scellement TPM (I11) | Silex (comptes, P1) ; Géode (X14) | « démarrage vérifié » (après l'étape 7, plus tôt sous `swtpm`) | à faire |
 | X14 | Un démarrage vérifié futur mesure `geoded` et `geode-store` | Géode | — | plus tard |
+| GA-B1 | Crate **`galet-bootctl`** (`no_std`, **sans** `alloc`, sans `unsafe`, fuzzée, prouvée exhaustivement) : `BootControl`, `SlotState`, `choose`, `after_attempt`, `confirm` ; Géode en dépend par révision | Géode, Silex (mise à jour du système, décidé le 2026-12-11) | Géode G.8 (proposé) | à faire |
+| GA-B2 | Lire le bloc de contrôle `\silex\ctl` (deux copies, la plus haute `seq` valide), **décrémenter `tries_left` avant de lancer** (seule écriture de Galet, tranché au versement), repli sur l'autre emplacement au 3ᵉ essai raté, le dire à l'écran ; charger `\silex\a\` ou `\silex\b\` | Géode, Silex | Géode G.12 (proposé) | à faire |
+| GA-B3 | Puis : vérifier la signature de l'ensemble système avant analyse, refuser une version sous `min_version`, porter **plusieurs** clés publiques de racine et accepter leur rotation signée | Géode, Silex | Géode G.14 (proposé) | à faire |
 
 ## 3. Ce que l'on attend de Jaspe
 
 | N° | Exigence (résumé) | Demandée par | Jalon | État réel |
 |---|---|---|---|---|
 | X9 | Widgets `List` virtualisée, `TextInput`, images en pixels bruts, défilement ; atlas IconPark | Géode (G.9) | 6.1 à 6.3 | liste virtualisée, champ, atlas faits ; défilement présent dans `jaspe-ui` ; widget d'image à confirmer |
-| J-G1 | `jaspe-geom`, `jaspe-raster` et les crates ci-dessous construites pour `x86_64-unknown-uefi`, vérifiées par l'intégration continue | Galet | Galet 0.2 | à faire |
-| J-G2 | `jaspe-display` : liste d'affichage et « liste → `Canvas` » hors de `jaspe-ui` et de `jaspe-text` | Galet | Galet 0.2 | à faire (la liste d'affichage est dans `jaspe-ui`) |
-| J-G3 | `jaspe-atlas` (lecteur `no_std` fuzzé) et `jaspe-atlas-build` (outil de l'hôte, sortie reproductible) | Galet | Galet 0.2 | à faire |
-| J-G4 | Palette et jetons de métrique exportés en constantes Rust générées | Galet | Galet 0.2 | à faire |
-| J-G5 | `Canvas` sur un tampon fourni par l'appelant, rognage au tampon | Galet | Galet 0.2 | à faire |
-| J-G6 | Changement d'API de ces crates noté « touche Galet » dans le CHANGELOG | Galet | dès J-G1 | à faire |
-| J-G7 | Taille du sous-ensemble « démarrage » rapportée par l'intégration continue (cible ≤ 48 Kio de code) ; c'est **la mesure** qui choisit la variante de G1 | Galet ; décision G1 | Galet 0.2 | à faire (mesure en cours, pas encore committée) |
-| J-G8 | Aucun `unsafe`, aucun flottant sur ce chemin | Galet | Galet 0.2 | à vérifier pour la cible UEFI |
+| J-G1 | `jaspe-geom`, `jaspe-raster` et les crates ci-dessous construites pour `x86_64-unknown-uefi`, vérifiées par l'intégration continue | Galet | Galet 0.2 | **fait** (Jaspe 0.32.0, `check.sh`) |
+| J-G2 | `jaspe-display` : liste d'affichage et « liste → `Canvas` » hors de `jaspe-ui` et de `jaspe-text` | Galet | Galet 0.2 | à faire (Jaspe le prévoit pour sa version suivante) |
+| J-G3 | `jaspe-atlas` (lecteur `no_std` fuzzé) et `jaspe-atlas-build` (outil de l'hôte, sortie reproductible) | Galet | Galet 0.2 | prototypé (`mesures/galet/`) ; crates à faire |
+| J-G4 | Palette et jetons de métrique exportés en constantes Rust générées | Galet | Galet 0.2 | **fait** (0.32.0) |
+| J-G5 | `Canvas` sur un tampon fourni par l'appelant, rognage au tampon | Galet | Galet 0.2 | **fait** (0.32.0) |
+| J-G6 | Changement d'API de ces crates noté « touche Galet » dans le CHANGELOG | Galet | dès J-G1 | **adopté** (0.32.0) |
+| J-G7 | Taille du sous-ensemble « démarrage » rapportée par l'intégration continue (cible ≤ 48 Kio de code) ; c'est **la mesure** qui choisit la variante de G1 | Galet ; décision G1 | Galet 0.2 | **fait** : mesure committée (0.32.0), 6,8 Kio de code pour la variante retenue (a), 49 664 octets avec l'atlas ; la variante (a) — tracé, thème et glyphes pré-rastérisés — tient sous 256 Kio |
+| J-G8 | Aucun `unsafe`, aucun flottant sur ce chemin | Galet | Galet 0.2 | **fait** (`unsafe_code = "forbid"`, aucun flottant dans le sous-ensemble) |
 | J-V1 | Charte : « définitivement » retiré, effets rangés pour une version future, repli opaque ; architecture §3.3 alignée | Silex (exigence 2, V1) | révision de la charte | **fait** dans Jaspe 0.31.0 (`ca835e2`, `docs/design/effets.md`) |
 | — | `silex-comp-core` : session par utilisateur, verrouillage, bascule, réservations d'effets (`opacity`, `transform`, rayon d'extension des dégâts) | Silex (6.2, 6.5) | 6.2, 6.5 | à faire |
 | — | Jetons de thème et charte, qui font foi pour tout ce qui est dessiné | étape 6 | — | fait (`design/`) |
+| VT-J1 | Composant **`MaskedText`** (jamais de texte révélé dans un cache de rendu partagé ; lecteur d'écran : « mot de passe, n caractères ») et invites du coffre (« Remplir pour … ? », focus initial sur « Refuser ») | Obsidienne (O.4), Silex (É6 5.9) | 6.6 | à faire |
+| VT-J2 | `silex-comp-core` : drapeau de surface **non capturable** ; entrée de presse-papiers **sensible** (un collage, 30 s, jamais à `clipboard-read`, ni aperçu ni historique) ; routage de `silex-proto-fill` | Obsidienne, Silex (É6 5.7–5.9) | 6.6 | à faire |
+| GM-J1 | Fiche du magasin : **avis de confiance** (`TrustNotice` : dépôt, éditeur et depuis quand, rotation récente de clé, reproductibilité), autorisations et quotas demandés en phrases, avertissement de dépôt tiers | Géode (G.11 proposé) | 6.6 | à faire |
 
 ## 4. Ce que l'on attend de Pyrite
 
@@ -121,7 +131,11 @@ encore dans le code.
 |---|---|---|---|---|
 | GÉ-5.2 | Les domaines d'`appdata` sont créés par `permd` **à la première exécution, par utilisateur**, et non par `geoded` à l'installation ; installer pour soi ou pour tous (approbation de l'administrateur) | Silex (comptes ; I4) | G.7 | décidé ; Géode dit encore le contraire (§5.1, §5.2, X4) |
 | GÉ-D16 | Signatures **Ed25519 seules** derrière une interface hybride tant qu'aucune implantation Rust de SLH-DSA n'est auditée (aucune au 2026-12-11) ; cible SLH-DSA-SHA2-128s ; écart provisoire assumé, à refermer. La même règle vaut pour `sysupdate` (V15) et la vérification par Galet | décision du propriétaire | G.3 ; démarrage vérifié | décidé ; conforme à Géode D16 (« si aucune SLH-DSA auditée n'existe à G.3, Ed25519 seul est accepté ») |
-| X14 | Démarrage vérifié préalable au scellement TPM (I11) | Silex | — | à faire (Géode le renvoie à « plus tard ») |
+| X14 | Démarrage vérifié préalable au scellement TPM (I11) | Silex | — | à faire (Géode le renvoie à « plus tard ») ; jalon G.14 proposé par le dossier C |
+| GM-1 | **Mise à jour du système** dans le périmètre de Géode (retirer « mises à jour du système » des non-objectifs de §1.4, trancher Q3) : ensemble système signé (paire de démarrage + fiche système), `geode-sys-core` sur un trait `Esp`, `geode-sysupdate` seul écrivain de l'ESP (fichiers préalloués), essais et repli avec `galet-bootctl`, `confirm_boot` tenu par `init` seul, `min_version` relevé à la confirmation ; **dès l'étape 3, par clé USB** | Silex (contrôleur, 2026-12-11, sur la demande du propriétaire) | G.8 (hôte), G.12 (Silex, hors ligne), G.14 (démarrage vérifié) — proposés | décidé ; Géode dit encore le contraire (§1.4, Q3 « après l'étape 7 ») |
+| GM-2 | **TLS obligatoire** pour `geode-fetch` vers un dépôt en ligne (confidentialité seulement, l'intégrité reste à TUF) ; couverture (*k* = 8 fiches tirées au hasard à chaque vérification), gigue de ± 30 min, `User-Agent` commun, aucun identifiant ; trancher Q2 | Silex (contrôleur, 2026-12-11) | G.13 (proposé) ; Silex 7.5 | décidé ; pile TLS : question ouverte (É7 §13 bis) |
+| GM-3 | Magasin complété : canaux (`stable`, essai), politique par application (automatique / me prévenir / manuelle), créneaux, application ouverte, **pour moi / pour tous**, quotas du magasin et du transit, miroirs signés, `geode export` hors ligne | Silex (contrôleur, 2026-12-11) | G.6 (quotas, racines), G.7 (politiques), G.11, G.13 — proposés | décidé (principe) ; détail proposé au dépôt Géode |
+| GM-4 | Renumérotation des jalons de Géode (G.7, G.8, G.12, G.14 insérés) **ou** ajout en fin (G.11 à G.14) : au choix de Géode | dossier C §6 | avant G.7 | à trancher par Géode |
 | — | Le shell (3.7) et la session (6.4) obtiennent les binaires installés par `geode-store` (X5) | — | 3.7, 6.4 | dépend de G.7 (à faire) |
 | GÉ-D14 | **Défaut du ramasse-miettes** : D14 ne marque que `current` et `previous` ; les cristaux d'une instance **en cours d'exécution** doivent faire partie des racines (sinon une mise à jour suivie d'un ramassage retire le texte d'une application ouverte) | Silex (contrôleur, 2026-12-11 ; [dossier C](design/geode-mise-a-jour-et-magasin.md) M5) | G.6 | à faire |
 
@@ -132,11 +146,13 @@ encore dans le code.
 | A5 | `rename` qui remplace atomiquement, création exclusive (`create_new`), dates en ns strictement croissantes | Pyrite (4.2, 5.4) | A.2 ; Silex 3.4 | décidé (conception d'Ardoise §8, Q4) ; à faire |
 | X4, X7 | Écriture de `system/` réservée à `geoded` ; **lot** atomique (`apply`, ≤ 64 opérations sur ≤ 4 dossiers) | Géode (G.7) | A.2 ; Silex 3.4 | décidé (`apply`) ; à faire |
 | A1 | Images partagées en lecture seule (`map_readonly`) | Pyrite (5.2, 5.4) | A.4 ; Silex 3.3 | à faire |
-| AR-v2 | **Format v2** : chiffrement authentifié par utilisateur réservé — bit de fonctionnalité, drapeau par objet, nonce d'objet de 16 octets, identité de domaine **utilisateur ‖ application** (I6), clés dérivées jamais écrites, **une étiquette de 16 octets par étendue** ; un lecteur v1 refuse un volume chiffré | Silex (comptes, 3.9) | réservation avant Silex 3.4 ; chiffrement à 3.9 | décidé le 2026-12-11 ; pas encore écrit dans la conception d'Ardoise (qui réserve seulement la clé `u32` par domaine) |
+| AR-v2 | **Format v2** : chiffrement authentifié par utilisateur réservé — bit de fonctionnalité, drapeau par objet, nonce d'objet de 16 octets, identité de domaine **utilisateur ‖ application** (I6), clés dérivées jamais écrites, **une étiquette de 16 octets par étendue** ; un lecteur v1 refuse un volume chiffré | Silex (comptes, 3.9) | réservation avant Silex 3.4 ; chiffrement à 3.9 | décidé le 2026-12-11 ; **à la tête committée** (`406d598`) la conception ne réserve que la clé `u32` par domaine ; le §5.13 du v2 (bit `ENCRYPTION`, drapeau `ENCRYPTED`, nonce, identité (utilisateur, application), étendue de 48 octets) est écrit dans l'arbre de travail d'Ardoise, **non committé** |
 | K6 | `barrier()` pour la révocation en trois temps | Silex (`permd`, 3.6) | A.3–A.4 ; Silex 3.3 | à faire |
 | I18 | `volume_info`, `clear_domain`, `open_object` | Silex (`permd`, É6 `restore`) | Silex 3.3 | à faire |
 | P3 | Lecture seule sur `NotDurable` (option `allow_volatile`) | Silex (étape 2, Q9) | A.2 ; Silex 3.4 | décidé (Ardoise §8, Q10) ; à faire |
-| — | Code du service `fs` et de `silex-proto-fs` (A.4 en lecture, A.5 en écriture) ; son intégration est dans les jalons 3.3 et 3.4 de Silex | Silex | A.4, A.5 | à faire ; lecture tranchée au versement de l'étape 3 (voir incohérences) |
+| — | Code du service `fs` et de `silex-proto-fs` (A.4 en lecture, A.5 en écriture) ; son intégration est dans les jalons 3.3 et 3.4 de Silex | Silex | A.4, A.5 | décidé (**confirmé** par le contrôleur le 2026-12-11) ; à faire |
+| AR-3.9 | `ardoise-crypt` : étendue authentifiée de 48 octets, nonce dérivé de (nonce d'objet, bloc logique, génération), données associées, outil hôte `check --keys` | Silex (plan 3.9) | jalon d'Ardoise à fixer, après A.5 | à faire (proposé) |
+| AR-Q391 | Réserver un **chiffrement des noms** (fonction incompatible distincte) avant toute image livrée, ou écrire la limite « noms en clair » | Silex (plan 3.9, Q-3.9-1) | avant Silex 3.4 | à trancher (le v2 en préparation garde les noms en clair) |
 
 ## 7. Ce que l'on attend de rustty
 
@@ -147,7 +163,20 @@ encore dans le code.
 | R4, R5, R9, R10 | OSC 52 désactivé par défaut et borné ; titre nettoyé et borné ; collage encadré nettoyé ; rapports bornés à DA et DSR (tests de non-régression) | Silex | avant 3.5 | à faire (R10 déjà conforme) |
 | R6 à R8, R11 | Liens, réseau, images, rechargement de configuration : version Silex au bureau | Silex | étape 6 | plus tard |
 
-## 8. Ce que l'on attend de Silex (étapes 2, 3, 6, 7) — et de Quartz
+## 8. Ce que l'on attend d'Obsidienne (le coffre)
+
+Dépôt créé, aucun commit au 2026-12-11. Conception proposée :
+[`design/coffre-de-mots-de-passe.md`](design/coffre-de-mots-de-passe.md).
+
+| N° | Exigence | Demandée par | Jalon | État réel |
+|---|---|---|---|---|
+| O-P | Principes **décidés** : aucune application ne lit le coffre ; remplissage accordé dans la couche système ; secret remis **une fois**, lié à l'identité de l'application ou à l'origine ; clé issue de la session, **effacée au verrouillage** ; nouvelle saisie du mot de passe pour révéler, copier, exporter ; presse-papiers coupé par défaut | Silex (contrôleur, sur la demande du propriétaire, 2026-12-11) | dès O.1 | décidé |
+| O-1 | Cœur sur l'hôte (`no_std` + `alloc`, sans `unsafe`, Miri, fuzzing) : `obsidienne-format`, `-crypto`, `-core` (automate) | Silex | O.1 (proposé) | à faire |
+| O-2 | Imports hostiles dans `vault-parse` sans capacité (KDBX 4, Bitwarden, CSV ; aucun déclencheur importé), exports chiffrés, générateur (rejet uniforme), TOTP (RFC 6238) | Silex | O.2 (proposé) | à faire |
+| O-3 | Primitives auditées seulement, listées dans `docs/dependencies.md` ; **une** bibliothèque Ed25519 pour tout Silex (agent SSH) | Silex (CE, É7 7.7) | O.1, O.5 | à faire |
+| O-4 | Règle de versions d'Obsidienne (O.N → 0.(N+1).0, comme les dépôts frères) à confirmer à la création | Silex | création | à faire |
+
+## 9. Ce que l'on attend de Silex (étapes 2, 3, 6, 7) — et de Quartz
 
 Quartz, le projet des pilotes, n'existe pas encore : les exigences
 qui lui reviendront sont écrites ici avec le jalon de l'étape 2.
@@ -155,7 +184,10 @@ qui lui reviendront sont écrites ici avec le jalon de l'étape 2.
 | N° | Exigence (résumé) | Demandée par | Jalon | État réel |
 |---|---|---|---|---|
 | A6 | Débit de `virtio-blk` mesuré ; disque de données ≥ 32 Gio (`xtask disk`) | Pyrite | étape 2 (Quartz) ; 3.2 | à faire |
-| J | Anneau `silex-ring` en mémoire partagée + `Notification` | Jaspe | 2.7 (Quartz) | à faire |
+| J | Anneau `silex-ring` en mémoire partagée + `Notification` | Jaspe | **2.3** (avancé de 2.7 le 2026-12-11) (Quartz) | à faire |
+| K-A1, K-A2, K-A4 | Seuils du placement des pilotes : mode « pilote seul », mesures publiées ; **anneaux et lots dès `silex-proto-block` 1.0** (`open_rings`) | Silex (pilotes hors du noyau : propriétaire ; anneaux : contrôleur) | 2.3, 2.4, 2.7 (Quartz) | décidé ; à faire |
+| K-A3 | Aléatoire 4 Kio QD32 de bout en bout ≥ 70 % du pilote seul, ≤ 3 µs par E/S | idem | étape 3 (3.4) | décidé ; à faire |
+| K-A5 | TCP sur `virtio-net` ≥ 1 Gb/s et ≤ 1 cœur ; `silex-proto-net` avec anneaux et lots dès 1.0 | idem | 7.1, 7.2 | décidé ; à faire |
 | — | `silex-spawn` et `rt` minimal dès 2.3 ; 3.1 les complète | étape 2 (Quartz) | 2.3, 3.1 | décidé (Q5) ; à faire |
 | A3, A8, A13 | `silex-spawn` accepte `PT_TLS` ; crates de `rt` utilisables par `std` ; lancement < 5 ms | Pyrite | 3.1 | à faire |
 | A4 | Héritage de l'espace de noms dans le bloc de démarrage | Pyrite | 3.1 (format) ; 3.7 (interpréteur) | à faire |
@@ -168,50 +200,75 @@ qui lui reviendront sont écrites ici avec le jalon de l'étape 2.
 | A12 | Quotas d'objets pour ≈ 200 fils et ≈ 50 processus par session | Pyrite | 3.6 | à faire |
 | J | `rt::pool`, `permd` (`screen-capture`, `clipboard-read`), `silex-l10n` | Jaspe | étape 3 | à faire |
 | X5, X6 | L'interpréteur obtient le binaire d'une application par `geode-store` ; `locale` charge ses catalogues par `geode-store` | Géode | 3.7 | à faire |
-| U | `accountd`, `sessiond`, connexion en console, séquence d'attention, Argon2id ; chiffrement par utilisateur (avec Ardoise) | exigence 4 du propriétaire | 3.8, 3.9 | décidé ; prévu, pas de plan |
+| U | `accountd`, `sessiond`, connexion en console, séquence d'attention, Argon2id ; chiffrement par utilisateur (avec Ardoise) | exigence 4 du propriétaire | 3.8, 3.9 | décidé ; **plans proposés** (`plans/etape-3/jalon-3.8-…`, `jalon-3.9-…`, 0.10.1) |
+| O-S1 | Clé de service du coffre (`AccountService::service_key`) remise à la connexion et au déverrouillage ; 48 octets de génération du coffre ; tickets de réauthentification (`AccountReauth`) ; domaine `org.silex.vault` par uid ; services `secret` sans vidage mémoire | Obsidienne (O.3) | 3.8, 3.9 | proposé dans les plans 3.8 et 3.9 |
+| GM-S1 | `silex-proto-update` 1.0 (`SysUpdate` : `check`, `stage`, `apply` sur ticket d'approbation, `confirm_boot`, `status`) ; capacité de partition ESP de `blocksvc` réservée à `geode-sysupdate` ; `init` confirme le démarrage ; service `power` (redémarrage) | Géode (G.12 proposé) | 3.2, 3.8, étape 3 | décidé (principe) ; à faire |
 | X5 | `session` obtient le binaire d'une application par `geode-store` | Géode | 6.4 | à faire |
 | U | Connexion graphique, verrouillage, bascule, approbations d'administration | exigence 4 | 6.5 | décidé ; prévu |
 | X10, X11 | Invite d'installation et de mise à jour ; page Applications des Réglages | Géode | **6.6** (6.5 avant le 2026-12-11) | à faire |
 | J | Compositeur, `session`, `desktop`, `picker`, protocoles `silex-proto-window`, `-notify`, `-netpolicy`, `-perm` ; réservations d'effets (`alpha_mode`, `set_material`) dès 6.2 | Jaspe | étape 6 | à faire |
 | X12 | `connect tcp 443 hosts(<dépôt>)`, débit, client HTTP/1.1 minimal | Géode | 7.3 à 7.5 | à faire |
+| GM-S2 | **Pile TLS** cliente auditée (TLS 1.3), partagée par Géode et les applications autorisées ; choix ouvert (É7 §13 bis) | Géode (GM-2) | 7.5 | décidé (TLS obligatoire) ; pile à choisir |
+| O-S2 | `vault-ui`, `silex-proto-fill` 1.0, surfaces non capturables, presse-papiers sensible | Obsidienne (O.4) | 6.6 | décidé (principe) ; à faire |
+| O-S3 | Client SSH qui signe par l'agent de `vaultd` (`vault:ssh-sign`) | Obsidienne (O.5) | 7.7 | décidé ; à faire |
 | V18 | `sshd` ne crée pas lui-même la session (`accountd`, puis `sessiond`) | P1 | 7.8 | à faire |
 
 ## Incohérences encore ouvertes
 
-1. **Galet en retard sur Basalte** : Galet 0.1.2 épingle la révision de
-   Basalte 0.5.16, Basalte est à 0.5.24 ; vérifié le 2026-12-11 : aucun
-   des huit commits de Basalte depuis la révision épinglée (`f99f31e`) ne
-   touche les crates du protocole (`lib/boot-info`, `lib/paging`,
-   `lib/elf`, `lib/arch`, `lib/tsc`) — l'écart est de version, pas de
-   contrat, mais aucun test croisé ne le garantit.
-2. **N14 contre E2** : affinité **par processus** (N14) et **par fil**
-   (E2), toutes deux au jalon 1.8 ; à trancher dans le plan 1.8.
-3. **X1** : Basalte projette, scellé, le texte d'`init` dans des enfants ;
-   le cas exact de X1 (mémoire remplie par un processus, scellée,
-   transférée, projetée en exécution par un autre) n'a aucun scénario.
-4. **Versions citées par les frères** : Géode (X3 à X13) et Pyrite (A4,
-   A11, A12) citent encore des versions du dépôt unique
-   (« 3.4 (0.18.0) »…) et l'ancien ordre de l'étape 3 (shell 3.6,
-   `permd` 3.7) ; depuis le 2026-12-11, `permd` est 3.6 et l'interpréteur
-   3.7, et les jalons font foi. Pyrite écrit encore « silexfs » (A5).
-5. **Création des domaines d'`appdata`** : Géode (§5.1, §5.2, X4) les fait
-   créer par `geoded` à l'installation ; décidé le 2026-12-11 : par
-   `permd`, à la première exécution, par utilisateur.
-6. **Ardoise** : sa conception ne réserve que la clé `u32` par domaine ;
-   la forme de l'identité (utilisateur ‖ application) et la réservation
-   du format v2 (AR-v2) restent à écrire avant le jalon 3.4 de Silex.
-7. **Service `fs`** : le README d'Ardoise livre « le service `fs` »
-   (A.4, A.5) ; l'étape 3 garde « l'intégration : service `fs` ». Lecture
-   tranchée au versement de l'étape 3 (code dans Ardoise, intégration
-   dans Silex), à confirmer par le propriétaire.
-8. **Macros procédurales** (V11) : la conception d'ensemble (4.5) et
-   Pyrite gardent `rt::dl` dans le processus du compilateur ; l'exigence
-   A-V11 n'est pas encore dans les exigences de Pyrite.
-9. **Numérotation de Silex** : la règle « jalon 3.N → 0.(15+N).0 »
-   suppose que la version de Silex atteigne 0.16.0 à 3.1 ; les commits de
-   documents avancent aussi les mineures (0.9.1 aujourd'hui) : il reste
-   six mineures avant que les deux numérotations ne se heurtent (question
-   Q11 de l'étape 3, ouverte).
-10. **Jaspe et le découpage** : le README de Jaspe nomme encore quatre
-    projets (Silex, Basalte, Pyrite, Jaspe), sans Galet, Géode ni
-    Ardoise.
+Relues une à une le 2026-12-11 (0.10.2) à la tête committée de chaque
+dépôt ; les numéros de 0.9.1 sont gardés.
+
+1. **Galet en retard sur Basalte** — *ouverte.* Galet 0.1.2 épingle la
+   révision de Basalte 0.5.16 (`f99f31e`), Basalte est à 0.5.26 ; aucun
+   des dix commits depuis ne touche les crates du protocole
+   (`lib/boot-info`, `lib/paging`, `lib/elf`, `lib/arch`, `lib/tsc`) —
+   l'écart est de version, pas de contrat, mais aucun test croisé ne le
+   garantit.
+2. **N14 contre E2** — *ouverte* : affinité **par processus** (N14) et
+   **par fil** (E2), toutes deux au jalon 1.8 ; à trancher dans le plan
+   1.8.
+3. **X1** — *ouverte* : le cas exact de X1 (mémoire remplie par un
+   processus, scellée, transférée, projetée en exécution par un autre)
+   n'a toujours aucun scénario dans Basalte.
+4. **Versions citées par les frères** — *ouverte, mais allégée* : Géode
+   (X3 à X13 : « jalon 3.4 (0.18.0) », « 3.1 (0.15.0) »…) et Pyrite (A4,
+   A11, A12) citent des versions et l'ancien ordre de l'étape 3 ; depuis
+   le 2026-12-11, la version de Silex est découplée des jalons (CE §5,
+   table de correspondance) : seuls les **numéros de jalon** font foi, et
+   les versions citées se lisent par la table. Reste à corriger dans
+   Géode et Pyrite l'ordre (`permd` 3.6, interpréteur 3.7) ; Pyrite écrit
+   encore « silexfs » (A5).
+5. **Création des domaines d'`appdata`** — *ouverte* : Géode (§5.1,
+   §5.2, X4, tête `e788f0d`) les fait encore créer par `geoded` à
+   l'installation ; décidé : par `permd`, à la première exécution, par
+   utilisateur.
+6. **Ardoise et les réservations** — *ouverte* : à la tête committée
+   (`406d598`), la conception ne réserve que la clé `u32` par domaine ;
+   le format v2 avec §5.13 (bit `ENCRYPTION`, drapeau, nonce, identité
+   (utilisateur, application), étendue de 48 octets) existe dans l'arbre
+   de travail d'Ardoise, non committé. Se ferme au commit d'Ardoise.
+7. **Service `fs`** — **fermée** : code dans Ardoise, intégration dans
+   Silex, confirmé par le contrôleur le 2026-12-11.
+8. **Macros procédurales** (V11) — *ouverte* : l'exigence A-V11 n'est
+   toujours pas dans les exigences de Pyrite (tête `8c4ff43` inchangée).
+9. **Numérotation de Silex** — **fermée** : version découplée des jalons
+   (décision du contrôleur, CE §5) ; Q11 des étapes 2 et 3 close.
+10. **Jaspe et le découpage** — *ouverte* : le README de Jaspe (tête
+    `8363ac9`) nomme encore quatre projets (Silex, Basalte, Pyrite,
+    Jaspe), sans Galet, Géode, Ardoise ni Obsidienne — alors qu'il décrit
+    désormais le sous-ensemble pour Galet.
+11. **Noms de fichiers chiffrés** — *nouvelle* : la conception des
+    comptes (§7) chiffre les noms ; le §5.13 d'Ardoise en préparation les
+    laisse en clair. Question Q-3.9-1 du plan 3.9 (AR-Q391).
+12. **Mise à jour du système chez Géode** — *nouvelle* : Géode §1.4 la
+    range en non-objectif et Q3 la renvoie « après l'étape 7 » ; décidé
+    le 2026-12-11 : par Géode, dès l'étape 3 par clé USB (GM-1).
+13. **Ramasse-miettes de Géode** — *nouvelle* : D14 ne marque pas les
+    cristaux d'une instance en cours d'exécution (GÉ-D14).
+14. **Galet qui écrit** — *nouvelle* : Galet n'écrit rien sur le disque
+    aujourd'hui ; le comptage des essais exige qu'il décrémente le bloc de
+    contrôle avant de lancer (GA-B2, tranché au versement : seule
+    écriture permise).
+15. **TLS** — *nouvelle* : Géode Q2 (TLS pour le transport) est ouverte
+    et l'étape 7 le rangeait en non-objectif ; décidé obligatoire pour
+    Géode, non-objectif corrigé dans É7, pile à choisir (É7 §13 bis).

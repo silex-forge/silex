@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.10.1</span>
+      <span class="version">0.10.2</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -40,6 +40,8 @@
         <li><a href="admin.html#quotas">Quotas</a></li>
         <li><a href="admin.html#chiffrement">Chiffrement</a></li>
         <li><a href="admin.html#applications">Applications</a></li>
+        <li><a href="admin.html#maj-systeme">Mise à jour du système</a></li>
+        <li><a href="admin.html#coffre">Coffre de mots de passe</a></li>
         <li><a href="admin.html#versions">Versions des projets</a></li>
       </ol>
     </details>
@@ -68,7 +70,7 @@
         <p>Les protections déjà appliquées par le noyau (isolation des espaces d'adressage, droits décroissants des capacités, SMEP, SMAP, UMIP, parades aux attaques par exécution spéculative) et ce qui manque encore sont tenus à jour dans le manuel de Basalte, section « Sécurité : état réel » du guide de l'administrateur. Au-dessus du noyau, rien n'existe encore : pas de pilote, pas de service, pas d'utilisateur.</p>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étape 2)</p>
-          <p>Les pilotes tournent en espace utilisateur ; un pilote qui meurt est arrêté côté matériel puis relancé sans que ses clients perdent une donnée engagée. Quand la machine a une unité IOMMU, chaque périphérique ne peut écrire en mémoire que dans la part qui lui est donnée (jalon 2.5, adopté le 11 décembre 2026) ; sans unité IOMMU, la limite est affichée.</p>
+          <p>Les pilotes tournent en espace utilisateur — <strong>tous</strong>, décidé par le propriétaire le 11 décembre 2026 après examen du coût (environ 5,5 µs par petite lecture synchrone, rattrapés par des anneaux partagés et des lots exigés dès la conception des pilotes de disque et de réseau) ; six seuils mesurés (K-A1 à K-A6) sont suivis à chaque jalon. Un pilote qui meurt est arrêté côté matériel puis relancé sans que ses clients perdent une donnée engagée. Quand la machine a une unité IOMMU, chaque périphérique ne peut écrire en mémoire que dans la part qui lui est donnée (jalon 2.5, adopté le 11 décembre 2026) ; sans unité IOMMU, la limite est affichée.</p>
         </aside>
         <p>Règle décidée le 11 décembre 2026 (principe P1 de la conception d'ensemble) : tout ce qui n'est pas le noyau Basalte s'exécute en espace utilisateur, confiné, avec des capacités nommées et un quota. Le noyau ne garde qu'une liste fermée de fonctions ; le chargeur Galet, qui s'exécute avant lui, est la seule exception, bornée (256 Kio, aucune donnée lue en plus du noyau et de son image). Les écarts connus (DMA sans IOMMU, console à scinder, arrêt de la machine, mise à jour du système, aléa sans <code>RDRAND</code>) sont inscrits avec le jalon qui les corrige.</p>
       </section>
@@ -77,7 +79,7 @@
         <h2 id="services-titre">Services du système</h2>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étapes 1.7, 2 et 3)</p>
-          <p><code>init</code> lance les services d'après un manifeste : chaque service reçoit exactement les capacités qui y sont écrites, avec une politique de relance. Les services prévus sont, entre autres, le gestionnaire de périphériques et les pilotes (étape 2), le service de fichiers, le gardien des autorisations, le service de langue, les comptes (<code>accountd</code>) et les sessions (<code>sessiond</code>) (étape 3), les services d'arrêt (<code>power</code>) et de mise à jour du système (<code>sysupdate</code>, proposés), le compositeur et la session (étape 6), la pile réseau et le pare-feu (étape 7).</p>
+          <p><code>init</code> lance les services d'après un manifeste : chaque service reçoit exactement les capacités qui y sont écrites, avec une politique de relance. Les services prévus sont, entre autres, le gestionnaire de périphériques et les pilotes (étape 2), le service de fichiers, le gardien des autorisations, le service de langue, les comptes (<code>accountd</code>) et les sessions (<code>sessiond</code>) (étape 3), les services d'arrêt (<code>power</code>, proposé) et de mise à jour du système (<code>geode-sysupdate</code>, de Géode, décidé), le coffre de mots de passe (<code>vaultd</code>, un par session, d'Obsidienne), le compositeur et la session (étape 6), la pile réseau et le pare-feu (étape 7).</p>
         </aside>
       </section>
 
@@ -103,7 +105,7 @@
         <h2 id="chiffrement-titre">Chiffrement</h2>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (jalon 3.9, format v2 d'Ardoise)</p>
-          <p>Les fichiers de chaque personne (contenu et noms) sont chiffrés et authentifiés sous une clé qui lui est propre, ouverte par son mot de passe ; les clés dérivées ne sont jamais écrites sur le disque et sont retirées à la déconnexion. Un disque volé ne livre rien, et un bloc modifié hors ligne est refusé. Les fichiers du système ne sont pas chiffrés : leur intégrité viendra des empreintes de Géode et d'un démarrage vérifié. Tant que le démarrage n'est ni vérifié ni mesuré, une clé n'est jamais scellée au TPM et le risque d'une machine trafiquée en votre absence est affiché.</p>
+          <p>Les fichiers de chaque personne (contenu ; les noms, selon une question encore ouverte du plan 3.9) sont chiffrés et authentifiés sous une clé qui lui est propre, ouverte par son mot de passe ; les clés dérivées ne sont jamais écrites sur le disque et sont retirées à la déconnexion. Un disque volé ne livre rien, et un bloc modifié hors ligne est refusé. Les fichiers du système ne sont pas chiffrés : leur intégrité viendra des empreintes de Géode et d'un démarrage vérifié. Tant que le démarrage n'est ni vérifié ni mesuré, une clé n'est jamais scellée au TPM et le risque d'une machine trafiquée en votre absence est affiché.</p>
         </aside>
       </section>
 
@@ -112,6 +114,25 @@
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (Géode)</p>
           <p>Les applications s'installent depuis un dépôt par le client de Géode. Chaque paquet est signé, chaque fichier désigné par l'empreinte de son contenu et vérifié avant d'être exécuté ; ce qu'une application déclare vouloir est montré avant l'installation, et une mise à jour qui demande davantage redemande l'accord. Le retour à la version précédente est toujours possible. Les signatures sont pour l'instant en Ed25519 seul, derrière une interface prévue pour y ajouter une signature post-quantique (SLH-DSA) dès qu'une implantation Rust auditée existera.</p>
+        </aside>
+      </section>
+
+      <section id="maj-systeme" aria-labelledby="maj-systeme-titre">
+        <h2 id="maj-systeme-titre">Mise à jour du système</h2>
+        <p>Aujourd'hui, rien ne met le système à jour. Ce qui suit est décidé le 11 décembre 2026 (principes) ; le détail est proposé au projet Géode.</p>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (Géode et Galet ; dès l'étape 3, par clé USB ; en ligne à l'étape 7)</p>
+          <p>Le service <code>geode-sysupdate</code>, seul à pouvoir écrire sur la partition EFI, installe un <strong>ensemble système</strong> signé (noyau, image de démarrage et liste des services) dans l'emplacement inactif d'une paire A/B, écrite dans des fichiers préalloués à l'installation (Silex n'écrit pas la FAT). Un bloc de contrôle à deux copies dit quel emplacement essayer et combien d'essais restent ; Galet le lit et décrémente le compteur avant de lancer. Quand <code>fs</code>, <code>sessiond</code> et les services essentiels sont prêts dans les 60 secondes, <code>init</code> confirme le démarrage ; sans confirmation, au troisième essai raté, Galet revient à l'autre emplacement. La version minimale acceptée n'est relevée qu'à la confirmation (anti-retour).</p>
+          <p>Chaque mise à jour demande une approbation d'administrateur liée à l'ensemble et à sa version ; une politique facultative applique sans demander les mises à jour de sécurité du canal stable. Limite affichée : sans TPM ni démarrage mesuré, quelqu'un qui démarre un autre système peut remettre un ancien bloc de contrôle.</p>
+          <p>En ligne, les téléchargements de Géode passent obligatoirement par TLS (confidentialité) ; leur authenticité vient des signatures (TUF). La pile TLS reste à choisir parmi les piles auditées.</p>
+        </aside>
+      </section>
+
+      <section id="coffre" aria-labelledby="coffre-titre">
+        <h2 id="coffre-titre">Coffre de mots de passe</h2>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (Obsidienne)</p>
+          <p>Le service <code>vaultd</code>, un par session, enfant de <code>sessiond</code>, garde le coffre de la personne dans son domaine <code>org.silex.vault</code>, chiffré deux fois (par <code>fs</code> sous la clé de l'utilisateur, puis par <code>vaultd</code>, une clé par entrée). Il n'a ni réseau, ni écran, ni autre fichier ; les imports (KDBX 4, Bitwarden, CSV) sont analysés dans un processus sans aucune capacité. Sa clé vient de la session (remise par <code>accountd</code> à la connexion et à chaque déverrouillage) et est effacée au verrouillage. Une application ne reçoit que la ressource <code>vault:fill</code> : demander un remplissage, jamais lire. Un compteur de génération gardé par <code>accountd</code> refuse un coffre remplacé par une copie plus ancienne. Aucun vidage mémoire n'est jamais écrit pour <code>vaultd</code> ni pour <code>accountd</code>.</p>
         </aside>
       </section>
 

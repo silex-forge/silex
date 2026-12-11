@@ -58,8 +58,15 @@ deux s'opposent, la première l'emporte et la décision le dit.
 | 6 | [`2026-12-07-silex-etape-6-bureau.md`](2026-12-07-silex-etape-6-bureau.md) — compositeur, protocole des fenêtres, boîte à outils, session, bureau, autorisations graphiques, pare-feu (interface), fichiers, terminal | on démarre sur le bureau | 0.37.0 – 0.45.0 |
 | 7 | [`2026-12-07-silex-etape-7-reseau-parefeu.md`](2026-12-07-silex-etape-7-reseau-parefeu.md) — `virtio-net`, pile `smoltcp`, prises par capacités, pare-feu, DNS, SSH | on se connecte en SSH depuis l'hôte | 0.46.0 – 0.53.0 |
 
-Le jalon N.M donne une version mineure qui suit la précédente sans trou
-(l'étape 1 finit à 0.8.0).
+~~Le jalon N.M donne une version mineure qui suit la précédente sans trou
+(l'étape 1 finit à 0.8.0).~~ Remplacé le 2026-12-11 (décision du
+contrôleur) : la version de Silex est **découplée des jalons** ; la
+colonne « Versions » n'est plus qu'un repère (table de correspondance :
+[conception d'ensemble](2026-12-07-silex-os-design.md) §5). Dossiers de
+l'après-midi du 2026-12-11 : [placement des pilotes](placement-des-pilotes.md),
+[coffre de mots de passe](coffre-de-mots-de-passe.md), [Géode : mise à
+jour et magasin](geode-mise-a-jour-et-magasin.md), réunis par la
+[synthèse](exigences-2026-12-11b.md).
 
 ## 2. Ordre des étapes : bibliothèque standard, compilateur, bureau
 
@@ -188,6 +195,13 @@ et Silex.
 | Chiffrement authentifié par utilisateur réservé dans le format v2 d'Ardoise (une étiquette de 16 octets par étendue) (décidé le 2026-12-11) | étape 3 (3.4, 3.9) | disque volé illisible ; `fs` compromis limité aux connectés | un lecteur v1 refuse tout volume chiffré |
 | Transparence, flou, micro-effets 3D prévus pour une version future, calculés par le compositeur seul, jamais dans la couche système (décidé le 2026-12-11) | étape 6 ; [`effets-visuels.md`](effets-visuels.md) | exigence du propriétaire ; sécurité du chemin de confiance | tampon de composition de 4 à 8 Mio quand un effet est visible |
 | Signatures Ed25519 seules chez Géode derrière une interface hybride, tant qu'aucune SLH-DSA Rust n'est auditée (écart provisoire assumé, décidé le 2026-12-11) | Géode D16 | pas de cryptographie non auditée | risque quantique de long terme non couvert d'ici là |
+| **Pilotes hors du noyau** : P1 vaut pour tous les pilotes, liste fermée inchangée, écran de panique seulement proposé — **décidé par le propriétaire** le 2026-12-11 (« ok pilotes hors du noyau ») ; seuils K-A1 à K-A6 comme critères de mesure des jalons | CE §2 ; É2 §16 ; [`placement-des-pilotes.md`](placement-des-pilotes.md) | sécurité : rayon d'un pilote compromis borné, relance, base de confiance petite | ≈ 5,5 µs de traversées par petite lecture synchrone (interruption estimée) ; rattrapé par chemins rapides, réversible dans le sens « rapprocher » |
+| Anneaux partagés et lots **dès la conception** des pilotes de stockage (`silex-proto-block` 1.0, 2.3) et de réseau (`silex-proto-net` 1.0, 7.1) (décidé par le contrôleur le 2026-12-11) | É2 §9.2 ; plan 2.3 ; É7 §11 | 1 M d'E/S/s : ≈ 0,17 cœur de traversées au lieu de ≈ 5,5 (estimé) | une méthode et un format d'entrée de plus dès 1.0 ; `silex-ring` avance à 2.3 |
+| Coffre de mots de passe `vaultd` : aucune application ne lit le coffre, remplissage accordé dans la couche système, secret remis une fois et lié à l'identité ou à l'origine, clé issue de la session effacée au verrouillage, mot de passe redemandé pour révéler, copier, exporter, presse-papiers coupé par défaut, agent SSH en 7.7 ; projet **Obsidienne** (décidé par le contrôleur le 2026-12-11) | É6 §5.7–5.9 ; [`coffre-de-mots-de-passe.md`](coffre-de-mots-de-passe.md) | sécurité : une application compromise n'obtient que les secrets liés à elle, avec l'accord de l'utilisateur | une application à qui l'on remplit un secret le connaît (limite écrite) ; un dépôt de plus |
+| **Géode met à jour le système** : A/B sur l'ESP en fichiers préalloués, bloc de contrôle à essais lu par Galet, confirmation par `init`, retour automatique, anti-retour ; dès l'étape 3 par clé USB ; magasin complété (décidé par le contrôleur le 2026-12-11) | CE §2 (V15) ; É3 §19 ; [`geode-mise-a-jour-et-magasin.md`](geode-mise-a-jour-et-magasin.md) | sans elle, aucun correctif de sécurité n'atteint le noyau | un bogue du bloc de contrôle rend la machine indémarrable : preuve sur l'hôte avec coupure à chaque octet |
+| **TLS obligatoire** pour les téléchargements de Géode ; pile auditée à choisir (question ouverte) (décidé par le contrôleur le 2026-12-11) | É7 §2, §13 bis | vie privée : sans TLS, chaque application installée se lit sur le réseau | une pile TLS dans la base de confiance de Géode |
+| **Version de Silex découplée des jalons** ; un jalon se désigne par son numéro ; table de correspondance des anciens numéros (décidé par le contrôleur le 2026-12-11) | CE §5 | un dépôt d'assemblage versionne chaque commit ; l'ancienne règle aurait heurté les mineures avant 3.1 | renvois des dépôts frères à lire par la table |
+| Service `fs` : **code dans Ardoise** (format et cœur, A.4, A.5), **intégration dans Silex** (service, manifeste, scénarios, `blocksvc`) (confirmé par le contrôleur le 2026-12-11) | étape 3 (3.2 à 3.4, 3.9) | un dépôt par sujet ; Ardoise fait foi pour le format | deux dépôts touchent `fs` |
 
 ## 5. Règle transversale : multi-fil partout où c'est possible
 
@@ -301,7 +315,7 @@ plusieurs Gio par processus, à vérifier au jalon 1.5.
 
 - **Rien n'est poussé sur GitHub avant que le bureau fonctionne** (fin du
   jalon 6.9, numéroté 6.8 avant le 2026-12-11). Jusque-là, chaque jalon et chaque commit donnent une
-  **version locale** : version SemVer dans tous les manifestes, entrée du
+  **version locale** : version SemVer dans tous les manifestes (sans lien avec le numéro de jalon depuis le 2026-12-11, CE §5), entrée du
   CHANGELOG, manuel à jour, et la **porte de qualité est locale** :
   `cargo xtask check` vert depuis la racine (formatage, clippy, tests
   hôte, Miri, scénarios QEMU). Pas de poussée, d'étiquette publiée, de
