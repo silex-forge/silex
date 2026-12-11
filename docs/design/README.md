@@ -12,7 +12,13 @@ Charte visuelle : dépôt Jaspe, `design/charte.md`
 > des renvois) ; la charte du bureau et les jetons sont dans le dépôt
 > Jaspe (https://github.com/yrbane/jaspe, `design/`). Les colonnes
 > « Versions » ci-dessous datent du dépôt unique : les jalons (N.M) sont
-> le repère commun, chaque projet a sa propre version.
+> le repère commun, chaque projet a sa propre version. Les ajouts au
+> noyau (§ 7, N1 à N19) sont suivis avec les autres attentes dans
+> [`../exigences-entre-projets.md`](../exigences-entre-projets.md) ; les
+> plans de l'étape 2 sont dans
+> [`../plans/etape-2/`](../plans/etape-2/00-decoupage.md), avec
+> [`etape-2-ecarts-noyau.md`](etape-2-ecarts-noyau.md) et
+> [`etape-2-questions.md`](etape-2-questions.md).
 
 Ces documents précisent les étapes qui suivent le noyau, assez pour
 qu'on en tire les plans des jalons sans revenir demander une décision.

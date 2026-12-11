@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.0 — 2026-12-11 · « L'étape 2 en jalons, les projets en regard »
+
+- **Plans proposés de l'étape 2** versés dans `docs/plans/etape-2/` :
+  découpage en jalons (`00-decoupage.md`) et un plan par jalon, 2.1 (MCFG,
+  bus PCI, `devmgr`) à 2.7 (`virtio-input`, démonstration de fin
+  d'étape), dont un jalon IOMMU (2.5) proposé, à décider (Q1). Écrits le
+  2026-12-09 avant le découpage, relus : statut « proposition », crates du
+  noyau renommées `basalte-*`, crates propres à l'étape gardées en
+  `silex-*`, liens refaits, et un encadré qui dit où se fait quoi (ce qui
+  touche le noyau, `init` ou le banc `xtask` se fait dans Basalte).
+- **Écarts que les pilotes exigent du noyau** (E1 à E10) :
+  `docs/design/etape-2-ecarts-noyau.md`, avec l'ordre recommandé (1.7 :
+  E4, E6, E7 ; 1.8 : E2, E9, vérifier E8 ; 2.5 : E1 ; 3.1 : E3).
+- **Questions ouvertes de l'étape 2** (Q1 à Q19, recommandation pour
+  chacune) : `docs/design/etape-2-questions.md` ; Q11 (numérotation)
+  signalée en partie dépassée par le découpage.
+- **`docs/exigences-entre-projets.md`** nouveau : ce que chaque projet
+  attend des autres (N1 à N19, E1 à E10, exigences A de Pyrite,
+  interfaces X de Géode, attentes de Jaspe), avec le jalon où chaque
+  exigence doit exister, son état au 2026-12-11, et quatre incohérences
+  relevées entre les sources.
+- Renvois ajoutés depuis le README, `docs/README.md`, l'index des
+  spécifications et la conception de l'étape 6 ; manuel à 0.7.0.
+
 ## 0.6.0 — 2026-12-11 · « Silex devient l'assemblage »
 
 Rupture : ce dépôt ne contient plus de code. Depuis le 2026-12-09, Silex est

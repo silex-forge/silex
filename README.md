@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.6.0 — Silex devient l'assemblage.** Ce dépôt ne contient plus
+**État : 0.7.0 — étape 2 découpée en jalons, exigences entre projets rassemblées.** Ce dépôt ne contient plus
 de code. Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -18,7 +18,7 @@ image complète à partir des autres.
 
 | Projet | Rôle | Dépôt | État au 2026-12-11 |
 |---|---|---|---|
-| **Silex** | L'assemblage : conception d'ensemble, feuille de route, étapes 2, 3, 6 (côté système) et 7, manuel du système, image complète (à venir) | `yrbane/silex` (ce dépôt) | 0.6.0 : documents seulement. |
+| **Silex** | L'assemblage : conception d'ensemble, feuille de route, étapes 2, 3, 6 (côté système) et 7, manuel du système, image complète (à venir) | `yrbane/silex` (ce dépôt) | 0.7.0 : documents seulement ; plans proposés des jalons de l'étape 2, exigences entre projets. |
 | **Basalte** | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; protocole de démarrage ; banc de test QEMU | [`yrbane/basalte`](https://github.com/yrbane/basalte) | 0.5.18 : jalons 1.1 à 1.5 clos ; jalon 1.6 (messages) en cours ; 1.7 (`init`) et 1.8 (plusieurs cœurs) à faire. |
 | **Galet** | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`yrbane/galet`](https://github.com/yrbane/galet) | 0.1.1 : menu, chaînage et chargement de Basalte fonctionnent sous QEMU (22 scénarios) ; suit Basalte 0.5.16 (dépendance git épinglée). |
 | **Jaspe** | La boîte à outils graphique, rendue sur le processeur, et le système de design (charte, jetons, polices, icônes) | [`yrbane/jaspe`](https://github.com/yrbane/jaspe) | 0.21.1 : crates pures (`no_std` + `alloc`, sans `unsafe`) testées sur l'hôte : géométrie, rastériseur, SVG, icônes, thème, texte, mise en page, arbre de widgets, premiers widgets. Rien ne s'affiche encore sur Silex. |
@@ -34,7 +34,7 @@ ne sera publié de nouveau que lorsque le bureau fonctionnera.
 | Étape | Sujet | Ce qui le prouve | Projet |
 |---|---|---|---|
 | 1 | Noyau et chargeur | un `init` de test éprouve le noyau sous QEMU | Basalte, Galet — **en cours** (jalon 1.6) |
-| 2 | Pilotes : bus PCI, virtio (disque, écran, clavier, tablette), gestionnaire de périphériques | une image à l'écran, clavier et tablette lus, disque lu et écrit | Silex — conçue, pas commencée |
+| 2 | Pilotes : bus PCI, virtio (disque, écran, clavier, tablette), gestionnaire de périphériques | une image à l'écran, clavier et tablette lus, disque lu et écrit | Silex — conçue, jalons 2.1 à 2.7 proposés, pas commencée |
 | 3 | Fichiers, console, terminal et shell, autorisations et quotas en forme texte | un shell lit et écrit des fichiers | Silex — conçue, pas commencée |
 | 4 | Bibliothèque standard de Rust | un programme Rust ordinaire tourne sur Silex | Pyrite — conçue, planifiée |
 | 5 | Compilateur Rust sur Silex | **Silex construit Silex** | Pyrite — conçue, planifiée |
@@ -79,7 +79,11 @@ Les attentes de chaque projet envers les autres sont écrites dans leurs
 dépôts : Pyrite, `docs/exigences-amont.md` ; Géode,
 `docs/design/conception.md` section 7 (X1 à X14) ; Jaspe,
 `docs/architecture.md` sections 7 et 11 ; et, pour le noyau,
-[`docs/design/README.md`](docs/design/README.md) section 7 (N1 à N19).
+[`docs/design/README.md`](docs/design/README.md) section 7 (N1 à N19) et
+[`docs/design/etape-2-ecarts-noyau.md`](docs/design/etape-2-ecarts-noyau.md)
+(E1 à E10). Elles sont rassemblées, avec le jalon où chacune doit
+exister, dans
+[`docs/exigences-entre-projets.md`](docs/exigences-entre-projets.md).
 
 ## Ce que contient ce dépôt
 

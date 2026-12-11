@@ -23,7 +23,8 @@ refait pas et ne fixe aucune valeur visuelle)
 > les jetons sont dans son dossier `design/`. L'installation des
 > applications (paquets, signatures, dépôt) est le projet **Géode**
 > (https://github.com/yrbane/geode). Les étapes 4 et 5 sont décrites
-> dans le dépôt Pyrite.
+> dans le dépôt Pyrite. Ce qu'ils attendent les uns des autres :
+> [`../exigences-entre-projets.md`](../exigences-entre-projets.md).
 
 Ce document s'appuie sur les six objets du noyau, sur les conventions de
 protocole de l'étape 2 (section 7) et sur le cœur des autorisations et des
