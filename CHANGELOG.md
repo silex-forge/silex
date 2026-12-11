@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.10.3 — 2026-12-11 · « Obsidienne 0.1.0 et l'écart cryptographique »
+
+- **Obsidienne inscrite avec son état réel** : 0.1.0 publiée (tête
+  `4b4ab9e`) — conception (modèle de menace V1 à V22, décisions D1 à D27),
+  format v1 spécifié à l'octet, plans O.1 et O.2 détaillés, O.3 à O.7 en
+  une page ; aucun code. README, `docs/README.md`, manuel (accueil) et
+  table d'état des exigences mis à jour ; « en cours de création » retiré.
+- **Exigences d'Obsidienne recopiées** dans `docs/exigences-entre-projets.md`
+  (§8.1), avec destinataire, jalon du destinataire, jalon d'Obsidienne et
+  état vérifié à la tête de chaque dépôt ; **X1 à X14 renommées O-X1 à
+  O-X14**, le préfixe X désignant déjà les interfaces de Géode. Renvois
+  ajoutés dans les sections de Basalte (O-X14), Jaspe (O-X11), Géode
+  (O-X12) et Ardoise (O-X6) ; O-4 (règle de versions) faite.
+- **Jalons du coffre renumérotés** comme chez Obsidienne (O.3 imports et
+  TOTP inséré) : renvois de É3, É6, É7, plans 3.8 et 3.9, synthèse de
+  l'après-midi et exigences décalés d'un cran ; note en tête du dossier du
+  coffre.
+- **Écart assumé sur l'audit des crates cryptographiques** (décision du
+  contrôleur) : `argon2`, `hkdf`, `sha2`, `zeroize`, `subtle` sans audit
+  publié, `chacha20poly1305` audité seulement en 0.3 (NCC Group, 2020) ;
+  acceptées en versions épinglées, vecteurs officiels, vérification
+  croisée contre les implantations de référence, audit exigé avant toute
+  1.0. La règle « crates auditées » de la conception d'ensemble (§4.7,
+  anti-objectifs, résumé) est **reformulée honnêtement** — elle n'était
+  pas tenue ; même correction dans `design/README.md` §8,
+  `comptes-et-connexion.md` §6.1, É3 (`sha2`), É7, découpage de l'étape 3,
+  analyse de rustty, plans 3.8 et 3.9 ; exigence CR-1, index des
+  décisions, manuel du développeur.
+- **Incohérences** : 16 (crates « auditées ») et 18 (jalons du coffre)
+  fermées ; 17 (refus de `rt::random` sans entropie matérielle) et 19
+  (`vault:fill` absent du plan 3.6) nouvelles.
+
 ## 0.10.2 — 2026-12-11 · « Exigences et manuel à jour »
 
 - **`docs/exigences-entre-projets.md`** : état relu à la tête committée de

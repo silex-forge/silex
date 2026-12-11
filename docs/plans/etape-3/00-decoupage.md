@@ -215,7 +215,8 @@ Reprises de B2 (00, « Règles communes ») et adaptées :
    amendée quand un plan tranche autrement ; Ardoise et rustty tiennent
    leur propre manuel.
 9. **Aucune dépendance tierce à l'exécution** sauf `sha2` (RustCrypto,
-   primitive auditée, É3 §13.2 ; état d'audit à vérifier).
+   primitive standardisée, É3 §13.2 ; **aucun audit connu** : écart
+   assumé, CE §4.7 — version épinglée, vecteurs de FIPS 180-4).
 
 ## Mesures (É3 §18) — jalon qui les produit
 

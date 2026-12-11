@@ -35,11 +35,11 @@ Silex, étiquette « clés » et `Locked` dans `fs` < 400, invité < 300.
 | Format v2 d'Ardoise avec les réservations de §5.13 (bit `ENCRYPTION`, drapeau `ENCRYPTED`, nonce d'objet, identité `(utilisateur, application)`, algorithme et version de clé par domaine, étendue de 48 octets) | Ardoise | **non committé** (arbre de travail) ; tête committée `406d598` (0.2.2) sans réservation |
 | Écriture, lots atomiques, quotas (A.2), service `fs` en écriture (A.5, B3.4) | Ardoise, Silex | à faire |
 | `accountd` : `UMK`, `key_install`/`key_drop` appelés (inopérants avant ce jalon) | B3.8 | proposé |
-| Crate AEAD auditée (`chacha20poly1305`, audit NCC Group **à vérifier**) ; `hkdf`, `sha2`, `zeroize` | Silex et Ardoise, `docs/dependencies.md` | à faire |
+| Crate AEAD `chacha20poly1305` (auditée par NCC Group en 2020 sur la série 0.3 seulement) ; `hkdf`, `sha2`, `zeroize` (aucun audit connu) | Silex et Ardoise, `docs/dependencies.md` | à faire ; **écart assumé** (CE §4.7 ; contrôleur, 2026-12-11) : versions épinglées, vecteurs officiels, vérification croisée, audit avant toute 1.0 |
 
 ## Ce que les jalons suivants attendent de ce jalon
 
-- **Obsidienne O.3** : le domaine `org.silex.vault` de l'uid est chiffré
+- **Obsidienne O.4** (O-X6) : le domaine `org.silex.vault` de l'uid est chiffré
   par `fs` sous la clé de domaine de l'utilisateur (première couche) ;
   `vaultd` chiffre en plus chaque entrée sous sa propre hiérarchie
   (`VWK` tirée d'`UMK`, CO §4.1) : `fs` compromis ne lit rien du coffre.
@@ -168,7 +168,7 @@ Tests **d'abord**, sur l'hôte et sous Miri :
 | `fs-locked` | déconnexion d'Alice → une poignée gardée par un service de test rend `Locked` ; reconnexion → le fichier se relit | octets lus sans clé |
 | `fs-keys-restart` | `fs` tué → sessions verrouillées ; déverrouillage → clés réinstallées, fichiers relus | session restée ouverte sans clés |
 | `guest` | invité écrit un fichier, se déconnecte ; l'outil hôte avec toutes les clés de test connues ne le relit pas | fichier lisible |
-| `vault-domain` (préparé pour O.3) | le domaine `org.silex.vault` d'Alice est chiffré par `fs` (vérifié par l'outil hôte) | domaine en clair |
+| `vault-domain` (préparé pour O.4) | le domaine `org.silex.vault` d'Alice est chiffré par `fs` (vérifié par l'outil hôte) | domaine en clair |
 | `fs-encrypt-bench` | K-A3 avec chiffrement : E/S/s et processeur par E/S publiés à côté de K-A3 sans chiffrement | — (mesure) |
 
 ## Ce qui se teste sur l'hôte
@@ -216,7 +216,11 @@ mesures.
 
 ## À vérifier
 
-- Audit de `chacha20poly1305` (NCC Group, 2020) et son usage `no_std`.
+- Usage `no_std` de `chacha20poly1305`. Son audit (NCC Group, février
+  2020) portait sur la série 0.3 et ne couvre pas la version employée
+  (relevé par Obsidienne, D10) : écart assumé, CE §4.7 ; vecteurs de la
+  RFC 8439 et du brouillon XChaCha20 de l'IRTF, vérification croisée
+  contre OpenSSL figée en vecteurs.
 - Débit de XChaCha20-Poly1305 par cœur sous KVM (non mesuré ; PP §1.2
   l'estime de 1,5 à 3 Go/s).
 - Que la tête committée d'Ardoise porte les réservations de §5.13 avant la

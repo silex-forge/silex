@@ -13,6 +13,14 @@
 > format, primitives, jalons O.1 à O.6) garde le statut de **proposition**.
 > Écrit le 2026-12-11, versé dans le dépôt Silex le même jour.
 >
+> **Suite (0.10.3)** : Obsidienne 0.1.0 est publiée (conception, format v1
+> et plans, pas encore de code). Sa conception fait désormais foi pour le
+> coffre et **renumérote les jalons** : O.1 format et cryptographie, O.2
+> moteur, **O.3 imports et TOTP**, O.4 `vaultd` en texte (l'ancien O.3
+> ci-dessous), O.5 bureau (l'ancien O.4), O.6 agent SSH (l'ancien O.5), O.7
+> matériel (l'ancien O.6). Ses exigences sont recopiées dans les exigences
+> entre projets sous les numéros O-X1 à O-X14.
+>
 > Demande d'origine : « Dans la couche user ajouter un
 > gestionnaire de mot de passe hyper secu. » S'appuie sur 01 (comptes,
 > `accountd`, `sessiond`, `UMK`, SAS, chiffrement d'Ardoise) et 02 (tout en
@@ -29,7 +37,9 @@
    fois, pour **son** identité.
 2. Un seul processus détient les clés du coffre d'un utilisateur, **sans
    réseau, sans écran, sans fichiers** hors de son domaine.
-3. Cryptographie **auditée et connue** uniquement ; tout est chiffré, y compris
+3. Cryptographie **auditée et connue** uniquement (*amendé le 2026-12-11* :
+   l'état d'audit réel, relevé par Obsidienne, ne tient pas cette règle ;
+   écart assumé, CE §4.7) ; tout est chiffré, y compris
    les adresses et les noms (leçon de LastPass, §2).
 
 Limite assumée, dite dès le départ : une application à qui l'on remplit un mot

@@ -68,7 +68,8 @@ SSH (client et serveur) vient ensuite dans la même étape.
 - Une application qui fait sa propre résolution DNS vers n'importe quel
   serveur pour contourner les règles par nom (elle ne le peut que si on
   lui a accordé `udp 53` vers cette portée, ce que l'invite dit en clair).
-- De la cryptographie écrite maison (SSH : crates auditées).
+- De la cryptographie écrite maison (SSH : crates auditées quand il en
+  existe ; sinon l'écart assumé de CE §4.7, avec ses compensations).
 
 ## 3. Architecture
 
@@ -290,7 +291,7 @@ L'étape 6 (bureau) finit à 0.41.0 ; le jalon 7.N donne 0.(41+N).0.
 >   `geode-tls` : Géode refuse un dépôt en ligne sans TLS, et un
 >   certificat invalide ;
 > - **7.7** : le client SSH signe par l'**agent SSH de `vaultd`**
->   (Obsidienne O.5) : la clé privée ne quitte jamais `vaultd`, le client
+>   (Obsidienne O.6) : la clé privée ne quitte jamais `vaultd`, le client
 >   tient `vault:ssh-sign(clé)` ; scénario `ssh-agent` (signature
 >   accordée, puis refusée après verrouillage) ; une seule bibliothèque
 >   Ed25519 pour tout Silex.

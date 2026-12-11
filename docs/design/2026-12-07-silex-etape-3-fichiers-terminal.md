@@ -912,8 +912,9 @@ demandé (`NotDeclared`, sans invite), ce qui est déclaré peut l'être.
   binaire>`, affichée « hello (non installé, a3f2…) » ; ses dossiers sont
   `appdata/local.<même empreinte>/` (8.4). Calcul par `permd`
   sur le contenu, avec la crate `sha2` de RustCrypto (cryptographie
-  auditée, pas maison — état d'audit et licence MIT ou Apache-2.0 à
-  vérifier, listée dans `docs/dependencies.md`). Une modification du binaire est une nouvelle
+  publique, pas maison — **aucun audit connu** au 2026-12-11 : écart
+  assumé, CE §4.7 ; licence MIT ou Apache-2.0, listée dans
+  `docs/dependencies.md`). Une modification du binaire est une nouvelle
   identité : ses décisions repartent de zéro.
 - L'identité est portée par l'**étiquette** de la poignée `permd` que le
   lanceur fabrique pour l'application (`permd.register(dossier ou
@@ -1367,7 +1368,7 @@ Le jalon 3.N donne la version 0.(14+N).0 (l'étape 2 finit à 0.14.0).
 >   (`derive_service_key(uid, "vault")`) ; les services marqués `secret`
 >   au manifeste (`accountd`, `vaultd`) n'ont **jamais de vidage
 >   mémoire** dans leurs rapports de panne ; `vaultd` lui-même arrive
->   avec Obsidienne O.3, après 3.9.
+>   avec Obsidienne O.4 (O.3 avant la numérotation d'Obsidienne 0.1.0), après 3.9.
 > - **Mise à jour du système** (Géode, [dossier](geode-mise-a-jour-et-magasin.md)) :
 >   `blocksvc` réserve une **capacité de partition sur l'ESP** (fichiers
 >   préalloués, blocs bruts) au seul `geode-sysupdate` ; `init` **confirme

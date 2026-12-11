@@ -74,7 +74,7 @@ Trois composants nouveaux, tous en espace utilisateur, tous petits :
 
 | Composant | Rôle | Taille visée | Lancé par | Relancé par |
 |---|---|---|---|---|
-| `accountd` | comptes, vérification des mots de passe, limitation des essais, hiérarchie de clés, journal des connexions (par `logd`) | < 2 500 lignes (hors Argon2id et AEAD audités) | `init` (second temps) | `init` ; les sessions ouvertes ne sont pas touchées |
+| `accountd` | comptes, vérification des mots de passe, limitation des essais, hiérarchie de clés, journal des connexions (par `logd`) | < 2 500 lignes (hors crates d'Argon2id et d'AEAD) | `init` (second temps) | `init` ; les sessions ouvertes ne sont pas touchées |
 | `sessiond` | sessions : premier démarrage, ouverture, verrouillage, déverrouillage, bascule, fermeture ; seul à créer une `session` (ou un shell de connexion) | < 1 500 | `init` (second temps, après `accountd`, `permd`, le compositeur) | `init` ; voir §16 |
 | écran de connexion | étape 3 : un **mode** de la console (pas de processus de plus) ; étape 6 : `greeter`, application système au rôle `system-ui` (comme `picker`, É6 §5.4), qui ne dessine que dans la couche `system` | < 1 200 (étape 6) | `sessiond` | `sessiond` |
 
@@ -289,12 +289,17 @@ embarquée compressée dans `accountd` (≈ 300 Kio, non mesuré ; source et
 licence à vérifier). Question U3 de 00.
 
 Crates : `argon2` et `blake2` de RustCrypto [S10], `chacha20poly1305`,
-`hkdf`, `sha2`. **État d'audit de `argon2` à vérifier** (non trouvé dans
-la page du projet) ; les AEAD de RustCrypto ont été audités par NCC Group
-(non sourcé ici, à vérifier). Toutes listées dans `docs/dependencies.md`,
-conformément à « aucune dépendance tierce à l'exécution sauf primitive
-cryptographique auditée ». Vecteurs de test de la RFC 9106 §5 rejoués sur
-l'hôte [S2].
+`hkdf`, `sha2`. État d'audit, vérifié par Obsidienne le 2026-12-11
+(sa conception, D10) : `argon2` n'a **jamais été audité** ;
+`chacha20poly1305` l'a été par NCC Group en février 2020, mais sur la
+série 0.3, que la version employée ne reprend plus ; `hkdf`, `sha2`,
+`blake2`, `zeroize` et `subtle` n'ont aucun audit connu. La règle
+« primitive cryptographique auditée » n'est donc pas tenue : **écart
+assumé**, commun à `accountd` et à Obsidienne (CE §4.7, décision du
+contrôleur du 2026-12-11) — versions épinglées, toutes listées dans
+`docs/dependencies.md` avec leur état d'audit, vecteurs de test de la
+RFC 9106 §5 rejoués sur l'hôte [S2], vérification croisée contre la
+référence C d'Argon2 figée en vecteurs, audit exigé avant toute 1.0.
 
 ### 6.2 Limitation des essais et verrouillage
 

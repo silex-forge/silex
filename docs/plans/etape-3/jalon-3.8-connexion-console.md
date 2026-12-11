@@ -22,8 +22,8 @@ approbation à usage unique.
 coffre, génération) ; GM §3.4 (tickets d'approbation de
 `geode-sysupdate`).
 
-**Taille (hors tests) :** `accountd` < 2 500 (hors Argon2id et AEAD
-audités) ; `sessiond` < 1 500 ; `silex-account-core` < 1 800 ;
+**Taille (hors tests) :** `accountd` < 2 500 (hors crates d'Argon2id et
+d'AEAD) ; `sessiond` < 1 500 ; `silex-account-core` < 1 800 ;
 `silex-proto-account` < 600 ; `silex-seat-core` < 800 ; mode connexion de
 la console < 500 (dans le plafond de 2 000 lignes de `console`, B3.5).
 
@@ -35,7 +35,7 @@ la console < 500 (dans le plafond de 2 000 lignes de `console`, B3.5).
 | `console` scindée de `vt`, mode connexion réservé, SAS interceptée | B3.5 | proposé (réécrit le 2026-12-11) |
 | `permd` : étiquette avec `uid`, décisions par `uid`, `approve` | B3.6 | proposé (amendé) |
 | Arbre `users/<uid>/`, domaines `user` par uid, identité de domaine `uid ‖ app` | B3.3, B3.4 ; AR | réservations demandées à Ardoise (I6) |
-| Crates `argon2`, `chacha20poly1305`, `hkdf`, `sha2`, `blake2`, `subtle`, `zeroize` (RustCrypto) listées dans `docs/dependencies.md` | Silex | à faire ; audit d'`argon2` **à vérifier** |
+| Crates `argon2`, `chacha20poly1305`, `hkdf`, `sha2`, `blake2`, `subtle`, `zeroize` (RustCrypto) listées dans `docs/dependencies.md` | Silex | à faire ; **écart assumé** : aucune n'a d'audit publié couvrant la version employée (CE §4.7 ; décision du contrôleur du 2026-12-11) — versions épinglées, vecteurs officiels, vérification croisée, audit exigé avant toute 1.0 |
 
 ## Ce que les jalons suivants attendent de ce jalon
 
@@ -43,7 +43,8 @@ la console < 500 (dans le plafond de 2 000 lignes de `console`, B3.5).
   (`key_install`, `key_drop`) à la connexion et à la déconnexion ; ce
   jalon livre l'appel, inopérant (`fs` les ignore) tant que 3.9 n'est pas
   là.
-- **Obsidienne O.3** : `derive_service_key(uid, ServiceKey::Vault)` remise
+- **Obsidienne O.4** (exigences O-X1 à O-X4 d'Obsidienne) :
+  `derive_service_key(uid, ServiceKey::Vault)` remise
   à `vaultd` à la connexion **et** à chaque déverrouillage ; un champ de
   48 octets dans l'enregistrement du compte pour la génération du coffre
   (anti-retour, CO §5.3) ; tickets de réauthentification réutilisables par
@@ -270,14 +271,17 @@ de B3.5). Sur QEMU seulement : la SAS par QMP, les durées comparées,
 ## Laissé aux jalons suivants
 
 - Chiffrement effectif des domaines : 3.9.
-- `vaultd` et la commande `vault` : Obsidienne O.3 (après 3.9).
+- `vaultd` et la commande `vault` : Obsidienne O.4 (après 3.9).
 - Écran de connexion graphique, bascule rapide : 6.5.
 - `sshd` par clé : 7.8. TPM et clé matérielle : matériel réel.
 - « Coffre renforcé » à seconde phrase (CO §4.1) : proposé, non décidé.
 
 ## À vérifier
 
-- Audit publié d'`argon2` (RustCrypto) ; licence et source de la liste
+- `argon2` n'a **jamais été audité** (dit par un mainteneur le
+  2026-10-18, relevé par Obsidienne) : écart assumé, compensé par les
+  vecteurs de la RFC 9106 et une vérification croisée contre la
+  référence C figée en vecteurs (CE §4.7). Licence et source de la liste
   de blocage des mots de passe (≈ 300 Kio, non mesuré).
 - QMP `send-key` avec `ctrl-alt-delete` sans que QEMU ne l'intercepte
   (UC §8).

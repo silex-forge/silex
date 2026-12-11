@@ -382,7 +382,7 @@ choisir l'utilisateur dans `vault-ui` (couche système, lancé par
 jamais à `vaultd`. Décidé : remplissage accordé dans la couche système ;
 proposition : le détail du protocole, `ConsentTicket` (usage unique,
 30 s) et `OneShot` (lisible une fois, 5 s). Jalon : 6.6 (autorisations en
-interface) et Obsidienne O.4 ; composant Jaspe `MaskedText`.
+interface) et Obsidienne O.5 ; composant Jaspe `MaskedText`.
 
 ## 6. Protocole des fenêtres `silex-proto-window` (version 1.0)
 
@@ -1206,7 +1206,7 @@ Le jalon 6.N donne la version 0.(33+N).0 (l'étape 5, le compilateur sur Silex, 
 > **Amendé le 2026-12-11 après-midi** : la version de Silex est
 > **découplée des jalons** (décision du contrôleur) — la colonne
 > « Version » n'est plus qu'un repère (table de correspondance : CE §5).
-> Le coffre (Obsidienne O.4) s'insère dans **6.6** : `vault-ui`,
+> Le coffre (Obsidienne O.5 ; O.4 avant la numérotation d'Obsidienne 0.1.0) s'insère dans **6.6** : `vault-ui`,
 > `silex-proto-fill` (5.9), surfaces non capturables (5.8), presse-papiers
 > sensible (5.7) ; scénarios `vault-fill`, `vault-no-gesture`,
 > `vault-capture`, `vault-lock`. Le magasin graphique de Géode (G.11

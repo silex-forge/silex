@@ -210,7 +210,9 @@ parades sont dans l'audit.
 - POSIX au cœur du système : pas de `fork`, pas de signaux, pas d'UID/GID,
   pas de `ioctl`, pas de chemin global `/`.
 - Un pilote ou un service exécuté dans le noyau « pour aller plus vite ».
-- De la cryptographie écrite maison (on utilise des crates Rust auditées).
+- De la cryptographie écrite maison (on utilise des crates Rust publiques
+  de primitives standardisées ; leur état d'audit et l'écart assumé sont
+  en 4.7).
 - Du code `unsafe` dispersé et non justifié.
 - Du C ou du C++ dans le système livré.
 - Une autorisation accordée en silence : à l'installation, par défaut, ou
@@ -219,7 +221,7 @@ parades sont dans l'audit.
   sans passer par le sélecteur.
 - Une dépendance tierce dans le noyau ; en espace utilisateur, une crate
   ou une ressource (icônes, polices) sous licence non permissive, non
-  listée ou non auditée.
+  listée, ou dont l'état d'audit n'est pas consigné (4.7).
 - Une chaîne de caractères vue par l'utilisateur écrite en dur dans le
   code.
 
@@ -953,7 +955,25 @@ numérotation est commune à tous les tableaux de ce type dans ce document.
   les polices) suivent la même règle, licence jointe ; une licence encore
   « à vérifier » dans un document d'étape est vérifiée au jalon qui
   introduit la dépendance et consignée alors dans `docs/dependencies.md`.
-  Pas de cryptographie maison : crates auditées (RustCrypto…).
+  Pas de cryptographie maison : uniquement des primitives standardisées
+  (RFC ou équivalent), prises dans des crates publiques et très
+  employées (RustCrypto, `subtle`). **Cette règle disait « crates
+  auditées » ; elle n'était pas tenue** et ne l'est pas aujourd'hui :
+  au 2026-12-11, `argon2`, `hkdf`, `sha2`, `zeroize` et `subtle` n'ont
+  aucun audit publié, et `chacha20poly1305` n'a été audité (NCC Group,
+  2020) que dans sa série 0.3, que la version employée ne reprend plus.
+  **Écart assumé**, commun à Obsidienne et à `accountd` (et à tout
+  service qui emploie ces crates : `fs` en 3.9, Géode) — *décision du
+  contrôleur du 2026-12-11* : ces crates sont acceptées **en versions
+  épinglées**, chacune derrière un seul module ; leurs **vecteurs
+  officiels** (RFC 9106, RFC 5869, RFC 8439, brouillon XChaCha20 de
+  l'IRTF, FIPS 180-4) sont rejoués sur l'hôte ; une **vérification
+  croisée** contre les implantations de référence (référence C
+  d'Argon2, OpenSSL) est figée en vecteurs ; et un **audit est exigé
+  avant toute version 1.0** d'un projet qui en dépend. L'état d'audit de
+  chaque crate est tenu dans `docs/dependencies.md`. *Coût* : un défaut
+  dans une de ces crates n'est couvert que par les tests ; le
+  remplacement ne touche qu'un module.
 - **Conventions** : code en anglais, commentaires, documents et commits en
   français avec les accents, un commit = une version SemVer + entrée
   CHANGELOG, `git add` ciblé ; aucune mention, dans les documents, le code
@@ -3063,7 +3083,7 @@ garantie ou supprime un coût — jamais pour la forme (KISS, YAGNI) :
   super-utilisateur : l'administrateur approuve chaque action après une
   nouvelle authentification. Identité d'un processus = (utilisateur,
   application). Détail : [`comptes-et-connexion.md`](comptes-et-connexion.md).
-- **Licences tierces** : permissives seulement, listées et auditées
-  (4.7) ; noyau sans dépendance tierce.
+- **Licences tierces** : permissives seulement, listées avec leur état
+  d'audit (4.7 ; crates cryptographiques non auditées : écart assumé) ; noyau sans dépendance tierce.
 - **Localisation** : français, langue de référence ; anglais livré
   complet.

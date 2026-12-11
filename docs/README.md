@@ -22,7 +22,7 @@ projet à soi.
 | 7 | Réseau, pare-feu, DNS, SSH | ici : [`design/2026-12-07-silex-etape-7-reseau-parefeu.md`](design/2026-12-07-silex-etape-7-reseau-parefeu.md) | pas encore | pas encore |
 | — | Répertoire d'applications : paquets, signatures, dépôt, client, magasin | Géode, `docs/design/conception.md` ; ce qui manque (proposé au dépôt Géode) : [`design/geode-mise-a-jour-et-magasin.md`](design/geode-mise-a-jour-et-magasin.md) | Géode, `docs/plans/` (G.1 à G.10 ; G.7, G.8, G.12, G.14 proposés) | Géode |
 | 3, 7 | Mise à jour du système (A/B sur l'ESP, essais, retour automatique, anti-retour) — par Géode, dès l'étape 3 par clé USB (décidé le 2026-12-11) | ici : [`design/geode-mise-a-jour-et-magasin.md`](design/geode-mise-a-jour-et-magasin.md) §3 ; intégration : É3 §19 | Géode (G.8, G.12 proposés) ; Galet (`galet-bootctl`) | pas encore |
-| 3, 6, 7 | Coffre de mots de passe (`vaultd`, remplissage, agent SSH) | ici : [`design/coffre-de-mots-de-passe.md`](design/coffre-de-mots-de-passe.md) ; décisions : [`design/exigences-2026-12-11b.md`](design/exigences-2026-12-11b.md) | Obsidienne (O.1 à O.6 proposés) ; intégration : 3.8, 6.6, 7.7 | **Obsidienne**, `silex-forge/obsidienne`, en cours de création |
+| 3, 6, 7 | Coffre de mots de passe (`vaultd`, remplissage, agent SSH) | ici : [`design/coffre-de-mots-de-passe.md`](design/coffre-de-mots-de-passe.md) ; décisions : [`design/exigences-2026-12-11b.md`](design/exigences-2026-12-11b.md) | Obsidienne (O.1 à O.7, sa conception fait foi) ; intégration : 3.8, 3.9, 6.6, 7.7 | **Obsidienne**, `silex-forge/obsidienne` (0.1.0 : conception, format v1, plans ; pas de code) |
 | 3 | Système de fichiers : format sur disque, cœur, outil hôte, service `fs` | Ardoise, `docs/design/conception.md` | Ardoise, `docs/plans/` (A.1 à A.6) | Ardoise (A.1 fini, sur l'hôte) |
 | 3, 6 | Comptes, connexion, sessions par utilisateur, chiffrement par utilisateur (prévus, jalons 3.8, 3.9, 6.5) | ici : [`design/comptes-et-connexion.md`](design/comptes-et-connexion.md) ; décisions : [`design/exigences-2026-12-11.md`](design/exigences-2026-12-11.md) | ici, proposés : [`plans/etape-3/jalon-3.8-connexion-console.md`](plans/etape-3/jalon-3.8-connexion-console.md), [`plans/etape-3/jalon-3.9-chiffrement-utilisateur.md`](plans/etape-3/jalon-3.9-chiffrement-utilisateur.md) ; 6.5 sans plan | pas encore |
 | — | Principe P1 : tout hors Basalte confiné en espace utilisateur | ici : conception d'ensemble §2 ; audit : [`design/tout-en-espace-utilisateur.md`](design/tout-en-espace-utilisateur.md) | travail inscrit dans les jalons cités | — |
@@ -38,7 +38,7 @@ Les dépôts frères, tous publics, dans l'organisation `silex-forge`
 (https://github.com/silex-forge/pyrite), Géode
 (https://github.com/silex-forge/geode), Ardoise
 (https://github.com/silex-forge/ardoise), Obsidienne
-(https://github.com/silex-forge/obsidienne, en cours de création) ; le terminal rustty est à
+(https://github.com/silex-forge/obsidienne) ; le terminal rustty est à
 https://github.com/yrbane/rustty. Site : https://silex-forge.github.io/.
 
 ## Contenu de ce dossier

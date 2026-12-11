@@ -202,6 +202,8 @@ et Silex.
 | **TLS obligatoire** pour les téléchargements de Géode ; pile auditée à choisir (question ouverte) (décidé par le contrôleur le 2026-12-11) | É7 §2, §13 bis | vie privée : sans TLS, chaque application installée se lit sur le réseau | une pile TLS dans la base de confiance de Géode |
 | **Version de Silex découplée des jalons** ; un jalon se désigne par son numéro ; table de correspondance des anciens numéros (décidé par le contrôleur le 2026-12-11) | CE §5 | un dépôt d'assemblage versionne chaque commit ; l'ancienne règle aurait heurté les mineures avant 3.1 | renvois des dépôts frères à lire par la table |
 | Service `fs` : **code dans Ardoise** (format et cœur, A.4, A.5), **intégration dans Silex** (service, manifeste, scénarios, `blocksvc`) (confirmé par le contrôleur le 2026-12-11) | étape 3 (3.2 à 3.4, 3.9) | un dépôt par sujet ; Ardoise fait foi pour le format | deux dépôts touchent `fs` |
+| **Crates cryptographiques sans audit publié acceptées** (`argon2`, `hkdf`, `sha2`, `zeroize`, `subtle` ; `chacha20poly1305` audité seulement en 0.3) : versions épinglées, vecteurs officiels, vérification croisée contre les implantations de référence, audit exigé avant toute 1.0 ; la règle « crates auditées » de CE §4.7 reformulée (décidé par le contrôleur le 2026-12-11, sur le constat d'Obsidienne) | CE §4.7 ; [`comptes-et-connexion.md`](comptes-et-connexion.md) §6.1 ; plans 3.8, 3.9 ; exigences CR-1 | sécurité : rien de mieux en Rust `no_std` ; les implantations auditées d'Argon2id sont en C | un défaut d'une crate n'est couvert que par les tests ; remplacer ne touche qu'un module |
+| **Obsidienne 0.1.0** fait foi pour le coffre : jalons O.1 à O.7 (O.3 imports et TOTP inséré), interfaces X1 à X14 recopiées ici sous les numéros **O-X1 à O-X14** (X est le préfixe de Géode) (constaté en 0.10.3) | [`../exigences-entre-projets.md`](../exigences-entre-projets.md) §8.1 | un dépôt par sujet | renvois de Silex décalés d'un cran |
 
 ## 5. Règle transversale : multi-fil partout où c'est possible
 
@@ -326,7 +328,8 @@ plusieurs Gio par processus, à vérifier au jalon 1.5.
 - Noyau sans aucune dépendance tierce ; en espace utilisateur, crates
   tierces sous licence permissive seulement (MIT, Apache-2.0, BSD, ISC,
   Zlib, 0BSD, Unicode-3.0 ; rien de GPL, LGPL, MPL ni d'inconnu), chacune
-  listée et auditée dans `docs/dependencies.md`. Ressources tierces
+  listée dans `docs/dependencies.md` avec son état d'audit (les crates
+  cryptographiques sans audit publié sont un écart assumé, CE §4.7). Ressources tierces
   (icônes IconPark, polices) : même règle, licence jointe.
 - Documents en français avec les accents ; aucune mention des outils qui
   ont servi à rédiger, ni dans les documents, ni dans le code, ni dans

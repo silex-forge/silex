@@ -52,7 +52,9 @@ incohérence) :
   d'autre (C §3.3). Coût : Galet, qui n'écrivait rien, écrit 4 Kio par
   démarrage à l'essai ; sans cela, un noyau qui panique avant `init`
   ferait boucler la machine.
-- Les jalons du coffre O.1 à O.6 restent ceux du dossier B (proposition) ;
+- Les jalons du coffre O.1 à O.6 restent ceux du dossier B (proposition ;
+  *depuis 0.10.3* : remplacés par les jalons O.1 à O.7 d'Obsidienne 0.1.0, qui
+  insère « O.3 imports et TOTP ») ;
   ils suivent la règle des dépôts frères (O.N → 0.(N+1).0), qu'Obsidienne
   confirmera à sa création.
 - Les seuils K-A suivent la décision A3 : K-A1 non tenu déclenche le
@@ -129,7 +131,7 @@ incohérence) :
 - **Jaspe** : `MaskedText`, invites du coffre ; `silex-comp-core` :
   drapeau non capturable, presse-papiers sensible.
 - **Ardoise** : rien de nouveau (domaine chiffré déjà prévu, format v2).
-- **Obsidienne** (nouveau, en cours de création) : O.1 et O.2 sur l'hôte.
+- **Obsidienne** (nouveau ; 0.1.0 publiée depuis, conception et plans) : O.1 et O.2 sur l'hôte.
 
 ## Questions pour le propriétaire
 
