@@ -8,6 +8,12 @@ Index et décisions transversales : [README des spécifications](README.md) · S
 courtier, quotas ; 14 : localisation), étape 6 (9.9 : pare-feu, invites,
 Réglages)
 
+> **Depuis le découpage (2026-12-09).** L'étape 7 n'a pas encore de
+> projet à elle : ce document reste dans Silex et fait foi. Géode (le
+> répertoire d'applications) en attend la capacité réseau de son client
+> de téléchargement (dépôt Géode, `docs/design/conception.md`, section 7,
+> X12).
+
 ## 1. Intention
 
 Donner le réseau à Silex sans donner le réseau à tout le monde. Le

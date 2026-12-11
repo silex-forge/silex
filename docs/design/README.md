@@ -3,7 +3,16 @@
 Date : 2026-12-07 · Statut : approuvé le 2026-12-08 · Conception
 d'ensemble (qui fait foi) :
 [`2026-12-07-silex-os-design.md`](2026-12-07-silex-os-design.md) ·
-Charte visuelle : [`desktop/charte.md`](desktop/charte.md)
+Charte visuelle : dépôt Jaspe, `design/charte.md`
+
+> **Depuis le découpage (2026-12-09).** Les étapes 2, 3, 6 et 7 sont
+> décrites ici ; les étapes 4 et 5 sont parties dans le dépôt Pyrite
+> (https://github.com/yrbane/pyrite, `docs/design/`), dont la version fait
+> foi (les fichiers de ce dossier qui portent leur nom ne sont plus que
+> des renvois) ; la charte du bureau et les jetons sont dans le dépôt
+> Jaspe (https://github.com/yrbane/jaspe, `design/`). Les colonnes
+> « Versions » ci-dessous datent du dépôt unique : les jalons (N.M) sont
+> le repère commun, chaque projet a sa propre version.
 
 Ces documents précisent les étapes qui suivent le noyau, assez pour
 qu'on en tire les plans des jalons sans revenir demander une décision.
@@ -158,7 +167,7 @@ de concurrence.
 - **Préférence dans l'ordre** : pas de partage (état par fil ou par cœur,
   passage de messages) ; puis structures sans verrou **avec une
   obligation de preuve écrite** (ordre des opérations atomiques, vérifiée
-  par l'explorateur d'entrelacements maison `silex-interleave`, qui
+  par l'explorateur d'entrelacements maison `basalte-interleave`, qui
   remplace `loom` — toute mention de `loom` dans les documents d'étape se
   lit ainsi : conception d'ensemble, 4.7, décision 9) ; les verrous
   en dernier, **avec leur ordre** écrit.
@@ -190,7 +199,7 @@ de concurrence.
   un autre processus est **copié avant d'être validé** (pas de
   vérification puis usage sur un tampon que le pair peut modifier) ; les
   fils d'un même processus sont un seul domaine de confiance.
-- **Tests** : `silex-interleave` (exhaustif, cohérence séquentielle et
+- **Tests** : `basalte-interleave` (exhaustif, cohérence séquentielle et
   x86-TSO, chaque modèle accompagné d'une variante fausse qu'il doit
   rejeter) sur les crates pures qui contiennent de la
   concurrence (anneaux, réserve, primitives, caches à éclats, instantanés,

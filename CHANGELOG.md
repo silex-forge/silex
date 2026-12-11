@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.6.0 — 2026-12-11 · « Silex devient l'assemblage »
+
+Rupture : ce dépôt ne contient plus de code. Depuis le 2026-12-09, Silex est
+découpé en projets frères (Basalte, Galet, Jaspe, Pyrite, Géode) ; Silex
+devient le projet qui les assemble. Numérotation : 0.6.0, version mineure
+en 0.x pour une rupture (SemVer, avant 1.0) ; les versions 0.5.12 et
+suivantes de la lignée du noyau sont celles de Basalte, qui a repris le
+code à 0.5.11, et ne sont pas reprises ici.
+
+- **Parti dans Basalte** (le noyau), mêmes chemins, crates `silex-*`
+  renommées `basalte-*` : `kernel/`, `lib/*` sauf `lib/bootmenu/`, `user/`,
+  `xtask/`, `Cargo.toml`, `Cargo.lock`, `.cargo/`, `rust-toolchain.toml`,
+  `docs/plans/` (jalons 1.1 à 1.8), `docs/dependencies.md`, le manuel du
+  noyau (référence comprise). Preuve : le dépôt Basalte contient la
+  révision `03a2c3e` de ce dépôt elle-même (même arbre), et tous ces
+  chemins existent encore à sa tête.
+- **Parti dans Galet** (le chargeur) : `boot/`, `lib/bootmenu/`,
+  `test/testos/` (crates `galet`, `galet-bootmenu`, `galet-testos`).
+  Preuve : à la révision de Galet qui porte le message de `03a2c3e`, ces
+  arbres et `xtask/` sont identiques ; tous leurs chemins existent à sa tête.
+- **Parti dans Jaspe** (boîte à outils graphique et système de design) :
+  charte du bureau, jetons, retouches des icônes, polices et icônes
+  IconPark (identiques à l'octet, ou au renommage près). Restent ici, faute
+  de destination, les outils de dérivation (`construire.py`, `sources.toml`,
+  `dimensions.toml`, `capturer.sh`) et les gabarits des maquettes d'origine,
+  dont `schemas.html` et `parametres.html` que Jaspe n'a pas refaites ;
+  `docs/design/desktop/README.md` le dit.
+- **Parti dans Pyrite** : conceptions des étapes 4 et 5 (mises à jour
+  là-bas, qui font foi) ; les fichiers d'ici deviennent des renvois.
+- **Reste ici et fait foi** : la conception d'ensemble (copie reprise de
+  Basalte 0.5.18, crates renommées, `galet-bootmenu` corrigé, en-tête qui
+  dit ce qui fait foi où), l'index des décisions transversales, les
+  conceptions des étapes 2, 3, 6 (côté système) et 7, avec un en-tête de
+  découpage et les noms de crates actuels (`basalte-*`, `galet-*`,
+  `jaspe-*`).
+- `README.md` refait : ce qu'est Silex, les six projets et leur état au
+  2026-12-11, l'ordre des étapes, ce qui marche et ce qui ne marche pas,
+  les dépendances entre projets, où est parti le code et son historique.
+- `docs/README.md` nouveau : table « quelle étape vit où ».
+- Manuel `docs/manual/` refait en manuel **du système** : accueil,
+  utilisateur, administrateur, développeur d'applications ; la référence
+  du noyau est retirée (dans Basalte), chaque page renvoie au manuel de
+  Basalte pour le noyau.
+- Intégration continue remplacée : l'ancien workflow construisait un code
+  qui n'est plus ici ; le nouveau lance seulement `outils/verifier.py`
+  (liens relatifs, ancres HTML, chemins de machine, cohérence de
+  `VERSION`, du `CHANGELOG.md`, du `README.md` et du manuel).
+- `VERSION` nouveau ; `NOTICE` mis à jour (plus aucune ressource tierce ici).
+- Historique : tout ce qui est parti reste lisible par
+  `git show 03a2c3e:<chemin>` ; les branches `main`, `jalon-1.4`,
+  `jalon-1.5`, `jalon-1.6`, `jaspe-split` et `bureau-hote` sont gardées.
+
 ## 0.5.11 — 2026-12-09 · « Plus personne pour répondre »
 
 - Jalon 1.6, tâche 4 : `PeerClosed` cas (b). Quand la dernière poignée `RECEIVE` d'une `Endpoint` est fermée (fermeture, déplacement qui retire le droit, livraison à un mourant, démontage, révocation), ses appelants en file reçoivent `PeerClosed`, un par unité de la liste de travail du démontage : nouvelle liste de congé du cœur (`closing`, lien `E_CLOSE_NEXT`, `E_SIZE` passe à 88), quatrième genre servi tour à tour par `reap`, qui tient l'`Endpoint` jusqu'au dernier appelant. L'appel qui ferme ne congédie personne (travail borné).

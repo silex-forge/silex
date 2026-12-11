@@ -1,0 +1,51 @@
+# Documentation de Silex
+
+Silex est découpé en six projets (voir le [README du dépôt](../README.md)).
+Ce dossier garde ce qui traverse les projets et ce qui n'a pas encore de
+projet à soi.
+
+## Quelle étape vit où
+
+| Étape | Sujet | Conception (fait foi) | Plans des jalons | Code |
+|---|---|---|---|---|
+| — | Conception d'ensemble : intention, principes, capacités, feuille de route | ici : [`design/2026-12-07-silex-os-design.md`](design/2026-12-07-silex-os-design.md) (le détail de l'étape 1 : copie de Basalte, qui fait foi pour lui) | — | — |
+| — | Décisions transversales (ordre des étapes, multi-fil, localisation, ajouts au noyau N1 à N19) | ici : [`design/README.md`](design/README.md) | — | — |
+| 1 | Noyau | Basalte, `docs/design/` (copie de la conception d'ensemble) | Basalte, `docs/plans/` (jalons 1.1 à 1.8) | Basalte |
+| 1 | Chargeur de démarrage | Basalte (section du chargeur de la conception) | historique des plans 1.1 et 1.2, dans Basalte | Galet |
+| 2 | Pilotes : bus PCI, virtio, gestionnaire de périphériques | ici : [`design/2026-12-07-silex-etape-2-pilotes.md`](design/2026-12-07-silex-etape-2-pilotes.md) | pas encore | pas encore |
+| 3 | Fichiers, console, terminal, shell, autorisations et quotas | ici : [`design/2026-12-07-silex-etape-3-fichiers-terminal.md`](design/2026-12-07-silex-etape-3-fichiers-terminal.md) | pas encore | pas encore |
+| 4 | Bibliothèque standard de Rust | Pyrite, `docs/design/etape-4-bibliotheque-standard.md` | Pyrite, `docs/plans/etape-4-*.md` | pas encore |
+| 5 | Compilateur Rust sur Silex | Pyrite, `docs/design/etape-5-compilateur.md` | Pyrite, `docs/plans/etape-5-*.md` | pas encore |
+| 6 | Bureau, côté système : compositeur, session, protocoles, autorisations graphiques, applications | ici : [`design/2026-12-07-silex-etape-6-bureau.md`](design/2026-12-07-silex-etape-6-bureau.md) | pas encore | pas encore |
+| 6 | Boîte à outils graphique, charte, jetons, polices, icônes | Jaspe, `docs/architecture.md` et `design/charte.md` | Jaspe, `docs/plans.md` | Jaspe (crates pures) |
+| 7 | Réseau, pare-feu, DNS, SSH | ici : [`design/2026-12-07-silex-etape-7-reseau-parefeu.md`](design/2026-12-07-silex-etape-7-reseau-parefeu.md) | pas encore | pas encore |
+| — | Répertoire d'applications : paquets, signatures, dépôt, client | Géode, `docs/design/conception.md` | Géode, `docs/plans/` (G.1 à G.10) | Géode |
+
+Les dépôts frères : Basalte (https://github.com/yrbane/basalte), Galet
+(https://github.com/yrbane/galet), Jaspe (https://github.com/yrbane/jaspe),
+Pyrite (https://github.com/yrbane/pyrite), Géode
+(https://github.com/yrbane/geode). Ils sont privés pour l'instant.
+
+## Contenu de ce dossier
+
+| Chemin | Ce que c'est |
+|---|---|
+| [`design/`](design/) | Conception d'ensemble, décisions transversales, étapes 2, 3, 6 et 7 ; renvois pour les étapes 4 et 5. |
+| [`design/desktop/`](design/desktop/README.md) | Ce qui reste de l'atelier des maquettes du bureau (outils de dérivation, maquettes des Réglages), le reste étant parti dans Jaspe. |
+| [`manual/`](manual/index.html) | Le manuel du système, en HTML : utilisateur, administrateur, développeur d'applications. Le manuel du noyau est dans Basalte. |
+
+## Où retrouver ce qui est parti
+
+Tout ce qui a quitté ce dépôt reste lisible dans son historique : la
+dernière révision qui contenait tout est `03a2c3e` (branche `jalon-1.6`,
+version 0.5.11). Par exemple :
+
+```sh
+git show 03a2c3e:docs/plans/2026-12-08-silex-jalon-1.6-messages.md
+git log --follow -- kernel/src/main.rs     # depuis une copie de jalon-1.6
+```
+
+Chaque dépôt frère a aussi reçu l'historique de ce qu'il a emporté : le
+dépôt Basalte contient la révision `03a2c3e` elle-même ; Galet contient
+l'historique réécrit de `boot/`, `lib/bootmenu/`, `test/testos/` et
+`xtask/` ; Jaspe, celui de la branche de la boîte à outils.

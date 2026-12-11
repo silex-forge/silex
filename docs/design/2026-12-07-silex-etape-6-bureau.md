@@ -7,9 +7,23 @@ Index et décisions transversales : [README des spécifications](README.md)
 `2026-12-07-silex-etape-3-fichiers-terminal.md`,
 `2026-12-07-silex-etape-4-bibliotheque-standard.md`,
 `2026-12-07-silex-etape-5-compilateur.md` · Style visuel :
-`docs/design/desktop/charte.md` (la charte : couleurs,
+dépôt Jaspe, `design/charte.md` (la charte : couleurs,
 schémas de couleur, typographie, icônes, espacements ; ce document ne la
 refait pas et ne fixe aucune valeur visuelle)
+
+> **Depuis le découpage (2026-12-09).** Ce document reste dans Silex et
+> fait foi pour le côté système du bureau : compositeur, session,
+> protocoles, autorisations graphiques, pare-feu (interface),
+> applications. La boîte à outils graphique (géométrie, rastériseur,
+> texte, icônes, thème, widgets) est devenue le projet **Jaspe**
+> (https://github.com/yrbane/jaspe) : ses crates s'appellent `jaspe-*`
+> (anciennement `silex-*`, renommées dans ce texte), son
+> `docs/architecture.md` précise l'architecture de la boîte à outils et
+> celle du compositeur, et fait foi pour la boîte à outils ; la charte et
+> les jetons sont dans son dossier `design/`. L'installation des
+> applications (paquets, signatures, dépôt) est le projet **Géode**
+> (https://github.com/yrbane/geode). Les étapes 4 et 5 sont décrites
+> dans le dépôt Pyrite.
 
 Ce document s'appuie sur les six objets du noyau, sur les conventions de
 protocole de l'étape 2 (section 7) et sur le cœur des autorisations et des
@@ -44,7 +58,7 @@ sensible passe par une demande que seul le système peut dessiner.
   des entrées et focus, presse-papiers arbitré, curseur matériel, couche
   système pour les invites et les indicateurs.
 - Protocole des fenêtres, versionné (`silex-proto-window`).
-- Boîte à outils `silex-ui`, à nous : mode immédiat, mise en page,
+- Boîte à outils `jaspe-ui`, à nous : mode immédiat, mise en page,
   texte mis en forme correctement (bidirectionnel compris) en Rust pur,
   icônes IconPark pré-rastérisées en quatre masques teintés à l'affichage,
   thèmes par jetons, plusieurs schémas de couleur (six dans la charte),
@@ -150,7 +164,7 @@ processeur reçus (étape 3, 4.6), jamais sur la machine.
 | Composant | Fils | État partagé et protection | Volontairement séquentiel | Mise à l'échelle ; sur un cœur | Tests de concurrence |
 |---|---|---|---|---|---|
 | compositeur | **1 fil d'entrée** (clavier, tablette : routage, focus, raccourcis réservés, curseur) ; **1 fil de composition par sortie** (une seule sortie à cette étape) ; **réserve de rastérisation** (`rt::pool`) ; `n` fils de service du protocole des fenêtres (N19) | arbre des surfaces : écrit par le seul fil de composition (les fils de service lui envoient les `commit` par un canal MPSC borné) ; le fil d'entrée lit un **instantané immuable** de la géométrie et du focus publié par le fil de composition (échange atomique de pointeur) | **le focus, la couche système et le routage des entrées** : un seul fil, l'ordre des événements et l'impossibilité de voler le focus pendant une invite sont l'argument de sécurité | composition : les rectangles abîmés d'une trame sont découpés en **tuiles de 64 × 64** réparties sur la réserve (au-delà de 16 tuiles ; en deçà, un seul fil, la répartition coûterait plus qu'elle ne rapporte) ; un cœur : tout sur le fil de composition | `loom` sur l'instantané et le canal ; scénarios `comp-*` sous `-smp 1` et `-smp 4` : **mêmes sommes de contrôle** (la rastérisation par tuiles est déterministe : chaque pixel est écrit par une seule tuile) |
-| boîte à outils (`silex-ui`) | **fil d'interface** (`ui()`, mise en page, mise en forme du texte) + rastérisation en **bandes horizontales** sur la réserve de l'application quand la zone abîmée dépasse 64 Kpixels | la liste d'affichage est immuable pendant la rastérisation ; chaque bande écrit sa partie du tampon, sans recouvrement ; cache de glyphes **par fil** (pas de verrou ; une copie de plus en mémoire, 1 Mio par fil au plus — la performance l'emporte sur la légèreté) | `ui()`, mise en page et mise en forme : sur le fil d'interface, car le passage immédiat est séquentiel par nature et tient en < 2 ms ; les sortir du fil coûterait en qualité sans gain mesuré. Exception : un texte de plus de 64 Kio (terminal, visionneuse) est mis en forme par paragraphes sur la réserve | bandes proportionnelles à la réserve ; un cœur : rastérisation sur le fil d'interface | Miri et `loom` sur le découpage en bandes ; images de référence identiques à 1 et 4 fils |
+| boîte à outils (`jaspe-ui`) | **fil d'interface** (`ui()`, mise en page, mise en forme du texte) + rastérisation en **bandes horizontales** sur la réserve de l'application quand la zone abîmée dépasse 64 Kpixels | la liste d'affichage est immuable pendant la rastérisation ; chaque bande écrit sa partie du tampon, sans recouvrement ; cache de glyphes **par fil** (pas de verrou ; une copie de plus en mémoire, 1 Mio par fil au plus — la performance l'emporte sur la légèreté) | `ui()`, mise en page et mise en forme : sur le fil d'interface, car le passage immédiat est séquentiel par nature et tient en < 2 ms ; les sortir du fil coûterait en qualité sans gain mesuré. Exception : un texte de plus de 64 Kio (terminal, visionneuse) est mis en forme par paragraphes sur la réserve | bandes proportionnelles à la réserve ; un cœur : rastérisation sur le fil d'interface | Miri et `loom` sur le découpage en bandes ; images de référence identiques à 1 et 4 fils |
 | `session` | 1 fil de contrôle + 1 fil de surveillance (notifications de fin des applications) | table des applications sous `Mutex` (ordre : table → aucune autre) | **lancement d'une application** (identité, quotas, dossiers, capacités) : un seul fil, l'ordre est l'argument de sécurité | lancements en série (rares) ; un cœur : identique | scénario `app-crash` sous `-smp 4` |
 | `desktop` | fil d'interface + réserve de l'application | celui de la boîte à outils | — | — | scénarios `desktop` sous `-smp 1` et `-smp 4` |
 | `permd` (invites graphiques) | comme à l'étape 3 : un fil de décision, lecteurs sur instantané | — | chemin de décision | — | `perm-race` |
@@ -285,7 +299,7 @@ lui donner le focus).
   compositeur envoie `configure(taille)` ; le client attache une nouvelle
   surface à cette taille ; d'ici là, l'ancienne est montrée rognée ou
   complétée par la couleur de fond de la fenêtre (jeton de la charte).
-- Texte des titres : `silex-text` (7.6), seule bibliothèque de texte du
+- Texte des titres : `jaspe-text` (7.6), seule bibliothèque de texte du
   compositeur ; polices de `resources` uniquement.
 
 ### 5.6 Routage des entrées et focus
@@ -352,13 +366,13 @@ Relance du compositeur : toute requête porte l'époque ; une époque
 périmée ou une fenêtre inconnue rend `Restarted` ; la boîte à outils
 refait `hello`, recrée ses fenêtres et redessine tout.
 
-## 7. Boîte à outils `silex-ui`
+## 7. Boîte à outils `jaspe-ui`
 
 ### 7.1 Décision : une boîte à outils à nous, pour Silex
 
 Écrite pour Silex, en Rust stable, sans autre « couche de plate-forme »
 que le protocole des fenêtres du compositeur (6). Les crates de logique
-sont `no_std` + `alloc` (7.2) ; la liaison `silex-ui-window` et les
+sont `no_std` + `alloc` (7.2) ; la liaison `jaspe-ui-window` et les
 applications utilisent `std` (7.11). Aucune
 boîte à outils étrangère (pas de `winit`, pas de pont d'accessibilité
 d'une autre plate-forme, pas de découverte de polices) : Silex n'est ni
@@ -377,17 +391,17 @@ sous Miri :
 
 | Crate | Rôle |
 |---|---|
-| `silex-raster` | dessin 2D dans un tampon ARGB prémultiplié : chemins (droites, quadratiques, cubiques), remplissage par accumulation de couverture signée (non nul, pair-impair), traits (épaisseur, jointures, bouts), polygones à pans à 45° et leurs contours, strate (charte 13.1), mélange des couvertures (glyphes, icônes), découpe |
-| `silex-text` | polices, mise en forme, bidirectionnel, coupure des lignes, repli de police, cache de glyphes ; rend des couvertures par `silex-raster` |
-| `silex-layout` | modèle de mise en page (7.4) |
-| `silex-theme` | jetons de la charte, schémas de couleur, chacun en thème clair et sombre (fichiers générés par `xtask`) |
-| `silex-icons` | lecture de l'atlas IconPark et teinte des quatre emplacements (7.7) |
-| `silex-ui` | API immédiate, identifiants et état des widgets, focus, entrées, liste d'affichage, zones abîmées, arbre sémantique (7.8) |
-| `silex-widgets` | les widgets de 7.5, écrits sur `silex-ui` |
-| `silex-ui-window` | liaison au protocole des fenêtres (`user/`, seule crate non pure) : surface, `commit`, événements, presse-papiers, `theme_changed`, `locale` |
+| `jaspe-raster` | dessin 2D dans un tampon ARGB prémultiplié : chemins (droites, quadratiques, cubiques), remplissage par accumulation de couverture signée (non nul, pair-impair), traits (épaisseur, jointures, bouts), polygones à pans à 45° et leurs contours, strate (charte 13.1), mélange des couvertures (glyphes, icônes), découpe |
+| `jaspe-text` | polices, mise en forme, bidirectionnel, coupure des lignes, repli de police, cache de glyphes ; rend des couvertures par `jaspe-raster` |
+| `jaspe-layout` | modèle de mise en page (7.4) |
+| `jaspe-theme` | jetons de la charte, schémas de couleur, chacun en thème clair et sombre (fichiers générés par `xtask`) |
+| `jaspe-icons` | lecture de l'atlas IconPark et teinte des quatre emplacements (7.7) |
+| `jaspe-ui` | API immédiate, identifiants et état des widgets, focus, entrées, liste d'affichage, zones abîmées, arbre sémantique (7.8) |
+| `jaspe-widgets` | les widgets de 7.5, écrits sur `jaspe-ui` |
+| `jaspe-ui-window` | liaison au protocole des fenêtres (`user/`, seule crate non pure) : surface, `commit`, événements, presse-papiers, `theme_changed`, `locale` |
 
-Le compositeur n'utilise que `silex-raster`, `silex-text`, `silex-theme`,
-`silex-icons` et, pour les invites (9.2), `silex-ui` et `silex-widgets`
+Le compositeur n'utilise que `jaspe-raster`, `jaspe-text`, `jaspe-theme`,
+`jaspe-icons` et, pour les invites (9.2), `jaspe-ui` et `jaspe-widgets`
 dans son propre processus.
 
 ### 7.3 Modèle d'exécution
@@ -455,7 +469,7 @@ Pas d'interrupteur, de liste déroulante, d'image matricielle ni de badge
 (charte 13.2 et 14) ; d'autres widgets s'ajoutent quand une application en
 a besoin. Les éléments « système seulement » de la charte (barre de titre,
 puces de capacité, panneau d'usage, cadre de demande, bande système avec
-repère) ne sont pas dans `silex-widgets` : ils vivent dans le compositeur.
+repère) ne sont pas dans `jaspe-widgets` : ils vivent dans le compositeur.
 Clavier partout : `Tab` / `Maj+Tab`, flèches dans les listes, `Espace` et
 `Entrée`, raccourcis par application.
 
@@ -465,7 +479,7 @@ Clavier partout : `Tab` / `Maj+Tab`, flèches dans les listes, `Espace` et
 |---|---|---|---|
 | lecture des polices et contours | `skrifa` (MIT / Apache-2.0) | `ttf-parser` (MIT / Apache-2.0) | à vérifier |
 | mise en forme (crénage, ligatures, marques combinantes, écritures complexes) | `harfrust` (portage de HarfBuzz ; licence MIT à vérifier) | `rustybuzz` (MIT) | à vérifier |
-| rastérisation des glyphes | `silex-raster` (à nous ; un seul rastériseur pour le texte, les formes et les icônes) | `zeno`, `fontdue`, `ab_glyph` | — |
+| rastérisation des glyphes | `jaspe-raster` (à nous ; un seul rastériseur pour le texte, les formes et les icônes) | `zeno`, `fontdue`, `ab_glyph` | — |
 | bidirectionnel (UAX 9) | `unicode-bidi` (MIT / Apache-2.0) | écrire le nôtre | à vérifier |
 | graphèmes et mots (UAX 29) | `unicode-segmentation` (MIT / Apache-2.0) | — | à vérifier |
 | coupure des lignes (UAX 14) | tables générées par `xtask` depuis la base Unicode, code à nous | `unicode-linebreak` (Apache-2.0) | — |
@@ -523,10 +537,10 @@ mutés au hasard (générateur déterministe) sans panique ni boucle.
   remplissages vides.
 - **Rastérisation à la construction seulement, par `xtask`, jamais à
   l'exécution** : lecteur du sous-ensemble de SVG qu'emploie IconPark
-  (crate `silex-svg-subset`, `no_std`, à nous : `path`, `rect`, `circle`,
+  (crate `jaspe-svg-subset`, `no_std`, à nous : `path`, `rect`, `circle`,
   `ellipse`, `line`, `polyline`, `polygon`, `g`, attributs de trait et de
   remplissage — liste exacte à vérifier sur le jeu ; un élément inconnu
-  fait échouer la construction en nommant l'icône) et `silex-raster`.
+  fait échouer la construction en nommant l'icône) et `jaspe-raster`.
   `xtask` reste sans dépendance tierce.
 - **Jusqu'à quatre masques de couverture par icône et par taille, un par
   emplacement.** Les éléments sont peints dans l'ordre du SVG ; le
@@ -570,7 +584,7 @@ mutés au hasard (générateur déterministe) sans panique ni boucle.
   thème)` (dans `config` de la session) → `compositor.set_theme(schéma,
   thème)` : le
   compositeur redessine ses décorations et envoie `theme_changed` à tous
-  ses clients ; `silex-ui-window` relit les jetons (`theme`), jette les
+  ses clients ; `jaspe-ui-window` relit les jetons (`theme`), jette les
   images teintées et rejoue `ui()` avec tout l'écran abîmé. Cible : écran
   redessiné en moins de 100 ms (16).
 - **Arbre sémantique dès le premier jour** : chaque widget émet, en plus de
@@ -578,7 +592,7 @@ mutés au hasard (générateur déterministe) sans panique ni boucle.
   rectangle, actions possibles, relations, sens d'écriture). L'arbre est
   tenu à jour à chaque passage. Aucun lecteur d'écran n'existe encore
   (pas de son) ; l'arbre sert dès maintenant aux **tests** (dans les
-  builds de test, `silex-ui-window` peut l'écrire sur la série :
+  builds de test, `jaspe-ui-window` peut l'écrire sur la série :
   `ui-tree: button "Autoriser" enabled focused`), et un protocole
   d'accessibilité pourra le publier plus tard sans changer les widgets.
   Restent garantis dès maintenant : navigation complète au clavier,
@@ -620,18 +634,18 @@ pilotes) s'ajoute sans changer les applications :
 - dans le compositeur, la composition est derrière un trait `Renderer`
   (rendu processeur aujourd'hui) ; dans la boîte à outils, la
   rastérisation est derrière la liste d'affichage : un rendu GPU de la
-  liste d'affichage remplacera `silex-raster` sans toucher aux widgets.
+  liste d'affichage remplacera `jaspe-raster` sans toucher aux widgets.
 
 ### 7.11 Écrit avec `std`, développé sur Silex
 
 Ce que change le fait que `std` et le compilateur existent avant le
 bureau :
 
-- **`std` permis** pour `silex-ui-window`, le compositeur, la session, le
+- **`std` permis** pour `jaspe-ui-window`, le compositeur, la session, le
   bureau et les applications : `std::fs` sur les capacités (espace de
   noms par processus, étape 4), fils, `HashMap`, temps. Les crates de
-  logique (`silex-raster`, `silex-text`, `silex-layout`, `silex-theme`,
-  `silex-icons`, `silex-ui`, `silex-widgets`, `silex-l10n`) restent
+  logique (`jaspe-raster`, `jaspe-text`, `jaspe-layout`, `jaspe-theme`,
+  `jaspe-icons`, `jaspe-ui`, `jaspe-widgets`, `silex-l10n`) restent
   `no_std` + `alloc` : elles servent aussi à la console de l'étape 3 et
   aux outils de construction, et se testent sous Miri sans rien de plus.
 - **Crates tierces** : la contrainte `no_std` tombe pour la pile de texte
@@ -1005,7 +1019,7 @@ amenderait 1.3.
 |---|---|---|
 | Boîte à outils à nous, rendue par le processeur (GPU plus tard, 7.10), logique `no_std` + liaison `std`, sans couche de plate-forme (décision du propriétaire ; une seule inspiration déclarée, 7.1, sans code ni dépendance) | Silex n'est ni Windows ni Linux ; rien d'inutile embarqué | tout le travail est à nous : on se limite aux widgets de 7.5 |
 | Mode immédiat, liste d'affichage comparée, rien recalculé au repos | interface = fonction de l'état ; zones abîmées sans arbre retenu à tenir à jour | `ui()` rejoué à chaque événement : coût mesuré dès 6.1 |
-| `skrifa` + `harfrust` + `silex-raster` | mise en forme correcte dès le départ ; une pile de lecture ; un seul rastériseur | licences et dépendances à vérifier ; repli `ttf-parser` + `rustybuzz` |
+| `skrifa` + `harfrust` + `jaspe-raster` | mise en forme correcte dès le départ ; une pile de lecture ; un seul rastériseur | licences et dépendances à vérifier ; repli `ttf-parser` + `rustybuzz` |
 | Arbre sémantique produit dès le premier jour | l'accessibilité ne se rajoute pas après coup ; sert aux tests | un peu de travail par widget, sans lecteur d'écran pour l'instant |
 | Bidirectionnel et miroir dans le modèle dès le départ | une langue de droite à gauche n'exigera pas de refonte | tests de droite à gauche à tenir sans langue livrée |
 | Polices et index d'icônes partagés en `Memory` en lecture seule | pages partagées : tient la cible mémoire | — |
@@ -1125,7 +1139,7 @@ consigné et expliqué dans le CHANGELOG, pas masqué.
 | Invite : demande → invite affichée | < 50 ms |
 | Latence du terminal pendant qu'une application à 20 % de budget boucle | p99 < 16 ms |
 | Au repos : réveils du `desktop` | ≤ 1 par minute (horloge) |
-| Taille : compositeur < 6 000 lignes ; `silex-ui` + `silex-widgets` < 10 000 ; `silex-text` < 4 000 ; `session` < 2 000 | — |
+| Taille : compositeur < 6 000 lignes ; `jaspe-ui` + `jaspe-widgets` < 10 000 ; `jaspe-text` < 4 000 ; `session` < 2 000 | — |
 
 ## 17. Jalons
 
@@ -1142,8 +1156,8 @@ l'hôte avec Cranelift (étape 5, preuve de reproductibilité).
 
 | Jalon | Version | Contenu | Preuve (scénario QEMU automatique) |
 |---|---|---|---|
-| 6.1 | 0.34.0 | **Faisabilité de notre pile** : `silex-raster`, `silex-text` (polices, mise en forme, bidirectionnel), `silex-layout`, `silex-ui`, premiers widgets (`Label`, `Button`), arbre sémantique ; affichage direct par le protocole `display` (compositeur pas encore là) | scénario `ui-feasibility` : une fenêtre avec un texte mis en forme (accents, ligature, un mot arabe) et un bouton ; capture (somme, sondes) ; clic injecté → `ui-tree: button "Compter" … ` puis texte changé (nouvelle somme) ; mesures consignées : mémoire du processus, binaire, première image, temps `ui()` + rastérisation après le clic (< 2 ms), rectangle abîmé limité au texte changé |
-| 6.2 | 0.35.0 | Compositeur minimal : écran, entrées, surfaces, zones abîmées, couches, curseur, focus au clic ; `silex-proto-window` ; `silex-ui-window` | scénario `comp-basic` : deux clients ; clic injecté sur le second → il passe devant (sondes) ; frappes livrées au seul client focalisé |
+| 6.1 | 0.34.0 | **Faisabilité de notre pile** : `jaspe-raster`, `jaspe-text` (polices, mise en forme, bidirectionnel), `jaspe-layout`, `jaspe-ui`, premiers widgets (`Label`, `Button`), arbre sémantique ; affichage direct par le protocole `display` (compositeur pas encore là) | scénario `ui-feasibility` : une fenêtre avec un texte mis en forme (accents, ligature, un mot arabe) et un bouton ; capture (somme, sondes) ; clic injecté → `ui-tree: button "Compter" … ` puis texte changé (nouvelle somme) ; mesures consignées : mémoire du processus, binaire, première image, temps `ui()` + rastérisation après le clic (< 2 ms), rectangle abîmé limité au texte changé |
+| 6.2 | 0.35.0 | Compositeur minimal : écran, entrées, surfaces, zones abîmées, couches, curseur, focus au clic ; `silex-proto-window` ; `jaspe-ui-window` | scénario `comp-basic` : deux clients ; clic injecté sur le second → il passe devant (sondes) ; frappes livrées au seul client focalisé |
 | 6.3 | 0.36.0 | Décorations, déplacement, redimensionnement, agrandir, fermer, raccourcis réservés, répétition des touches ; jetons, schémas de couleur, atlas IconPark, `theme_changed` ; tous les widgets de 7.5 ; application `gallery` | scénario `comp-decor` : somme de fenêtres décorées ; glisser la barre de titre déplace la fenêtre ; bouton fermer → `close_requested` ; scénario `ui-gallery` : somme pour chaque schéma, clair et sombre ; changement de schéma en cours d'exécution → même somme que le démarrage dans ce schéma ; tests de l'hôte : chaque icône IconPark recopiée se rastérise à chaque taille, la teinte par poids égale le rendu direct du SVG recoloré |
 | 6.4 | 0.37.0 | `session`, `desktop`, démarrage sur le bureau, pannes du tableau 4.3 | scénario `desktop` : `desktop: ready in <n> ms` (< 1 000) et `measure: memory <n> KiB` (< 65 536) ; sondes du panneau ; `Super`, nom, `Entrée` → `gallery` s'ouvre ; `Alt+Tab` ; scénario `comp-restart` : compositeur tué → fenêtres revenues, notification ; scénario `app-crash` |
 | 6.5 | 0.38.0 | Autorisations en interface : invites du compositeur, `picker`, indicateurs, Réglages (autorisations, quotas, stockage, réseau et pare-feu, langue et région), puces de capacité, repère personnel, `fwd` et `silex-proto-netpolicy`, `net-stub`, quotas réglables, bac à sable | scénario `perm-net` : `net-test` demande `connect tcp 443 internet` → invite (capture), « Refuser » → `net-test: denied` ; relance, « Tant que l'application est ouverte » → `net-test: echo ok` sur 443 ; port 80 → `net-test: port 80 refused` et `fwd: refused org.silex.nettest tcp 80` ; révocation dans Réglages → `net-test: revoked`, connexion fermée, fenêtre restée ; scénario `perm-cover` : `evil-test` tente de se placer et de focaliser pendant l'invite → l'invite reste au-dessus et focalisée, ses clics avant 500 ms ignorés ; scénario `perm-picker` ; scénario `sandbox-gui` : capacités = `config cache data resources fonts locale` + fenêtre + `permd`, aucun fichier de `user` sans sélecteur ; scénario `indicator` ; scénario `quota-gui` : `spin` à 20 %, latence du terminal p99 < 16 ms ; `hog` à 64 Mio → notification, les autres répondent |

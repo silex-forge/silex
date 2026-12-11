@@ -4,6 +4,13 @@ Date : 2026-12-07 · Statut : approuvé le 2026-12-08 · Conception d'ensemble :
 [`2026-12-07-silex-os-design.md`](2026-12-07-silex-os-design.md) ·
 Index et décisions transversales : [README des spécifications](README.md)
 
+> **Depuis le découpage (2026-12-09).** L'étape 2 n'a pas encore de
+> projet à elle : ce document reste dans Silex et fait foi. Le noyau
+> qu'elle complète est **Basalte** (https://github.com/yrbane/basalte) ;
+> les crates du noyau citées ici portent leur nom actuel (`basalte-*`,
+> anciennement `silex-*`) ; les crates propres à l'étape (`silex-pci`,
+> `silex-virtio`, `silex-proto-*`…) gardent le préfixe du système.
+
 Ce document précise l'étape 2 de la feuille de route (section 5 de la
 conception d'ensemble). Il s'appuie sur les six objets du noyau et sur ses
 messages tels qu'ils sont conçus ; ce qui manque au noyau est listé en
@@ -158,7 +165,7 @@ vus par les pilotes et les clients ne changent pas.
 ### 5.1 Trouver l'ECAM
 
 `devmgr` reçoit en lecture les tables ACPI (ajout N10). La crate de
-logique `silex-acpi` (jalon 1.3) gagne la lecture de la table `MCFG` :
+logique `basalte-acpi` (jalon 1.3) gagne la lecture de la table `MCFG` :
 une suite d'entrées (adresse de base sur 64 bits, groupe de segments PCI,
 premier et dernier numéro de bus). Silex ne prend que le groupe de
 segments 0 ; une MCFG absente arrête `devmgr` avec `pci: no MCFG` (pas de
@@ -668,7 +675,7 @@ Scénario `gpu` : un client de test acquiert l'écran, dessine une mire
 
 `init` reçoit le tampon GOP (étape 1) et le peint, en mode combinant
 l'écriture (`WC`, ajout N1), de la couleur de fond de la charte
-(`docs/design/desktop/charte.md`) dès son démarrage :
+(dépôt Jaspe, `design/charte.md`) dès son démarrage :
 l'écran ne passe jamais par le noir ou le gris du micrologiciel entre le
 menu et le bureau. Le pilote `virtio-gpu`, à son `acquire`, remplit le
 tampon de la même couleur avant de le poser en scanout. Ce que montre
@@ -889,7 +896,7 @@ donne la version 0.(8+N).0.
 
 | Jalon | Version | Contenu | Preuve (scénario QEMU automatique) |
 |---|---|---|---|
-| 2.1 | 0.9.0 | Emploi de N1, N7, N10, N12 (livrés aux jalons 1.4 et 1.7) ; `silex-acpi` lit la MCFG ; `silex-pci` ; `devmgr` (énumération seule) lancé par `init` | scénario `pci` : la série liste exactement les fonctions attendues (`pci: 00:00.0 8086:29c0 host-bridge`, …, les trois fonctions virtio), dans l'ordre ; scénario `pci-no-mcfg` (fonctionnalité de test qui masque la MCFG) : `pci: no MCFG` et `devmgr` sort proprement |
+| 2.1 | 0.9.0 | Emploi de N1, N7, N10, N12 (livrés aux jalons 1.4 et 1.7) ; `basalte-acpi` lit la MCFG ; `silex-pci` ; `devmgr` (énumération seule) lancé par `init` | scénario `pci` : la série liste exactement les fonctions attendues (`pci: 00:00.0 8086:29c0 host-bridge`, …, les trois fonctions virtio), dans l'ordre ; scénario `pci-no-mcfg` (fonctionnalité de test qui masque la MCFG) : `pci: no MCFG` et `devmgr` sort proprement |
 | 2.2 | 0.10.0 | Banc graphique (`xtask` : QMP, `screendump`, sondes, somme, `--bless`, injection) ; `init` peint le tampon GOP en `WC` | scénario `splash` : capture uniforme de la couleur de fond de la charte (sonde sur 5 points + somme) ; temps du premier pixel publié |
 | 2.3 | 0.11.0 | Emploi de N2, N3, N4, N8 (jalons 1.4 à 1.6) ; `silex-virtio`, `silex-ring`, `lib/ipc`, protocoles `pci`, `registry`, `block` ; MSI-X ; manifeste des pilotes ; `virtio-blk` | scénario `blk` (9.3) : lignes `blk-test: 1000 reads ok`, `blk-test: 100 writes ok`, `blk-test: flush ok`, puis vérification de l'image sur l'hôte ; scénario `blk-parallel` (6.5) : 8 lecteurs sous `-smp 8`, sommes de contrôle justes, débit publié |
 | 2.4 | 0.12.0 | Emploi de N6, N9 (jalons 1.6 et 1.4) ; relance des pilotes, « la dernière session gagne », reprise côté client, versionnage (`hello`) | scénario `blk-restart` (fonctionnalité de test : le pilote se termine en faute à la 500e requête) : `devmgr: virtio-blk restarted (1)`, le client finit ses 1 000 lectures sans erreur visible ; scénario `proto-version` : un client de majeure 2 reçoit `Incompatible` ; scénario `blk-give-up` : quatre fautes en 10 s → `devmgr: virtio-blk failed, giving up` |

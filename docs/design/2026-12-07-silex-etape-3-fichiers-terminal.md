@@ -5,6 +5,16 @@ Date : 2026-12-07 · Statut : approuvé le 2026-12-08 · Conception d'ensemble :
 Index et décisions transversales : [README des spécifications](README.md)
 · Étape précédente : `2026-12-07-silex-etape-2-pilotes.md`
 
+> **Depuis le découpage (2026-12-09).** L'étape 3 n'a pas encore de
+> projet à elle : ce document reste dans Silex et fait foi. Les crates du
+> noyau citées portent leur nom actuel (`basalte-*`, dépôt Basalte) ; les
+> crates du système (`silex-rt`, `silex-fs`, `silex-spawn`…) gardent le
+> préfixe du système. Pyrite (bibliothèque standard et compilateur) et
+> Géode (applications) attendent de cette étape des services précis :
+> voir leurs exigences, dans le README de ce dossier et dans les dépôts
+> Pyrite (`docs/exigences-amont.md`) et Géode (`docs/design/conception.md`,
+> section 7).
+
 Ce document précise l'étape 3 de la feuille de route. Il s'appuie sur les
 six objets du noyau, sur les conventions de protocole de l'étape 2
 (section 7 : une crate par protocole, `hello` et versionnage, attente
@@ -159,7 +169,7 @@ qualité (coloration, allocations cachées).
   (`Handle<Endpoint>`, `Handle<Memory>`… : types enveloppes, droits
   vérifiés à la conversion par `handle_info`).
 - `silex-rt` : point d'entrée `_start`, lecture du bloc de démarrage
-  (4.3), tas (logique `silex-heap` du noyau réutilisée derrière son trait
+  (4.3), tas (logique `basalte-heap` du noyau réutilisée derrière son trait
   `HeapMemory`, pages prises par `memory_create` / `memory_map` dans une
   région réservée de 1 Gio d'adresses virtuelles), gestionnaire de
   panique (message sur la capacité `log` si elle est donnée, sinon
@@ -307,7 +317,7 @@ Spawn::from_image(bytes)          // ELF statique, position indépendante
     .start()? -> Child            // Process (MANAGE) + notification de fin
 ```
 
-Étapes : validation de l'ELF (`silex-elf`, jalon 1.5), `process_create`
+Étapes : validation de l'ELF (`basalte-elf`, jalon 1.5), `process_create`
 avec quota et priorité (N16), une `Memory` par segment (copie,
 droits W^X), projection dans l'enfant (N8), pile avec page de garde,
 placement aléatoire (adresses tirées par le parent avec le générateur du
@@ -323,7 +333,7 @@ fichiers dans une `Memory` à lui, ou depuis l'image de démarrage.
 
 Un seul format texte pour tous les manifestes de Silex (services,
 pilotes, applications) : lignes `clé = valeur`, sections `[nom]`, listes
-entre crochets, commentaires `#`, UTF-8. Lecteur dans `silex-manifest`
+entre crochets, commentaires `#`, UTF-8. Lecteur dans `basalte-manifest`
 (sans `unsafe`, testé sur l'hôte, y compris par des entrées aléatoires
 mutées par un générateur déterministe). Pour `init` et `devmgr`, `xtask`
 compile le manifeste en table binaire validée à la construction : `init`
@@ -1293,7 +1303,7 @@ Le jalon 3.N donne la version 0.(14+N).0 (l'étape 2 finit à 0.14.0).
 
 | Jalon | Version | Contenu | Preuve (scénario QEMU automatique) |
 |---|---|---|---|
-| 3.1 | 0.15.0 | `rt` complet, `silex-syscall`, `silex-spawn`, bloc de démarrage, `silex-manifest` et compilation des manifestes ; emploi de N8, N16, N17, N18 (ajoutés au jalon 1.5) et de N19 (jalon 1.6) | scénario `spawn` : `init` lance `caps-test`, qui écrit ses arguments et ses capacités nommées (`caps-test: user Dir READ`…) ; un programme qui lit une capacité non reçue sort avec `1` et un message ; test de l'hôte : manifeste avec dépendance circulaire refusé à la construction |
+| 3.1 | 0.15.0 | `rt` complet, `silex-syscall`, `silex-spawn`, bloc de démarrage, `basalte-manifest` et compilation des manifestes ; emploi de N8, N16, N17, N18 (ajoutés au jalon 1.5) et de N19 (jalon 1.6) | scénario `spawn` : `init` lance `caps-test`, qui écrit ses arguments et ses capacités nommées (`caps-test: user Dir READ`…) ; un programme qui lit une capacité non reçue sort avec `1` et un message ; test de l'hôte : manifeste avec dépendance circulaire refusé à la construction |
 | 3.2 | 0.16.0 | `silex-gpt`, `blocksvc`, `cargo xtask disk build` (GPT + volume vide), second disque dans `xtask` | scénario `gpt` : `blocksvc: partition 1 silexfs <taille>` ; une lecture hors bornes de la partition rend `OutOfRange` ; scénario `gpt-backup` : en-tête primaire abîmé par `xtask`, le secours est pris (`gpt: primary header invalid, using backup`) |
 | 3.3 | 0.17.0 | `silex-fs` en lecture, service `fs`, `silex-proto-fs`, `xtask disk build/ls/get` depuis `rootfs/`, étiquettes sans état, démarrage en deux temps | scénario `fs-read` : un client parcourt l'arbre et écrit chaque chemin avec la somme FNV de son contenu ; `xtask` compare aux valeurs calculées sur l'hôte ; un `open("..")` rend `InvalidName` |
 | 3.4 | 0.18.0 | écriture, lots, domaines de quota, `xtask disk put/check` ; emploi du complément de N7 (ajouté au jalon 1.4) | scénario `fs-write` ; scénario `fs-crash` : fonctionnalité de test de `blocksvc` qui ignore toute écriture après la n-ième, deux démarrages sur la même image, `xtask disk check` vert et contenu égal à une génération validée, pour n tiré sur 20 valeurs ; scénario `fs-restart` : `fs` tué au milieu d'une suite de lectures, le client finit avec les mêmes poignées ; scénario `fs-quota` : écriture refusée au-delà du domaine, rien n'a changé |

@@ -2,23 +2,15 @@ Silex
 Copyright (c) les auteurs de Silex — MIT OR Apache-2.0
 (voir LICENSE-MIT et LICENSE-APACHE)
 
-Ce dépôt contient des ressources tierces, sous leur propre licence :
+Depuis la version 0.6.0, ce dépôt ne contient plus de ressource tierce.
 
-- Icônes IconPark (docs/design/desktop/mockups/icons/iconpark/)
-  Copyright 2019-present Bytedance Inc.
-  https://github.com/bytedance/IconPark
-  Apache License 2.0 — voir le fichier LICENSE de ce dossier.
-  Les fichiers SVG sont intacts ; les images affichées par Silex en sont
-  dérivées à la construction (recoloration, retouches déclarées) :
-  voir docs/design/desktop/mockups/icons/NOTICE.
+Les icônes IconPark (Apache-2.0, © ByteDance) et les polices Atkinson
+Hyperlegible Next et JetBrains Mono (SIL Open Font License 1.1), qui
+étaient dans docs/design/desktop/mockups/ jusqu'à la version 0.5.11, sont
+dans le dépôt Jaspe (https://github.com/yrbane/jaspe), dossier assets/,
+avec leurs licences et leur NOTICE. Les outils et gabarits restés dans
+docs/design/desktop/ les citent par leur nom mais n'en contiennent aucune
+copie.
 
-- Police Atkinson Hyperlegible Next (docs/design/desktop/mockups/fonts/)
-  Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
-  SIL Open Font License 1.1 — voir OFL-AtkinsonHyperlegibleNext.txt.
-
-- Police JetBrains Mono (docs/design/desktop/mockups/fonts/)
-  Copyright 2020 The JetBrains Mono Project Authors
-  SIL Open Font License 1.1 — voir OFL-JetBrainsMono.txt.
-
-Origine, versions et modifications : docs/dependencies.md, section
-« Ressources tierces ».
+Le code du noyau et du chargeur, et leurs dépendances tierces, sont dans
+les dépôts Basalte et Galet, chacun avec son NOTICE.

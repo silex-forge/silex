@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Guide de l'administrateur — Manuel de Silex</title>
-<meta name="description" content="Installer, construire, exploiter et dépanner Silex : prérequis, chaîne d'outils, partition EFI, cohabitation, tests, sécurité, publication.">
+<title>Manuel de Silex — guide de l'administrateur</title>
+<meta name="description" content="Guide de l'administrateur de Silex : installation à côté d'autres systèmes, sécurité réelle, administration prévue du système.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,15 +15,14 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.5.11</span>
+      <span class="version">0.6.0</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
         <li><a href="index.html">Accueil</a></li>
         <li><a href="user.html">Utilisateur</a></li>
         <li><a href="admin.html" aria-current="page">Administrateur</a></li>
-        <li><a href="dev.html">Développeur</a></li>
-        <li><a href="reference.html">Référence</a></li>
+        <li><a href="dev.html">Développeur d'applications</a></li>
       </ul>
     </nav>
   </div>
@@ -34,32 +33,11 @@
     <details open>
       <summary id="toc-titre">Sur cette page</summary>
       <ol>
-        <li><a href="admin.html#hote">Hôte pris en charge</a></li>
-        <li><a href="admin.html#prerequis">Prérequis par distribution</a></li>
-        <li><a href="admin.html#chaine-outils">Chaîne d'outils Rust</a></li>
-        <li><a href="admin.html#construire">Construire</a></li>
-        <li><a href="admin.html#esp">La partition système EFI</a></li>
-        <li><a href="admin.html#cohabitation">Cohabitation avec d'autres systèmes</a>
-          <ol>
-            <li><a href="admin.html#entrees">Entrées du micrologiciel</a></li>
-            <li><a href="admin.html#lu-jamais-ecrit">Ce que Silex lit, ce qu'il ne touche pas</a></li>
-            <li><a href="admin.html#chemins-courts">Chemins courts</a></li>
-            <li><a href="admin.html#secure-boot">Secure Boot</a></li>
-            <li><a href="admin.html#chien-de-garde">Chien de garde</a></li>
-          </ol>
-        </li>
-        <li><a href="admin.html#environnement">Variables d'environnement</a></li>
-        <li><a href="admin.html#tests">La suite de tests</a>
-          <ol>
-            <li><a href="admin.html#check-changed">Boucle rapide : <code>check --changed</code></a></li>
-            <li><a href="admin.html#lire-echec">Lire un échec</a></li>
-          </ol>
-        </li>
-        <li><a href="admin.html#sans-kvm">QEMU sans KVM</a></li>
-        <li><a href="admin.html#publication">Intégration continue et publication</a></li>
+        <li><a href="admin.html#installer">Installer aujourd'hui</a></li>
         <li><a href="admin.html#securite">Sécurité : état réel</a></li>
-        <li><a href="admin.html#depannage">Dépannage</a></li>
-        <li><a href="admin.html#materiel-reel">Matériel réel</a></li>
+        <li><a href="admin.html#services">Services du système</a></li>
+        <li><a href="admin.html#applications">Applications</a></li>
+        <li><a href="admin.html#versions">Versions des projets</a></li>
       </ol>
     </details>
   </nav>
@@ -69,447 +47,47 @@
       <header>
         <p class="eyebrow">Guide de l'administrateur</p>
         <h1>Installer, exploiter, dépanner</h1>
-        <p class="lede">Pour qui installe l'outillage, construit Silex, fait tourner sa suite de tests, publie une version ou cherche pourquoi un démarrage échoue.</p>
+        <p class="lede">Ce que Silex demande à la machine, ce qu'il touche et ne touche pas, et comment il s'administrera.</p>
       </header>
 
-      <section aria-labelledby="hote">
-        <h2 id="hote">Hôte pris en charge</h2>
-        <p>L'outillage (<code>cargo xtask</code>) est écrit pour un hôte <strong>Linux x86_64</strong> : il utilise les permissions de fichiers Unix, la commande <code>tar</code>, <code>qemu-system-x86_64</code> et teste <code>/dev/kvm</code>. Aucun autre système hôte n'est pris en charge.</p>
-        <p>Les emplacements d'OVMF que l'outillage connaît correspondent à <strong>Arch Linux</strong>, à <strong>Debian/Ubuntu</strong> et à <strong>Fedora</strong> (chemins de Fedora non vérifiés sur une machine Fedora). Le seul hôte réellement exercé à ce jour est la machine de développement, sous Arch Linux. Ubuntu 24.04 est la machine de l'<a href="admin.html#ci">intégration continue</a>, en émulation (sans KVM). Les autres distributions ne sont pas testées : elles fonctionnent si QEMU et OVMF y sont installés et si l'on indique l'emplacement d'OVMF par les <a href="admin.html#environnement">variables d'environnement</a>.</p>
+      <section id="installer" aria-labelledby="installer-titre">
+        <h2 id="installer-titre">Installer aujourd'hui</h2>
+        <p>Silex s'installe sur la partition système EFI, à côté des autres systèmes : le chargeur Galet en <code>\EFI\BOOT\BOOTX64.EFI</code>, le noyau et son image de démarrage dans le dossier <code>\silex\</code> (<code>\silex\kernel.elf</code>, <code>\silex\boot.img</code>). Galet propose les autres systèmes que le micrologiciel connaît et les lance par chaînage ; il ne modifie pas leurs fichiers.</p>
+        <p>Le détail — hôtes et paquets requis, construction de l'archive de la partition (<code>cargo xtask dist</code> dans Basalte), cohabitation, entrées du micrologiciel, ce que Silex lit et ce qu'il ne touche pas, variables d'environnement, suite de tests, dépannage — est dans le guide de l'administrateur du manuel de Basalte (<code>docs/manual/admin.html</code>) et, pour le chargeur seul, dans le <code>README.md</code> de Galet.</p>
+        <aside class="callout warning" aria-label="Attention">
+          <p class="callout-title">Attention</p>
+          <p>Silex n'a jamais démarré sur un ordinateur réel. Galet n'est pas signé : il ne démarre pas si Secure Boot est activé.</p>
+        </aside>
       </section>
 
-      <section aria-labelledby="prerequis">
-        <h2 id="prerequis">Prérequis par distribution</h2>
-        <div class="table-wrap">
-          <table>
-            <caption>Paquets nécessaires</caption>
-            <thead><tr><th scope="col">Besoin</th><th scope="col">Arch Linux</th><th scope="col">Debian / Ubuntu</th></tr></thead>
-            <tbody>
-              <tr><td>QEMU (<code>qemu-system-x86_64</code>)</td><td><code>qemu-system-x86</code></td><td><code>qemu-system-x86</code></td></tr>
-              <tr><td>OVMF (micrologiciel UEFI)</td><td><code>edk2-ovmf</code></td><td><code>ovmf</code></td></tr>
-              <tr><td>Éditeur de liens de l'hôte (<code>cc</code>)</td><td><code>base-devel</code></td><td><code>build-essential</code></td></tr>
-              <tr><td>Sources et archives</td><td><code>git</code>, <code>tar</code></td><td><code>git</code>, <code>tar</code></td></tr>
-              <tr><td>Rust</td><td colspan="2"><code>rustup</code> (paquet de la distribution ou installateur de <a href="https://rustup.rs">rustup.rs</a>)</td></tr>
-            </tbody>
-          </table>
-        </div>
-<pre><code><span class="comment"># Arch Linux</span>
-<span class="prompt"># </span>pacman -S --needed qemu-system-x86 edk2-ovmf base-devel git rustup
-
-<span class="comment"># Debian 13 et suivantes, Ubuntu 24.04 et suivantes</span>
-<span class="prompt"># </span>apt-get install qemu-system-x86 ovmf build-essential git rustup</code></pre>
-        <p>Ailleurs (Debian 12, autre distribution), <code>rustup</code> s'installe depuis <a href="https://rustup.rs">rustup.rs</a>.</p>
-        <p>L'outillage cherche OVMF à ces emplacements, dans cet ordre, après les variables d'environnement :</p>
-        <div class="table-wrap">
-          <table>
-            <caption>Emplacements d'OVMF connus</caption>
-            <thead><tr><th scope="col">Distribution</th><th scope="col">Code (lecture seule)</th><th scope="col">Modèle des variables</th></tr></thead>
-            <tbody>
-              <tr><td>Arch Linux (<code>edk2-ovmf</code>)</td><td><code>/usr/share/edk2/x64/OVMF_CODE.4m.fd</code></td><td><code>/usr/share/edk2/x64/OVMF_VARS.4m.fd</code></td></tr>
-              <tr><td>Debian / Ubuntu (<code>ovmf</code>)</td><td><code>/usr/share/OVMF/OVMF_CODE_4M.fd</code></td><td><code>/usr/share/OVMF/OVMF_VARS_4M.fd</code></td></tr>
-              <tr><td>Fedora (<code>edk2-ovmf</code>) — <strong>non vérifié</strong> sur une machine Fedora</td><td><code>/usr/share/edk2/ovmf/OVMF_CODE.fd</code></td><td><code>/usr/share/edk2/ovmf/OVMF_VARS.fd</code></td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>Les deux fichiers d'un couple doivent exister. Le fichier de code et le modèle de variables doivent venir du même paquet (même taille de mémoire flash, ici 4 Mio).</p>
-        <h3 id="kvm">KVM</h3>
-        <p>Si <code>/dev/kvm</code> peut être ouvert en écriture par l'utilisateur, l'outillage lance QEMU avec <code>-cpu host,la57=off -accel kvm</code> ; sinon avec <code>-cpu max,la57=off</code>, en émulation (TCG). <code>SILEX_NO_KVM=1</code> impose l'émulation même quand KVM est utilisable. Sur la plupart des distributions, l'accès est donné aux membres du groupe <code>kvm</code>. KVM n'est pas obligatoire : voir <a href="admin.html#sans-kvm">QEMU sans KVM</a>.</p>
-      </section>
-
-      <section aria-labelledby="chaine-outils">
-        <h2 id="chaine-outils">Chaîne d'outils Rust</h2>
-        <p>Le projet fige son compilateur dans <code>rust-toolchain.toml</code> : Rust stable <strong>1.96.0</strong>, avec <code>rustfmt</code>, <code>clippy</code> et les cibles <code>x86_64-unknown-none</code> (noyau) et <code>x86_64-unknown-uefi</code> (chargeur). <code>rustup</code> lit ce fichier dans le dossier du dépôt. Pour installer explicitement cette chaîne :</p>
-<pre><code><span class="prompt">$ </span>rustup toolchain install 1.96.0 --profile minimal \
-    --component rustfmt --component clippy \
-    --target x86_64-unknown-none --target x86_64-unknown-uefi</code></pre>
-        <p><strong>Miri</strong> (détection de comportements indéfinis dans les bibliothèques) n'existe que sur la chaîne nightly. C'est le seul usage du nightly dans le projet, sur une date figée (constante <code>MIRI_TOOLCHAIN</code> de <code>xtask/src/check.rs</code>) :</p>
-<pre><code><span class="prompt">$ </span>rustup toolchain install nightly-2026-12-06 --profile minimal --component miri,rust-src</code></pre>
-        <p>Les mêmes composants que l'intégration continue : <code>miri</code>, et <code>rust-src</code>, dont Miri a besoin pour préparer sa bibliothèque standard (au premier lancement, ou par <code>cargo +nightly-2026-12-06 miri setup</code>). Aucune fonctionnalité nightly n'est utilisée par le code : Silex se construit entièrement en stable.</p>
+      <section id="securite" aria-labelledby="securite-titre">
+        <h2 id="securite-titre">Sécurité : état réel</h2>
+        <p>Les protections déjà appliquées par le noyau (isolation des espaces d'adressage, droits décroissants des capacités, SMEP, SMAP, UMIP, parades aux attaques par exécution spéculative) et ce qui manque encore sont tenus à jour dans le manuel de Basalte, section « Sécurité : état réel » du guide de l'administrateur. Au-dessus du noyau, rien n'existe encore : pas de pilote, pas de service, pas d'utilisateur.</p>
         <aside class="callout planned" aria-label="Prévu">
-          <p class="callout-title">Prévu — étape 4</p>
-          <p>Les programmes pour Silex écrits sur la bibliothèque standard seront construits par une chaîne d'outils propre à la cible <code>x86_64-unknown-silex</code> : la même stable, reconstruite depuis ses sources avec les correctifs du projet. Son installation sera décrite ici au jalon 4.1 ; elle n'existe pas encore.</p>
-        </aside>
-        <p>Dépendances tierces : le noyau et <code>xtask</code> n'en ont aucune ; le chargeur n'utilise que la crate <code>uefi</code> 0.42.0, sans fonctionnalité optionnelle. La liste complète et ses raisons sont dans <code>docs/dependencies.md</code>. Cargo les télécharge à la première construction ; <code>Cargo.lock</code> est versionné.</p>
-      </section>
-
-      <section aria-labelledby="construire">
-        <h2 id="construire">Construire</h2>
-        <p>Les commandes se lancent depuis n'importe quel dossier du dépôt (celles que <code>xtask</code> lance à son tour partent toujours de la racine) ; <code>cargo xtask</code> est un alias défini dans <code>.cargo/config.toml</code> (<code>run --locked -p xtask --</code>) : un <code>Cargo.lock</code> en retard sur les manifestes est refusé (<samp>error: cannot update the lock file … because --locked was passed to prevent this</samp>) au lieu d'être récrit en silence.</p>
-<pre><code><span class="prompt">$ </span>cargo xtask build
-ESP assemblée : /chemin/du/dépôt/target/run/esp</code></pre>
-        <p><code>build</code> compile <code>silex-boot</code> (cible <code>x86_64-unknown-uefi</code>) et <code>silex-kernel</code> (cible <code>x86_64-unknown-none</code>) en mode <code>--release</code>, puis assemble la partition système EFI dans un dossier. Chaque appel de Cargo lancé par <code>xtask</code> reçoit <code>--locked</code> (jamais de mise à jour implicite de <code>Cargo.lock</code>) et <code>--target-dir</code> explicite : les artefacts sont toujours lus là où Cargo vient de les écrire, quel que soit <code>CARGO_TARGET_DIR</code>. Une construction avec fonctionnalités (auto-tests du noyau ou du chargeur, modes d'inscription de <code>silex-testos</code>) se fait dans le dossier des variantes de son paquet, <code>target/variants/&lt;paquet&gt;/</code>, où les dépendances ne sont compilées qu'une fois pour toutes les variantes : les chemins lus par <code>build</code>, <code>run</code> et <code>dist</code> ne sont écrits que par des constructions sans fonctionnalité, même pendant un <code>test</code>. <code>dist</code> compile lui-même ces deux binaires juste avant d'archiver, assemble sa propre partition dans <code>target/dist/esp/</code>, la relit, et refuse d'archiver (<samp>archive refusée : …</samp>) si elle n'est pas exactement ces deux binaires :</p>
-<pre><code><span class="prompt">$ </span>cargo xtask dist
-archive : /chemin/du/dépôt/target/dist/silex-&lt;version&gt;-esp.tar.gz</code></pre>
-        <div class="table-wrap">
-          <table>
-            <caption>Ce que produit la construction</caption>
-            <thead><tr><th scope="col">Chemin</th><th scope="col">Contenu</th></tr></thead>
-            <tbody>
-              <tr><td><code>target/x86_64-unknown-uefi/release/silex-boot.efi</code></td><td>le chargeur</td></tr>
-              <tr><td><code>target/x86_64-unknown-none/release/silex-kernel</code></td><td>le noyau (ELF)</td></tr>
-              <tr><td><code>target/variants/&lt;paquet&gt;/</code></td><td>les constructions avec fonctionnalités d'un paquet, par exemple <code>target/variants/silex-boot/</code> pour tous les chargeurs d'auto-test (verrou <code>target/variants/&lt;paquet&gt;.lock</code>)</td></tr>
-              <tr><td><code>target/run/esp/</code></td><td>la partition EFI de <code>build</code> et <code>run</code></td></tr>
-              <tr><td><code>target/run/ovmf-vars.fd</code></td><td>copie neuve des variables UEFI de <code>run</code>, refaite à chaque lancement</td></tr>
-              <tr><td><code>target/esp/&lt;scénario&gt;/</code></td><td>la partition EFI de chaque scénario de test (avec <code>register/</code> et <code>run/</code> pour les scénarios du menu)</td></tr>
-              <tr><td><code>target/ovmf-vars-&lt;scénario&gt;.fd</code></td><td>copie neuve des variables UEFI, une par scénario, refaite à chaque exécution</td></tr>
-              <tr><td><code>target/dist/esp/</code></td><td>la partition EFI assemblée par <code>dist</code></td></tr>
-              <tr><td><code>target/dist/silex-&lt;version&gt;-esp.tar.gz</code></td><td>archive de <code>target/dist/esp/</code>, des licences et de <code>NOTICE</code>, de <code>README.md</code>, de <code>CHANGELOG.md</code>, de <code>docs/dependencies.md</code>, du manuel, de la conception et des plans</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <aside class="callout note" aria-label="Note">
-          <p class="callout-title"><code>RUSTFLAGS</code></p>
-          <p>Le noyau doit être lié à une adresse fixe (<code>-C relocation-model=static</code>). Cargo ignore le réglage de <code>.cargo/config.toml</code> pour la cible <code>x86_64-unknown-none</code> dès que <code>RUSTFLAGS</code> ou <code>CARGO_ENCODED_RUSTFLAGS</code> est définie ; <code>xtask</code> passe donc lui-même l'option au noyau, après les drapeaux hérités, par <code>CARGO_ENCODED_RUSTFLAGS</code> : vous pouvez définir <code>RUSTFLAGS</code>. Les drapeaux hérités sont pris exactement comme cargo les prend : <code>CARGO_ENCODED_RUSTFLAGS</code>, si elle est définie, seule (même vide, auquel cas <code>RUSTFLAGS</code> est ignorée) ; sinon <code>RUSTFLAGS</code>, coupée sur les espaces. <strong>Limite :</strong> puisque <code>xtask</code> définit toujours <code>CARGO_ENCODED_RUSTFLAGS</code> pour le noyau, cargo ignore pour lui tout drapeau venu d'un fichier de configuration — <code>[target.x86_64-unknown-none] rustflags</code>, <code>[target.&lt;cfg&gt;] rustflags</code> ou <code>[build] rustflags</code>, dans <code>.cargo/config.toml</code> du dépôt comme dans <code>~/.cargo/config.toml</code> ou un dossier parent. Pour passer des drapeaux au noyau construit par <code>xtask</code>, utilisez <code>RUSTFLAGS</code> ou <code>CARGO_ENCODED_RUSTFLAGS</code>. Seul un <code>cargo build -p silex-kernel</code> lancé à la main avec cette variable échoue à la liaison. Le test hôte <code>kernel_elf_is_well_formed</code> sert de filet : il exige un exécutable ELF <code>ET_EXEC</code> à trois segments (RX, R, RW). Le chargeur est construit de même par <code>CARGO_ENCODED_RUSTFLAGS</code> : drapeaux hérités, puis <code>--remap-path-prefix</code> (dossier de cargo et racine du dépôt) et <code>-C link-arg=/Brepro -C link-arg=/DEBUG:NONE</code>, pour un binaire anonyme et reproductible ; la même limite vaut pour lui (cible <code>x86_64-unknown-uefi</code>).</p>
-        </aside>
-        <p>L'archive contient, à côté de l'arborescence de la partition (<code>EFI/BOOT/BOOTX64.EFI</code>, <code>silex/kernel.elf</code>, <code>silex/boot.img</code>), les fichiers <code>LICENSE-MIT</code>, <code>LICENSE-APACHE</code>, <code>NOTICE</code>, <code>README.md</code>, <code>CHANGELOG.md</code>, <code>docs/dependencies.md</code> et les fichiers suivis par git des dossiers <code>docs/manual/</code>, <code>docs/design/</code> et <code>docs/plans/</code> (liste de <code>git ls-files</code>) : un fichier ignoré, comme les pages de maquettes générées dans <code>docs/design/desktop/mockups/</code>, n'y entre jamais et ne change pas l'archive ; tout ce que le README cite y est (un test de l'hôte le vérifie) ; extraite telle quelle, elle se démarre encore comme une partition (le micrologiciel ignore ces fichiers). Un fichier manquant dans le dépôt arrête <code>dist</code> avant l'archivage (<samp>&lt;fichier&gt; manque dans &lt;dépôt&gt;</samp>), comme un dossier sans fichier suivi (<samp>aucun fichier suivi dans &lt;dossier&gt;</samp>) ou un dépôt où <code>git ls-files</code> échoue (<samp>git ls-files a échoué dans &lt;dépôt&gt;</samp>).</p>
-        <p>L'archive est <strong>reproductible</strong> : construite deux fois à partir du même commit, elle est identique octet pour octet, même après que les fichiers ont été touchés ou récrits. Pour qu'elle soit toujours celle d'un commit, <code>dist</code> refuse, avant toute construction, un arbre de travail qui diffère de <code>HEAD</code> — fichier suivi modifié ou nouveau fichier non ignoré par git (<samp>archive refusée : arbre de travail modifié (&lt;n&gt; fichiers : …) ; …</samp>, cinq fichiers nommés au plus) : validez ou mettez de côté (<code>git stash -u</code>) ces changements. Les entrées sont triées par nom, sans nom de propriétaire ni de groupe (<code>0/0</code>), avec des droits fixes (<code>u=rwX,go=rX</code>) et toutes datées du commit <code>HEAD</code> (<code>git log -1 --format=%ct</code> ; hors de git, le 1<sup>er</sup> janvier 1970) ; <code>gzip -n</code> n'écrit ni nom ni date. Le chargeur est lui-même reproductible et anonyme : les chemins de la machine qui construit (dossier de cargo, racine du dépôt) sont récrits en <code>/cargo</code> et <code>/silex</code> (<code>--remap-path-prefix</code>), l'éditeur de liens reçoit <code>/Brepro</code> et <code>/DEBUG:NONE</code> (aucune date ni identifiant de débogage). <code>dist</code> refuse un chargeur ou un noyau qui contiendrait encore l'un de ces chemins (<samp>archive refusée : &lt;binaire&gt; contient le chemin local &lt;chemin&gt;</samp>).</p>
-      </section>
-
-      <section aria-labelledby="esp">
-        <h2 id="esp">La partition système EFI</h2>
-        <p>Silex démarre depuis une partition système EFI (ESP), un volume FAT que le micrologiciel sait lire. Sous QEMU, l'outillage n'a pas besoin d'image disque : il présente un dossier comme un disque FAT (<code>-drive format=raw,file=fat:rw:&lt;dossier&gt;</code>).</p>
-        <div class="table-wrap">
-          <table>
-            <caption>Contenu de la partition</caption>
-            <thead><tr><th scope="col">Fichier</th><th scope="col">Rôle</th></tr></thead>
-            <tbody>
-              <tr><td><code>EFI/BOOT/BOOTX64.EFI</code></td><td>Le chargeur de Silex (<code>silex-boot</code>). C'est le chemin de secours qu'un micrologiciel UEFI x86_64 démarre sur un support sans entrée de démarrage dédiée.</td></tr>
-              <tr><td><code>silex/kernel.elf</code></td><td>Le noyau. Le chargeur le cherche sous ce nom exact (<code>\silex\kernel.elf</code>), sur le volume d'où il a lui-même été chargé.</td></tr>
-              <tr><td><code>silex/boot.img</code></td><td>Depuis 0.4.18. Image de démarrage : les programmes que le noyau lance lui-même (<code>init</code>). Le chargeur la lit telle quelle à côté du noyau ; le noyau la vérifie et refuse de continuer sans elle (<samp>panic: boot image: absent</samp>).</td></tr>
-              <tr><td><code>EFI/testos/testos.efi</code></td><td>Uniquement dans les partitions des scénarios de test du menu : application de test qui joue « l'autre système ». Jamais livrée.</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>Le chargeur ne lit rien d'autre sur la partition. Il n'y a pas de fichier de configuration : le délai du menu (3 s) et le nom du noyau sont fixés dans le code.</p>
-      </section>
-
-      <section aria-labelledby="cohabitation">
-        <h2 id="cohabitation">Cohabitation avec d'autres systèmes</h2>
-        <aside class="callout warning" aria-label="Attention">
-          <p class="callout-title">BitLocker et disques scellés au TPM : clé de récupération demandée</p>
-          <p>Windows avec BitLocker, ou un Linux dont le volume LUKS est lié au TPM, <strong>demande sa clé de récupération</strong> quand il est lancé par le menu de Silex. La chaîne de démarrage mesurée change (Silex s'y ajoute, dans le PCR 4), si bien que la clé du disque scellée au TPM n'est pas libérée et que la clé de récupération est demandée. Avant d'essayer, <strong>ayez la clé de récupération sous la main</strong> (pour BitLocker : compte Microsoft, impression, ou <code>manage-bde -protectors -get C:</code>), ou démarrez ce système depuis le menu de démarrage du micrologiciel lui-même.</p>
-        </aside>
-
-        <h3 id="entrees">Entrées du micrologiciel</h3>
-        <p>Le micrologiciel UEFI tient la liste des systèmes démarrables dans des variables non volatiles : <code>BootOrder</code> (l'ordre, une suite d'identifiants de 16 bits) et une variable <code>Boot####</code> par entrée (<code>####</code> en hexadécimal majuscule). Chaque entrée porte des attributs, une description et un chemin de périphérique, éventuellement suivis de données optionnelles. Windows, les distributions Linux et l'outil <code>efibootmgr</code> y inscrivent leurs chargeurs.</p>
-        <p>Au démarrage, le chargeur de Silex lit <code>BootOrder</code> puis chaque <code>Boot####</code> dans l'ordre, sans doublon, et retient une entrée si :</p>
-        <ul>
-          <li>elle est <strong>active</strong> (attribut <code>LOAD_OPTION_ACTIVE</code>) et <strong>non cachée</strong> (pas d'attribut <code>LOAD_OPTION_HIDDEN</code>) ;</li>
-          <li>elle est de catégorie <strong>BOOT</strong> : bits 8 à 12 de ses attributs nuls. Une entrée de catégorie <code>LOAD_OPTION_CATEGORY_APP</code> (<code>0x100</code> : shell UEFI, outil de diagnostic du constructeur…) n'est pas un système et n'est pas proposée, pas plus qu'une catégorie réservée ;</li>
-          <li>son chemin contient un nœud « fichier » (Media / File Path) ;</li>
-          <li>elle ne désigne pas le chargeur de Silex. Une entrée est prise pour Silex si son chemin de fichier est celui du chargeur (sans tenir compte de la casse des lettres ASCII ; <code>\EFI\BOOT\BOOTX64.EFI</code> est supposé si le micrologiciel ne donne pas ce chemin, ou un chemin trop long). UEFI permet de répartir un chemin sur plusieurs nœuds « fichier » consécutifs : ils sont assemblés, un seul <code>\</code> entre deux morceaux, jusqu'à 256 caractères (<code>FILE_PATH_MAX</code>) ; un chemin plus long n'est jamais pris pour celui du chargeur. Si des nœuds « fichier » sont séparés par d'autres nœuds, la dernière suite compte <strong>et</strong> si elle n'a pas de nœud « Hard Drive » ou que ce nœud désigne la partition du chargeur (règle d'EDK2 de comparaison des partitions, voir <a href="admin.html#chemins-courts">Chemins courts</a>). Le chargeur de secours d'un autre volume reste donc proposé (scénario <code>self-entries</code>).</li>
-        </ul>
-        <aside class="callout warning" aria-label="Attention">
-          <p class="callout-title">Deux cas imparfaits</p>
-          <ul>
-            <li>Une entrée sans nœud « Hard Drive » dont le fichier est celui du chargeur est cachée comme si c'était Silex, même si elle désigne un autre support.</li>
-            <li>Si le micrologiciel ne donne pas la partition du chargeur, toute entrée qui désigne ce fichier sur une partition est proposée : Silex peut figurer dans son propre menu (le choisir relance Silex).</li>
-          </ul>
-        </aside>
-        <p>Une entrée illisible ou mal formée est ignorée sans message : le menu ne bloque jamais le démarrage de Silex. Une variable <code>Boot####</code> de plus de 4 Kio (<code>MAX_ENTRY_BYTES</code>) n'est pas lue : elle est signalée, juste avant le menu, par la ligne <samp>boot: entry Boot#### skipped (too large)</samp> — huit au plus (<code>MAX_SKIPPED_NAMED</code>), les suivantes comptées par <samp>boot: &lt;n&gt; more entries skipped (too large)</samp>. S'il n'y a pas de menu (aucun autre système proposé), rien n'est signalé : l'entrée non lue peut aussi bien être une application du micrologiciel ou une entrée inactive (<code>KeptEntries::skipped_reports</code>). Au plus huit entrées sont proposées ; les autres systèmes qui suivent sont seulement comptés, et le menu les annonce par la ligne <samp>boot: &lt;n&gt; more entries not shown</samp> (décision <code>keep_entries</code> de <code>silex-bootmenu</code>, scénario <code>many-entries</code>). Les variables des entrées sont lues dans une zone allouée au micrologiciel (neuf emplacements de 4 Kio et le chemin développé d'un lancement), pas sur la pile, que l'autre système lancé utilise aussi : au plus profond d'un lancement, le chargeur occupe environ 10 Kio de pile (mesuré sous QEMU). Un <code>BootOrder</code> trop grand pour le tampon sur la pile (plus de 128 identifiants) est relu dans un tampon alloué, jusqu'à 128 Kio.</p>
-        <p>Si <code>BootOrder</code> grandit entre deux lectures, il est relu à sa nouvelle taille, quatre lectures au plus (<code>VARIABLE_READ_ATTEMPTS</code>, fonction <code>read_growing</code> de <code>silex-bootmenu</code>). Le scénario <code>large-bootorder</code> (plus de 300 identifiants) éprouve sous QEMU la relecture à la taille annoncée dans un tampon alloué ; la croissance entre deux lectures, que QEMU ne sait pas provoquer, n'est éprouvée que par les tests hôte de <code>read_growing</code>.</p>
-
-        <h3 id="lu-jamais-ecrit">Ce que Silex lit, ce qu'il ne touche pas</h3>
-        <ul>
-          <li><strong>Lu :</strong> les variables <code>BootOrder</code> et <code>Boot####</code> ; le fichier <code>\silex\kernel.elf</code> de son propre volume, ouvert en lecture seule ; la carte mémoire, le mode graphique (GOP) et l'adresse des tables ACPI fournis par le micrologiciel.</li>
-          <li><strong>Jamais modifié :</strong> le chargeur n'écrit aucune variable UEFI (ni <code>BootOrder</code>, ni <code>Boot####</code>, ni <code>BootNext</code>), n'écrit sur aucun disque et ne crée aucune entrée de démarrage pour lui-même. Pour que le micrologiciel le lance, il faut le placer sur le chemin de secours ou créer l'entrée soi-même.</li>
-          <li><strong>Lancement d'un autre système :</strong> par les services UEFI <code>LoadImage</code> et <code>StartImage</code>, avec les données optionnelles de l'entrée comme options de chargement (une entrée sans données optionnelles est lancée sans options ; scénario <code>no-options</code>). Silex ne charge jamais lui-même un noyau étranger.</li>
-        </ul>
-        <p>L'application de test <code>silex-testos</code>, elle, écrit <code>Boot0100</code> et <code>BootOrder</code>, mais uniquement dans la copie des variables d'un scénario de test ; elle n'est jamais livrée.</p>
-
-        <h3 id="chemins-courts">Chemins courts</h3>
-        <p>Windows et <code>efibootmgr</code> écrivent souvent des chemins « courts » : ils commencent par le nœud « Hard Drive » de la partition (numéro, début, taille, signature, format, type de signature), sans le chemin matériel qui y mène, puis le fichier — par exemple <code>HD(1,GPT,…)/\EFI\Microsoft\Boot\bootmgfw.efi</code>. <code>LoadImage</code> ne sait pas les résoudre. Le chargeur de Silex cherche donc, parmi les volumes portant un système de fichiers, la <strong>première</strong> partition dont un nœud « Hard Drive » — chacun est comparé, ceux d'une partition imbriquée compris, comme le fait EDK2 — désigne la même partition selon la règle du micrologiciel de référence, EDK2 (fonction <code>same_partition</code> de <code>silex-bootmenu</code>) : mêmes numéro de partition, format de partition et type de signature, puis même signature — ses 16 octets pour un GUID, ses 4 premiers seulement pour MBR. Un type de signature 0 (« aucune ») ne correspond jamais. Le début et la taille de la partition ne comptent pas : une partition déplacée ou agrandie qui garde son GUID (ou, en MBR, sa signature de disque et son numéro) est toujours trouvée, comme par le micrologiciel. Si aucune ne convient, il connecte une fois les pilotes de tous les contrôleurs (comme le « connect all » du micrologiciel : un micrologiciel en démarrage « rapide » ne connecte que le disque de démarrage, et la partition d'un autre disque n'a alors pas encore de volume) puis cherche une seconde et dernière fois. Il reconstruit alors le chemin complet (dans un tampon de 2 Kio). Le fichier est placé sur le volume trouvé, jusqu'à sa partition la plus intérieure. Sans partition correspondante, le lancement échoue avec <samp>boot: error: cannot start &lt;description&gt;</samp>. Les chemins complets sont passés tels quels.</p>
-        <aside class="callout warning" aria-label="Attention">
-          <p class="callout-title">Disques clonés</p>
-          <p>Deux disques copiés bloc à bloc portent des partitions identiques (même GUID, ou même signature MBR et même numéro) : la première trouvée par le micrologiciel est utilisée, peut-être celle de l'autre disque (décision <code>expand_with_first</code> de <code>silex-bootmenu</code>, sur les volumes dans l'ordre où le micrologiciel les donne). Ce comportement est aussi décrit dans le README.</p>
-        </aside>
-        <p><strong>Chemin complet, fichier seul.</strong> Une entrée au chemin complet (support, partition, fichier) est donnée telle quelle à <code>LoadImage</code> (scénario <code>full-path</code>) ; si le chargement échoue, tous les contrôleurs sont connectés une fois et il est refait une fois (<code>load_connecting_once</code>, scénario <code>reconnect-full-path</code>) : en démarrage « rapide », le contrôleur de ce disque n'a peut-être pas encore de pilote. Une entrée réduite au fichier (premier nœud « File Path », sans support ni partition) est essayée sur chaque volume déjà connecté (porteur d'un système de fichiers), dans l'ordre du micrologiciel de référence EDK2 : volumes des supports amovibles (clé USB, CD), puis des disques fixes, puis volumes sans périphérique bloc, et dans chaque classe l'ordre que donne le micrologiciel (<code>in_expansion_order</code>). Le premier dont <code>LoadImage</code> n'échoue pas gagne ; une image refusée par la politique de sécurité arrête aussi la recherche, pour être déchargée (décisions <code>expand_file_only</code> et <code>load_from_first</code>, scénario <code>file-only</code>). Si aucun volume ne convient, tous les contrôleurs sont connectés une fois et la recherche refaite une fois (<code>load_connecting_once</code>, scénario <code>reconnect-file-only</code>) : en démarrage « rapide », le volume du fichier n'a peut-être pas encore de pilote. L'ordre ne vaut donc que parmi les volumes déjà connectés, la connexion n'ayant lieu qu'après un premier échec, alors qu'EDK2 connecte tout avant d'ordonner : si un disque fixe déjà connecté et un support amovible pas encore connecté portent tous deux le fichier, Silex lance celui du disque fixe, EDK2 celui du support amovible. Le disque de QEMU est partitionné en MBR : les lancements sont éprouvés sur une partition MBR (le scénario <code>chainload</code> le vérifie) ; une partition GPT ne l'est que par les tests sur l'hôte.</p>
-
-        <h3 id="secure-boot">Secure Boot</h3>
-        <p>Non pris en charge. Le chargeur n'est pas signé : un micrologiciel où Secure Boot est actif refuse de le démarrer. Désactiver Secure Boot pour essayer Silex sur une machine réelle n'est pas recommandé à ce stade (voir <a href="admin.html#materiel-reel">Matériel réel</a>). Si Secure Boot refuse le chargeur d'un autre système lancé depuis le menu, le résultat est un échec de lancement ordinaire.</p>
-        <p>Quand <code>LoadImage</code> rend <code>EFI_SECURITY_VIOLATION</code>, le micrologiciel a tout de même chargé l'image et créé sa poignée : le chargeur appelle <code>LoadImage</code> directement (la crate <code>uefi</code> jetterait la poignée) et décharge cette image. Un avertissement de <code>LoadImage</code> (code sans bit d'erreur) est un chargement réussi : l'image est démarrée. Une fois <code>StartImage</code> appelé, l'image n'est jamais déchargée par le chargeur, quel que soit le code rendu : elle a tourné, et le micrologiciel l'a déchargée à sa sortie.</p>
-
-        <h3 id="chien-de-garde">Chien de garde</h3>
-        <p>La spécification UEFI fait armer par le micrologiciel un chien de garde de 5 minutes avant de lancer une option de démarrage : passé ce délai sans que l'application ait quitté les services de démarrage, la machine redémarre. Le chargeur de Silex :</p>
-        <ul>
-          <li>le <strong>désarme</strong> dès que le menu s'affiche (le menu peut attendre une touche indéfiniment) ;</li>
-          <li>le <strong>réarme à 5 minutes</strong> juste avant de lancer un autre système, comme le micrologiciel l'aurait fait ;</li>
-          <li>le <strong>désarme</strong> à nouveau si cet autre système rend la main.</li>
-        </ul>
-        <p>Un échec de ces appels est ignoré : il n'est jamais fatal. Sans menu, le chargeur ne touche pas au chien de garde ; il quitte les services de démarrage en quelques instants.</p>
-        <p>Le scénario lent <code>watchdog</code>, lancé par <code>cargo xtask test --slow</code> (ni par <code>test</code>, ni par <code>check</code>), qui exécute aussi tous les autres scénarios, à côté de lui, arrête le compte à rebours, attend plus de 5 minutes, puis choisit Silex : il vérifie que le micrologiciel n'a pas redémarré entre-temps (une seule bannière de démarrage du micrologiciel) et que Silex démarre. Il dure environ 6 minutes, presque toutes à attendre : QEMU n'y consomme rien d'un cœur avec KVM, 1,6 % sans KVM (mesuré). Il ne prend donc pas l'une des tâches de <code>--jobs</code> : il est lancé dès le début, à côté d'elles (<samp>66 scénarios, 32 à la fois au plus, et 1 lent à côté</samp>), et les 65 autres scénarios passent pendant qu'il attend ; <code>test --slow</code> dure le temps du lent (mesuré à la 0.2.12 : 332,9 s pour les 29 scénarios d'alors avec KVM, contre 333,4 s pour le seul lent avant la 0.2.12, sans plus avoir à lancer <code>test</code> en plus).</p>
-      </section>
-
-      <section aria-labelledby="environnement">
-        <h2 id="environnement">Variables d'environnement</h2>
-        <div class="table-wrap">
-          <table>
-            <caption>Variables lues par <code>cargo xtask</code></caption>
-            <thead><tr><th scope="col">Variable</th><th scope="col">Effet</th><th scope="col">Défaut</th></tr></thead>
-            <tbody>
-              <tr><td><code>SILEX_OVMF_CODE</code></td><td>Chemin du fichier de code d'OVMF. À définir avec <code>SILEX_OVMF_VARS</code> : l'une sans l'autre est une erreur (<samp>SILEX_OVMF_CODE est définie mais pas SILEX_OVMF_VARS : définir les deux, ou aucune</samp>, ou l'inverse). Définies toutes deux, elles seules comptent : un fichier absent est une erreur qui le nomme (<samp>SILEX_OVMF_CODE désigne un fichier absent : &lt;chemin&gt;</samp>), jamais remplacé en silence par un emplacement connu. Aucune des deux : les emplacements connus sont essayés. Comme <code>SILEX_OVMF_VARS</code>, lu tel quel : un chemin qui n'est pas de l'Unicode valide est accepté.</td><td>emplacements connus</td></tr>
-              <tr><td><code>SILEX_OVMF_VARS</code></td><td>Chemin du modèle des variables d'OVMF. Le modèle n'est jamais modifié : chaque scénario en reçoit une copie neuve et inscriptible.</td><td>emplacements connus</td></tr>
-              <tr><td><code>SILEX_NO_KVM</code></td><td><code>1</code> : émulation (TCG) imposée, même si <code>/dev/kvm</code> est utilisable. <code>0</code> ou vide : KVM s'il est utilisable. Toute autre valeur est une erreur : <samp>SILEX_NO_KVM vaut « &lt;valeur&gt; » : seules les valeurs 1 (TCG imposé) et 0 ou vide (KVM si disponible) sont admises</samp> ; une valeur qui n'est pas de l'Unicode valide aussi : <samp>SILEX_NO_KVM n'est pas de l'Unicode valide (…) : valeur refusée</samp>.</td><td>KVM si utilisable</td></tr>
-              <tr><td><code>SILEX_TEST_TIMEOUT</code></td><td>Délai, en secondes, accordé à chaque exécution de QEMU par <code>cargo xtask test</code> (et par l'étape <code>qemu-test</code> de <code>check</code>). Passé ce délai, QEMU est tué et le scénario échoue. Absente ou vide : 60. Sinon, un nombre entier de secondes supérieur à zéro, écrit en chiffres seuls ; toute autre valeur (<code>0</code>, texte, nombre négatif ou décimal, blancs) arrête <code>test</code> (et <code>check</code>) avant toute compilation avec <samp>SILEX_TEST_TIMEOUT vaut « &lt;valeur&gt; » : un nombre entier de secondes supérieur à zéro est attendu (défaut : 60)</samp> ; une valeur qui n'est pas de l'Unicode valide aussi, avec <samp>SILEX_TEST_TIMEOUT n'est pas de l'Unicode valide (…) : valeur refusée</samp>.</td><td><code>60</code></td></tr>
-              <tr><td><code>SILEX_TEST_JOBS</code></td><td>Nombre de scénarios exécutés en même temps par <code>cargo xtask test</code> (et par l'étape <code>qemu-test</code> de <code>check</code>) quand <code>--jobs</code> n'est pas donné. Absente ou vide : deux par cœur disponible, au plus une machine virtuelle par 384 Mio de mémoire disponible (<code>MemAvailable</code> de <code>/proc/meminfo</code> : 256 Mio de mémoire de la machine et 128 Mio pour QEMU et OVMF), au plus 32 (un seul si le nombre de cœurs est inconnu). <code>1</code> : un scénario à la fois, comme avant la 0.2.7. Sinon, un nombre entier supérieur à zéro, écrit en chiffres seuls ; toute autre valeur arrête <code>test</code> (et <code>check</code>) avant toute compilation avec <samp>SILEX_TEST_JOBS vaut « &lt;valeur&gt; » : un nombre entier de tâches supérieur à zéro est attendu (1 : un scénario à la fois)</samp>.</td><td>deux par cœur, bornés</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p><code>run</code>, <code>test</code> et <code>check</code> (quand son plan comprend l'étape <code>qemu-test</code>) lisent et valident toutes leurs variables <code>SILEX_*</code> d'un coup, avant de compiler quoi que ce soit : chaque erreur est affichée sur sa ligne, après <samp>erreur : </samp>, et la commande s'arrête (code 1). <code>run</code> ne lit pas <code>SILEX_TEST_TIMEOUT</code>.</p>
-        <p>Voir aussi l'avertissement sur <a href="admin.html#construire"><code>RUSTFLAGS</code></a>.</p>
-      </section>
-
-      <section aria-labelledby="tests">
-        <h2 id="tests">La suite de tests</h2>
-        <p>Une seule commande lance toutes les vérifications et s'arrête à la première qui échoue :</p>
-<pre><code><span class="prompt">$ </span>cargo xtask check</code></pre>
-        <div class="table-wrap">
-          <table>
-            <caption>Étapes de <code>cargo xtask check</code></caption>
-            <thead><tr><th scope="col">Étape</th><th scope="col">Commande</th><th scope="col">Vérifie</th></tr></thead>
-            <tbody>
-              <tr><td><code>fmt</code></td><td><code>cargo fmt --all --check</code></td><td>le formatage</td></tr>
-              <tr><td><code>clippy-host</code></td><td><code>cargo clippy --locked --target-dir target --workspace --all-targets -- -D warnings</code></td><td>les lints, avertissements traités comme des erreurs</td></tr>
-              <tr><td><code>test-host</code></td><td><code>cargo test --locked --target-dir target</code></td><td>les tests unitaires des bibliothèques et de <code>xtask</code>, sur l'hôte</td></tr>
-              <tr><td><code>docs</code></td><td><code>cargo run --locked --target-dir target -p xtask -- docs</code></td><td>ce manuel : version affichée par chaque page, liens internes résolus (page et ancre), aucune ressource externe ; sautée sans <code>docs/manual/</code></td></tr>
-              <tr><td><code>miri-&lt;dossier&gt;</code></td><td><code>cargo +nightly-2026-12-06 miri test --locked --target-dir target -p silex-&lt;dossier&gt;</code></td><td>une bibliothèque <code>lib/&lt;dossier&gt;</code> sous Miri ; une étape par bibliothèque (<code>miri</code> seule, sautée, s'il n'y en a aucune), et une de plus pour chaque test assez long pour tourner seul : <code>miri-paging-walk</code> (<code>-- --exact physmap::tests::the_walk_decides_like_a_walk_over_every_block</code>), que <code>miri-paging</code> écarte (<code>-- --exact --skip …</code>)</td></tr>
-              <tr><td><code>clippy-kernel</code></td><td><code>cargo clippy --locked --target-dir target -p silex-kernel --target x86_64-unknown-none -- -D warnings</code></td><td>le noyau, sur sa cible</td></tr>
-              <tr><td><code>clippy-boot</code></td><td><code>cargo clippy --locked --target-dir target -p silex-boot --target x86_64-unknown-uefi -- -D warnings</code></td><td>le chargeur, sur sa cible</td></tr>
-              <tr><td><code>clippy-testos</code></td><td><code>cargo clippy --locked --target-dir target -p silex-testos --target x86_64-unknown-uefi -- -D warnings</code></td><td>l'application de test</td></tr>
-              <tr><td><code>qemu-test</code></td><td><code>cargo run --locked --target-dir target -p xtask -- test</code></td><td>tous les scénarios QEMU (sauf les lents)</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p><strong>Miri à côté du reste.</strong> Miri compile dans son propre dossier (<code>target/miri</code>) et ne dispute rien aux autres étapes ; il exécute les tests d'une bibliothèque l'un après l'autre. Chaque bibliothèque a donc son étape <code>miri-&lt;dossier&gt;</code>, et toutes tournent en même temps que les autres étapes, qui s'enchaînent dans l'ordre du tableau et s'affichent au fil de l'eau ; la sortie de chaque étape Miri, recueillie, s'affiche d'un bloc quand les autres ont fini. Le temps de <code>check</code> est ainsi celui de la plus longue étape Miri, pas la somme. Un seul test de <code>silex-paging</code> prenait sous Miri autant que ses 97 autres réunis (19,2 s contre 17,5 s) : il a sa propre étape, <code>miri-paging-walk</code>, et <code>miri-paging</code> l'écarte, si bien que chaque test tourne une fois. Depuis 0.4.46, de même pour les quatre plus longs tests de <code>silex-cap</code> (<code>miri-cap-protect</code>, <code>miri-cap-chain</code>, <code>miri-cap-random</code>, <code>miri-cap-sparse</code>) : <code>miri-cap</code> prenait 555 à 575 s. Mesuré sur 16 cœurs avec KVM : 24,8 s au lieu de 202,1 s avant la 0.2.6. Une étape en échec arrête toutes les suivantes, comme avant : les autres ne sont pas lancées (<samp>==&gt; &lt;étape&gt; : pas lancée (étape &lt;étape&gt; en échec)</samp>) et les étapes Miri qui tournent encore sont interrompues avec tous les processus qu'elles ont lancés (<samp>==&gt; miri-&lt;dossier&gt; : interrompue (étape &lt;étape&gt; en échec)</samp>) : un <code>fmt</code> en échec rend la main en 0,2 s. Un échec sous Miri, lui, n'arrête pas les autres étapes, qui venaient avant Miri.</p>
-        <p>Chaque étape est annoncée par une ligne <samp>==&gt; &lt;étape&gt; : &lt;commande&gt;</samp>, terminée par une ligne <samp>==&gt; &lt;étape&gt; : &lt;durée&gt;</samp>, et reçoit une entrée standard fermée (sinon Miri peut attendre sur un terminal interactif). <code>target</code> désigne ici le chemin absolu de <code>target/</code> à la racine du dépôt.</p>
-        <p><code>check</code> se termine, réussi ou non, par le tableau des durées (puis, en cas d'échec, la ligne <samp>étape &lt;étape&gt; en échec (…)</samp>) : les étapes exécutées, de la plus coûteuse à la moins coûteuse, puis le temps écoulé de toute la commande, qui n'est plus leur somme puisque Miri tourne à côté. C'est par lui qu'on sait où va le temps avant de chercher à l'accélérer :</p>
-<pre class="output"><samp>==&gt; durées
-  miri-paging-walk  24,8 s
-  miri-heap         22,9 s
-  miri-paging       21,8 s
-  qemu-test         19,5 s
-  miri-bootmenu     17,1 s
-  …
-  total             24,8 s</samp></pre>
-        <p>L'étape <code>docs</code> peut aussi se lancer seule, après une modification du manuel : <code>cargo xtask docs</code> affiche <samp>manuel vérifié : &lt;n&gt; fichiers, version &lt;X.Y.Z&gt;</samp>, ou chaque problème sur sa ligne (<samp>docs/manual/&lt;page&gt; : …</samp>) puis <samp>erreur : &lt;n&gt; problème(s) dans le manuel</samp>, code 1.</p>
-        <p>Les scénarios QEMU seuls se lancent par :</p>
-<pre><code><span class="prompt">$ </span>cargo xtask test
-65 scénarios, 32 à la fois au plus
-50 variantes compilées (0,2 s)
-scénario boot ... ok (0,8 s)
-scénario panic ... ok (0,8 s)
-scénario corrupt-kernel ... ok (3,4 s)
-scénario menu-default ... ok (6,7 s)
-scénario chainload ... ok (3,1 s)
-scénario arrows ... ok (3,1 s)
-scénario full-path ... ok (4,7 s)
-scénario file-only ... ok (3,0 s)
-scénario no-options ... ok (3,2 s)
-scénario lowhalf ... ok (2,4 s)
-scénario lowhalf-segment ... ok (3,3 s)
-scénario wx-segment ... ok (3,3 s)
-scénario la57 ... ok (2,8 s)
-scénario no-nx ... ok (3,4 s)
-scénario chainload-fail ... ok (8,0 s)
-scénario returns ... ok (6,7 s)
-scénario reconnect ... ok (5,0 s)
-scénario reconnect-file-only ... ok (5,7 s)
-scénario reconnect-full-path ... ok (5,0 s)
-scénario large-bootorder ... ok (4,0 s)
-scénario self-entries ... ok (2,8 s)
-scénario many-entries ... ok (5,9 s)
-scénario early-keys ... ok (6,9 s)
-scénario truncate ... ok (1,4 s)
-scénario unmapped ... ok (2,4 s)
-scénario outside-physmap ... ok (2,7 s)
-scénario oom ... ok (1,4 s)
-scénario heap-guard ... ok (0,8 s)
-scénario page-fault ... ok (1,4 s)
-scénario divide-error ... ok (0,7 s)
-scénario stack-overflow ... ok (0,7 s)
-scénario interrupt-17 ... ok (1,4 s)
-scénario early-vector-32 ... ok (1,4 s)
-scénario no-x2apic ... ok (1,4 s)
-scénario no-smap ... ok (0,8 s)
-scénario no-xsave ... ok (1,4 s)
-scénario acpi-reserved ... ok (0,8 s)
-scénario tick-wall ... ok (3,1 s)
-scénario big-memory ... ok (1,4 s)</code></pre>
-        <p><strong>En parallèle.</strong> Les scénarios s'exécutent plusieurs à la fois : <code>--jobs &lt;n&gt;</code> (en tête : <code>cargo xtask test --jobs 4</code>), sinon <code>SILEX_TEST_JOBS</code>, sinon deux par cœur disponible, au plus une machine virtuelle par 384 Mio de mémoire disponible et au plus 32 ; <code>--jobs 1</code> retrouve l'exécution un par un. Chaque machine virtuelle attend l'essentiel du temps (délais de grâce, compte à rebours, touches) : mesuré en 0.2.17 sur la machine réduite à 2 cœurs, les 29 scénarios passent de 91,1 s (un à la fois) à 27,8 s (4 à la fois) avec KVM, et de 75,6 s à 26,8 s sans KVM ; sur 4 cœurs, de 90,7 s à 17,5 s (8 à la fois) avec KVM et de 76,4 s à 16,7 s sans KVM, sans un échec. Au-delà de deux tâches par cœur le gain s'arrête sans KVM ; la règle par défaut (deux par cœur) a tenu 5 suites de suite dans chacune de ces quatre configurations. Mesuré en 0.3.5 sur 16 cœurs (37 scénarios, avec KVM / sans KVM) : 8 tâches 18,0 s / 14,7 s, 16 tâches 12,9 s / 10,5 s, 32 tâches 10,8 s / 10,0 s, 48 tâches 11,7 s / 10,5 s : au-delà de 32, rien de gagné, d'où le plafond. Chaque machine de 256 Mio a occupé 170 Mio au plus de mémoire de l'hôte (RSS), celle de <code>big-memory</code> (8 Gio) 123 Mio ; la borne de 384 Mio par machine (sa mémoire entière, qu'un scénario comme <code>oom</code> touche, et 128 Mio pour QEMU et OVMF) évite qu'un hôte de beaucoup de cœurs et de peu de mémoire ne pagine. Les lignes de résultat restent dans l'ordre de la liste, quel que soit l'ordre de fin, et la sortie série d'un scénario en échec est affichée d'un bloc. Les échecs sont les mêmes qu'un par un : chaque scénario a ses propres partitions et ses propres variables UEFI. Un scénario dont la vérification dépendrait de la vitesse de la machine porte la marque <code>serial</code> : il s'exécute seul, avant les autres, au lieu de voir son délai allongé.</p>
-        <p><strong>Compilations d'abord.</strong> Avant le premier scénario, <code>test</code> compile une fois chaque variante (noyau, chargeur ou <code>silex-testos</code> avec des fonctionnalités) qu'emploient les scénarios choisis, et celles-là seules : <samp>50 variantes compilées</samp> pour toute la suite, deux pour <code>cargo xtask test boot</code>. Les variantes d'un même paquet partagent un dossier et se compilent l'une après l'autre, les paquets en même temps ; leur sortie n'est affichée qu'en cas d'échec, et une compilation en échec arrête <code>test</code> avant de lancer QEMU. Une variante inchangée ne recompile rien (0,3 s pour les 24 de la 0.2.18 ; 4,9 s quand <code>target/variants/</code> est vide).</p>
-        <p>Tous les scénarios sont exécutés, même après un échec ; la commande se termine en échec s'il y en a eu au moins un, en affichant <samp>&lt;n&gt; scénario(s) en échec</samp>. Ce que prouve chaque scénario est décrit dans le <a href="dev.html#scenarios">guide du développeur</a>.</p>
-        <p>Pour ne lancer que certains scénarios, les nommer (les lents compris) ; <code>--list</code> affiche chaque nom, <samp>normal</samp> ou <samp>lent</samp>, et ce que le scénario prouve. Un nom inconnu est refusé avec la liste des noms valides.</p>
-<pre><code><span class="prompt">$ </span>cargo xtask test boot chainload
-<span class="prompt">$ </span>cargo xtask test --list</code></pre>
-        <h3 id="check-changed">Boucle rapide : <code>check --changed</code></h3>
-        <p>Pendant le développement, <code>cargo xtask check --changed</code> ne lance que ce que les fichiers modifiés (non validés, et non suivis) peuvent toucher ; <code>cargo xtask check --changed main</code> compare l'arbre de travail à <code>main</code>. Le plan est affiché avant d'être exécuté : <code>fmt</code> toujours ; tests et Miri des seules crates <code>lib/*</code> modifiées et de celles qui en dépendent ; clippy du noyau, du chargeur ou de <code>silex-testos</code> et scénarios QEMU (tous sauf les lents) s'ils sont touchés ; <code>docs</code> si le manuel a changé ; tests de <code>xtask</code> si <code>.github/</code> a changé ; tout si <code>Cargo.toml</code>, <code>Cargo.lock</code>, <code>rust-toolchain.toml</code>, <code>.cargo/</code> ou <code>xtask/</code> a changé. Le détail des règles est dans la <a href="reference.html#commandes">référence</a>. Ce n'est pas une porte : <code>cargo xtask check</code> complet reste exigé avant chaque commit, ce que rappelle la dernière ligne affichée.</p>
-
-        <h3 id="lire-echec">Lire un échec</h3>
-        <p>Un scénario en échec affiche la raison, puis toute la sortie série recueillie :</p>
-<pre class="output"><samp>scénario boot ... FAILED (1,2 s) : panique inattendue dans la sortie
---- sortie série ---
-silex &lt;version&gt;
-memory: &lt;n&gt; MiB usable
-panic: &lt;message&gt;
-  at &lt;fichier&gt;:&lt;ligne&gt;
---- fin ---</samp></pre>
-        <div class="table-wrap">
-          <table>
-            <caption>Raisons d'échec d'un scénario</caption>
-            <thead><tr><th scope="col">Raison affichée</th><th scope="col">Signification</th></tr></thead>
-            <tbody>
-              <tr><td><samp>texte interdit présent : « … » (ligne « … »)</samp></td><td>un texte que ce scénario refuse est apparu (par exemple le menu dans le scénario <code>boot</code>, ou <samp>init: all checks passed</samp> après un refus) ; QEMU a été arrêté dès cette ligne. Cette raison passe avant toutes les autres.</td></tr>
-              <tr><td><samp>exécution arrêtée sans texte interdit dans la sortie</samp></td><td>QEMU a été arrêté par le banc sans qu'un texte interdit figure dans la sortie : incohérence du banc lui-même, à signaler.</td></tr>
-              <tr><td><samp>délai dépassé</samp></td><td>QEMU n'a ni fini ni produit la sortie attendue dans le délai ; il a été tué. Le rapport ajoute <samp>(délai : &lt;n&gt; s)</samp>.</td></tr>
-              <tr><td><samp>panique inattendue dans la sortie</samp></td><td>une ligne contient <samp>panic:</samp> alors que le scénario ne l'attend pas.</td></tr>
-              <tr><td><samp>texte interdit avant l'envoi n° &lt;i&gt; présent : « … »</samp></td><td>un texte apparu avant la touche que le banc devait envoyer en <var>i</var>-ième (compté à partir de 0) ; par exemple, le démarrage de l'autre système avant tout choix.</td></tr>
-              <tr><td><samp>« … » apparaît plus de &lt;n&gt; fois</samp></td><td>un texte qui ne doit apparaître qu'un nombre limité de fois s'est répété (par exemple un compte à rebours relancé, ou un redémarrage du micrologiciel).</td></tr>
-              <tr><td><samp>attente non satisfaite (dans l'ordre) : « … »</samp></td><td>la première ligne attendue qui manque, en respectant l'ordre des attentes.</td></tr>
-              <tr><td><samp>code de sortie attendu &lt;a&gt;, obtenu &lt;b&gt;</samp></td><td>QEMU s'est terminé avec un autre code ; <samp>Exited(0)</samp> signale en général une triple faute.</td></tr>
-              <tr><td><samp>phase d'inscription de silex-testos en échec (…)</samp></td><td>l'exécution préalable qui inscrit le faux « autre système » n'a pas abouti.</td></tr>
-              <tr><td><samp>lancement de QEMU impossible : …</samp></td><td>la commande <code>qemu-system-x86_64</code> n'a pas pu être lancée.</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>La liste complète des messages est dans la <a href="reference.html#messages-xtask">référence</a>.</p>
-      </section>
-
-      <section aria-labelledby="sans-kvm">
-        <h2 id="sans-kvm">QEMU sans KVM</h2>
-        <p>Sans accès à <code>/dev/kvm</code> (machine virtuelle sans virtualisation imbriquée, conteneur, intégration continue…), l'outillage passe automatiquement en émulation : <code>-cpu max,la57=off</code>, sans <code>-accel kvm</code>. Pour exercer ce chemin sur une machine qui a KVM, définissez <code>SILEX_NO_KVM=1</code>. Toute la suite de scénarios passe en émulation, plus lentement ; si des scénarios échouent par <samp>délai dépassé</samp>, augmentez le délai :</p>
-<pre><code><span class="prompt">$ </span>SILEX_NO_KVM=1 SILEX_TEST_TIMEOUT=180 cargo xtask test</code></pre>
-        <aside class="callout note" aria-label="Note">
-          <p class="callout-title">Pagination à 5 niveaux</p>
-          <p>En émulation, <code>-cpu max</code> offrirait la pagination à 5 niveaux (LA57) ; un micrologiciel qui l'activerait ferait échouer chaque démarrage par <samp>boot: error: unsupported paging mode</samp>, car le chargeur ne construit que des tables à 4 niveaux et refuse proprement ce mode. L'outillage passe donc toujours <code>la57=off</code>, avec ou sans KVM. Avec l'OVMF de la machine de développement (paquet <code>edk2-ovmf</code> 202608), le micrologiciel reste en pagination à 4 niveaux même quand LA57 lui est offert ; le refus est donc éprouvé par le scénario <code>la57</code>, dont le chargeur (fonctionnalité <code>selftest-la57</code>) ajoute le bit LA57 au <code>CR4</code> lu. Seule la lecture matérielle de <code>CR4</code> sur un micrologiciel réellement en 5 niveaux reste non éprouvée.</p>
+          <p class="callout-title">Prévu (étape 2)</p>
+          <p>Les pilotes tournent en espace utilisateur ; un pilote qui meurt est arrêté côté matériel puis relancé sans que ses clients perdent une donnée engagée. Quand la machine a une unité IOMMU, chaque périphérique ne peut écrire en mémoire que dans la part qui lui est donnée.</p>
         </aside>
       </section>
 
-      <section aria-labelledby="publication">
-        <h2 id="publication">Intégration continue et publication</h2>
-        <aside class="callout warning" aria-label="Attention">
-          <p class="callout-title">Rien n'est poussé avant le bureau</p>
-          <p>Seule la version 0.1.0 est publiée sur GitHub. Jusqu'à ce que le bureau fonctionne (fin du jalon 6.8), chaque commit donne une <strong>version locale</strong> (SemVer dans tous les manifestes, entrée de <code>CHANGELOG.md</code>, ce manuel à jour) et rien n'est poussé, étiqueté ni publié. La <strong>porte de qualité est locale</strong> : <code>cargo xtask check</code> depuis la racine, la suite de scénarios aussi en émulation (<code>SILEX_NO_KVM=1</code>) et <code>cargo xtask dist</code>. L'intégration continue et la procédure de publication ci-dessous ne s'appliquent qu'ensuite.</p>
+      <section id="services" aria-labelledby="services-titre">
+        <h2 id="services-titre">Services du système</h2>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (étapes 1.7, 2 et 3)</p>
+          <p><code>init</code> lance les services d'après un manifeste : chaque service reçoit exactement les capacités qui y sont écrites, avec une politique de relance. Les services prévus sont, entre autres, le gestionnaire de périphériques et les pilotes (étape 2), le service de fichiers, le gardien des autorisations et le service de langue (étape 3), le compositeur et la session (étape 6), la pile réseau et le pare-feu (étape 7).</p>
         </aside>
-        <h3 id="versionnage">Versionnage</h3>
-        <ul>
-          <li><strong>Chaque commit est une version SemVer</strong> : correctif → patch, fonctionnalité → mineure, rupture → majeure. La version est celle de <code>[workspace.package] version</code> dans le <code>Cargo.toml</code> racine, héritée par toutes les crates ; elle est affichée par le noyau (<samp>silex &lt;version&gt;</samp>), par le menu et en tête de ce manuel.</li>
-          <li><strong>Chaque version a son entrée</strong> en tête de <code>CHANGELOG.md</code>, au format <code>## X.Y.Z — AAAA-MM-JJ · « titre »</code> suivi de puces détaillées, dans le même commit que le code.</li>
-          <li><strong>Jalon 1.<var>N</var> = version 0.<var>N</var>.0.</strong> La 0.1.0, qui clôt le jalon 1.1, est la seule version publiée : les versions 0.0.<var>x</var> qui la précèdent et toutes celles qui la suivent, jusqu'au bureau, sont des commits locaux, sans étiquette ni page de publication, décrits dans <code>CHANGELOG.md</code>. Une fois le bureau fonctionnel, chaque version sera poussée, étiquetée et publiée selon la <a href="admin.html#procedure">procédure de publication</a>.</li>
-          <li><code>git add</code> ciblé, jamais <code>-A</code>. Messages de commit en français.</li>
-        </ul>
-        <p>Pour changer de version :</p>
-<pre><code><span class="prompt">$ </span>cargo xtask bump 0.1.0
-version écrite : /chemin/du/dépôt/Cargo.toml
-version écrite : /chemin/du/dépôt/README.md
-version écrite : /chemin/du/dépôt/docs/manual/admin.html
-…</code></pre>
-        <p><code>bump</code> écrit la version dans le <code>Cargo.toml</code> racine (<code>[workspace.package] version</code>), dans <code>Cargo.lock</code> (la version des seuls paquets de l'espace de travail ; les paquets tiers ne changent pas), dans le <code>&lt;span class="version"&gt;</code> de chaque page de ce manuel et dans le README : sa ligne d'état (<code>**État : X.Y.Z — …</code>) et la bannière <samp>silex X.Y.Z</samp> de la sortie qu'il cite. Il refuse une version mal formée (<samp>version « … » invalide : X.Y.Z attendu (trois nombres)</samp>) ou qui n'est pas supérieure à l'actuelle (<samp>version &lt;X.Y.Z&gt; refusée : elle doit être supérieure à la version actuelle &lt;X.Y.Z&gt;</samp>) ; en cas d'erreur, aucun fichier n'est modifié. Il ne touche pas <code>CHANGELOG.md</code>, dont l'entrée s'écrit à la main.</p>
-        <h3 id="ci">Intégration continue</h3>
-        <p>Le workflow <code>.github/workflows/ci.yml</code> (nommé <code>CI</code>) s'exécute à chaque poussée, sur toute branche, et à chaque demande de fusion ; comme rien n'est poussé avant le bureau, il ne tourne pas d'ici là, et <code>cargo xtask check</code> en tient lieu sur la machine de développement. Un seul travail, sur <code>ubuntu-24.04</code>, limité à 45 minutes, avec la seule permission de lire le dépôt ; une nouvelle poussée sur la même référence annule l'exécution en cours. Il :</p>
-        <ol>
-          <li>récupère le dépôt et installe <code>qemu-system-x86</code> et <code>ovmf</code> par <code>apt-get</code> (OVMF dans <code>/usr/share/OVMF/OVMF_CODE_4M.fd</code> et <code>OVMF_VARS_4M.fd</code>, emplacements connus de l'outillage) ;</li>
-          <li>installe la chaîne de <code>rust-toolchain.toml</code> (<code>rustup toolchain install</code>, sans argument, avec ses composants et ses cibles), puis le nightly de Miri avec les composants <code>miri</code> et <code>rust-src</code> ;</li>
-          <li>met en cache <code>~/.cargo/registry</code>, <code>~/.cargo/git</code> et <code>target</code>, sous une clé tirée de <code>Cargo.lock</code>, de <code>rust-toolchain.toml</code> et du nom du nightly ;</li>
-          <li>lance <code>cargo xtask check</code>, puis <code>cargo xtask test --slow</code>, puis <code>cargo xtask dist</code> ;</li>
-          <li>conserve l'archive <code>target/dist/silex-&lt;version&gt;-esp.tar.gz</code> comme artefact nommé <code>silex-esp</code>.</li>
-        </ol>
-        <p>Les variables <code>SILEX_NO_KVM=1</code> (les machines hébergées n'offrent pas KVM de façon garantie : l'émulation est imposée) et <code>SILEX_TEST_TIMEOUT=180</code> (QEMU émulé y est lent) valent pour tout le travail. Le workflow nomme le nightly de Miri dans sa variable <code>MIRI_TOOLCHAIN</code> ; un test de <code>xtask</code> (<code>the_ci_workflow_installs_the_miri_nightly_of_xtask</code>) échoue si elle diffère de la constante <code>MIRI_TOOLCHAIN</code> de <code>xtask/src/check.rs</code> : changer de nightly, c'est changer les deux.</p>
-        <h3 id="procedure">Procédure de publication</h3>
-        <p>Elle s'appliquera à chaque version une fois le bureau fonctionnel ; elle a servi pour la 0.1.0.</p>
-        <ol>
-          <li>Depuis la racine du dépôt, sur un arbre propre : <code>cargo xtask check</code> passe entièrement.</li>
-          <li>Documentation à jour : <code>README.md</code> relu contre le comportement réel, ce manuel compris.</li>
-          <li>Un commit qui contient le code, la nouvelle version et son entrée de <code>CHANGELOG.md</code>, puis <code>git push</code>.</li>
-          <li>Attendre que la CI soit verte <strong>pour ce commit</strong> (et non pour un commit précédent) : l'exécution à regarder est celle dont le SHA est celui du commit poussé.</li>
-          <li>Étiquette annotée et poussée : <code>git tag -a vX.Y.Z -m "vX.Y.Z — titre"</code>, <code>git push origin vX.Y.Z</code>.</li>
-          <li>Release GitHub : pour notes, la section de cette version dans <code>CHANGELOG.md</code> et rien d'autre ; en pièce jointe, <code>silex-X.Y.Z-esp.tar.gz</code> produit par <code>cargo xtask dist</code>.</li>
-        </ol>
-        <p>Si la CI échoue : corriger, nouvelle version patch, recommencer. Rien ne part cassé.</p>
       </section>
 
-      <section aria-labelledby="securite">
-        <h2 id="securite">Sécurité : état réel</h2>
-        <p>L'architecture repose sur des capacités : aucun processus n'a d'autorité ambiante. Depuis le jalon 1.5 (0.5.0), le noyau exécute des processus en mode utilisateur (<code>init</code> et ses enfants), chacun avec sa table de poignées, son quota de mémoire et, s'il en a reçu un, son budget de processeur ; il n'y a encore ni messages (jalon 1.6), ni pilotes, ni système de fichiers. Voici, sans exagération, ce qui est appliqué aujourd'hui et ce qui ne l'est pas.</p>
-        <h3 id="securite-applique">Appliqué</h3>
-        <ul>
-          <li><strong>Aucune page à la fois inscriptible et exécutable</strong> dans les tables construites par le chargeur : le constructeur de tables refuse une telle projection (un segment du noyau inscriptible et exécutable fait échouer le démarrage).</li>
-          <li><strong>NX actif</strong> (<code>EFER.NXE</code>) et <strong>protection en écriture au niveau 0</strong> (<code>CR0.WP</code>) avant le saut dans le noyau ; segments du noyau projetés avec les permissions de l'ELF (texte RX, données constantes R, données RW).</li>
-          <li><strong>Projection de la mémoire physique non exécutable et limitée à la mémoire vive</strong>, sans alias inscriptible du texte ni des données constantes du noyau ; les trous (zone VGA, zones réservées, périphériques, trou PCI) n'y sont pas projetés, ce que le noyau vérifie à chaque démarrage sur l'adresse <code>0xA0000</code> (<samp>paging: physmap excludes non-RAM (0xa0000 unmapped)</samp>).</li>
-          <li><strong>Page de garde</strong> non projetée sous la pile du noyau (64 Kio).</li>
-          <li><strong>Moitié basse retirée</strong> par le noyau dès son entrée : la projection identité du micrologiciel (inscriptible et exécutable sous OVMF) ne survit pas au passage de relais, et le noyau le vérifie avant d'afficher <samp>paging: lower half unmapped</samp>. Le scénario <code>lowhalf</code> prouve qu'une lecture à <code>0x1000</code> provoque une faute.</li>
-          <li><strong>Aucun alias inscriptible du code du noyau</strong> : dans la projection de la mémoire physique, le texte et les données constantes du noyau sont en lecture seule et rien n'est exécutable ; le noyau le vérifie dans ses tables réelles à chaque démarrage, pour chacune de ses pages (<samp>paging: physmap aliases checked (&lt;n&gt; pages)</samp>).</li>
-          <li><strong>Liaison stricte du noyau</strong> : toute section est nommée dans <code>kernel/linker.ld</code> et <code>kernel/build.rs</code> passe <code>--orphan-handling=error</code> à l'éditeur de liens, si bien qu'une section imprévue fait échouer la construction au lieu d'être placée au hasard.</li>
-          <li><strong>GDT, TSS et IDT propres au noyau</strong>, en mémoire du noyau, chargés dès son entrée : toute exception du processeur est décrite sur le port série (nom, <code>rip</code>, code d'erreur, <code>cr2</code> pour une faute de page) puis arrête la machine en échec, au lieu de sauter dans du code du micrologiciel ou de finir en triple faute. La double faute, la NMI et l'erreur machine ont chacune leur pile de secours, avec sa page de garde : un débordement de la pile du noyau est décrit (scénario <code>stack-overflow</code>).</li>
-          <li><strong>Tables ACPI vérifiées</strong> avant usage (signature, longueur bornée, somme de contrôle) : une table malformée du micrologiciel arrête le démarrage par une panique décrite (<samp>panic: acpi: …</samp>), jamais par une lecture hors des tables. Une table hors de la mémoire vive est lue par une fenêtre d'une page, en lecture seule et non exécutable, retirée aussitôt. <strong>APIC local</strong> en mode x2APIC (registres par MSR) ; à défaut, sa page de registres est projetée non cachable, non exécutable et hors de la projection de la mémoire vive ; les deux contrôleurs 8259 hérités sont masqués. Les interruptions ne sont permises que dans la boucle d'attente du noyau ; leurs gestionnaires n'allouent rien et ne prennent aucun verrou.</li>
-          <li><strong>Code :</strong> <code>#![forbid(unsafe_code)]</code> dans toutes les bibliothèques et dans <code>xtask</code> ; ailleurs, chaque bloc <code>unsafe</code> est justifié par un commentaire <code>// SAFETY:</code> imposé par lint ; bibliothèques vérifiées sous Miri ; une seule dépendance tierce, dans le chargeur.</li>
-          <li><strong>Contrôles du chargeur :</strong> segment du noyau placé sous <code>KERNEL_BASE</code> ou point d'entrée hors de tout segment exécutable refusés ; projection physique limitée à la mémoire vive (aucune zone de périphérique ni zone réservée n'est projetée, même entre deux régions de mémoire vive) ; en cas d'échec, tout ce qui a été alloué pour le noyau est rendu au micrologiciel avant de lui rendre la main ; une carte mémoire tronquée est signalée par le noyau (<samp>memory: map truncated</samp>, prouvé par le scénario <code>truncate</code>) ; une région de mémoire vive de la carte finale que la projection ne couvre pas est transmise réservée, jamais utilisable (<samp>memory: unmapped regions reserved</samp>, prouvé par le scénario <code>unmapped</code>), et le noyau vérifie à chaque démarrage que chaque région utilisable est projetée (<samp>paging: usable regions mapped</samp>) ; toutes les pages du chargeur sont prises sous la limite de la projection physique, et il vérifie avant le passage de relais que le noyau pourra lire chacune de ses tables de pages, ses segments et sa pile (<samp>kernel memory outside the physical mapping</samp> sinon, prouvé par le scénario <code>outside-physmap</code>).</li>
-          <li><strong>Processus isolés (jalons 1.4 et 1.5)</strong> : un processus n'agit que par les poignées de sa table, à droits décroissants ; quota de mémoire débité avant toute prise ; aucune valeur venue d'un processus ne fait paniquer le noyau (les arguments hostiles sont éprouvés par <code>init</code>, <samp>abi: hostile arguments refused</samp>) ; tout travail d'un appel est borné (<a href="reference.html#appels">table des appels</a>) ; une exception de l'anneau 3 tue le processus seul.</li>
-          <li><strong>SMEP, SMAP et UMIP</strong> (s'il existe) actifs, XSAVE exigé : un processeur sans SMEP, SMAP ou XSAVE est refusé au démarrage (scénarios <code>no-smap</code>, <code>no-xsave</code>). Tout pointeur venu d'un processus est validé puis lu ou écrit par le seul module de copie du noyau.</li>
-          <li><strong>W^X en mode utilisateur</strong> : une mémoire ne se projette exécutable que scellée, sans projection inscriptible de sa source, et ses alias dans la projection physique du noyau passent en lecture seule (scénarios <code>exec-alias</code>, <code>seal-alias</code>). La page des paramètres d'entrée est elle aussi en lecture seule dans la projection physique une fois écrite (0.4.73).</li>
-          <li><strong>Placement aléatoire</strong> de l'espace d'<code>init</code> (<code>rdrand</code> ; sinon le TSC et la ligne <samp>aslr: no rdrand, weak entropy</samp>) et pages de garde sous les piles utilisateur.</li>
-          <li><strong>Isolation des tables du noyau</strong> (contre Meltdown), décidée au démarrage et affichée par <samp>cpu: kpti on|off (raison)</samp> : <code>on (pcid)</code> ou <code>on (no pcid)</code> sur un processeur exposé ; <code>off (rdcl_no)</code> si le processeur se déclare immunisé (<code>RDCL_NO</code>), <code>off (amd)</code> pour AMD et Hygon. <code>forced</code> signale un noyau de test qui force le mode (scénarios <code>kpti-*</code>, <code>bench-*</code>). En mode isolé, la vue utilisateur ne contient que la zone d'entrée (<samp>kpti: user view holds &lt;n&gt; kernel pages, all in the entry area</samp>), vérifiée au démarrage et à chaque création de processus.</li>
-          <li><strong>Exécution spéculative</strong>, affichée par <samp>spec: v2 …, ibpb …, stale …, ret …, bhi …, ssb …, its …</samp>. <code>v2</code> : <code>eibrs</code> ou <code>autoibrs</code> (IBRS amélioré ou automatique, rien à faire à l'entrée), <code>ibrs</code> (IBRS classique levé à chaque entrée), <code>exposed</code> (aucun moyen : Spectre v2 exposé). <code>ibpb</code> : <code>on</code> (barrière à chaque changement d'espace utilisateur) ou <code>absent</code>. <code>stale</code> : <code>immune</code>, ou <code>verw[…]</code> (tampons vidés avant chaque retour en mode utilisateur, failles listées : MDS, TAA, données périmées des E/S, RFDS, TSA) et <code>exposed[…]</code> (failles sans remède sur ce processeur). <code>ret</code> : <code>ok</code>, <code>ibpb-entry</code> (IBPB à chaque entrée, AMD) ou <code>exposed</code> (Retbleed ou SRSO sans remède). <code>bhi</code> : <code>immune</code>, <code>hw</code> (contrôle matériel) ou <code>loop</code> (boucle de purge de l'historique des branches à chaque entrée depuis l'anneau 3, piles de secours comprises depuis 0.4.73). <code>ssb</code> : <code>exposed</code> signifie que le contournement de stockage (SSB) n'est pas bloqué (accepté : <code>SSBD</code> par processus viendra avec le premier compilateur à la volée). <code>its</code> : <code>exposed</code> sur un processeur Intel concerné par ITS (accepté : il faudrait des trampolines produits par le compilateur). Une exposition est acceptée et nommée, jamais tue ; la conception (4.6) en donne la raison.</li>
-          <li><strong>Entrées externes :</strong> le fichier ELF et les variables <code>Boot####</code> sont lus par des analyseurs sans <code>unsafe</code>, à arithmétique contrôlée, qui renvoient une erreur typée au lieu de paniquer.</li>
-        </ul>
-        <h3 id="securite-pas-encore">Pas encore</h3>
-        <ul>
-          <li>Autorisations explicites par application, données par un courtier (<code>permd</code>) après une invite du système : étape 3 en forme texte, étape 6 en interface graphique.</li>
-          <li>Quotas par application (mémoire, nombre de processeurs, part de processeur, espace disque, débit réseau) : noyau aux jalons 1.4 à 1.8, application à l'étape 3, réglages graphiques à l'étape 6.</li>
-          <li>Bac à sable (dossiers <code>config</code>, <code>cache</code>, <code>data</code> par application, sélecteur de fichiers du système) : étape 3.</li>
-          <li>Pare-feu intégré et droits réseau jusqu'au port : interface fixée à l'étape 3, réglages à l'étape 6, appliqués par la pile réseau à l'étape 7.</li>
-          <li>Messages entre processus : appel, réception, réponse et transfert de poignées depuis 0.5.8 ; chemin rapide, notifications liées, interruptions livrées et révocation par étiquette : suite du jalon 1.6 ; plusieurs cœurs (et l'isolation entre frères SMT) : jalon 1.8. Le noyau ne sert aujourd'hui qu'un cœur.</li>
-          <li>Placement aléatoire du noyau lui-même : non prévu dans l'étape 1.</li>
-          <li>IOMMU : prévue avec le matériel réel. Sans elle, un pilote qui programme un périphérique capable d'accès direct à la mémoire pourra contourner l'isolation ; les pilotes virtio seront considérés de confiance pour ce point précis.</li>
-          <li>Signature du chargeur pour Secure Boot : hors périmètre.</li>
-          <li>La projection de la mémoire physique est inscriptible pour toute la mémoire vive hors noyau et hors mémoires scellées, tables de pages comprises : c'est ainsi que le noyau écrit ses tables.</li>
-        </ul>
-      </section>
-
-      <section aria-labelledby="depannage">
-        <h2 id="depannage">Dépannage</h2>
-        <div class="table-wrap wide">
-          <table>
-            <caption>Symptôme, cause, remède</caption>
-            <thead><tr><th scope="col">Symptôme</th><th scope="col">Cause probable</th><th scope="col">Remède</th></tr></thead>
-            <tbody>
-              <tr><td><samp>erreur : micrologiciel OVMF introuvable ; chemins essayés :</samp> suivi des chemins, puis de <samp>définir SILEX_OVMF_CODE et SILEX_OVMF_VARS pour indiquer un autre emplacement</samp> ; même texte sous <code>run</code>, <code>test</code> et <code>check</code>, avant toute compilation, code de sortie 1</td><td>OVMF absent, ou installé ailleurs que dans les emplacements connus.</td><td>Installer <code>edk2-ovmf</code> ou <code>ovmf</code> ; sinon définir <code>SILEX_OVMF_CODE</code> <em>et</em> <code>SILEX_OVMF_VARS</code>.</td></tr>
-              <tr><td><samp>erreur : No such file or directory (os error 2)</samp> après la construction, ou <samp>lancement de QEMU impossible : …</samp></td><td><code>qemu-system-x86_64</code> introuvable dans le <code>PATH</code>.</td><td>Installer <code>qemu-system-x86</code>.</td></tr>
-              <tr><td><samp>erreur : la compilation de silex-kernel a échoué</samp> (ou <code>silex-boot</code>, <code>silex-testos</code>)</td><td>Erreur de Cargo affichée juste au-dessus ; souvent une cible absente de la chaîne d'outils.</td><td>Installer la chaîne avec ses cibles (<a href="admin.html#chaine-outils">voir plus haut</a>).</td></tr>
-              <tr><td><samp>étape miri-&lt;dossier&gt; en échec (exit status: &lt;n&gt;)</samp></td><td>Nightly <code>nightly-2026-12-06</code> ou composant <code>miri</code> ou <code>rust-src</code> absent, ou vrai comportement indéfini détecté.</td><td>Installer le nightly figé avec <code>miri,rust-src</code> ; sinon lire le rapport de Miri.</td></tr>
-              <tr><td><samp>délai dépassé (délai : 60 s)</samp></td><td>Machine lente ou sans KVM ; ou démarrage bloqué.</td><td>Augmenter <code>SILEX_TEST_TIMEOUT</code> ; si la sortie s'arrête net, lire sa dernière ligne.</td></tr>
-              <tr><td><samp>boot: error: kernel not found</samp></td><td><code>\silex\kernel.elf</code> absent du volume d'où le chargeur a démarré.</td><td>Reconstruire avec <code>cargo xtask build</code> ; sur une partition copiée à la main, vérifier le chemin.</td></tr>
-              <tr><td><samp>boot: error: cannot read kernel</samp></td><td>Lecture du fichier interrompue.</td><td>Recopier le fichier ; vérifier le support.</td></tr>
-              <tr><td><samp>boot: error: cannot read boot image</samp></td><td>Lecture de <code>\silex\boot.img</code> interrompue (depuis 0.4.18).</td><td>Recopier le fichier ; vérifier le support.</td></tr>
-              <tr><td><samp>boot: error: bad ELF magic</samp> et autres erreurs ELF</td><td>Fichier noyau corrompu, tronqué ou d'un autre format.</td><td>Reconstruire ; ne jamais remplacer <code>kernel.elf</code> par un autre fichier.</td></tr>
-              <tr><td><samp>boot: error: out of memory</samp></td><td>Le micrologiciel a refusé une allocation.</td><td>Donner plus de mémoire à QEMU (l'outillage utilise 256 Mio).</td></tr>
-              <tr><td><samp>boot: error: cannot map kernel: &lt;raison&gt;</samp></td><td>Disposition du noyau refusée ; la raison le précise (segment sous la base du noyau, inscriptible et exécutable, adresse invalide, trop de segments, refus du constructeur de tables). Liste dans la <a href="reference.html#messages-chargeur">référence</a>.</td><td>Problème de construction du noyau (script d'édition de liens, <code>RUSTFLAGS</code>) : voir le <a href="dev.html#debogage">guide du développeur</a>.</td></tr>
-              <tr><td><samp>boot: error: unsupported paging mode</samp></td><td>Le micrologiciel fonctionne en pagination à 5 niveaux (l'outillage passe pourtant <code>la57=off</code>).</td><td>Pour un QEMU lancé à la main, ajouter <code>la57=off</code> à <code>-cpu</code>.</td></tr>
-              <tr><td><samp>boot: error: unsupported CPU: no NX</samp></td><td>Le processeur n'offre pas le bit NX (désactivé dans le micrologiciel, ou processeur virtuel lancé avec <code>-cpu …,-nx</code>).</td><td>Activer NX (« XD », « Execute Disable ») dans le micrologiciel ; pour un QEMU lancé à la main, ne pas retirer <code>nx</code>.</td></tr>
-              <tr><td><samp>panic: unsupported CPU: no SMEP</samp>, <samp>no SMAP</samp> ou <samp>no XSAVE</samp></td><td>Depuis 0.4.15. Le noyau exige SMEP et SMAP (le noyau ne peut ni exécuter ni lire une page d'un processus hors des copies prévues) et XSAVE (sauvegarde immédiate de l'état des registres étendus à chaque changement de fil). Processeur antérieur à 2014, ou fonctionnalité masquée par l'hyperviseur : choisir un modèle de processeur qui les offre.</td></tr>
-              <tr><td><samp>boot: error: cannot start &lt;description&gt;</samp></td><td>L'autre système n'a pas pu être chargé (fichier absent, partition introuvable, refus de sécurité). S'il a démarré puis rendu la main, même avec un code d'erreur, la ligne est <samp>boot: &lt;description&gt; returned</samp>.</td><td>Vérifier l'entrée avec <code>efibootmgr -v</code> sous Linux ; Silex reste démarrable par <kbd>1</kbd>.</td></tr>
-              <tr><td><samp>panic: invalid boot info</samp></td><td>Chargeur et noyau de versions incompatibles (signature ou version de <code>BootInfo</code>).</td><td>Toujours construire et copier les deux ensemble (<code>cargo xtask build</code>).</td></tr>
-              <tr><td><samp>panic: lower half still present in the root table</samp></td><td>Le retrait de la moitié basse n'a pas pris effet : bogue du noyau.</td><td>Signaler, avec la sortie complète.</td></tr>
-              <tr><td>QEMU s'arrête sans message après <samp>silex &lt;version&gt;</samp> ou plus tôt ; code 0</td><td>Triple faute : une exception dans le noyau, qui n'a pas encore de gestionnaire.</td><td>Voir <a href="dev.html#debogage">déboguer un échec de démarrage</a>.</td></tr>
-              <tr><td>Aucun menu alors qu'un autre système est installé</td><td>Entrée inactive, cachée, de catégorie « application » (shell UEFI, outil du constructeur), sans nœud « fichier », ou prise pour Silex : elle désigne le fichier du chargeur (en général <code>\EFI\BOOT\BOOTX64.EFI</code>) sur sa partition, ou sans partition.</td><td>Vérifier les entrées (<code>efibootmgr -v</code>) ; voir <a href="admin.html#entrees">Entrées du micrologiciel</a>.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section aria-labelledby="materiel-reel">
-        <h2 id="materiel-reel">Matériel réel</h2>
-        <aside class="callout warning" aria-label="Attention">
-          <p class="callout-title">Non pris en charge</p>
-          <p>Silex n'a <strong>jamais été démarré sur un ordinateur réel</strong>. Le matériel réel est explicitement hors périmètre jusqu'après la septième et dernière étape de la feuille de route : la cible est QEMU (machine <code>q35</code>, OVMF, périphériques virtio).</p>
+      <section id="applications" aria-labelledby="applications-titre">
+        <h2 id="applications-titre">Applications</h2>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (Géode)</p>
+          <p>Les applications s'installent depuis un dépôt par le client de Géode. Chaque paquet est signé, chaque fichier désigné par l'empreinte de son contenu et vérifié avant d'être exécuté ; ce qu'une application déclare vouloir est montré avant l'installation, et une mise à jour qui demande davantage redemande l'accord. Le retour à la version précédente est toujours possible.</p>
         </aside>
-        <p>Concrètement, à ce stade :</p>
-        <ul>
-          <li>Le noyau n'écrit que sur le port série COM1 (port d'E/S <code>0x3F8</code>), absent de beaucoup de machines ; rien n'est affiché à l'écran.</li>
-          <li>Il se termine en écrivant sur le port <code>0xf4</code>, celui du périphérique de test de QEMU ; sur une machine réelle, ce port peut appartenir à autre chose. Il s'arrête ensuite, interruptions coupées, sans jamais rendre la main.</li>
-          <li>Une exception dans le noyau n'est pas récupérée : elle est décrite puis arrête la machine en échec (code 35 sous QEMU).</li>
-          <li>Le chargeur n'est pas signé (pas de Secure Boot) et le menu n'a été éprouvé que sur OVMF.</li>
-        </ul>
-        <p>Pour ces raisons, n'essayez pas Silex sur une machine réelle. Le format de la partition (<code>EFI/BOOT/BOOTX64.EFI</code>, <code>silex/kernel.elf</code>) est celui d'un support amovible UEFI standard, mais rien ne garantit le comportement en dehors de QEMU.</p>
+      </section>
+
+      <section id="versions" aria-labelledby="versions-titre">
+        <h2 id="versions-titre">Versions des projets</h2>
+        <p>Chaque projet a sa propre version (SemVer) et son <code>CHANGELOG.md</code>. La version de ce manuel est celle du dépôt Silex ; celle du noyau s'affiche dans sa bannière sur le port série. Les numéros de jalons (par exemple 1.6, 2.3) sont le repère commun entre projets.</p>
       </section>
     </article>
   </main>
@@ -517,7 +95,7 @@ version écrite : /chemin/du/dépôt/docs/manual/admin.html
 
 <footer class="site-footer">
   <div class="inner">
-    <p>Silex — manuel du projet. Licence : MIT OR Apache-2.0.</p>
+    <p>Silex — manuel du système. Licence : MIT OR Apache-2.0.</p>
     <p><a href="admin.html#contenu">Haut de page</a></p>
   </div>
 </footer>
