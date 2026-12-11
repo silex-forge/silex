@@ -60,6 +60,10 @@ conséquence (2.5 IOMMU, 2.6 `virtio-gpu`, 2.7 `virtio-input`).
 Versions : le jalon 2.N donne 0.(8+N).0 (E2 §18). Avec le jalon adopté,
 l'étape finit à 0.15.0 et l'étape 3 commence à 0.16.0 (CE §5 et étape 3
 §19 amendés le 2026-12-11, « 0.(14+N) » → « 0.(15+N) »).
+**Amendé le même jour (décision du contrôleur) : la version de Silex est
+découplée des jalons** ; les numéros de cette section et la règle 6
+ci-dessous ne sont plus que des repères (table de correspondance : CE §5,
+[conception d'ensemble](../../design/2026-12-07-silex-os-design.md)).
 
 | Jalon | E2 §18 avant le 2026-12-11 | Version | Nom du plan |
 |---|---|---|---|
@@ -173,6 +177,18 @@ Reprises une fois ici, citées par chaque plan :
 | `present` plein écran 1280 × 800 | < 4 ms | 2.6 |
 | Événement d'entrée → notification client | < 50 µs | 2.7 |
 | Tailles (lignes hors tests), mémoire `devmgr` + pilotes | E2 §16 | chaque jalon ; bilan 2.7 |
+| K-A1 : surcoût des traversées, lecture 4 Kio QD1 (client − pilote seul) | ≤ 10 µs et ≤ 25 % | 2.3 (`blk-solo`) ; suivi 2.4, 2.5 |
+| K-A2 : séquentiel 128 Kio, part du débit du pilote seul | ≥ 90 % et > 200 Mo/s | 2.3 |
+| K-A4 : entrée → notification du client, p99 | < 50 µs | 2.7 |
+| K-A6 : aller-retour `call`/`reply` (Basalte) | suivi, ≤ 1,2 µs visé | chaque jalon (banc de Basalte) |
+
+Les seuils K-A1 à K-A6 viennent de la décision du propriétaire du
+2026-12-11, « ok pilotes hors du noyau » (dossier : [placement des
+pilotes](../../design/placement-des-pilotes.md)) ; K-A3 (stockage de bout
+en bout, étape 3) et K-A5 (réseau, 7.2) sont mesurés plus tard. Décision
+du contrôleur, le même jour : **anneaux partagés et lots dès 2.3**
+(`silex-proto-block` 1.0, méthode `open_rings`) ; `silex-ring` avance de
+2.7 à 2.3.
 
 ## Crates et binaires (indicatif E2 §19, tranché ici)
 

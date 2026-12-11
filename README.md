@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.9.1 — exigences entre projets remises à plat (état vérifié dans chaque dépôt), manuel : comptes, quotas, chiffrement, identité (prévus).** Ce dépôt ne contient plus
+**État : 0.10.0 — trois décisions du 2026-12-11 après-midi : pilotes hors du noyau (décidé par le propriétaire), coffre de mots de passe (Obsidienne), mise à jour du système et magasin par Géode ; version découplée des jalons.** Ce dépôt ne contient plus
 de code. Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -17,17 +17,18 @@ tard la construction d'une image complète à partir des autres.
 Site du projet : https://silex-forge.github.io/ (organisation
 https://github.com/silex-forge).
 
-## Les sept projets, et le terminal
+## Les huit projets, et le terminal
 
 | Projet | Rôle | Dépôt | État au 2026-12-11 (tête committée) |
 |---|---|---|---|
-| **Silex** | L'assemblage : conception d'ensemble, feuille de route, étapes 2, 3 (intégration), 6 (côté système) et 7, manuel du système, image complète (à venir) | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | 0.9.1 : documents seulement ; plans proposés des jalons des étapes 2 et 3, exigences du 2026-12-11 (comptes, principe P1), exigences entre projets. |
+| **Silex** | L'assemblage : conception d'ensemble, feuille de route, étapes 2, 3 (intégration), 6 (côté système) et 7, manuel du système, image complète (à venir) | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | 0.10.0 : documents seulement ; plans proposés des jalons des étapes 2 et 3, exigences du 2026-12-11 (comptes, principe P1 ; après-midi : pilotes hors du noyau, coffre, mise à jour du système), exigences entre projets. |
 | **Basalte** | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; protocole de démarrage ; banc de test QEMU | [`silex-forge/basalte`](https://github.com/silex-forge/basalte) | 0.5.24 : jalons 1.1 à 1.5 clos ; jalon 1.6 (messages) en cours, tâches 1 à 4 faites et relues (`call`, `receive`, `reply`, chemin rapide, `PeerClosed`), restent notifications et interruptions liées, `endpoint_revoke`, explorateur d'entrelacements, banc `ipc-bench` ; 1.7 (`init`) et 1.8 (plusieurs cœurs) à faire. |
 | **Galet** | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`silex-forge/galet`](https://github.com/silex-forge/galet) | 0.1.2 : menu, chaînage et chargement de Basalte fonctionnent sous QEMU ; lit Basalte par HTTPS, épinglé à la révision de Basalte 0.5.16. |
 | **Jaspe** | La boîte à outils graphique, rendue sur le processeur, et le système de design (charte, jetons, polices, icônes) | [`silex-forge/jaspe`](https://github.com/silex-forge/jaspe) | 0.31.0 : crates pures (`no_std` + `alloc`, sans `unsafe`, sans dépendance tierce) testées sur l'hôte : géométrie, rastériseur, SVG, icônes, thème, texte, mise en page, arbre de widgets, widgets (liste virtualisée, champ, case, segment, boutons, barre d'outils, menus) ; effets visuels réservés pour une version future, charte sans « définitivement ». Rien ne s'affiche encore sur Silex. |
 | **Pyrite** | La bibliothèque standard de Rust (étape 4) et le compilateur Rust sur Silex (étape 5) | [`silex-forge/pyrite`](https://github.com/silex-forge/pyrite) | 0.1.1 : conception, étude de faisabilité et plans ; aucun code. |
-| **Géode** | Le répertoire d'applications : format et signature des paquets, index du dépôt, client, outils de l'éditeur | [`silex-forge/geode`](https://github.com/silex-forge/geode) | 0.4.0 : jalons G.1 (format, encodage canonique, arbre de Merkle) et G.2 (fiche et paquet) terminés, sur l'hôte. |
+| **Géode** | Le répertoire d'applications : format et signature des paquets, index du dépôt, client, outils de l'éditeur, magasin ; et, décidé le 2026-12-11, la **mise à jour du système** (A/B sur l'ESP, essais, retour automatique) | [`silex-forge/geode`](https://github.com/silex-forge/geode) | 0.4.0 : jalons G.1 (format, encodage canonique, arbre de Merkle) et G.2 (fiche et paquet) terminés, sur l'hôte. |
 | **Ardoise** | Le système de fichiers : format sur disque, cœur (montage, lecture vérifiée, copie sur écriture, lots atomiques, quotas), outil hôte, et à terme le service `fs` | [`silex-forge/ardoise`](https://github.com/silex-forge/ardoise) | 0.2.1 : jalon A.1 (format v1 et lecture vérifiée, outil `mkfs`/`ls`/`cat`/`check`, fuzzing d'images hostiles) fini, sur l'hôte ; rien n'écrit encore (A.2). |
+| **Obsidienne** | Le coffre de mots de passe du système (`vaultd`) : les applications ne lisent jamais le coffre, le remplissage est accordé dans la couche système, le secret est remis une fois et lié à l'identité de l'application ; clé issue de la session, effacée au verrouillage ; agent SSH à l'étape 7 | [`silex-forge/obsidienne`](https://github.com/silex-forge/obsidienne) | en cours de création (décidé le 2026-12-11) : aucun commit ; conception proposée dans [`docs/design/coffre-de-mots-de-passe.md`](docs/design/coffre-de-mots-de-passe.md), jalons O.1 à O.6 proposés. |
 | **rustty** (le terminal, pas une pierre) | L'émulateur de terminal ; son cœur portable servira la console et le terminal de Silex | [`yrbane/rustty`](https://github.com/yrbane/rustty) | 0.1.0-alpha.199 : alpha utilisable sur Linux, macOS et Windows (fenêtre GPU, onglets, panneaux) ; passé sous MIT OR Apache-2.0. Ne tourne pas encore sur Silex. |
 
 Tous ces dépôts sont publics. Le dépôt public `silex-forge/silex` est
@@ -40,11 +41,11 @@ décrit ici n'y sera publié que lorsque le bureau fonctionnera.
 |---|---|---|---|
 | 1 | Noyau et chargeur | un `init` de test éprouve le noyau sous QEMU | Basalte, Galet — **en cours** (jalon 1.6) |
 | 2 | Pilotes : bus PCI, virtio (disque, écran, clavier, tablette), gestionnaire de périphériques | une image à l'écran, clavier et tablette lus, disque lu et écrit | Silex (conception et plans) ; code dans **Quartz**, le projet des pilotes, créé à l'ouverture de l'étape — conçue, jalons 2.1 à 2.7 proposés (jalon IOMMU 2.5 adopté), pas commencée |
-| 3 | Fichiers, console, terminal et shell, autorisations et quotas en forme texte ; comptes et connexion en console, chiffrement par utilisateur (jalons 3.8 et 3.9, prévus) | un shell lit et écrit des fichiers | Silex (intégration), Ardoise (système de fichiers, jalon A.1 fini sur l'hôte), rustty (cœur du terminal) — conçue, jalons 3.1 à 3.7 proposés, pas commencée côté Silex |
+| 3 | Fichiers, console, terminal et shell, autorisations et quotas en forme texte ; comptes et connexion en console, chiffrement par utilisateur (jalons 3.8 et 3.9, prévus) | un shell lit et écrit des fichiers | Silex (intégration), Ardoise (système de fichiers, jalon A.1 fini sur l'hôte), rustty (cœur du terminal), Géode (mise à jour du système par clé USB, décidée le 2026-12-11) — conçue, jalons 3.1 à 3.7 proposés, pas commencée côté Silex |
 | 4 | Bibliothèque standard de Rust | un programme Rust ordinaire tourne sur Silex | Pyrite — conçue, planifiée |
 | 5 | Compilateur Rust sur Silex | **Silex construit Silex** | Pyrite — conçue, planifiée |
-| 6 | Bureau : compositeur, session par utilisateur, connexion graphique (6.5, prévu), applications, autorisations graphiques | on démarre sur le bureau | Silex (système), Jaspe (boîte à outils, commencée sur l'hôte), Géode (installation des applications) |
-| 7 | Réseau, pare-feu, DNS, SSH | on se connecte en SSH depuis l'hôte | Silex — architecture seulement |
+| 6 | Bureau : compositeur, session par utilisateur, connexion graphique (6.5, prévu), applications, autorisations graphiques | on démarre sur le bureau | Silex (système), Jaspe (boîte à outils, commencée sur l'hôte), Géode (installation des applications, magasin), Obsidienne (coffre de mots de passe, remplissage) |
+| 7 | Réseau, pare-feu, DNS, SSH ; TLS (obligatoire pour Géode, pile à choisir) | on se connecte en SSH depuis l'hôte | Silex — architecture seulement ; Obsidienne (agent SSH) |
 
 La bibliothèque standard et le compilateur passent avant le bureau : le
 bureau est développé sur Silex même. Le détail, et quelle étape a sa

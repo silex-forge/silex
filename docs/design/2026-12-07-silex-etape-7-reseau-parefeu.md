@@ -45,8 +45,20 @@ SSH (client et serveur) vient ensuite dans la même étape.
 
 - Routage, NAT, pont, VPN, Wi-Fi, plusieurs cartes réelles (le modèle par
   interface est prêt, une seule carte est éprouvée).
-- TLS dans le système (une bibliothèque pour les applications viendra
-  avec un besoin réel ; les crates candidates seront choisies alors).
+- ~~TLS dans le système (une bibliothèque pour les applications viendra
+  avec un besoin réel ; les crates candidates seront choisies alors).~~
+  **Corrigé le 2026-12-11 (décision du contrôleur ; [Géode : mise à jour
+  et magasin](geode-mise-a-jour-et-magasin.md) §4.3)** : le besoin réel est
+  là. Les téléchargements de Géode (`geode-fetch`, applications et
+  ensemble système) passent **obligatoirement par TLS** vers un dépôt en
+  ligne : sans lui, un observateur du réseau voit chaque application
+  installée. TLS ne sert qu'à la **confidentialité** ; l'intégrité reste à
+  TUF (signatures de Géode). Silex fournit donc **une** pile TLS, cliente
+  d'abord, partagée par Géode et les applications qui en ont l'autorisation
+  (`net:tls`, sans privilège de plus qu'une prise). Le **choix de la pile
+  auditée** est une **question ouverte** (section 13 bis) ; tant qu'il
+  n'est pas tranché, Géode n'a de dépôt en ligne que sous TLS, et la clé
+  USB (hors ligne) reste possible.
 - Filtrage par contenu, inspection profonde.
 
 ### Anti-objectifs
@@ -263,6 +275,26 @@ vers des ports non privilégiés de l'hôte.
 
 L'étape 6 (bureau) finit à 0.41.0 ; le jalon 7.N donne 0.(41+N).0.
 
+> **Amendé le 2026-12-11.** La version de Silex est **découplée des
+> jalons** (décision du contrôleur) : la colonne « Version » n'est plus
+> qu'un repère (table de correspondance : CE §5, [conception
+> d'ensemble](2026-12-07-silex-os-design.md)). Décisions de l'après-midi
+> ([synthèse](exigences-2026-12-11b.md)) portées dans les jalons :
+> - **7.1** : `silex-proto-net` porte dès 1.0 des **anneaux partagés et
+>   des lots** (pilotes hors du noyau, décidé par le propriétaire ;
+>   anneaux dès la conception, décidé par le contrôleur) ;
+> - **7.2** : critère **K-A5** — TCP sur `virtio-net`, trames de
+>   1 500 octets : ≥ 1 Gb/s et ≤ 1 cœur ; colocation `netsvc` + pilote
+>   refusée (entrée hostile à distance) ;
+> - **7.5** : pile **TLS** cliente (choix ouvert, 13 bis) et scénario
+>   `geode-tls` : Géode refuse un dépôt en ligne sans TLS, et un
+>   certificat invalide ;
+> - **7.7** : le client SSH signe par l'**agent SSH de `vaultd`**
+>   (Obsidienne O.5) : la clé privée ne quitte jamais `vaultd`, le client
+>   tient `vault:ssh-sign(clé)` ; scénario `ssh-agent` (signature
+>   accordée, puis refusée après verrouillage) ; une seule bibliothèque
+>   Ed25519 pour tout Silex.
+
 | Jalon | Version | Contenu | Preuve (scénario QEMU automatique) |
 |---|---|---|---|
 | 7.1 | 0.42.0 | `virtio-net`, protocole de trames | scénario `net-driver` : trames ARP émises et reçues (compteurs sur la série) |
@@ -294,3 +326,22 @@ octet réseau est passé par une capacité.
 - Syntaxe et comportement de `hostfwd` et `guestfwd` du réseau en mode utilisateur de QEMU, et adresses par défaut (`10.0.2.0/24`, passerelle `10.0.2.2`, DNS `10.0.2.3` supposés).
 - Propriété `disable-legacy=on` de `virtio-net-pci` et fonctionnalités offertes par QEMU.
 - Choix des crates de cryptographie pour SSH (RustCrypto ou autres) et leur état d'audit — décision de la conception détaillée de SSH.
+
+## 13 bis. Question ouverte — quelle pile TLS auditée ?
+
+Ouverte le 2026-12-11 (TLS obligatoire pour Géode). À trancher avant
+7.5 par la conception détaillée du réseau, selon l'ordre sécurité >
+performance > légèreté :
+
+- candidat cité par le dossier de Géode : `rustls` (Rust, licences
+  permissives ; audit publié **à vérifier** ; fournisseur de
+  cryptographie à choisir — un fournisseur Rust pur évite une dépendance
+  C, **à vérifier** pour TLS 1.3 complet) ;
+- exigences : TLS 1.3 seul pour Géode, aucune cryptographie maison,
+  `no_std` + `alloc` ou portage par l'étape 4, magasin de racines fourni
+  par l'ensemble système (Géode) et non par l'application, épinglage
+  possible par dépôt ;
+- coût si l'on se trompe : une pile non auditée devient la plus grosse
+  surface d'analyse hostile du système après `netsvc` ; d'où la
+  proposition (de l'écrivain du dépôt, non décidée) d'un processus TLS à
+  part, sans autre capacité que ses prises, comme `vault-parse`.

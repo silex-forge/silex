@@ -353,12 +353,36 @@ lui donner le focus).
   ressource `clipboard-read` (autorisation, 9.1).
 - Événement `clipboard_changed` (sans le contenu) aux clients qui ont le
   focus, pour griser « Coller ».
+- **Ajouté le 2026-12-11 (coffre de mots de passe, décidé par le
+  contrôleur ; [dossier](coffre-de-mots-de-passe.md) §1.2 V4)** : entrée
+  **sensible**. Un secret du coffre ne va **jamais** au presse-papiers par
+  défaut ; si l'utilisateur l'active dans les réglages du coffre, l'entrée
+  est marquée sensible : jamais livrée à `clipboard-read`, ni aperçu ni
+  historique, **un seul collage**, effacée au bout de 30 s.
 
 ### 5.8 Capture d'écran
 
 Ressource `screen-capture` (autorisation, « cette fois » = une image) :
 le compositeur rend une copie de l'écran **sans la couche système** ;
 l'indicateur d'usage (9.6) s'allume pendant une capture continue.
+**Ajouté le 2026-12-11** : une surface de la couche système peut être
+marquée **non capturable** (drapeau de `silex-comp-core`) ; les surfaces
+de `vault-ui` le sont toujours, et le restent même pour une capture
+demandée par la couche système elle-même (scénario `vault-capture`).
+
+### 5.9 Remplissage par le coffre (ajouté le 2026-12-11)
+
+Le compositeur route le protocole `silex-proto-fill` 1.0 (proposé ;
+[coffre de mots de passe](coffre-de-mots-de-passe.md) §3.1) : une
+application qui tient la ressource `vault:fill` demande un remplissage
+pour **sa** surface au focus, avec la série d'un geste de moins de 2 s ;
+le compositeur, qui sait à quelle identité la surface appartient, fait
+choisir l'utilisateur dans `vault-ui` (couche système, lancé par
+`sessiond`) et remet le secret **une fois**. L'application ne parle
+jamais à `vaultd`. Décidé : remplissage accordé dans la couche système ;
+proposition : le détail du protocole, `ConsentTicket` (usage unique,
+30 s) et `OneShot` (lisible une fois, 5 s). Jalon : 6.6 (autorisations en
+interface) et Obsidienne O.4 ; composant Jaspe `MaskedText`.
 
 ## 6. Protocole des fenêtres `silex-proto-window` (version 1.0)
 
@@ -1178,6 +1202,16 @@ Le jalon 6.N donne la version 0.(33+N).0 (l'étape 5, le compilateur sur Silex, 
 > verrouillage), `gui-switch` (rien de la session inactive à la capture),
 > `admin-approve` ([`comptes-et-connexion.md`](comptes-et-connexion.md)
 > §17). 6.4 est amendé : `session` par utilisateur, enfant de `sessiond`.
+>
+> **Amendé le 2026-12-11 après-midi** : la version de Silex est
+> **découplée des jalons** (décision du contrôleur) — la colonne
+> « Version » n'est plus qu'un repère (table de correspondance : CE §5).
+> Le coffre (Obsidienne O.4) s'insère dans **6.6** : `vault-ui`,
+> `silex-proto-fill` (5.9), surfaces non capturables (5.8), presse-papiers
+> sensible (5.7) ; scénarios `vault-fill`, `vault-no-gesture`,
+> `vault-capture`, `vault-lock`. Le magasin graphique de Géode (G.11
+> proposé) attend 6.5 ; sa fiche montre l'**avis de confiance** et les
+> autorisations demandées.
 Le développement se fait sur Silex (7.11) ; la construction de référence
 de chaque jalon et ses scénarios QEMU tournent sur l'hôte, par la porte
 de qualité locale (`cargo xtask check`). Les jalons 6.1 à 6.9 (6.8 avant le 2026-12-11) sont des

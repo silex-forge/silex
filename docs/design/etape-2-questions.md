@@ -236,7 +236,9 @@ source ci-dessus, reste à l'essayer (plan 2.2, premier jour).
 ### Q11 — Numérotation des versions avec un jalon de plus (outillage)
 
 **Décidé le 2026-12-11**, avec Q1 : étape 2 = 0.9.0 – 0.15.0 ; CE §5
-amendée.
+amendée. **Dépassé le même jour** : la version de Silex est découplée des
+jalons (décision du contrôleur) ; ces numéros ne sont plus que des
+repères (CE §5, table de correspondance).
 
 - E2 §18 : « le jalon 2.N donne la version 0.(8+N).0 » ; CE §5 : étape 2
   « 0.9.0 – 0.14.0 », étape 3 « 0.15.0 – 0.21.0 ».

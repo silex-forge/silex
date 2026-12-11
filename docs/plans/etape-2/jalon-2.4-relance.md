@@ -198,6 +198,14 @@ failed, giving up` et `blk-test: peer closed ok`.
 
 ## Preuves
 
+> Ajouté le 2026-12-11 (pilotes hors du noyau, [placement des
+> pilotes](../../design/placement-des-pilotes.md)) : la relance couvre
+> aussi les **anneaux** de `silex-proto-block` (2.3) — à la relance, les
+> entrées en vol reçoivent `Restarted` et la bibliothèque cliente les
+> resoumet ; K-A1 est remesuré avec la bibliothèque cliente et, s'il
+> n'est pas tenu en 2.3, l'anneau est profilé ici (chemins rapides 2 à 5
+> du dossier, un à la fois, mesurés avant et après).
+
 - **Hôte et Miri** : `quiesce` contre un `ConfigSpace` simulé (avec et
   sans FLR, FLR qui ne revient pas, `device_status` qui ne relit jamais
   0 → `QuiesceError`, fonction marquée `Failed`, jamais relancée) ;

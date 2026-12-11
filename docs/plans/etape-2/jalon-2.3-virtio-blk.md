@@ -306,6 +306,28 @@ Erreurs (mot 0 de la réponse) : `0 Ok`, `1 Incompatible`, `2 BadMessage`,
 Unsupported`, `8 NotDurable`, `9 Busy`. Taille : 8 + 1 + 8 × 16 = 137
 octets au plus pour `read` (< 256).
 
+> **Amendé le 2026-12-11 — anneaux et lots dès la conception** (pilotes
+> hors du noyau : décidé par le propriétaire ; anneaux exigés dès 1.0 :
+> décidé par le contrôleur ; justification : [placement des
+> pilotes](../../design/placement-des-pilotes.md)). Méthode de plus dans
+> la version 1.0 :
+>
+> | N° | Méthode | Requête (corps) | Réponse | Poignées |
+> |---|---|---|---|---|
+> | 6 | `open_rings` | `session: u64`, `depth: u16` (puissance de 2, ≤ 256) | `sq_offset: u32`, `cq_offset: u32` dans la fenêtre | réponse : `Notification` de soumission (client → pilote) ; requête : `Notification` de complétion (pilote → client) |
+>
+> Entrée de soumission (32 octets) : `op: u8` (`Read`, `Write`, `Flush`),
+> `lba: u64`, `blocks: u32`, `offset: u32` (dans la fenêtre), `token: u64` ;
+> complétion (16 octets) : `token: u64`, `status: u16` (mêmes codes
+> d'erreur), `blocks_done: u32`. Disposition des anneaux par `silex-ring`
+> (indices de producteur et de consommateur, `Release`/`Acquire`) ; le
+> producteur ne signale que si l'anneau était vide (notification par lot).
+> Le pilote valide **chaque** entrée comme un `read` (segment dans la
+> fenêtre, `lba + blocs ≤ taille`, lecture seule) ; une entrée invalide
+> reçoit sa complétion d'erreur, jamais une soumission. Coût : `silex-ring`
+> avance de 2.7 à 2.3 et la tâche 4 grossit ; gain : `blocksvc` (3.2) naît
+> sur les anneaux, sans mineure de rattrapage.
+
 ### `silex-ipc::interface!`
 
 - Macro déclarative (E2 §7.1) ; pour chaque méthode : numéro, corps de
@@ -399,6 +421,17 @@ Scénario `blk-parallel` : `blk-test: 8 readers, 8000 reads ok, <x> MB/s`.
 | `blk-hostile` (nouveau ; fonctionnalité `test-lying-used` du pilote : la récolte reçoit un `id` hors table à la 10e requête) | le pilote sort en échec proprement | panique, corruption ou réponse `Ok` → `FAILED` |
 | `blk-bad-client` (nouveau) | un client envoie fenêtre trop grande, segment hors fenêtre, `lba` hors disque, 9 segments, corps tronqué, poignée de mauvais type | une seule réponse autre que l'erreur attendue → `FAILED` |
 | `pci` (modifié) | `virtio-blk` listé avec son pilote | liste figée |
+| `blk-rings` (nouveau, 2026-12-11 ; `-smp 4`) | lectures et écritures par les anneaux (profondeur 64, lots de 32), comparées au motif ; une entrée hors fenêtre reçoit `OutOfRange` sans être soumise | complétion perdue ou dupliquée → jeton manquant → `FAILED` ; soumission hors fenêtre → le simulateur la signale |
+| `blk-solo` (nouveau, 2026-12-11 ; fonctionnalité `test-solo` du pilote) | mode « **pilote seul** » : la même charge, bouclée dans le pilote sans message ; publie la base de comparaison de K-A1 et K-A2 | — (mesure) |
+
+**Critères de mesure (K-A1, K-A2)** — seuils du [placement des
+pilotes](../../design/placement-des-pilotes.md) §4.1, repris dans E2 §16 :
+K-A1, lecture 4 Kio QD1 client de test → pilote : surcoût des traversées
+(client − pilote seul) ≤ 10 µs **et** ≤ 25 % du total ; K-A2,
+séquentiel 128 Kio (`blk-parallel`) : ≥ 90 % du débit du pilote seul et
+> 200 Mo/s. Publiés par la série (`measure: ka1-overhead-ns <n>`, …) et
+consignés au CHANGELOG avec le profil d'alimentation. Un seuil non tenu
+ne bloque pas le jalon : il ouvre le travail indiqué dans E2 §16.
 
 ## Tâches
 
@@ -425,6 +458,10 @@ Scénario `blk-parallel` : `blk-test: 8 readers, 8000 reads ok, <x> MB/s`.
    image de 64 Mio au motif, relecture après l'arrêt ; scénario `blk`.
 9. `blk-parallel`, `msix-routing` ; mesures (lecture 4 Kio, débit,
    démarrage du pilote).
+9 bis. (2026-12-11) `silex-ring` (tests d'abord : modèle SC/TSO,
+   indices qui débordent, anneau plein et vide) ; `open_rings` ;
+   scénario `blk-rings` ; mode `test-solo` et scénario `blk-solo` ;
+   mesures K-A1 et K-A2.
 10. Fonctionnalité `test-lying-used`, scénarios `blk-hostile`,
     `blk-bad-client`.
 11. Tailles mesurées (lignes, mémoire) et consignées.
@@ -439,10 +476,10 @@ Scénario `blk-parallel` : `blk-test: 8 readers, 8000 reads ok, <x> MB/s`.
 
 - Relance, « la dernière session gagne » entre deux clients, `Restarted`,
   remise à zéro d'une fonction (2.4).
-- `silex-ring` (2.7 : premier consommateur ; E2 §18 le place ici,
-  déplacé par YAGNI, sans effet sur le format).
-- `EVENT_IDX`, anneau de soumission à profondeur > 1 par fil : sur mesure
-  seulement (E2 §9.2, mineure du protocole).
+- ~~`silex-ring` (2.7 : premier consommateur)~~ — **ramené dans ce jalon
+  le 2026-12-11** (anneaux exigés dès la conception, voir le protocole).
+- `EVENT_IDX` du transport virtio : sur mesure seulement, après K-A1.
+  L'anneau de soumission entre client et pilote n'est plus reporté.
 
 ## À vérifier
 

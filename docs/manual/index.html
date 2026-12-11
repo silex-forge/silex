@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.9.1</span>
+      <span class="version">0.10.0</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -34,7 +34,7 @@
       <summary id="toc-titre">Sur cette page</summary>
       <ol>
         <li><a href="index.html#silex">Silex en bref</a></li>
-        <li><a href="index.html#projets">Les sept projets, et le terminal</a></li>
+        <li><a href="index.html#projets">Les huit projets, et le terminal</a></li>
         <li><a href="index.html#etat">Où en est le système</a></li>
         <li><a href="index.html#guides">Les guides</a></li>
         <li><a href="index.html#noyau">Le manuel du noyau</a></li>
@@ -63,7 +63,7 @@
       </section>
 
       <section id="projets" aria-labelledby="projets-titre">
-        <h2 id="projets-titre">Les sept projets, et le terminal</h2>
+        <h2 id="projets-titre">Les huit projets, et le terminal</h2>
         <p>Depuis le 9 décembre 2026, Silex est découpé en projets à noms de pierres, chacun avec son dépôt. Ce manuel décrit le système qu'ils forment ensemble.</p>
         <div class="table-wrap">
           <table>
@@ -75,8 +75,9 @@
               <tr><th scope="row">Galet</th><td>Le chargeur de démarrage UEFI et son menu</td><td><a href="https://github.com/silex-forge/galet"><code>silex-forge/galet</code></a></td></tr>
               <tr><th scope="row">Jaspe</th><td>La boîte à outils graphique et le système de design</td><td><a href="https://github.com/silex-forge/jaspe"><code>silex-forge/jaspe</code></a></td></tr>
               <tr><th scope="row">Pyrite</th><td>La bibliothèque standard de Rust et le compilateur sur Silex</td><td><a href="https://github.com/silex-forge/pyrite"><code>silex-forge/pyrite</code></a></td></tr>
-              <tr><th scope="row">Géode</th><td>Le répertoire d'applications : paquets, signatures, installation</td><td><a href="https://github.com/silex-forge/geode"><code>silex-forge/geode</code></a></td></tr>
+              <tr><th scope="row">Géode</th><td>Le répertoire d'applications : paquets, signatures, installation, magasin ; et la mise à jour du système (prévue)</td><td><a href="https://github.com/silex-forge/geode"><code>silex-forge/geode</code></a></td></tr>
               <tr><th scope="row">Ardoise</th><td>Le système de fichiers : format sur disque, cœur, outil hôte, et à terme le service de fichiers</td><td><a href="https://github.com/silex-forge/ardoise"><code>silex-forge/ardoise</code></a></td></tr>
+              <tr><th scope="row">Obsidienne</th><td>Le coffre de mots de passe du système (prévu) : les applications ne lisent jamais le coffre, le système remplit pour elles avec votre accord</td><td><a href="https://github.com/silex-forge/obsidienne"><code>silex-forge/obsidienne</code></a> (en cours de création)</td></tr>
               <tr><th scope="row">rustty</th><td>Le terminal (pas une pierre) : son cœur portable servira la console et le terminal de Silex</td><td><a href="https://github.com/yrbane/rustty"><code>yrbane/rustty</code></a></td></tr>
             </tbody>
           </table>
@@ -96,10 +97,10 @@
             <tbody>
               <tr><td>1</td><td>Noyau et chargeur</td><td>Basalte, Galet</td><td><span class="state wip">en cours (jalons 1.1 à 1.5 faits, 1.6 en cours)</span></td></tr>
               <tr><td>2</td><td>Pilotes : PCI, virtio (disque, écran, clavier, tablette), IOMMU</td><td>Silex (conception) ; Quartz, le projet des pilotes, créé à l'ouverture de l'étape</td><td><span class="state todo">conçue, jalons 2.1 à 2.7 proposés, à faire</span></td></tr>
-              <tr><td>3</td><td>Fichiers, console, terminal, shell</td><td>Silex, Ardoise, rustty</td><td><span class="state wip">conçue, jalons 3.1 à 3.7 proposés ; format et lecture du système de fichiers faits sur l'hôte (Ardoise) ; intégration à faire</span></td></tr>
+              <tr><td>3</td><td>Fichiers, console, terminal, shell</td><td>Silex, Ardoise, rustty, Géode (mise à jour du système par clé USB, prévue)</td><td><span class="state wip">conçue, jalons 3.1 à 3.7 proposés ; format et lecture du système de fichiers faits sur l'hôte (Ardoise) ; intégration à faire</span></td></tr>
               <tr><td>4</td><td>Bibliothèque standard de Rust</td><td>Pyrite</td><td><span class="state todo">conçue et planifiée, à faire</span></td></tr>
               <tr><td>5</td><td>Compilateur Rust sur Silex</td><td>Pyrite</td><td><span class="state todo">conçue et planifiée, à faire</span></td></tr>
-              <tr><td>6</td><td>Bureau</td><td>Silex, Jaspe, Géode</td><td><span class="state wip">boîte à outils et format des paquets commencés sur l'hôte</span></td></tr>
+              <tr><td>6</td><td>Bureau</td><td>Silex, Jaspe, Géode, Obsidienne</td><td><span class="state wip">boîte à outils et format des paquets commencés sur l'hôte</span></td></tr>
               <tr><td>7</td><td>Réseau, pare-feu, DNS, SSH</td><td>Silex</td><td><span class="state todo">architecture seulement</span></td></tr>
             </tbody>
           </table>

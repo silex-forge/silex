@@ -588,6 +588,20 @@ au client sans le droit `DMA`.
   (règle du client). Coût si c'est faux : débit limité au-delà de
   `n` requêtes en vol ; un anneau de soumission resterait un changement
   de mineure.
+- **Amendé le 2026-12-11 (pilotes hors du noyau, décidé par le
+  propriétaire ; anneaux dès la conception, décidé par le contrôleur ;
+  justification : [placement des pilotes](placement-des-pilotes.md))** :
+  le protocole 1.0 porte, **en plus** des appels synchrones ci-dessus, un
+  **anneau de soumission et un anneau de complétion** en mémoire partagée
+  dans la fenêtre de la session (`silex-ring`, déjà prévu), avec une
+  notification **par lot** et seulement quand l'anneau était vide (méthode
+  `open_rings` : profondeur ≤ 256, même contrôle des segments que `read`
+  et `write`, entrée `{op, lba, blocs, décalage, jeton}`, complétion
+  `{jeton, statut, blocs}`). Les appels synchrones restent pour les petits
+  clients et les tests ; `blocksvc` emploie les anneaux. Coût : une
+  méthode et un format d'entrée de plus dès 1.0 ; gain : 1 M d'E/S/s
+  passe de ≈ 5,5 cœurs de traversées à ≈ 0,17 (lots de 32, estimé). Le
+  même principe vaut pour `silex-proto-net` (étape 7).
 - Contrôles du pilote avant toute soumission : segments dans la fenêtre,
   `lba + blocs ≤ taille`, pas d'écriture sur un disque en lecture seule.
 - Taille de bloc du protocole : 512 octets (celle de virtio) ; les couches
@@ -880,6 +894,28 @@ CHANGELOG à chaque jalon (version locale), un écart y est expliqué.
 | Mémoire : `devmgr` + 4 pilotes, hors parts DMA | < 4 Mio |
 | Relance d'un pilote (fin → prêt) | < 100 ms |
 
+**Seuils du placement des pilotes (K-A1 à K-A6)** — ajoutés le
+2026-12-11 avec la décision du propriétaire « ok pilotes hors du noyau »
+(justification, chiffres et réserve : [placement des
+pilotes](placement-des-pilotes.md) §1 et §4.1). Base de comparaison
+**interne** : chaque pilote de stockage a un mode de test « **pilote
+seul** » (boucle de requêtes dans le pilote, sans message) ; l'écart
+client − pilote seul est le coût des traversées. Le coût d'une
+interruption (≈ 1 µs) est **estimé**, pas mesuré : un banc `irq-latency`
+est demandé à Basalte pour le mesurer. Un seuil non tenu ne rouvre pas
+la décision : il déclenche la suite indiquée, et seul K-A3, après les
+chemins rapides et la colocation, peut rouvrir la question — pour le
+stockage seul.
+
+| # | Jalon | Mesure (KVM, profil consigné) | Seuil | Si le seuil n'est pas tenu |
+|---|---|---|---|---|
+| K-A1 | 2.3 | lecture 4 Kio QD1, client de test → pilote | surcoût des traversées ≤ 10 µs **et** ≤ 25 % du total | profiler l'anneau (déjà exigé, 9.2) au jalon 2.4 |
+| K-A2 | 2.3 (`blk-parallel`) | séquentiel 128 Kio | ≥ 90 % du débit du pilote seul, et > 200 Mo/s | profiler ; aucune décision de placement |
+| K-A3 | étape 3 (avec `fs`) | aléatoire 4 Kio QD32 de bout en bout, chiffrement coupé | ≥ 70 % des E/S/s du pilote seul ; ≤ 3 µs de processeur par E/S | chemins rapides, puis colocation ; ensuite seulement, rouvrir la question pour le stockage |
+| K-A4 | 2.7 | entrée → notification du client, p99 | < 50 µs | ordonnancement (N13), pas placement |
+| K-A5 | 7.2 | TCP sur `virtio-net`, trames de 1 500 o | ≥ 1 Gb/s et ≤ 1 cœur | lots dans `silex-proto-net` ; colocation `netsvc` + pilote **refusée** (entrée hostile) |
+| K-A6 | Basalte | aller-retour `call`/`reply` | suivre ; viser ≤ 1,2 µs sans protection retirée | optimisations du noyau avant tout déplacement |
+
 ## 17. Banc d'essai graphique
 
 - `xtask` lance QEMU avec un moniteur QMP sur une socket Unix
@@ -913,6 +949,13 @@ La numérotation suit l'étape 1 (le jalon 1.8 donne 0.8.0) : le jalon 2.N
 donne la version 0.(8+N).0. Amendé le 2026-12-11 : jalon 2.5 (IOMMU)
 adopté, l'étape compte sept jalons et finit à 0.15.0 ; plans :
 [`../plans/etape-2/`](../plans/etape-2/00-decoupage.md).
+
+> **Amendé le 2026-12-11 (décision du contrôleur) : la version de Silex
+> est découplée des jalons.** La colonne « Version » ci-dessous n'est plus
+> qu'un **repère** (l'ancien numéro, que des dépôts frères citent encore) ;
+> la règle et la table de correspondance sont dans la [conception
+> d'ensemble](2026-12-07-silex-os-design.md) §5. Un jalon se désigne par
+> son numéro (2.3), jamais par une version.
 
 | Jalon | Version | Contenu | Preuve (scénario QEMU automatique) |
 |---|---|---|---|

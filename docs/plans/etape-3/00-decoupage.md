@@ -60,6 +60,15 @@ Silex ; de même `rustty.rev`. Question Q11 (numérotation dans un monde
 à plusieurs dépôts), encore ouverte : les commits de documents de Silex
 avancent aussi sa version (0.8.0 à ce versement), ce qui laisse sept
 mineures avant 0.16.0.
+**Tranché le 2026-12-11 (décision du contrôleur) : la version de Silex
+est découplée des jalons.** Les numéros ci-dessus (0.(15+N).0, tâches
+0.(15+N−1).k) ne sont plus que des repères ; un jalon se désigne par son
+numéro, chaque commit de Silex est une version SemVer à lui, et l'entrée
+du CHANGELOG dit quand un jalon est atteint. Table de correspondance :
+CE §5 ([conception d'ensemble](../../design/2026-12-07-silex-os-design.md)).
+Q11 est close. Confirmé le même jour : le **code de `fs`** (format et
+cœur) vit dans **Ardoise** (A.4, A.5), son **intégration** (service,
+manifeste, scénarios, `blocksvc`) dans **Silex** (3.2 à 3.4).
 
 | Jalon | Version Silex | Contenu | Plan |
 |---|---|---|---|

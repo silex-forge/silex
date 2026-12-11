@@ -27,7 +27,11 @@ modèle d'identité et de bac à sable (É3 §20 laissait ce trou ouvert).
 faut définir un mode de lancement transitoire et le retirer en 3.7.
 
 ### Q11 — Versions dans un monde à plusieurs dépôts
-**Recommandé :** Silex garde 0.(15+N).0 pour le jalon 3.N (14+N si pas
+**Tranchée le 2026-12-11 (contrôleur) : version de Silex découplée des
+jalons** — un jalon se désigne par son numéro ; règle et table de
+correspondance dans CE §5. Le reste de la recommandation (épinglage par
+révision, jalons cités plutôt que numéros) est retenu.
+**Recommandé (texte d'origine) :** Silex garde 0.(15+N).0 pour le jalon 3.N (14+N si pas
 de jalon IOMMU) ; Ardoise et rustty versionnent seuls et sont épinglés
 par révision (`ardoise.rev`, `rustty.rev`) ; Géode et Pyrite citent les
 **jalons**, jamais les numéros (I1). **Coût** : renvois faux entre

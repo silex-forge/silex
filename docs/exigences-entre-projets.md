@@ -123,6 +123,7 @@ encore dans le code.
 | GÉ-D16 | Signatures **Ed25519 seules** derrière une interface hybride tant qu'aucune implantation Rust de SLH-DSA n'est auditée (aucune au 2026-12-11) ; cible SLH-DSA-SHA2-128s ; écart provisoire assumé, à refermer. La même règle vaut pour `sysupdate` (V15) et la vérification par Galet | décision du propriétaire | G.3 ; démarrage vérifié | décidé ; conforme à Géode D16 (« si aucune SLH-DSA auditée n'existe à G.3, Ed25519 seul est accepté ») |
 | X14 | Démarrage vérifié préalable au scellement TPM (I11) | Silex | — | à faire (Géode le renvoie à « plus tard ») |
 | — | Le shell (3.7) et la session (6.4) obtiennent les binaires installés par `geode-store` (X5) | — | 3.7, 6.4 | dépend de G.7 (à faire) |
+| GÉ-D14 | **Défaut du ramasse-miettes** : D14 ne marque que `current` et `previous` ; les cristaux d'une instance **en cours d'exécution** doivent faire partie des racines (sinon une mise à jour suivie d'un ramassage retire le texte d'une application ouverte) | Silex (contrôleur, 2026-12-11 ; [dossier C](design/geode-mise-a-jour-et-magasin.md) M5) | G.6 | à faire |
 
 ## 6. Ce que l'on attend d'Ardoise (le système de fichiers)
 

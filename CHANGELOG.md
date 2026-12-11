@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.10.0 — 2026-12-11 · « Pilotes hors du noyau, coffre, mise à jour du système »
+
+- **Trois dossiers versés dans `docs/design/`** avec leur synthèse
+  (`exigences-2026-12-11b.md`) : placement des pilotes
+  (`placement-des-pilotes.md`), coffre de mots de passe
+  (`coffre-de-mots-de-passe.md`), Géode : mise à jour et magasin
+  (`geode-mise-a-jour-et-magasin.md`) ; demandes du propriétaire citées
+  mot pour mot, statut de chaque partie (décidé ou proposé) en tête.
+- **Pilotes hors du noyau — décidé par le propriétaire** après examen du
+  dossier (« ok pilotes hors du noyau ») : P1 vaut pour tous les pilotes
+  (CE §2), liste fermée inchangée, écran de panique seulement proposé ;
+  le dossier reste la justification, chiffres et réserve compris (coût
+  d'interruption estimé). Seuils **K-A1 à K-A6** inscrits comme critères
+  de mesure : É2 §16, plans 2.3 (mode « pilote seul », scénarios
+  `blk-rings` et `blk-solo`), 2.4, 2.7 (K-A4), découpage de l'étape 2,
+  É3 (K-A3), É7 (K-A5). **Anneaux partagés et lots dès la conception**
+  (décision du contrôleur) : `silex-proto-block` 1.0 gagne `open_rings`,
+  `silex-ring` avance de 2.7 à 2.3 ; `silex-proto-net` 1.0 de même.
+- **Coffre de mots de passe** (décisions du contrôleur) : `vaultd`, aucune
+  application ne lit le coffre, remplissage accordé dans la couche
+  système, secret remis une fois et lié à l'identité ou à l'origine, clé
+  issue de la session effacée au verrouillage, nouveau mot de passe pour
+  révéler, copier ou exporter, presse-papiers coupé par défaut, agent SSH
+  en 7.7, clés d'accès plus tard. É6 : presse-papiers sensible (5.7),
+  surfaces non capturables (5.8), remplissage `silex-proto-fill` (5.9),
+  coffre dans 6.6 ; É3 : domaine `org.silex.vault`, pas de vidage mémoire
+  des services `secret`. **Obsidienne**, huitième projet
+  (`silex-forge/obsidienne`, en cours de création) : README, table
+  « quelle étape vit où », manuel.
+- **Géode et la mise à jour du système** (décisions du contrôleur) : A/B
+  sur l'ESP en fichiers préalloués, bloc de contrôle à essais lu par
+  Galet, confirmation par `init`, retour automatique, anti-retour, dès
+  l'étape 3 par clé USB (CE V15, É3 §19) ; magasin complété ; **TLS
+  obligatoire** pour Géode : non-objectif d'É7 corrigé, choix de la pile
+  TLS auditée en question ouverte (É7 §13 bis) ; défaut du ramasse-miettes
+  (D14) à inscrire dans les exigences entre projets.
+- **Version de Silex découplée des jalons** (décision du contrôleur) :
+  règle remplacée et **table de correspondance** des anciens numéros dans
+  CE §5 ; É2 §18, É3 §19, É6 §17, É7 §11, découpages des étapes 2 et 3
+  et Q11 des étapes 2 et 3 amendés ; manuel administrateur. **Code de
+  `fs` dans Ardoise, intégration dans Silex** : confirmé.
+- Tranché au versement (marqué dans les documents) : Galet décrémente le
+  compteur d'essais avant de lancer, seule écriture qu'il fait (coût :
+  4 Kio par démarrage à l'essai) ; incohérences I13 à I20 relevées.
+- Manuel à 0.10.0.
+
 ## 0.9.1 — 2026-12-11 · « Les exigences remises à plat »
 
 - **`docs/exigences-entre-projets.md` réécrit** : toutes les exigences

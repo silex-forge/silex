@@ -147,6 +147,23 @@ fichiers, générateur d'aléa au-delà du placement d'`init`, réseau,
 cryptographie, texte et polices, politique, comptes, journal du système,
 appels aux services d'exécution d'UEFI.
 
+**P1 vaut pour tous les pilotes — décidé par le propriétaire le
+2026-12-11**, après examen du dossier [placement des
+pilotes](placement-des-pilotes.md), mot pour mot : « ok pilotes hors du
+noyau ». La question venait de sa demande du même jour (« Peut être que
+la couche driver ne doit pas être dans l'userspace. ») ; le dossier en
+chiffre le coût (≈ 5,5 µs de traversées par petite lecture synchrone,
+mesurées sur Basalte sauf l'interruption, **estimée**), et il reste la
+justification. La liste fermée ci-dessus ne change pas ; un **écran de
+panique** (lecture seule du tampon GOP, aucune entrée hostile) y est
+**proposé** comme ajout facultatif, non décidé. Les seuils **K-A1 à
+K-A6** sont des critères de mesure des jalons 2.3, 2.7, de l'étape 3, de
+7.2 et de Basalte (É2 §16) ; décidé par le contrôleur le même jour :
+**anneaux partagés et lots exigés dès la conception** des pilotes de
+stockage (2.3) et de réseau (7.1). Un seuil non tenu déclenche des
+chemins rapides, pas un retour au noyau ; seul K-A3, après chemins
+rapides et colocation, peut rouvrir la question, pour le stockage seul.
+
 *L'exception bornée de Galet.* Galet s'exécute avant le noyau, en
 anneau 0, avec les services de démarrage d'UEFI : il ne peut pas être
 confiné. Il est **borné** : binaire de 256 Kio au plus, interface de
@@ -166,7 +183,7 @@ affiché.
 | V11 | Macros procédurales chargées dans le processus du compilateur (`rt::dl`) | serveur de macros dans un processus à part, par crate, sans fichier ni réseau | Pyrite, étape 5 | à faire (exigence vers Pyrite) |
 | V18 | `sshd` créerait lui-même la session de l'utilisateur | `sshd` n'a que le réseau et `term` ; la session est créée par `sessiond` après `accountd` | 7.8 | à faire |
 | V10 | Aucune conception de l'alimentation ; arrêter un PC demande un port d'E/S | service `power` confiné (paquet `\_S5` seul, lecteur borné) ; objet noyau `IoPort` (P1.12, N20) donné à `power` seul ; arrêt ordonné | Basalte (N20) ; Silex étape 3 | à faire |
-| V15 | Personne ne met à jour la partition EFI ; rien ne vérifie ce qu'on y met | service `sysupdate` confiné, images A/B, signature vérifiée par `sysupdate` et par Galet | après l'étape 7 | à faire |
+| V15 | Personne ne met à jour la partition EFI ; rien ne vérifie ce qu'on y met | **`geode-sysupdate`** (Géode, SV confiné, seul à tenir la capacité de l'ESP) : paire A/B en fichiers préalloués, bloc de contrôle à essais lu par Galet, confirmation par `init`, retour automatique, anti-retour (`min_version`) ; signature vérifiée par Géode et, plus tard, par Galet ([dossier](geode-mise-a-jour-et-magasin.md) §3) | **dès l'étape 3, par clé USB** (décidé le 2026-12-11, contrôleur ; jalons G.8 et G.12 de Géode, proposés) ; en ligne avec 7.5 (TLS) | à faire |
 | V14 | Sans `RDRAND`, aucune source d'aléa sûre | `rt::random` (`RDSEED`/`RDRAND` → ChaCha20) ; à défaut service `entropy` (`virtio-rng`, puis TPM) ; `accountd` refuse de créer une clé sans source | 3.1, 3.8 | à faire |
 | V2 | `init` détient toutes les capacités de départ pour toujours | `init` abandonne ce qu'il a donné une fois pour toutes (tampon GOP, tables ACPI, image de démarrage) ; < 1 500 lignes ; aucune donnée hostile lue après le démarrage | Basalte 1.7, puis Silex 3.1 | à faire |
 
@@ -988,7 +1005,7 @@ et reliés par le [README des spécifications](README.md) (ordre des
 étapes, décisions transversales, règle multi-fil, localisation, ajouts au
 noyau). Un plan par jalon les précise au moment où on les aborde.
 
-| Étape | Contenu | Ce qu'on voit à la fin | Versions |
+| Étape | Contenu | Ce qu'on voit à la fin | Versions (repère, voir « Versions » ci-dessous) |
 |---|---|---|---|
 | 1 | Noyau | deux processus isolés qui s'échangent des messages | 0.1.0 – 0.8.0 |
 | 2 | Bus PCI + pilotes virtio (disque, écran, entrées) | une image à l'écran, clavier et tablette lus, disque lu et écrit | 0.9.0 – 0.15.0 |
@@ -998,7 +1015,8 @@ noyau). Un plan par jalon les précise au moment où on les aborde.
 | 6 | Compositeur, bureau, gestionnaire de fichiers, autorisations graphiques, connexion graphique (6.5) — développés sur Silex | on démarre sur le bureau | 0.37.0 – 0.45.0 |
 | 7 | Pile réseau, pare-feu, DNS, SSH (client et serveur) | on se connecte en SSH depuis l'hôte | 0.46.0 – 0.53.0 |
 
-Le jalon N.M donne une version mineure qui suit la précédente sans trou.
+~~Le jalon N.M donne une version mineure qui suit la précédente sans trou.~~
+(Règle remplacée le 2026-12-11 : voir « Versions » ci-dessous.)
 Amendé le 2026-12-11 : le jalon IOMMU 2.5 est adopté, l'étape 2 compte
 sept jalons et les étapes suivantes sont décalées d'une mineure.
 Amendé le même jour (exigences du 2026-12-11) : jalons nouveaux 3.8
@@ -1010,6 +1028,49 @@ Chaque étape a son document (`2026-12-07-silex-etape-<N>-<sujet>.md`,
 dans ce dossier pour les étapes 2, 3, 6 et 7 ; dans le dépôt Pyrite pour
 les étapes 4 et 5) ; la charte graphique du bureau est dans le dépôt
 Jaspe, `design/charte.md`. Table complète : [`../README.md`](../README.md).
+
+**Versions — découplées des jalons (décidé le 2026-12-11 par le
+contrôleur ; remplace la règle « le jalon N.M donne une version mineure
+qui suit la précédente sans trou »).** Depuis que Silex est un dépôt
+d'assemblage, chaque commit y est une version SemVer (mineure pour une
+décision ou un document nouveau, correctif pour un ajustement), qu'un
+jalon soit atteint ou non : la règle d'origine aurait épuisé les
+mineures avant le premier jalon de l'étape 3 (Silex était à 0.9.1 avec
+six mineures de marge avant « 0.16.0 »). Désormais :
+
+1. un jalon se désigne **par son numéro** (2.3, 3.8, 6.5), jamais par
+   une version ;
+2. la version de Silex avance à chaque commit, selon SemVer, sans lien
+   avec les jalons ;
+3. quand un jalon est atteint dans le système assemblé, l'entrée du
+   `CHANGELOG.md` le dit (« jalon 2.3 atteint »), avec les têtes des
+   dépôts frères qui le composent ;
+4. chaque projet frère garde sa propre règle (Ardoise A.N → 0.(N+1).0,
+   Géode G.N → 0.(N+2).0, etc.) ;
+5. les colonnes « Version » des documents d'étape et des plans, et les
+   numéros qu'y citent les dépôts frères, ne sont plus que des
+   **repères** : la table ci-dessous les traduit.
+
+*Table de correspondance* (ancienne règle → jalon ; à citer par le
+numéro de jalon) :
+
+| Ancien numéro | Jalon | Ancien numéro | Jalon | Ancien numéro | Jalon |
+|---|---|---|---|---|---|
+| 0.1.0 – 0.8.0 | 1.1 – 1.8 (Basalte, sa propre version) | 0.16.0 | 3.1 | 0.25.0 – 0.29.0 | étape 4 (Pyrite) |
+| 0.9.0 | 2.1 | 0.17.0 | 3.2 | 0.30.0 – 0.36.0 | étape 5 (Pyrite) |
+| 0.10.0 | 2.2 | 0.18.0 | 3.3 | 0.37.0 – 0.40.0 | 6.1 – 6.4 |
+| 0.11.0 | 2.3 | 0.19.0 | 3.4 | 0.41.0 | 6.5 (connexion graphique) |
+| 0.12.0 | 2.4 | 0.20.0 | 3.5 | 0.42.0 – 0.45.0 | 6.6 – 6.9 |
+| 0.13.0 | 2.5 | 0.21.0 | 3.6 | 0.46.0 – 0.53.0 | 7.1 – 7.8 |
+| 0.14.0 | 2.6 | 0.22.0 | 3.7 | | |
+| 0.15.0 | 2.7 | 0.23.0 / 0.24.0 | 3.8 / 3.9 | | |
+
+Attention : les numéros cités **avant** le 2026-12-11 suivaient des
+formules plus anciennes (« 0.(14+N) » pour l'étape 3, « 0.(33+N) » pour
+l'étape 6, « 0.(41+N) » pour l'étape 7) ; le texte qui les cite donne
+toujours le numéro de jalon, qui fait foi. Les versions **0.6.0 et
+suivantes de Silex** sont celles du dépôt d'assemblage (documents et
+décisions), et non des jalons : 0.10.0 de Silex n'est pas le jalon 2.2.
 
 **Ordre.** La bibliothèque standard et le compilateur passent avant le
 bureau : le système se prouve en se servant de lui-même, et le bureau
@@ -2986,7 +3047,8 @@ garantie ou supprime un coût — jamais pour la forme (KISS, YAGNI) :
   bureau fonctionne** (fin du jalon 6.9, numéroté 6.8 avant le 2026-12-11) : seule la version 0.1.0 y est
   publiée, toutes les suivantes sont locales. Jusque-là, chaque commit et
   chaque jalon donnent une **version locale** (SemVer dans tous les
-  manifestes, CHANGELOG, manuel à jour), et la porte de qualité est
+  manifestes, CHANGELOG, manuel à jour ; numéro de version sans lien avec
+  le numéro de jalon depuis le 2026-12-11, §5), et la porte de qualité est
   locale : `cargo xtask check` vert depuis la racine, la suite de
   scénarios aussi sans KVM (`BASALTE_NO_KVM=1`), et `cargo xtask dist`
   qui produit l'archive. Ni poussée, ni

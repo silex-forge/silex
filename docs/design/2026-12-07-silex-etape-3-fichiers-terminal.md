@@ -1326,6 +1326,7 @@ gardent leurs pages), N12 (étiquettes 64 bits). Nouveaux :
 | Lancement d'un programme de 200 Kio (`run` → première instruction) | < 10 ms |
 | Taille : `silex-fs` < 4 000 lignes, `silex-term` < 2 000, shell < 2 500, `permd` < 2 000 | — |
 | Latence d'un appel `fs` pendant qu'une application à 20 % de budget boucle | p99 < 2 ms |
+| K-A3 (ajouté le 2026-12-11) : aléatoire 4 Kio QD32 de bout en bout, chiffrement coupé | ≥ 70 % des E/S/s du pilote seul ; ≤ 3 µs de processeur par E/S |
 
 ## 19. Jalons
 
@@ -1344,6 +1345,36 @@ Le jalon 3.N donne la version 0.(14+N).0 (l'étape 2 finit à 0.14.0).
 > ci-dessous garde le texte approuvé ; les plans proposés
 > ([`../plans/etape-3/`](../plans/etape-3/00-decoupage.md)) font le
 > découpage à jour.
+>
+> **Amendé le 2026-12-11 après-midi** ([synthèse](exigences-2026-12-11b.md)) :
+> - **Versions découplées** (décision du contrôleur) : la version de
+>   Silex ne suit plus les jalons ; la colonne « Version » ci-dessous et
+>   la formule 0.(15+N).0 ne sont plus que des repères (table de
+>   correspondance : CE §5).
+> - **Code de `fs` dans Ardoise, intégration dans Silex** (confirmé par
+>   le contrôleur) : les crates du format et du cœur de `fs` vivent dans
+>   Ardoise (jalons A.4, A.5) ; Silex fait le service, son manifeste, ses
+>   scénarios et `blocksvc` (3.2 à 3.4).
+> - **Pilotes hors du noyau** (décidé par le propriétaire) : critère
+>   **K-A3** mesuré dès que `fs` écrit (3.4) — aléatoire 4 Kio QD32 de
+>   bout en bout, chiffrement coupé, ≥ 70 % des E/S/s du pilote seul et
+>   ≤ 3 µs de processeur par E/S ([placement des
+>   pilotes](placement-des-pilotes.md) §4.1) ; `blocksvc` emploie les
+>   anneaux de `silex-proto-block` (2.3).
+> - **Coffre** (Obsidienne, [dossier](coffre-de-mots-de-passe.md)) : le
+>   jalon 3.8 réserve le domaine système `org.silex.vault` par uid
+>   (genre `data`, quota 64 Mio) et la clé de service du coffre
+>   (`derive_service_key(uid, "vault")`) ; les services marqués `secret`
+>   au manifeste (`accountd`, `vaultd`) n'ont **jamais de vidage
+>   mémoire** dans leurs rapports de panne ; `vaultd` lui-même arrive
+>   avec Obsidienne O.3, après 3.9.
+> - **Mise à jour du système** (Géode, [dossier](geode-mise-a-jour-et-magasin.md)) :
+>   `blocksvc` réserve une **capacité de partition sur l'ESP** (fichiers
+>   préalloués, blocs bruts) au seul `geode-sysupdate` ; `init` **confirme
+>   le démarrage** (`confirm_boot`) quand `fs`, `sessiond` et les services
+>   `essential` sont prêts dans les 60 s ; la mise à jour par clé USB est
+>   possible dès que `blocksvc`, les comptes et les approbations existent
+>   (après 3.8 ; jalon G.12 de Géode, proposé).
 
 | Jalon | Version | Contenu | Preuve (scénario QEMU automatique) |
 |---|---|---|---|

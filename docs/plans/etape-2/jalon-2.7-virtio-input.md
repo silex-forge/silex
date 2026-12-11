@@ -110,6 +110,13 @@ restart = 3/10s
 
 ### Anneau (`silex-ring`)
 
+> Amendé le 2026-12-11 : `silex-ring` naît au jalon 2.3 (anneaux du
+> protocole de bloc, exigés dès la conception) ; ce jalon le réemploie
+> pour les entrées avec la disposition ci-dessous. Critère de mesure
+> **K-A4** ([placement des pilotes](../../design/placement-des-pilotes.md)
+> §4.1) : entrée → notification du client, p99 < 50 µs ; un échec se
+> traite par l'ordonnancement (N13), pas par le placement.
+
 - Disposition (E2 §7.5, précisée) : `u32` indice du producteur au
   décalage 0, `u32` drapeaux (bit 0 `overflow`) au décalage 4, `u32`
   indice du consommateur au décalage 64, entrées à partir de 128.
