@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.10.1 — 2026-12-11 · « Les plans manquants de l'étape 3 »
+
+- **Plan 3.8 — connexion en console** (`docs/plans/etape-3/jalon-3.8-connexion-console.md`,
+  proposition) : `accountd`, `sessiond` et mode connexion de la console ;
+  capacités de chacun, `silex-proto-account` 1.0 en signatures Rust
+  (avec `AccountReauth` pour les tickets de réauthentification et
+  `AccountService` pour la clé de service et la génération du coffre),
+  cœur pur `silex-account-core` (enregistrement, Argon2id calibré, HKDF,
+  limitation des essais écrite avant la vérification, Argon2id factice à
+  temps égal, politique 15 / 8 caractères, clé de récupération) et
+  automate `silex-seat-core` ; SAS sur les codes physiques, tampon fixe
+  mis à zéro, approbations d'administrateur ; onze scénarios
+  (`login`, `login-delay`, `login-two-users`, `login-sas`,
+  `login-no-echo`, `first-boot`, `recovery`, `lock`,
+  `admin-approve-text`, `accounts-restart`, `no-entropy`), tests d'abord,
+  critères de fin.
+- **Plan 3.9 — chiffrement par utilisateur** (`jalon-3.9-chiffrement-utilisateur.md`,
+  proposition) : format et cœur dans Ardoise (`ardoise-crypt` :
+  étendue authentifiée de 48 octets, nonce dérivé, données associées),
+  intégration dans Silex (`FsKeys` : `key_install`, `key_drop` avec
+  barrière, `encrypt_domain`, `Locked`), invité à effacement
+  cryptographique, domaine du coffre chiffré par `fs` (première couche) ;
+  sept scénarios dont `fs-encrypt`, `fs-tamper`, `fs-locked`, `guest`,
+  mesure du coût du chiffrement à côté de K-A3. **Question ouverte
+  Q-3.9-1** : les noms de fichiers, chiffrés selon la conception des
+  comptes, restent en clair dans le format v2 en préparation chez
+  Ardoise (arbre de travail, non committé).
+- **Plan 3.5 réécrit** : `console` (chemin de confiance, < 2 000 lignes,
+  aucune donnée hostile hors des touches et d'une grille copiée puis
+  validée) et `vt` (un par session, confiné, `rustty-vt-core`, sert
+  `silex-proto-term`) ; grille partagée à génération (`silex-vt-grid`,
+  `silex-proto-vt` 1.0 en signatures), SAS reconnue dès 3.5, catalogues
+  du système lus par la console depuis `resources` (V8) ; scénarios
+  nouveaux `vt-grid-lie`, `vt-crash`, `vt-no-keys-in-prompt`,
+  `console-sas`, `locale-lie`.
+- En-têtes des plans 3.1 à 3.7 : versions découplées des jalons ; table
+  du découpage de l'étape 3 et `docs/README.md` renvoient aux nouveaux
+  plans ; CE V4 : plan 3.5 réécrit. Manuel à 0.10.1.
+
 ## 0.10.0 — 2026-12-11 · « Pilotes hors du noyau, coffre, mise à jour du système »
 
 - **Trois dossiers versés dans `docs/design/`** avec leur synthèse

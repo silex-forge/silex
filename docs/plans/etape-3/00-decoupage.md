@@ -76,11 +76,11 @@ manifeste, scénarios, `blocksvc`) dans **Silex** (3.2 à 3.4).
 | 3.2 | 0.17.0 | `silex-gpt`, `blocksvc`, second disque, `xtask disk build` | [`jalon-3.2-gpt-blocksvc.md`](jalon-3.2-gpt-blocksvc.md) |
 | 3.3 | 0.18.0 | Ardoise en lecture, service `fs`, `silex-proto-fs` 1.0, démarrage en deux temps | [`jalon-3.3-ardoise-lecture.md`](jalon-3.3-ardoise-lecture.md) |
 | 3.4 | 0.19.0 | Ardoise en écriture : lots, `apply`, domaines de quota, coupures, `scrub`, `xtask disk put/check` | [`jalon-3.4-ardoise-ecriture.md`](jalon-3.4-ardoise-ecriture.md) |
-| 3.5 | 0.20.0 | console (`rustty-vt-core` + PSF), `silex-keymap`, `silex-l10n`, service `locale` | [`jalon-3.5-console-locale.md`](jalon-3.5-console-locale.md) |
+| 3.5 | 0.20.0 | `console` (chemin de confiance : écran, clavier, ligne système, invites, SAS) et `vt` (confiné, `rustty-vt-core`), PSF, `silex-keymap`, `silex-l10n`, service `locale` (scission réécrite le 2026-12-11) | [`jalon-3.5-console-locale.md`](jalon-3.5-console-locale.md) |
 | 3.6 | 0.21.0 | `permd` : identité, bac à sable, invites, décisions, révocation, quotas | [`jalon-3.6-permd.md`](jalon-3.6-permd.md) |
 | 3.7 | 0.22.0 | shell : commandes, `run`, `--grant`, `perms`, `Ctrl+C`, secours, scénario `stage3` | [`jalon-3.7-shell.md`](jalon-3.7-shell.md) |
-| 3.8 | 0.23.0 | **ajouté le 2026-12-11** : comptes et connexion en console — `accountd`, `sessiond`, séquence d'attention `Ctrl+Alt+Suppr`, Argon2id, délais, premier démarrage, clé de récupération, deux comptes | pas encore de plan ; contenu dans [`comptes-et-connexion.md`](../../design/comptes-et-connexion.md) §17 |
-| 3.9 | 0.24.0 | **ajouté le 2026-12-11** : chiffrement authentifié par utilisateur (Ardoise, format v2), noms chiffrés, `key_install`/`key_drop`, `Locked`, invité à effacement cryptographique | pas encore de plan ; idem |
+| 3.8 | 0.23.0 | **ajouté le 2026-12-11** : comptes et connexion en console — `accountd`, `sessiond`, séquence d'attention `Ctrl+Alt+Suppr`, Argon2id, délais, premier démarrage, clé de récupération, deux comptes | [`jalon-3.8-connexion-console.md`](jalon-3.8-connexion-console.md) (proposé le 2026-12-11) |
+| 3.9 | 0.24.0 | **ajouté le 2026-12-11** : chiffrement authentifié par utilisateur (Ardoise, format v2), noms chiffrés, `key_install`/`key_drop`, `Locked`, invité à effacement cryptographique | [`jalon-3.9-chiffrement-utilisateur.md`](jalon-3.9-chiffrement-utilisateur.md) (proposé le 2026-12-11) |
 
 ## Graphe des dépendances
 

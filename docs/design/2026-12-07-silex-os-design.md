@@ -179,7 +179,7 @@ affiché.
 | N° (audit) | Violation | Correction | Jalon | État |
 |---|---|---|---|---|
 | V1 | DMA sans IOMMU : un pilote `virtio` peut écrire toute la mémoire | jalon IOMMU (VT-d) ; sans unité, limite affichée | 2.5 (adopté le 2026-12-11) | à faire |
-| V4 | La console de l'étape 3 mêle l'analyseur VT hostile et le chemin de confiance (invites, connexion) | scinder en `console` (écran, clavier, ligne système, invites, connexion) et `vt` (confiné, `rustty-vt-core`, grille copiée puis validée par la console) | 3.5, avant 3.8 | à faire (plan 3.5 à amender) |
+| V4 | La console de l'étape 3 mêle l'analyseur VT hostile et le chemin de confiance (invites, connexion) | scinder en `console` (écran, clavier, ligne système, invites, connexion) et `vt` (confiné, `rustty-vt-core`, grille copiée puis validée par la console) | 3.5, avant 3.8 | à faire (plan 3.5 réécrit le 2026-12-11) |
 | V11 | Macros procédurales chargées dans le processus du compilateur (`rt::dl`) | serveur de macros dans un processus à part, par crate, sans fichier ni réseau | Pyrite, étape 5 | à faire (exigence vers Pyrite) |
 | V18 | `sshd` créerait lui-même la session de l'utilisateur | `sshd` n'a que le réseau et `term` ; la session est créée par `sessiond` après `accountd` | 7.8 | à faire |
 | V10 | Aucune conception de l'alimentation ; arrêter un PC demande un port d'E/S | service `power` confiné (paquet `\_S5` seul, lecteur borné) ; objet noyau `IoPort` (P1.12, N20) donné à `power` seul ; arrêt ordonné | Basalte (N20) ; Silex étape 3 | à faire |
