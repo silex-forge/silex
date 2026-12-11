@@ -1,9 +1,9 @@
 # Jalon 2.5 — IOMMU (VT-d) : DMA confiné par fonction, interruptions remappées
 
-> **Jalon proposé, non présent dans E2 §18.** Il exige la décision du
-> propriétaire (question Q1 de [`etape-2-questions.md`](../../design/etape-2-questions.md)). Sans
-> lui, les numéros reviennent à ceux d'E2 et la lacune « vecteurs 16 à
-> 31 » doit être reportée explicitement dans la conception d'ensemble.
+> **Jalon adopté le 2026-12-11** (question Q1 de
+> [`etape-2-questions.md`](../../design/etape-2-questions.md)) ; la
+> section 18 d'E2 est amendée en conséquence. Le plan lui-même reste une
+> proposition, à relire à l'ouverture du jalon.
 
 **Objectif :** quand la machine a une unité VT-d (QEMU `intel-iommu`), le
 noyau la prend en main au démarrage : **toute DMA est bloquée par

@@ -1,14 +1,23 @@
 # Étape 2 — découpage en jalons
 
 Statut : **proposition**, écrite le 2026-12-09, relue et versée dans le
-dépôt Silex le 2026-12-11 (noms des projets et des crates mis à jour) ;
-pas encore adoptée par le propriétaire (questions ouvertes :
-[`etape-2-questions.md`](../../design/etape-2-questions.md), dont Q1).
+dépôt Silex le 2026-12-11 (noms des projets et des crates mis à jour).
+**Décidé le 2026-12-11** : le jalon IOMMU 2.5 est **adopté** (Q1) et la
+numérotation ci-dessous (2.1 à 2.7) fait foi ; `rt` minimal et
+`silex-spawn` naissent en 2.3 (Q5) ; les pilotes auront leur projet,
+**Quartz**, créé à l'ouverture de l'étape. Les autres questions de
+[`etape-2-questions.md`](../../design/etape-2-questions.md) restent
+ouvertes ; les plans appliquent leur recommandation.
 
 > **Où se fait l'étape 2.** Ces plans datent d'avant le découpage. Le
-> code de l'étape 2 n'a pas encore de dépôt : les crates nouvelles
-> (`silex-pci`, `silex-virtio`, `silex-proto-*`, `devmgr`, pilotes…)
-> gardent le préfixe du système. Ce que l'étape change **dans le noyau**
+> code de l'étape 2 n'a pas encore de dépôt : il ira dans **Quartz**, le
+> projet des pilotes, créé à l'ouverture de l'étape (décidé le
+> 2026-12-11) ; d'ici là, les crates nouvelles (`silex-pci`,
+> `silex-virtio`, `silex-proto-*`, `devmgr`, pilotes…) gardent le préfixe
+> du système, et leurs noms seront fixés à la création de Quartz.
+> `silex-rt`, `silex-spawn` et `silex-ipc` sont des bibliothèques du
+> système, pas des pilotes : elles restent dans Silex, et Quartz les
+> consomme (tranché ici, voir l'étape 3). Ce que l'étape change **dans le noyau**
 > (écarts E1 à E9, `user/init`, `lib/abi`, ABI de départ d'`init`) se fait
 > dans le dépôt Basalte, et le mot `xtask` désigne ici le banc QEMU de
 > Basalte (`xtask/src/qmp.rs`, scénarios, `drivers.manifest`) tant
@@ -45,22 +54,20 @@ l'ordre des priorités (sécurité d'abord) :
 - placé après 2.4, il a un vrai pilote DMA et une vraie relance à murer ;
   placé avant `virtio-gpu`, les deux derniers pilotes naissent sous IOMMU.
 
-Si le propriétaire refuse (Q1), le jalon 2.5 disparaît, les numéros
-reviennent à ceux d'E2 §18 et la lacune est reportée explicitement (CE
-6.3 à corriger) ; aucun autre plan ne change, sauf la ligne
-`VIRTIO_F_ACCESS_PLATFORM` de 2.6 et 2.7.
+**Adopté le 2026-12-11** (Q1) : la section 18 d'E2 est amendée en
+conséquence (2.5 IOMMU, 2.6 `virtio-gpu`, 2.7 `virtio-input`).
 
-Versions : le jalon 2.N donne 0.(8+N).0 (E2 §18). Avec le jalon ajouté,
-l'étape finit à 0.15.0 et l'étape 3 commence à 0.16.0 (amendement d'une
-ligne dans README §2.1, CE §5 et étape 3 §18 « 0.(14+N) » → « 0.(15+N) »).
+Versions : le jalon 2.N donne 0.(8+N).0 (E2 §18). Avec le jalon adopté,
+l'étape finit à 0.15.0 et l'étape 3 commence à 0.16.0 (CE §5 et étape 3
+§19 amendés le 2026-12-11, « 0.(14+N) » → « 0.(15+N) »).
 
-| Proposé | E2 §18 | Version | Nom du plan |
+| Jalon | E2 §18 avant le 2026-12-11 | Version | Nom du plan |
 |---|---|---|---|
 | 2.1 | 2.1 | 0.9.0 | [`jalon-2.1-bus-pci.md`](jalon-2.1-bus-pci.md) |
 | 2.2 | 2.2 | 0.10.0 | [`jalon-2.2-banc-graphique.md`](jalon-2.2-banc-graphique.md) |
 | 2.3 | 2.3 | 0.11.0 | [`jalon-2.3-virtio-blk.md`](jalon-2.3-virtio-blk.md) |
 | 2.4 | 2.4 | 0.12.0 | [`jalon-2.4-relance.md`](jalon-2.4-relance.md) |
-| 2.5 | — (nouveau) | 0.13.0 | [`jalon-2.5-iommu.md`](jalon-2.5-iommu.md) |
+| 2.5 | — (adopté le 2026-12-11) | 0.13.0 | [`jalon-2.5-iommu.md`](jalon-2.5-iommu.md) |
 | 2.6 | 2.5 | 0.14.0 | [`jalon-2.6-virtio-gpu.md`](jalon-2.6-virtio-gpu.md) |
 | 2.7 | 2.6 | 0.15.0 | [`jalon-2.7-virtio-input.md`](jalon-2.7-virtio-input.md) |
 

@@ -13,8 +13,8 @@ projet à soi.
 | — | Décisions transversales (ordre des étapes, multi-fil, localisation, ajouts au noyau N1 à N19) | ici : [`design/README.md`](design/README.md) | — | — |
 | 1 | Noyau | Basalte, `docs/design/` (copie de la conception d'ensemble) | Basalte, `docs/plans/` (jalons 1.1 à 1.8) | Basalte |
 | 1 | Chargeur de démarrage | Basalte (section du chargeur de la conception) | historique des plans 1.1 et 1.2, dans Basalte | Galet |
-| 2 | Pilotes : bus PCI, virtio, gestionnaire de périphériques | ici : [`design/2026-12-07-silex-etape-2-pilotes.md`](design/2026-12-07-silex-etape-2-pilotes.md) ; écarts du noyau : [`design/etape-2-ecarts-noyau.md`](design/etape-2-ecarts-noyau.md) ; questions : [`design/etape-2-questions.md`](design/etape-2-questions.md) | ici, proposés : [`plans/etape-2/`](plans/etape-2/00-decoupage.md) (jalons 2.1 à 2.7) | pas encore |
-| 3 | Fichiers, console, terminal, shell, autorisations et quotas | ici : [`design/2026-12-07-silex-etape-3-fichiers-terminal.md`](design/2026-12-07-silex-etape-3-fichiers-terminal.md) | pas encore | pas encore |
+| 2 | Pilotes : bus PCI, virtio, gestionnaire de périphériques | ici : [`design/2026-12-07-silex-etape-2-pilotes.md`](design/2026-12-07-silex-etape-2-pilotes.md) ; écarts du noyau : [`design/etape-2-ecarts-noyau.md`](design/etape-2-ecarts-noyau.md) ; questions : [`design/etape-2-questions.md`](design/etape-2-questions.md) | ici, proposés : [`plans/etape-2/`](plans/etape-2/00-decoupage.md) (jalons 2.1 à 2.7, jalon IOMMU 2.5 adopté) | pas encore ; ira dans **Quartz**, le projet des pilotes, créé à l'ouverture de l'étape |
+| 3 | Fichiers, console, terminal, shell, autorisations et quotas : intégration | ici : [`design/2026-12-07-silex-etape-3-fichiers-terminal.md`](design/2026-12-07-silex-etape-3-fichiers-terminal.md) ; écarts : [`design/etape-3-ecarts.md`](design/etape-3-ecarts.md) ; questions : [`design/etape-3-questions.md`](design/etape-3-questions.md) ; menace : [`design/etape-3-modele-de-menace.md`](design/etape-3-modele-de-menace.md) ; Ardoise : [`design/etape-3-ardoise.md`](design/etape-3-ardoise.md) ; rustty : [`design/etape-3-rustty.md`](design/etape-3-rustty.md) | ici, proposés : [`plans/etape-3/`](plans/etape-3/00-decoupage.md) (jalons 3.1 à 3.7) | pas encore |
 | 4 | Bibliothèque standard de Rust | Pyrite, `docs/design/etape-4-bibliotheque-standard.md` | Pyrite, `docs/plans/etape-4-*.md` | pas encore |
 | 5 | Compilateur Rust sur Silex | Pyrite, `docs/design/etape-5-compilateur.md` | Pyrite, `docs/plans/etape-5-*.md` | pas encore |
 | 6 | Bureau, côté système : compositeur, session, protocoles, autorisations graphiques, applications | ici : [`design/2026-12-07-silex-etape-6-bureau.md`](design/2026-12-07-silex-etape-6-bureau.md) | pas encore | pas encore |
@@ -40,7 +40,8 @@ https://github.com/yrbane/rustty. Site : https://silex-forge.github.io/.
 |---|---|
 | [`design/`](design/) | Conception d'ensemble, décisions transversales, étapes 2, 3, 6 et 7 ; renvois pour les étapes 4 et 5. |
 | [`exigences-entre-projets.md`](exigences-entre-projets.md) | Ce que chaque projet attend des autres, et le jalon où chaque exigence doit exister. |
-| [`plans/etape-2/`](plans/etape-2/00-decoupage.md) | Plans proposés des jalons de l'étape 2 (2.1 à 2.7, dont un jalon IOMMU à décider). |
+| [`plans/etape-2/`](plans/etape-2/00-decoupage.md) | Plans proposés des jalons de l'étape 2 (2.1 à 2.7, dont le jalon IOMMU 2.5, adopté le 2026-12-11). |
+| [`plans/etape-3/`](plans/etape-3/00-decoupage.md) | Plans proposés des jalons de l'étape 3 (3.1 à 3.7 : `rt` et lanceur, GPT et `blocksvc`, Ardoise en lecture puis en écriture, console, `permd`, interpréteur). |
 | [`design/desktop/`](design/desktop/README.md) | Ce qui reste de l'atelier des maquettes du bureau (outils de dérivation, maquettes des Réglages), le reste étant parti dans Jaspe. |
 | [`manual/`](manual/index.html) | Le manuel du système, en HTML : utilisateur, administrateur, développeur d'applications. Le manuel du noyau est dans Basalte. |
 

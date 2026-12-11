@@ -912,14 +912,18 @@ noyau). Un plan par jalon les précise au moment où on les aborde.
 | Étape | Contenu | Ce qu'on voit à la fin | Versions |
 |---|---|---|---|
 | 1 | Noyau | deux processus isolés qui s'échangent des messages | 0.1.0 – 0.8.0 |
-| 2 | Bus PCI + pilotes virtio (disque, écran, entrées) | une image à l'écran, clavier et tablette lus, disque lu et écrit | 0.9.0 – 0.14.0 |
-| 3 | Système de fichiers, terminal ; autorisations et quotas (forme texte), localisation | un shell qui lit et écrit des fichiers, en français ou en anglais | 0.15.0 – 0.21.0 |
-| 4 | Bibliothèque standard Rust sur Silex | un programme Rust ordinaire tourne sur Silex | 0.22.0 – 0.26.0 |
-| 5 | Compilateur Rust sur Silex | **Silex construit Silex** | 0.27.0 – 0.33.0 |
-| 6 | Compositeur, bureau, gestionnaire de fichiers, autorisations graphiques — développés sur Silex | on démarre sur le bureau | 0.34.0 – 0.41.0 |
-| 7 | Pile réseau, pare-feu, DNS, SSH (client et serveur) | on se connecte en SSH depuis l'hôte | 0.42.0 – 0.49.0 |
+| 2 | Bus PCI + pilotes virtio (disque, écran, entrées) | une image à l'écran, clavier et tablette lus, disque lu et écrit | 0.9.0 – 0.15.0 |
+| 3 | Système de fichiers, terminal ; autorisations et quotas (forme texte), localisation | un shell qui lit et écrit des fichiers, en français ou en anglais | 0.16.0 – 0.22.0 |
+| 4 | Bibliothèque standard Rust sur Silex | un programme Rust ordinaire tourne sur Silex | 0.23.0 – 0.27.0 |
+| 5 | Compilateur Rust sur Silex | **Silex construit Silex** | 0.28.0 – 0.34.0 |
+| 6 | Compositeur, bureau, gestionnaire de fichiers, autorisations graphiques — développés sur Silex | on démarre sur le bureau | 0.35.0 – 0.42.0 |
+| 7 | Pile réseau, pare-feu, DNS, SSH (client et serveur) | on se connecte en SSH depuis l'hôte | 0.43.0 – 0.50.0 |
 
 Le jalon N.M donne une version mineure qui suit la précédente sans trou.
+Amendé le 2026-12-11 : le jalon IOMMU 2.5 est adopté, l'étape 2 compte
+sept jalons et les étapes suivantes sont décalées d'une mineure. Depuis
+le découpage, chaque projet a sa propre version : ces plages sont celles
+du système assemblé, et les jalons sont le repère entre projets.
 Chaque étape a son document (`2026-12-07-silex-etape-<N>-<sujet>.md`,
 dans ce dossier pour les étapes 2, 3, 6 et 7 ; dans le dépôt Pyrite pour
 les étapes 4 et 5) ; la charte graphique du bureau est dans le dépôt

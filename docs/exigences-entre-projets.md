@@ -44,7 +44,7 @@ un jalon clos ou une tâche faite ; le reste est « à faire ».
 | E8 | Mort spontanée d'un processus = mort de ses descendants | sécurité | vérifier avant 1.8, au plus tard avant 2.4 | à vérifier |
 | E2 | Affinité par fil (`ThreadSpec` version 2) | performance | 1.8 | à faire |
 | E9 | Numéro du cœur lisible en mode utilisateur (`rdtscp`) | outillage | 1.8 | à vérifier |
-| E1 | IOMMU (VT-d) : DMA par fonction, remappage des interruptions | sécurité | 2.5 (jalon proposé, question Q1) | à décider |
+| E1 | IOMMU (VT-d) : DMA par fonction, remappage des interruptions | sécurité | 2.5 (jalon adopté le 2026-12-11) | à faire |
 | E3 | Révocation des projections d'une `Memory` dérivée | sécurité | 3.1 | à faire |
 | E5 | Attente courte sans battement (TSC-deadline) | performance | étape 6 ou à la première mesure | plus tard |
 | E10 | Taille de l'arène DMA (16 Mio) | performance | — (suffit à l'étape 2) | rien à faire |
@@ -55,7 +55,7 @@ un jalon clos ou une tâche faite ; le reste est « à faire ».
 |---|---|---|---|---|
 | A9 | Adresse de faute et `rip` rendus au parent par `process_status` | 1.7 | 4.3 | à préciser |
 | A2 | Projections contiguës de plusieurs Gio fusionnées (espace de plusieurs Gio) | 1.8 | 4.1, 5.2+ | bloquant |
-| A12 | Nombre de fils et de processus d'une construction : mesure | 1.8 (mesure), 3.7 (quotas) | 5.4 | à préciser |
+| A12 | Nombre de fils et de processus d'une construction : mesure | 1.8 (mesure), 3.6 (quotas) | 5.4 | à préciser |
 | A3 | `PT_TLS` accepté par le chargeur d'exécutables, `PT_GNU_EH_FRAME` noté | 3.1 (`silex-spawn`) | 4.1, 4.3 | bloquant |
 | A10 | Machine de test qui expose `RDRAND` (et une sans) ; 8 Gio, 8 vCPU | maintenant (banc de Basalte) | 4.3 | à préciser |
 | A14, A15 | Rien de plus pour l'horloge ; pas de `fork`, `mmap` de fichiers, grandes pages, aléa du noyau | — | — | non nécessaires |
@@ -82,16 +82,16 @@ un jalon clos ou une tâche faite ; le reste est « à faire ».
 |---|---|---|---|---|
 | A6 | Débit de `virtio-blk` mesuré ; disque de données ≥ 32 Gio (`xtask disk`) | Pyrite | étape 2 ; 3.2 | 5.4 à 5.7 |
 | J | Anneau `silex-ring` en mémoire partagée + `Notification` (événements vers les clients) | Jaspe | 2.7 | protocole des fenêtres |
-| A3, A8, A13 | `silex-spawn` accepte `PT_TLS` ; crates de `rt` utilisables par `std` (`no_std`, sans dépendance tierce, `rustc-dep-of-std`) ; lancement d'un processus < 5 ms | Pyrite | 3.1 | 4.1, 4.4, 5.x |
+| A3, A8, A13 | `silex-spawn` (né en 2.3) accepte `PT_TLS` ; crates de `rt` utilisables par `std` (`no_std`, sans dépendance tierce, `rustc-dep-of-std`) ; lancement d'un processus < 5 ms | Pyrite | 3.1 | 4.1, 4.4, 5.x |
 | A1 | Images partagées en lecture seule (`fs` : `map_readonly` ; `silex-spawn` : un exemplaire par machine) | Pyrite | 3.1 et 3.3 | 5.2 (temps), 5.4, 5.5 |
-| A4 | Héritage de l'espace de noms par un enfant, dans le format du bloc de démarrage | Pyrite | 3.1 (format) ; shell 3.6 | 4.4, 5.2 |
+| A4 | Héritage de l'espace de noms par un enfant, dans le format du bloc de démarrage | Pyrite | 3.1 (format) ; interpréteur 3.7 | 4.4, 5.2 |
 | X8 | Manifeste des services `geoded`, `geode-store`, `geode-fetch`, `geode-parse` dans `init` | Géode | 3.1 | G.7 |
-| A5 | silexfs : `rename` qui remplace atomiquement, `create_new` atomique, dates en ns croissantes | Pyrite | 3.4 | 4.2, 5.4 |
+| A5 | Ardoise (ex-silexfs) : `rename` qui remplace atomiquement, `create_new` atomique, dates en ns croissantes | Pyrite | 3.4 | 4.2, 5.4 |
 | X4, X7 | Écriture de `system/` réservée à `geoded` ; domaines de quota d'`appdata/<id>/` ; **lot** atomique de remplacements et d'un déplacement | Géode | 3.4 | G.7 |
-| X5, X6 | Le shell obtient le binaire d'une application installée par `geode-store` ; `locale` charge ses catalogues par `geode-store` | Géode | 3.6 | G.7 |
-| A11 | Lancement de binaires construits (`run --dev`) et par un outil, sans invite à chaque fois | Pyrite | 3.6–3.7 (shell, `permd`) | 5.2–5.5 |
-| X3 | `permd` lit la fiche (`app.manifest`), étiquette « installateur », notification des changements de déclarations | Géode | 3.7 | G.7 |
-| A12 | Quotas d'objets dimensionnés pour ≈ 200 fils et ≈ 50 processus par session | Pyrite | 3.7 | 5.4 |
+| X5, X6 | Le shell obtient le binaire d'une application installée par `geode-store` ; `locale` charge ses catalogues par `geode-store` | Géode | 3.7 (interpréteur) | G.7 |
+| A11 | Lancement de binaires construits (`run --dev`) et par un outil, sans invite à chaque fois | Pyrite | 3.6–3.7 (`permd`, interpréteur) | 5.2–5.5 |
+| X3 | `permd` lit la fiche (`app.manifest`), étiquette « installateur », notification des changements de déclarations | Géode | 3.6 (`permd`) | G.7 |
+| A12 | Quotas d'objets dimensionnés pour ≈ 200 fils et ≈ 50 processus par session | Pyrite | 3.6 (`permd`, quotas) | 5.4 |
 | J | `rt::pool` (réserve de fils), `permd` (ressources `screen-capture`, `clipboard-read`), `silex-l10n` | Jaspe | étape 3 | widgets, compositeur |
 | X5 | `session` obtient le binaire d'une application par `geode-store` | Géode | 6.4 | G.9 |
 | X10, X11 | Invite d'installation et de mise à jour dans la zone système ; page Applications des Réglages | Géode | 6.5 | G.9 |
@@ -115,8 +115,8 @@ un jalon clos ou une tâche faite ; le reste est « à faire ».
 
 ## 6. Ce que l'on attend de Géode
 
-Rien des autres projets ne dépend encore de Géode avant l'étape 6 : le
-shell (3.6) et la session (6.4) obtiendront les binaires des applications
+Rien des autres projets ne dépend encore de Géode avant l'étape 6 : l'interpréteur
+(3.7) et la session (6.4) obtiendront les binaires des applications
 installées par `geode-store` (X5).
 
 ## Incohérences relevées en rassemblant ces sources
@@ -129,6 +129,10 @@ installées par `geode-store` (X5).
 - **`silex-spawn` à 3.1** : Pyrite (A3, A13) et l'étape 3 placent le
   lanceur au jalon 3.1, mais les plans de l'étape 2 en ont besoin dès 2.3
   (question Q5 de [`design/etape-2-questions.md`](design/etape-2-questions.md)).
+  **Tranché le 2026-12-11** : `silex-spawn` naît en 2.3 (chargement ELF
+  depuis l'image de démarrage, capacités nommées) et 3.1 le complète
+  (`PT_TLS`, image scellée, bloc de démarrage v1) ; A3 et A13 restent
+  dues en 3.1.
 - **X1** : Géode tient le sceau d'une `Memory` transférée entre processus
   pour « fait, à confirmer ». Basalte projette déjà, scellé, le texte
   d'`init` dans des processus enfants (jalon 1.6) ; le cas exact de X1 (une

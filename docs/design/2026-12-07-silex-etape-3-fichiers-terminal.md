@@ -14,6 +14,26 @@ Index et décisions transversales : [README des spécifications](README.md)
 > voir leurs exigences, dans le README de ce dossier et dans les dépôts
 > Pyrite (`docs/exigences-amont.md`) et Géode (`docs/design/conception.md`,
 > section 7).
+>
+> **Amendé le 2026-12-11 (décisions du propriétaire).** Le système de
+> fichiers est le projet **Ardoise** (https://github.com/silex-forge/ardoise) :
+> « silexfs » se lit désormais Ardoise, et pour le format et le cœur
+> (section 8), la conception et les plans A.1 à A.6 d'Ardoise font foi ;
+> l'étape 3 garde l'intégration (service `fs` dans le système,
+> `blocksvc`). Le terminal est **rustty** (https://github.com/yrbane/rustty) :
+> pas de `silex-term` écrit pour Silex (section 11.1), la console
+> réutilise son cœur portable `rustty-vt-core`. `permd` (3.6) passe avant
+> l'interpréteur (3.7) ; lots atomiques, `rename` qui remplace et création
+> exclusive sont ajoutés au protocole de fichiers ; `silex-spawn` existe
+> dès le jalon 2.3, 3.1 le complète. Les plans proposés des jalons, qui
+> détaillent ces amendements, sont dans
+> [`../plans/etape-3/`](../plans/etape-3/00-decoupage.md) ; écarts,
+> questions, modèle de menace, état de l'art d'Ardoise et inventaire de
+> rustty : [`etape-3-ecarts.md`](etape-3-ecarts.md),
+> [`etape-3-questions.md`](etape-3-questions.md),
+> [`etape-3-modele-de-menace.md`](etape-3-modele-de-menace.md),
+> [`etape-3-ardoise.md`](etape-3-ardoise.md),
+> [`etape-3-rustty.md`](etape-3-rustty.md).
 
 Ce document précise l'étape 3 de la feuille de route. Il s'appuie sur les
 six objets du noyau, sur les conventions de protocole de l'étape 2
@@ -410,6 +430,10 @@ secours.
 
 ## 8. silexfs
 
+> **Amendé le 2026-12-11** : silexfs est devenu le projet Ardoise, dont la
+> conception (format v1 à l'octet) et les plans font foi pour cette
+> section ; ce qui suit en garde l'origine.
+
 ### 8.1 Choix du format
 
 | Critère | FAT32 / exFAT | ext2 | ext4 (sous-ensemble) | **silexfs (nouveau)** |
@@ -736,6 +760,9 @@ propres dossiers. Décisions :
   contrôle vérifient en plus le rendu.
 
 ## 11. Terminal
+
+> **Amendé le 2026-12-11** : le terminal est rustty ; 11.1 est remplacée
+> par [`etape-3-rustty.md`](etape-3-rustty.md) (cœur `rustty-vt-core`).
 
 ### 11.1 Modèle `silex-term`
 
@@ -1300,6 +1327,14 @@ gardent leurs pages), N12 (étiquettes 64 bits). Nouveaux :
 ## 19. Jalons
 
 Le jalon 3.N donne la version 0.(14+N).0 (l'étape 2 finit à 0.14.0).
+
+> **Amendé le 2026-12-11.** Le jalon IOMMU 2.5 de l'étape 2 est adopté :
+> le jalon 3.N donne **0.(15+N).0** (3.1 = 0.16.0). L'ordre de la fin est
+> changé : 3.5 console et `locale`, **3.6 `permd`, 3.7 interpréteur** et
+> `stage3` ; 3.1 complète `rt` et `silex-spawn` nés en 2.3. La table
+> ci-dessous garde le texte approuvé ; les plans proposés
+> ([`../plans/etape-3/`](../plans/etape-3/00-decoupage.md)) font le
+> découpage à jour.
 
 | Jalon | Version | Contenu | Preuve (scénario QEMU automatique) |
 |---|---|---|---|

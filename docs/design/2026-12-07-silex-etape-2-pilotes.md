@@ -10,6 +10,16 @@ Index et décisions transversales : [README des spécifications](README.md)
 > les crates du noyau citées ici portent leur nom actuel (`basalte-*`,
 > anciennement `silex-*`) ; les crates propres à l'étape (`silex-pci`,
 > `silex-virtio`, `silex-proto-*`…) gardent le préfixe du système.
+>
+> **Décidé le 2026-12-11.** Les pilotes auront leur propre projet,
+> **Quartz**, créé à l'ouverture de l'étape 2 : `silex-pci`,
+> `silex-virtio`, `devmgr`, les pilotes et leurs protocoles y partiront
+> (leurs noms de crates seront fixés à la création du dépôt) ; ce document
+> reste la conception de l'étape et fait foi jusque-là. Le jalon IOMMU
+> **2.5** est **adopté** (question Q1 de
+> [`etape-2-questions.md`](etape-2-questions.md)) : la section 18 est
+> amendée, `virtio-gpu` devient 2.6 et `virtio-input` 2.7. Le lanceur
+> `silex-spawn` et un `rt` minimal naissent au jalon 2.3 (question Q5).
 
 Ce document précise l'étape 2 de la feuille de route (section 5 de la
 conception d'ensemble). Il s'appuie sur les six objets du noyau et sur ses
@@ -77,7 +87,9 @@ rien changer aux protocoles.
 - Souris relative (`virtio-mouse`) : la tablette absolue suffit sous QEMU.
 - Pilote AHCI : la partition de démarrage (vvfat sur SATA) n'est lue que
   par le micrologiciel ; Silex n'y touche jamais.
-- IOMMU (voir 9.6 et section 15).
+- ~~IOMMU (voir 9.6 et section 15).~~ Amendé le 2026-12-11 : l'IOMMU
+  (VT-d sous QEMU) est l'objet du jalon 2.5 adopté (section 18) ; restent
+  hors de l'étape AMD-Vi et le matériel réel.
 
 ### Anti-objectifs (ce serait un échec même si ça marche)
 
@@ -805,7 +817,9 @@ pilote DMA compromis compromet tout le système. Les pilotes sont donc de
 confiance pour ce point précis, et la surface est réduite : pilotes
 petits (cibles en 16), sans `unsafe` hors de la couche des registres,
 entrées des clients et réponses des périphériques validées avant usage.
-L'IOMMU arrivera avec le matériel réel ; le droit `DMA` est l'endroit où
+Amendé le 2026-12-11 : l'IOMMU (VT-d) arrive au jalon 2.5, sous QEMU,
+sans attendre le matériel réel ; sans unité VT-d, la limite reste et est
+affichée. Le droit `DMA` est l'endroit où
 elle se branchera (une `Memory` portant `DMA` sera alors projetée dans le
 domaine IOMMU du pilote, et `memory_physical` rendra une adresse de ce
 domaine).
@@ -892,7 +906,9 @@ CHANGELOG à chaque jalon (version locale), un écart y est expliqué.
 ## 18. Jalons
 
 La numérotation suit l'étape 1 (le jalon 1.8 donne 0.8.0) : le jalon 2.N
-donne la version 0.(8+N).0.
+donne la version 0.(8+N).0. Amendé le 2026-12-11 : jalon 2.5 (IOMMU)
+adopté, l'étape compte sept jalons et finit à 0.15.0 ; plans :
+[`../plans/etape-2/`](../plans/etape-2/00-decoupage.md).
 
 | Jalon | Version | Contenu | Preuve (scénario QEMU automatique) |
 |---|---|---|---|
@@ -900,8 +916,9 @@ donne la version 0.(8+N).0.
 | 2.2 | 0.10.0 | Banc graphique (`xtask` : QMP, `screendump`, sondes, somme, `--bless`, injection) ; `init` peint le tampon GOP en `WC` | scénario `splash` : capture uniforme de la couleur de fond de la charte (sonde sur 5 points + somme) ; temps du premier pixel publié |
 | 2.3 | 0.11.0 | Emploi de N2, N3, N4, N8 (jalons 1.4 à 1.6) ; `silex-virtio`, `silex-ring`, `lib/ipc`, protocoles `pci`, `registry`, `block` ; MSI-X ; manifeste des pilotes ; `virtio-blk` | scénario `blk` (9.3) : lignes `blk-test: 1000 reads ok`, `blk-test: 100 writes ok`, `blk-test: flush ok`, puis vérification de l'image sur l'hôte ; scénario `blk-parallel` (6.5) : 8 lecteurs sous `-smp 8`, sommes de contrôle justes, débit publié |
 | 2.4 | 0.12.0 | Emploi de N6, N9 (jalons 1.6 et 1.4) ; relance des pilotes, « la dernière session gagne », reprise côté client, versionnage (`hello`) | scénario `blk-restart` (fonctionnalité de test : le pilote se termine en faute à la 500e requête) : `devmgr: virtio-blk restarted (1)`, le client finit ses 1 000 lectures sans erreur visible ; scénario `proto-version` : un client de majeure 2 reçoit `Incompatible` ; scénario `blk-give-up` : quatre fautes en 10 s → `devmgr: virtio-blk failed, giving up` |
-| 2.5 | 0.13.0 | `virtio-gpu`, protocole `display`, curseur matériel ; `virtio-vga` dans `xtask` | scénario `gpu` (10.6) : sondes + somme de la mire ; scénario `gpu-restart` : le pilote fautif est relancé, la mire revient (même somme) |
-| 2.6 | 0.14.0 | Emploi de N5 (jalon 1.5) ; `virtio-input`, protocole `input` ; démonstration de fin d'étape ; mesures de la section 16 | scénario `input` (11.3) ; scénario `stage2` : mire, puis les touches injectées s'affichent en carrés colorés (un par touche, sondes) et le curseur suit le pointeur injecté ; la série publie les mesures (`measure: <nom> <valeur>`) |
+| 2.5 | 0.13.0 | IOMMU (VT-d) : DMA bloquée par défaut, chaque fonction confinée à la part DMA de son pilote, remappage des interruptions (écart E1) ; sans VT-d, limite affichée | scénarios `iommu-boot`, `iommu-blk`, `iommu-dma-escape` (DMA hors part bloquée), `iommu-irq-spoof` (vecteur forgé refusé), `no-iommu` (limite affichée) ; plan [`jalon-2.5-iommu.md`](../plans/etape-2/jalon-2.5-iommu.md) |
+| 2.6 | 0.14.0 | `virtio-gpu`, protocole `display`, curseur matériel ; `virtio-vga` dans `xtask` | scénario `gpu` (10.6) : sondes + somme de la mire ; scénario `gpu-restart` : le pilote fautif est relancé, la mire revient (même somme) |
+| 2.7 | 0.15.0 | Emploi de N5 (jalon 1.5) ; `virtio-input`, protocole `input` ; démonstration de fin d'étape ; mesures de la section 16 | scénario `input` (11.3) ; scénario `stage2` : mire, puis les touches injectées s'affichent en carrés colorés (un par touche, sondes) et le curseur suit le pointeur injecté ; la série publie les mesures (`measure: <nom> <valeur>`) |
 
 À la fin de l'étape on voit, conformément à la feuille de route : une
 image à l'écran, le clavier et la tablette lus, le disque lu et écrit.

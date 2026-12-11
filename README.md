@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.7.1 — le README dit vrai : sept projets publics sous `silex-forge`, et le terminal rustty.** Ce dépôt ne contient plus
+**État : 0.8.0 — étape 3 découpée en jalons (Ardoise, rustty), jalon IOMMU 2.5 adopté.** Ce dépôt ne contient plus
 de code. Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -21,7 +21,7 @@ https://github.com/silex-forge).
 
 | Projet | Rôle | Dépôt | État au 2026-12-11 (tête committée) |
 |---|---|---|---|
-| **Silex** | L'assemblage : conception d'ensemble, feuille de route, étapes 2, 3 (intégration), 6 (côté système) et 7, manuel du système, image complète (à venir) | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | 0.7.1 : documents seulement ; plans proposés des jalons de l'étape 2, exigences entre projets. |
+| **Silex** | L'assemblage : conception d'ensemble, feuille de route, étapes 2, 3 (intégration), 6 (côté système) et 7, manuel du système, image complète (à venir) | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | 0.8.0 : documents seulement ; plans proposés des jalons des étapes 2 et 3, exigences entre projets. |
 | **Basalte** | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; protocole de démarrage ; banc de test QEMU | [`silex-forge/basalte`](https://github.com/silex-forge/basalte) | 0.5.24 : jalons 1.1 à 1.5 clos ; jalon 1.6 (messages) en cours, tâches 1 à 4 faites et relues (`call`, `receive`, `reply`, chemin rapide, `PeerClosed`), restent notifications et interruptions liées, `endpoint_revoke`, explorateur d'entrelacements, banc `ipc-bench` ; 1.7 (`init`) et 1.8 (plusieurs cœurs) à faire. |
 | **Galet** | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`silex-forge/galet`](https://github.com/silex-forge/galet) | 0.1.2 : menu, chaînage et chargement de Basalte fonctionnent sous QEMU ; lit Basalte par HTTPS, épinglé à la révision de Basalte 0.5.16. |
 | **Jaspe** | La boîte à outils graphique, rendue sur le processeur, et le système de design (charte, jetons, polices, icônes) | [`silex-forge/jaspe`](https://github.com/silex-forge/jaspe) | 0.29.2 : crates pures (`no_std` + `alloc`, sans `unsafe`, sans dépendance tierce) testées sur l'hôte : géométrie, rastériseur, SVG, icônes, thème, texte, mise en page, arbre de widgets, widgets (liste virtualisée, champ, case, segment, boutons, barre d'outils). Rien ne s'affiche encore sur Silex. |
@@ -39,8 +39,8 @@ décrit ici n'y sera publié que lorsque le bureau fonctionnera.
 | Étape | Sujet | Ce qui le prouve | Projet |
 |---|---|---|---|
 | 1 | Noyau et chargeur | un `init` de test éprouve le noyau sous QEMU | Basalte, Galet — **en cours** (jalon 1.6) |
-| 2 | Pilotes : bus PCI, virtio (disque, écran, clavier, tablette), gestionnaire de périphériques | une image à l'écran, clavier et tablette lus, disque lu et écrit | Silex — conçue, jalons 2.1 à 2.7 proposés, pas commencée |
-| 3 | Fichiers, console, terminal et shell, autorisations et quotas en forme texte | un shell lit et écrit des fichiers | Silex (intégration), Ardoise (système de fichiers, jalon A.1 fini sur l'hôte), rustty (cœur du terminal) — conçue, pas commencée côté Silex |
+| 2 | Pilotes : bus PCI, virtio (disque, écran, clavier, tablette), gestionnaire de périphériques | une image à l'écran, clavier et tablette lus, disque lu et écrit | Silex (conception et plans) ; code dans **Quartz**, le projet des pilotes, créé à l'ouverture de l'étape — conçue, jalons 2.1 à 2.7 proposés (jalon IOMMU 2.5 adopté), pas commencée |
+| 3 | Fichiers, console, terminal et shell, autorisations et quotas en forme texte | un shell lit et écrit des fichiers | Silex (intégration), Ardoise (système de fichiers, jalon A.1 fini sur l'hôte), rustty (cœur du terminal) — conçue, jalons 3.1 à 3.7 proposés, pas commencée côté Silex |
 | 4 | Bibliothèque standard de Rust | un programme Rust ordinaire tourne sur Silex | Pyrite — conçue, planifiée |
 | 5 | Compilateur Rust sur Silex | **Silex construit Silex** | Pyrite — conçue, planifiée |
 | 6 | Bureau : compositeur, session, applications, autorisations graphiques | on démarre sur le bureau | Silex (système), Jaspe (boîte à outils, commencée sur l'hôte), Géode (installation des applications) |
@@ -101,7 +101,8 @@ exister, dans
 | Chemin | Ce que c'est |
 |---|---|
 | [`docs/README.md`](docs/README.md) | Index de la documentation et table « quelle étape vit où ». |
-| [`docs/design/`](docs/design/) | Conception d'ensemble (fait foi pour ce qui traverse les projets), décisions transversales, conceptions des étapes 2, 3, 6 et 7, renvois pour les étapes 4 et 5, reste de l'atelier des maquettes du bureau. |
+| [`docs/plans/`](docs/plans/) | Plans proposés des jalons des étapes 2 ([`etape-2/`](docs/plans/etape-2/00-decoupage.md)) et 3 ([`etape-3/`](docs/plans/etape-3/00-decoupage.md)). |
+| [`docs/design/`](docs/design/) | Conception d'ensemble (fait foi pour ce qui traverse les projets), décisions transversales, conceptions des étapes 2, 3, 6 et 7 (avec écarts, questions et, pour l'étape 3, modèle de menace, état de l'art d'Ardoise et inventaire de rustty), renvois pour les étapes 4 et 5, reste de l'atelier des maquettes du bureau. |
 | [`docs/manual/`](docs/manual/index.html) | Le manuel du système, en HTML : utilisateur, administrateur, développeur d'applications. |
 | [`outils/verifier.py`](outils/verifier.py) | Le contrôle du dépôt : liens relatifs, chemins de machine, cohérence des versions. |
 | [`CHANGELOG.md`](CHANGELOG.md), [`VERSION`](VERSION) | L'historique des versions et la version courante. |

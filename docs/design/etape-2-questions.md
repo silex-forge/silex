@@ -1,8 +1,9 @@
 # Étape 2 — incohérences et trous de la conception, avec recommandation
 
 Statut : **questions ouvertes**, écrites le 2026-12-09, versées dans le
-dépôt Silex le 2026-12-11 ; aucune n'est encore tranchée par le
-propriétaire. « E2 » = [conception de l'étape 2](2026-12-07-silex-etape-2-pilotes.md) ;
+dépôt Silex le 2026-12-11. **Tranchées le 2026-12-11** : Q1 (jalon
+IOMMU 2.5 adopté), Q5 (`rt` minimal et `silex-spawn` en 2.3), Q11
+(numérotation, conséquence de Q1) ; les autres restent ouvertes. « E2 » = [conception de l'étape 2](2026-12-07-silex-etape-2-pilotes.md) ;
 « CE » = [conception d'ensemble](2026-12-07-silex-os-design.md). Chaque
 recommandation est tranchée selon l'ordre : sécurité, performance,
 légèreté, qualité, stabilité, beauté. Les plans des jalons
@@ -33,6 +34,8 @@ celui de l'importance.)
 ## Questions
 
 ### Q1 — IOMMU : non-objectif ou promesse de l'étape ? (sécurité)
+
+**Décidé le 2026-12-11 : jalon 2.5 adopté** (la recommandation).
 
 - E2 §2, non-objectifs : « IOMMU (voir 9.6 et section 15). » — **la
   section 9.6 n'existe pas** (§9 s'arrête à 9.3).
@@ -138,6 +141,9 @@ ni retransmettre la fenêtre. Corriger E2 §3.3 et §6.2.
 
 ### Q5 — `rt` et `silex-spawn` arrivent à l'étape 3, l'étape 2 en a besoin (cohérence du plan)
 
+**Décidé le 2026-12-11 : `silex-spawn` existe dès le jalon 2.3** (la
+recommandation) ; 3.1 le complète. Étape 3 §19 amendée.
+
 - E2 §6.5 : « Fils, réserve et primitives : `rt` (étape 3, 4.6) » ; §7.5
   : « seul l'accès atomique à la mémoire projetée est `unsafe`, dans
   `rt` » ; §6.2 point 6 : « `silex-spawn`, étape 3 section 5 ; à l'étape
@@ -228,6 +234,9 @@ Corriger E2 §3.3 (« les pages utiles de ses BAR ») ; R1 est levé par la
 source ci-dessus, reste à l'essayer (plan 2.2, premier jour).
 
 ### Q11 — Numérotation des versions avec un jalon de plus (outillage)
+
+**Décidé le 2026-12-11**, avec Q1 : étape 2 = 0.9.0 – 0.15.0 ; CE §5
+amendée.
 
 - E2 §18 : « le jalon 2.N donne la version 0.(8+N).0 » ; CE §5 : étape 2
   « 0.9.0 – 0.14.0 », étape 3 « 0.15.0 – 0.21.0 ».

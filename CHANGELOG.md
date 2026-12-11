@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.8.0 — 2026-12-11 · « L'étape 3 en jalons »
+
+- **Plans proposés de l'étape 3** versés dans `docs/plans/etape-3/` :
+  découpage en jalons et en projets (`00-decoupage.md`) et un plan par
+  jalon, 3.1 (`rt` complet, lanceur, bloc de démarrage, `logd`) à 3.7
+  (interpréteur, scénario `stage3`), en passant par 3.2 (GPT,
+  `blocksvc`), 3.3 et 3.4 (Ardoise en lecture puis en écriture, service
+  `fs`), 3.5 (console sur le cœur de rustty, `locale`) et 3.6 (`permd`).
+  Statut « proposition », relus : chemins de la machine de travail
+  retirés, dépôts `silex-forge/ardoise` et `yrbane/rustty`, liens refaits,
+  encadré « où se fait l'étape 3 », bandeau de statut et abréviations dans
+  chaque plan.
+- **Documents de conception de l'étape 3** versés dans `docs/design/` :
+  écarts et incohérences (`etape-3-ecarts.md`, K, O, P, I1 à I30),
+  questions (`etape-3-questions.md`), modèle de menace
+  (`etape-3-modele-de-menace.md`), état de l'art d'Ardoise
+  (`etape-3-ardoise.md`, dont la conception et les plans d'Ardoise font
+  désormais foi pour le format et le cœur), inventaire de rustty
+  (`etape-3-rustty.md`).
+- **Décisions du 2026-12-11 portées** : le système de fichiers est
+  Ardoise (l'étape 3 garde l'intégration : service `fs` dans le système,
+  `blocksvc`) ; le terminal est rustty (cœur `rustty-vt-core`, pas de
+  nouvel émulateur) ; `permd` (3.6) avant l'interpréteur (3.7) ; lots
+  atomiques, `rename` qui remplace et création exclusive ajoutés ;
+  licence de rustty levée (MIT OR Apache-2.0, R1, Q-T1, I25).
+- **Étape 2** : jalon IOMMU **2.5 adopté** (Q1, Q11) — statut mis à jour
+  dans le découpage, le plan 2.5, les questions, la conception de
+  l'étape 2 (non-objectif retiré, section 18 amendée : 2.5 IOMMU,
+  2.6 `virtio-gpu`, 2.7 `virtio-input`) ; versions décalées d'une mineure
+  dans la conception d'ensemble §5 et l'index (étape 2 : 0.9.0 – 0.15.0,
+  étape 3 : 0.16.0 – 0.22.0…) ; les pilotes auront leur projet,
+  **Quartz**, créé à l'ouverture de l'étape ; `silex-spawn` existe dès le
+  jalon 2.3 (Q5 tranchée, É3 §19 et exigence A3 amendées).
+- **Tranché au versement** : le code du service `fs` est écrit dans
+  Ardoise (A.4, A.5), son intégration est celle des jalons 3.3 et 3.4 ;
+  les versions d'Ardoise citées par les plans 3.3 et 3.4 sont remplacées
+  par les jalons A.4 et A.5 de sa feuille de route ; `silex-rt`,
+  `silex-spawn` et `silex-ipc` restent dans Silex, Quartz les consomme.
+- Conception de l'étape 3 amendée (en-tête, sections 8, 11 et 19), index
+  des spécifications, README, `docs/README.md`, exigences entre projets
+  (E1, jalons de `permd` et de l'interpréteur renumérotés) et manuel à
+  0.8.0.
+
 ## 0.7.1 — 2026-12-11 · « Le README dit vrai »
 
 - **Organisation `silex-forge`** : toutes les adresses `yrbane/<projet>`

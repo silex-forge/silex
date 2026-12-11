@@ -19,6 +19,18 @@ Charte visuelle : dépôt Jaspe, `design/charte.md`
 > [`../plans/etape-2/`](../plans/etape-2/00-decoupage.md), avec
 > [`etape-2-ecarts-noyau.md`](etape-2-ecarts-noyau.md) et
 > [`etape-2-questions.md`](etape-2-questions.md).
+>
+> **Amendé le 2026-12-11.** Jalon IOMMU 2.5 adopté : les plages de
+> versions ci-dessous sont décalées d'une mineure à partir de l'étape 2.
+> L'étape 3 a ses plans proposés dans
+> [`../plans/etape-3/`](../plans/etape-3/00-decoupage.md) (avec
+> [`etape-3-ecarts.md`](etape-3-ecarts.md),
+> [`etape-3-questions.md`](etape-3-questions.md),
+> [`etape-3-modele-de-menace.md`](etape-3-modele-de-menace.md),
+> [`etape-3-ardoise.md`](etape-3-ardoise.md),
+> [`etape-3-rustty.md`](etape-3-rustty.md)) ; son système de fichiers
+> est le projet Ardoise, son terminal rustty, et les pilotes de l'étape 2
+> iront dans le projet Quartz.
 
 Ces documents précisent les étapes qui suivent le noyau, assez pour
 qu'on en tire les plans des jalons sans revenir demander une décision.
@@ -30,12 +42,12 @@ deux s'opposent, la première l'emporte et la décision le dit.
 
 | Étape | Document | Ce qu'on voit à la fin | Versions |
 |---|---|---|---|
-| 2 | [`2026-12-07-silex-etape-2-pilotes.md`](2026-12-07-silex-etape-2-pilotes.md) — bus PCI, modèle de pilote, virtio (`blk`, `gpu`, `input`), gestionnaire de périphériques, protocoles | une image à l'écran, clavier et tablette lus, disque lu et écrit | 0.9.0 – 0.14.0 |
-| 3 | [`2026-12-07-silex-etape-3-fichiers-terminal.md`](2026-12-07-silex-etape-3-fichiers-terminal.md) — `rt`, chargeur, GPT, silexfs, service de fichiers, bac à sable, console, terminal, shell, autorisations et quotas (forme texte), localisation | un shell qui lit et écrit des fichiers, en français ou en anglais | 0.15.0 – 0.21.0 |
-| 4 | [`2026-12-07-silex-etape-4-bibliotheque-standard.md`](2026-12-07-silex-etape-4-bibliotheque-standard.md) — `std` pour `x86_64-unknown-silex` | un programme Rust ordinaire tourne sur Silex | 0.22.0 – 0.26.0 |
-| 5 | [`2026-12-07-silex-etape-5-compilateur.md`](2026-12-07-silex-etape-5-compilateur.md) — `rustc` + Cranelift + `wild`, `cargo`, outils, « Silex construit Silex » | Silex se construit lui-même | 0.27.0 – 0.33.0 |
-| 6 | [`2026-12-07-silex-etape-6-bureau.md`](2026-12-07-silex-etape-6-bureau.md) — compositeur, protocole des fenêtres, boîte à outils, session, bureau, autorisations graphiques, pare-feu (interface), fichiers, terminal | on démarre sur le bureau | 0.34.0 – 0.41.0 |
-| 7 | [`2026-12-07-silex-etape-7-reseau-parefeu.md`](2026-12-07-silex-etape-7-reseau-parefeu.md) — `virtio-net`, pile `smoltcp`, prises par capacités, pare-feu, DNS, SSH | on se connecte en SSH depuis l'hôte | 0.42.0 – 0.49.0 |
+| 2 | [`2026-12-07-silex-etape-2-pilotes.md`](2026-12-07-silex-etape-2-pilotes.md) — bus PCI, modèle de pilote, virtio (`blk`, `gpu`, `input`), gestionnaire de périphériques, protocoles | une image à l'écran, clavier et tablette lus, disque lu et écrit | 0.9.0 – 0.15.0 |
+| 3 | [`2026-12-07-silex-etape-3-fichiers-terminal.md`](2026-12-07-silex-etape-3-fichiers-terminal.md) — `rt`, chargeur, GPT, système de fichiers (Ardoise, ex-silexfs), service de fichiers, bac à sable, console, terminal, shell, autorisations et quotas (forme texte), localisation | un shell qui lit et écrit des fichiers, en français ou en anglais | 0.16.0 – 0.22.0 |
+| 4 | [`2026-12-07-silex-etape-4-bibliotheque-standard.md`](2026-12-07-silex-etape-4-bibliotheque-standard.md) — `std` pour `x86_64-unknown-silex` | un programme Rust ordinaire tourne sur Silex | 0.23.0 – 0.27.0 |
+| 5 | [`2026-12-07-silex-etape-5-compilateur.md`](2026-12-07-silex-etape-5-compilateur.md) — `rustc` + Cranelift + `wild`, `cargo`, outils, « Silex construit Silex » | Silex se construit lui-même | 0.28.0 – 0.34.0 |
+| 6 | [`2026-12-07-silex-etape-6-bureau.md`](2026-12-07-silex-etape-6-bureau.md) — compositeur, protocole des fenêtres, boîte à outils, session, bureau, autorisations graphiques, pare-feu (interface), fichiers, terminal | on démarre sur le bureau | 0.35.0 – 0.42.0 |
+| 7 | [`2026-12-07-silex-etape-7-reseau-parefeu.md`](2026-12-07-silex-etape-7-reseau-parefeu.md) — `virtio-net`, pile `smoltcp`, prises par capacités, pare-feu, DNS, SSH | on se connecte en SSH depuis l'hôte | 0.43.0 – 0.50.0 |
 
 Le jalon N.M donne une version mineure qui suit la précédente sans trou
 (l'étape 1 finit à 0.8.0).
@@ -129,7 +141,7 @@ et Silex.
 | rastérisation des icônes IconPark (atlas) | oui | oui (Rust pur, sans dépendance) |
 | compilation des catalogues (FTL → binaire), pseudo-langue, extraction du sous-ensemble CLDR, dispositions de clavier, jetons du thème | oui | oui |
 | conversion ELF → PE du chargeur (`silex-pe`) | oui | oui |
-| image du disque de données (silexfs : `disk build/ls/get/put/check`) | oui | oui |
+| image du disque de données (Ardoise : `disk build/ls/get/put/check`) | oui | oui |
 | arborescence de démarrage | oui | oui (écrite dans `/exchange/boot`) |
 | lancement de QEMU, scénarios, captures `screendump`, injection d'entrées, mesures | **oui** | non : QEMU ne tourne pas dans Silex ; ce qu'il faudrait : un hyperviseur sur Silex — hors feuille de route |
 | dossier vvfat de la partition de démarrage, OVMF | **oui** | non (propres à QEMU) |
@@ -146,7 +158,7 @@ et Silex.
 | Règle d'attente vers le bas, pas de réponse différée ; réponse par le fil qui a reçu (N19) | étape 2, 7.4 ; étape 3, 4.6 | pas d'interblocage entre services ; aucun chemin de réponse égaré | les services ne « gardent » pas un appel en attente d'un événement venu d'en haut |
 | Un pilote par processus ; `devmgr` programme MSI-X ; arène DMA de 16 Mio | étape 2 | moindre privilège ; un pilote ne choisit pas ses interruptions | sans IOMMU, un pilote compromis lit toute la mémoire par DMA (limite connue de la conception d'ensemble, 4.6) |
 | `virtio-net` déplacé de l'étape 2 à l'étape 7 | étape 2, 2 | aucun client avant la pile (légèreté) | aucun |
-| silexfs, format à nous, copie sur écriture ; échange avec l'hôte par `xtask disk`, machine arrêtée | étape 3, 8 | cohérence après coupure par construction, code court, aucun héritage | pas de montage du disque sur l'hôte ; outils à entretenir |
+| Ardoise (ex-silexfs, projet à part depuis le 2026-12-11), format à nous, copie sur écriture ; échange avec l'hôte par `xtask disk`, machine arrêtée | étape 3, 8 | cohérence après coupure par construction, code court, aucun héritage | pas de montage du disque sur l'hôte ; outils à entretenir |
 | Étiquettes sans état du service de fichiers ; révocation par le noyau (N15) | étape 3, 9 et 13 | relance de `fs` transparente ; révocation sans septième objet | 16 bits de numéro d'autorisation |
 | Aucune autorité ambiante : chaque application reçoit exactement `config`, `cache`, `data` ; le reste par le sélecteur | étape 3, 9.6 ; étape 6, 9 | bac à sable par construction | les programmes qui supposent `/home` échouent |
 | Espace de noms par processus (préfixe → capacité), environnement sans autorité | étape 3, 4.3 ; étape 4 | les chemins de `std` marchent sans racine globale | un outil doit nommer ce qu'il passe à ses enfants |
@@ -179,7 +191,7 @@ de concurrence.
   en dernier, **avec leur ordre** écrit.
 - **Séquentiel par choix** quand l'ordre est l'argument de correction ou
   de sécurité : décision d'autorisation (`permd`, `fwd`), attribution
-  des capacités (`devmgr`, `session`), validation d'un lot de silexfs,
+  des capacités (`devmgr`, `session`), validation d'un lot d'Ardoise,
   routage des entrées et focus du compositeur, démarrage par `init`, pile
   TCP (`smoltcp`). La sécurité et le déterminisme l'emportent sur la
   performance.
