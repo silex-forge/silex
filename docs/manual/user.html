@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.11.0</span>
+      <span class="version">0.11.1</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -60,7 +60,7 @@
 
       <section id="aujourdhui" aria-labelledby="aujourdhui-titre">
         <h2 id="aujourdhui-titre">Ce qu'est Silex aujourd'hui</h2>
-        <p>Silex démarre dans une machine virtuelle QEMU (micrologiciel OVMF), jamais encore sur un ordinateur réel. Le chargeur, Galet, affiche un menu de démarrage quand d'autres systèmes sont présents, puis charge le noyau, Basalte. Le noyau lance un programme de test, <code>init</code>, qui l'éprouve puis arrête la machine. Tout ce que dit le système passe par le port série : rien n'est dessiné à l'écran après le menu, aucune touche n'est lue.</p>
+        <p>Silex démarre dans une machine virtuelle QEMU (micrologiciel OVMF), jamais encore sur un ordinateur réel. Le chargeur, Galet, affiche un menu de démarrage graphique, dessiné par la boîte à outils Jaspe, quand d'autres systèmes sont présents (le menu texte reste en secours), puis charge le noyau, Basalte. Le noyau lance un programme de test, <code>init</code>, qui l'éprouve puis arrête la machine. Tout ce que dit le système passe par le port série : rien n'est dessiné à l'écran après le menu, aucune touche n'est lue.</p>
         <p>Il n'y a pas encore de bureau, de fichiers ni d'applications : la suite de ce guide décrit ce qui est conçu, dans des encadrés <strong>Prévu</strong>.</p>
       </section>
 

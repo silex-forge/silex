@@ -1011,8 +1011,10 @@ numérotation est commune à tous les tableaux de ce type dans ce document.
   comptes (`accountd`), Géode (signatures, empreintes), Ardoise
   (`ardoise-crypt`), la pile TLS et SSH passent **tous** par lui ; aucun
   autre projet ne dépend directement d'une crate de primitives. État au
-  2026-12-11 : en cours d'extraction depuis Obsidienne (crate
-  `onyx-crypto`, décision D29 d'Obsidienne), pas encore publié.
+  2026-12-11 : **Onyx 0.1.0 publié**, crate `onyx-crypto` extraite
+  d'Obsidienne (décision D29 d'Obsidienne) avec son historique ; sa
+  feuille de route ajoute les primitives client par client (exigences
+  entre projets §10).
 - **Rust seulement, aucune dépendance C** — *décision de l'utilisateur du
   2026-12-11*, mot pour mot : « Galet à 320ko et bibli rust... pas de
   C ! ». Aucune crate du système — noyau, chargeur, services,
@@ -3155,7 +3157,10 @@ garantie ou supprime un coût — jamais pour la forme (KISS, YAGNI) :
   éclats orange. Design plus moderne please. Obsidienne en noir ». Règle :
   chaque pierre a **un seul fichier SVG source**, tenu dans son propre
   dépôt (*lieu tranché au versement* ; coût : un dépôt qui affiche le logo
-  d'un autre l'épingle par révision, comme une dépendance) ; tout autre rendu (atlas pré-rendu de Galet, icônes rastérisées
+  d'un autre l'épingle par révision, comme une dépendance) ; Jaspe, qui
+  tient la charte, en garde une copie à l'octet dans `design/logo/`, avec
+  sa taille et sa somme SHA-256, et en dérive les rendus par son lecteur
+  durci (charte § 5.7, Jaspe 0.38.0) ; tout autre rendu (atlas pré-rendu de Galet, icônes rastérisées
   de Jaspe aux tailles de la charte, favicon et en-tête du manuel, sites
   vitrines, README) en est **dérivé mécaniquement** par un outil de
   construction, jamais redessiné à la main ; Obsidienne est noire ; plus

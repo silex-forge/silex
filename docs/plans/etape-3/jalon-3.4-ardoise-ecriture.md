@@ -28,7 +28,7 @@ l'écriture COW, les lots et les quotas sur l'hôte sont A.2, 0.3.0).
 ## Ce que les jalons suivants attendent de ce jalon
 
 - `apply`, `rename(remplacer)`, création exclusive : `permd` écrit ses
-  décisions par « temporaire puis `rename` » (3.6) ; Géode (G.7) installe
+  décisions par « temporaire puis `rename` » (3.6) ; Géode (G.9, G.7 avant sa renumérotation de 0.4.2) installe
   par `apply`.
 - Domaines : `create_domain_dir`, limites, `clear_domain`, genres
   (`config`, `cache`, `data`, `user`, `system`) : `permd` (3.6).

@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.11.1 — 2026-12-11 · « Exigences relues, Onyx publié »
+
+- **`docs/exigences-entre-projets.md`** relu à la tête committée de chaque
+  dépôt : Basalte `1c615e7` 0.6.4 (jalon 1.6 clos en 0.6.0 et relu ; banc
+  `ipc-bench` : 1 392 ns, 1 521 ns sur la CI), Galet `1b54c4d` 0.2.0
+  (menu graphique par `jaspe-boot`, 212 992 octets, Basalte 0.6.0
+  épinglé), Jaspe `22adb7e` 0.38.0 (`jaspe-display`, `jaspe-atlas`,
+  `jaspe-boot`, icônes de tête et emplacement du logo de Silex, charte
+  § 5.7 « Logos », effets seulement avec carte graphique), Géode `16b39ba`
+  0.5.0 (G.3 clos ; conception 0.4.2 : D14 corrigé, D42 à D47, mise à jour
+  du système, TLS, `appdata` par `permd`, jalons renumérotés, X15),
+  Ardoise `406d598` 0.2.2 (inchangée), Obsidienne `32a19d9` 0.2.0 (O.1
+  clos ; Q1 reportée), **Onyx `fe6d7ab` 0.1.0 publié**, Pyrite et rustty
+  inchangés. Faits constatés : J-G2, J-G3, J-G7, G-0.2, GÉ-D16, GM-4,
+  ONX-0, ONX-1, NC-1 chez Obsidienne et Onyx.
+- **Incohérences relues une à une** : fermées — 1 (Galet et Basalte : plus
+  aucun écart de protocole), 5 (`appdata` par `permd`), 10 (README de
+  Jaspe), 12 (mise à jour du système chez Géode), 13 (ramasse-miettes,
+  dans la conception), 15 (TLS) ; toujours ouvertes — 2, 3, 4 (allégée :
+  renvois de Silex corrigés à la renumérotation de Géode), 6, 8, 11, 14 ;
+  nouvelles — **20** (charte de Jaspe : lanceur en liste, sans grille),
+  **21** (nonce dérivé des étendues du plan 3.9 contre la proposition
+  d'Onyx d'un nonce aléatoire rangé), **22** (`geode-trust` sur
+  `ed25519-dalek` au lieu d'Onyx).
+- **Nouvelles exigences** : demande de Galet à Jaspe et de l'utilisateur
+  (**GA-L1** : logo de Silex en regard de l'entrée, `BootMenu::with_icons`,
+  Jaspe ≥ 0.38.0) ; Jaspe **J-L0** (logos, mécanisme fait), **J-L1**
+  (`LauncherGrid`, `AppSwitcher`), J-E1 (effets, fait) ; Géode **GL-1**
+  (liste des applications et icônes rastérisées à l'installation), X15
+  recopiée ; Silex **SH-1** (touche Silex, `Alt+Tab`, `preview_slot`) ;
+  **NC-1** relevée dépôt par dépôt (à faire chez Basalte, Galet, Jaspe,
+  Géode, Ardoise, Pyrite, rustty) ; **besoins d'Onyx par client**
+  (ONX-0 à ONX-6) alignés sur sa feuille de route (Ed25519 en 0.2.0,
+  Ardoise en 0.3.0, comptes en 0.4.0, TLS et SSH plus tard ; chiffrement
+  des noms absent).
+- Renvois à la renumérotation de Géode corrigés (exigences, plans 3.4, 3.6
+  et 3.8) ; CE §4.7 et §8 : Onyx publié, copie des logos chez Jaspe.
+- README (états des dépôts, Onyx lié), table « quelle étape vit où » ;
+  manuel : accueil (état, Onyx), utilisateur (menu graphique de Galet),
+  administrateur (versions des projets), développeur (Onyx, aucun C) ;
+  lanceur, Alt-Tab, touche Silex et effets (« avec carte graphique ») déjà
+  au manuel depuis 0.11.0.
+
 ## 0.11.0 — 2026-12-11 · « Les décisions de l'utilisateur »
 
 Décisions de l'utilisateur du 2026-12-11, citées mot pour mot dans les

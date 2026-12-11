@@ -49,7 +49,7 @@ la console < 500 (dans le plafond de 2 000 lignes de `console`, B3.5).
   48 octets dans l'enregistrement du compte pour la génération du coffre
   (anti-retour, CO §5.3) ; tickets de réauthentification réutilisables par
   `vault-ui` et par la commande `vault`.
-- **Géode G.9, G.12 (proposés)** : tickets d'**approbation**
+- **Géode G.9, G.12 (plans écrits par Géode 0.4.2)** : tickets d'**approbation**
   d'administrateur liés à une action nommée (`install-for-all`,
   `system-update(ensemble, version)`).
 - **6.5** : `silex-seat-core` (automate des sessions) réemployé tel quel

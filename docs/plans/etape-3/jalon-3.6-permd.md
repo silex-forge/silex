@@ -30,7 +30,7 @@ D35–D38 ; Pyrite A11, A12 ; É6 §8.1 (dossiers « obtenus de `permd` »),
   les quotas, **jamais accorder**) : commande `perms` (3.7), Réglages
   (étape 6).
 - Méthodes réservées pour l'étiquette **installateur** (Géode X3) :
-  numéros fixés, servies quand Géode G.7 arrive (Q-G).
+  numéros fixés, servies quand Géode G.9 arrive (G.7 avant sa renumérotation de 0.4.2 ; Q-G).
 
 ## Décisions
 
