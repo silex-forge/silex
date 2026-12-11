@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.7.0</span>
+      <span class="version">0.7.1</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -63,7 +63,7 @@
 
       <section id="aujourdhui" aria-labelledby="aujourdhui-titre">
         <h2 id="aujourdhui-titre">Ce qu'on peut écrire aujourd'hui</h2>
-        <p>Rien qui ressemble à une application. Le seul programme en espace utilisateur est l'<code>init</code> de test de Basalte, écrit en Rust <code>no_std</code> sur la crate <code>basalte-sys</code> (appels système bruts). Sur la machine de travail, on peut déjà utiliser et tester les crates pures de Jaspe (géométrie, rastériseur, texte, widgets) et de Géode (format des paquets).</p>
+        <p>Rien qui ressemble à une application. Le seul programme en espace utilisateur est l'<code>init</code> de test de Basalte, écrit en Rust <code>no_std</code> sur la crate <code>basalte-sys</code> (appels système bruts). Sur la machine de travail, on peut déjà utiliser et tester les crates pures de Jaspe (géométrie, rastériseur, texte, widgets), de Géode (format des paquets) et d'Ardoise (format du système de fichiers, outil <code>ardoise</code> qui fabrique et relit une image).</p>
       </section>
 
       <section id="chemin" aria-labelledby="chemin-titre">
@@ -75,7 +75,7 @@
             <tbody>
               <tr><td>1.7, 1.8</td><td><code>init</code> qui lance des services d'après un manifeste ; plusieurs cœurs</td><td>Basalte</td></tr>
               <tr><td>2</td><td>pilotes et leurs protocoles (disque, écran, entrées), anneaux partagés</td><td>Silex</td></tr>
-              <tr><td>3</td><td>bibliothèque d'exécution <code>rt</code>, lancement de programmes, fichiers, terminal, shell, autorisations</td><td>Silex</td></tr>
+              <tr><td>3</td><td>bibliothèque d'exécution <code>rt</code>, lancement de programmes, fichiers, terminal, shell, autorisations</td><td>Silex, Ardoise, rustty</td></tr>
               <tr><td>4</td><td><code>std</code> : un programme Rust ordinaire tourne sur Silex</td><td>Pyrite</td></tr>
               <tr><td>5</td><td><code>rustc</code> et l'outil de construction sur Silex</td><td>Pyrite</td></tr>
               <tr><td>6</td><td>compositeur et protocole des fenêtres ; boîte à outils graphique ; installation d'applications</td><td>Silex, Jaspe, Géode</td></tr>
@@ -94,7 +94,9 @@
         <dl>
           <dt>Noyau, appels système, banc QEMU</dt><dd>Basalte</dd>
           <dt>Chargeur de démarrage, menu</dt><dd>Galet</dd>
-          <dt>Pilotes, fichiers, terminal, shell, compositeur, session, réseau, conception d'ensemble</dt><dd>Silex</dd>
+          <dt>Pilotes, intégration des fichiers et du terminal, shell, compositeur, session, réseau, conception d'ensemble</dt><dd>Silex</dd>
+          <dt>Format sur disque, cœur et service du système de fichiers</dt><dd>Ardoise</dd>
+          <dt>Émulateur de terminal</dt><dd>rustty</dd>
           <dt>Boîte à outils graphique, charte, icônes, polices</dt><dd>Jaspe</dd>
           <dt>Bibliothèque standard, compilateur, outils de construction</dt><dd>Pyrite</dd>
           <dt>Paquets, signatures, dépôt d'applications</dt><dd>Géode</dd>

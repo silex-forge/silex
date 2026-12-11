@@ -2,7 +2,7 @@
 
 **La charte graphique, les jetons, les polices et les icônes ont quitté ce
 dossier.** Depuis le 2026-12-09, ils sont dans le dépôt **Jaspe**
-(https://github.com/yrbane/jaspe), la boîte à outils graphique de Silex
+(https://github.com/silex-forge/jaspe), la boîte à outils graphique de Silex
 et son système de design, qui fait foi :
 
 | Avant, ici | Maintenant, dans Jaspe | Écart constaté le 2026-12-11 |

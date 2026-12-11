@@ -2,7 +2,7 @@
 
 **Ce document a quitté ce dépôt.** Depuis le 2026-12-09, l'étape 5 est
 portée par le projet **Pyrite** (le compilateur Rust de Silex et sa
-bibliothèque standard), dépôt https://github.com/yrbane/pyrite.
+bibliothèque standard), dépôt https://github.com/silex-forge/pyrite.
 
 - Conception, qui fait foi : `docs/design/etape-5-compilateur.md` du dépôt
   Pyrite (largement reprise depuis la version approuvée ici le

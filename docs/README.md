@@ -1,6 +1,7 @@
 # Documentation de Silex
 
-Silex est découpé en six projets (voir le [README du dépôt](../README.md)).
+Silex est découpé en sept projets, plus le terminal rustty (voir le
+[README du dépôt](../README.md)).
 Ce dossier garde ce qui traverse les projets et ce qui n'a pas encore de
 projet à soi.
 
@@ -20,11 +21,18 @@ projet à soi.
 | 6 | Boîte à outils graphique, charte, jetons, polices, icônes | Jaspe, `docs/architecture.md` et `design/charte.md` | Jaspe, `docs/plans.md` | Jaspe (crates pures) |
 | 7 | Réseau, pare-feu, DNS, SSH | ici : [`design/2026-12-07-silex-etape-7-reseau-parefeu.md`](design/2026-12-07-silex-etape-7-reseau-parefeu.md) | pas encore | pas encore |
 | — | Répertoire d'applications : paquets, signatures, dépôt, client | Géode, `docs/design/conception.md` | Géode, `docs/plans/` (G.1 à G.10) | Géode |
+| 3 | Système de fichiers : format sur disque, cœur, outil hôte, service `fs` | Ardoise, `docs/design/conception.md` | Ardoise, `docs/plans/` (A.1 à A.6) | Ardoise (A.1 fini, sur l'hôte) |
+| 3, 6 | Émulateur de terminal (cœur portable réutilisé par la console et le terminal) | rustty, `README.md` et `docs/` | rustty | rustty (alpha, sur Linux, macOS et Windows) |
 
-Les dépôts frères : Basalte (https://github.com/yrbane/basalte), Galet
-(https://github.com/yrbane/galet), Jaspe (https://github.com/yrbane/jaspe),
-Pyrite (https://github.com/yrbane/pyrite), Géode
-(https://github.com/yrbane/geode). Ils sont privés pour l'instant.
+Les dépôts frères, tous publics, dans l'organisation `silex-forge`
+(https://github.com/silex-forge) : Basalte
+(https://github.com/silex-forge/basalte), Galet
+(https://github.com/silex-forge/galet), Jaspe
+(https://github.com/silex-forge/jaspe), Pyrite
+(https://github.com/silex-forge/pyrite), Géode
+(https://github.com/silex-forge/geode), Ardoise
+(https://github.com/silex-forge/ardoise) ; le terminal rustty est à
+https://github.com/yrbane/rustty. Site : https://silex-forge.github.io/.
 
 ## Contenu de ce dossier
 

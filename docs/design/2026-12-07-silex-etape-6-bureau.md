@@ -16,13 +16,13 @@ refait pas et ne fixe aucune valeur visuelle)
 > protocoles, autorisations graphiques, pare-feu (interface),
 > applications. La boîte à outils graphique (géométrie, rastériseur,
 > texte, icônes, thème, widgets) est devenue le projet **Jaspe**
-> (https://github.com/yrbane/jaspe) : ses crates s'appellent `jaspe-*`
+> (https://github.com/silex-forge/jaspe) : ses crates s'appellent `jaspe-*`
 > (anciennement `silex-*`, renommées dans ce texte), son
 > `docs/architecture.md` précise l'architecture de la boîte à outils et
 > celle du compositeur, et fait foi pour la boîte à outils ; la charte et
 > les jetons sont dans son dossier `design/`. L'installation des
 > applications (paquets, signatures, dépôt) est le projet **Géode**
-> (https://github.com/yrbane/geode). Les étapes 4 et 5 sont décrites
+> (https://github.com/silex-forge/geode). Les étapes 4 et 5 sont décrites
 > dans le dépôt Pyrite. Ce qu'ils attendent les uns des autres :
 > [`../exigences-entre-projets.md`](../exigences-entre-projets.md).
 

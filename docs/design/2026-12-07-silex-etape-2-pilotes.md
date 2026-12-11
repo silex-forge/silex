@@ -6,7 +6,7 @@ Index et décisions transversales : [README des spécifications](README.md)
 
 > **Depuis le découpage (2026-12-09).** L'étape 2 n'a pas encore de
 > projet à elle : ce document reste dans Silex et fait foi. Le noyau
-> qu'elle complète est **Basalte** (https://github.com/yrbane/basalte) ;
+> qu'elle complète est **Basalte** (https://github.com/silex-forge/basalte) ;
 > les crates du noyau citées ici portent leur nom actuel (`basalte-*`,
 > anciennement `silex-*`) ; les crates propres à l'étape (`silex-pci`,
 > `silex-virtio`, `silex-proto-*`…) gardent le préfixe du système.

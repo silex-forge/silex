@@ -2,7 +2,7 @@
 
 **Ce document a quitté ce dépôt.** Depuis le 2026-12-09, l'étape 4 est
 portée par le projet **Pyrite** (le compilateur Rust de Silex et sa
-bibliothèque standard), dépôt https://github.com/yrbane/pyrite.
+bibliothèque standard), dépôt https://github.com/silex-forge/pyrite.
 
 - Conception, qui fait foi : `docs/design/etape-4-bibliotheque-standard.md`
   du dépôt Pyrite (mise à jour depuis la version approuvée ici le

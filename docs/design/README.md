@@ -7,10 +7,10 @@ Charte visuelle : dépôt Jaspe, `design/charte.md`
 
 > **Depuis le découpage (2026-12-09).** Les étapes 2, 3, 6 et 7 sont
 > décrites ici ; les étapes 4 et 5 sont parties dans le dépôt Pyrite
-> (https://github.com/yrbane/pyrite, `docs/design/`), dont la version fait
+> (https://github.com/silex-forge/pyrite, `docs/design/`), dont la version fait
 > foi (les fichiers de ce dossier qui portent leur nom ne sont plus que
 > des renvois) ; la charte du bureau et les jetons sont dans le dépôt
-> Jaspe (https://github.com/yrbane/jaspe, `design/`). Les colonnes
+> Jaspe (https://github.com/silex-forge/jaspe, `design/`). Les colonnes
 > « Versions » ci-dessous datent du dépôt unique : les jalons (N.M) sont
 > le repère commun, chaque projet a sa propre version. Les ajouts au
 > noyau (§ 7, N1 à N19) sont suivis avec les autres attentes dans

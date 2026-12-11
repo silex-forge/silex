@@ -6,28 +6,33 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.7.0 — étape 2 découpée en jalons, exigences entre projets rassemblées.** Ce dépôt ne contient plus
+**État : 0.7.1 — le README dit vrai : sept projets publics sous `silex-forge`, et le terminal rustty.** Ce dépôt ne contient plus
 de code. Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
-pas encore de projet à elles (pilotes, fichiers et terminal, côté système
-du bureau, réseau), manuel du système, et plus tard la construction d'une
-image complète à partir des autres.
+pas encore de projet à elles (pilotes, intégration des fichiers et du
+terminal, côté système du bureau, réseau), manuel du système, et plus
+tard la construction d'une image complète à partir des autres.
 
-## Les six projets
+Site du projet : https://silex-forge.github.io/ (organisation
+https://github.com/silex-forge).
 
-| Projet | Rôle | Dépôt | État au 2026-12-11 |
+## Les sept projets, et le terminal
+
+| Projet | Rôle | Dépôt | État au 2026-12-11 (tête committée) |
 |---|---|---|---|
-| **Silex** | L'assemblage : conception d'ensemble, feuille de route, étapes 2, 3, 6 (côté système) et 7, manuel du système, image complète (à venir) | `yrbane/silex` (ce dépôt) | 0.7.0 : documents seulement ; plans proposés des jalons de l'étape 2, exigences entre projets. |
-| **Basalte** | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; protocole de démarrage ; banc de test QEMU | [`yrbane/basalte`](https://github.com/yrbane/basalte) | 0.5.18 : jalons 1.1 à 1.5 clos ; jalon 1.6 (messages) en cours ; 1.7 (`init`) et 1.8 (plusieurs cœurs) à faire. |
-| **Galet** | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`yrbane/galet`](https://github.com/yrbane/galet) | 0.1.1 : menu, chaînage et chargement de Basalte fonctionnent sous QEMU (22 scénarios) ; suit Basalte 0.5.16 (dépendance git épinglée). |
-| **Jaspe** | La boîte à outils graphique, rendue sur le processeur, et le système de design (charte, jetons, polices, icônes) | [`yrbane/jaspe`](https://github.com/yrbane/jaspe) | 0.21.1 : crates pures (`no_std` + `alloc`, sans `unsafe`) testées sur l'hôte : géométrie, rastériseur, SVG, icônes, thème, texte, mise en page, arbre de widgets, premiers widgets. Rien ne s'affiche encore sur Silex. |
-| **Pyrite** | La bibliothèque standard de Rust (étape 4) et le compilateur Rust sur Silex (étape 5) | [`yrbane/pyrite`](https://github.com/yrbane/pyrite) | 0.1.0 : conception, étude de faisabilité et plans ; aucun code. |
-| **Géode** | Le répertoire d'applications : format et signature des paquets, index du dépôt, client, outils de l'éditeur | [`yrbane/geode`](https://github.com/yrbane/geode) | 0.2.0 : jalon G.1 (format, encodage canonique, arbre de Merkle) terminé, sur l'hôte ; G.2 pas commencé. |
+| **Silex** | L'assemblage : conception d'ensemble, feuille de route, étapes 2, 3 (intégration), 6 (côté système) et 7, manuel du système, image complète (à venir) | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | 0.7.1 : documents seulement ; plans proposés des jalons de l'étape 2, exigences entre projets. |
+| **Basalte** | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; protocole de démarrage ; banc de test QEMU | [`silex-forge/basalte`](https://github.com/silex-forge/basalte) | 0.5.24 : jalons 1.1 à 1.5 clos ; jalon 1.6 (messages) en cours, tâches 1 à 4 faites et relues (`call`, `receive`, `reply`, chemin rapide, `PeerClosed`), restent notifications et interruptions liées, `endpoint_revoke`, explorateur d'entrelacements, banc `ipc-bench` ; 1.7 (`init`) et 1.8 (plusieurs cœurs) à faire. |
+| **Galet** | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`silex-forge/galet`](https://github.com/silex-forge/galet) | 0.1.2 : menu, chaînage et chargement de Basalte fonctionnent sous QEMU ; lit Basalte par HTTPS, épinglé à la révision de Basalte 0.5.16. |
+| **Jaspe** | La boîte à outils graphique, rendue sur le processeur, et le système de design (charte, jetons, polices, icônes) | [`silex-forge/jaspe`](https://github.com/silex-forge/jaspe) | 0.29.2 : crates pures (`no_std` + `alloc`, sans `unsafe`, sans dépendance tierce) testées sur l'hôte : géométrie, rastériseur, SVG, icônes, thème, texte, mise en page, arbre de widgets, widgets (liste virtualisée, champ, case, segment, boutons, barre d'outils). Rien ne s'affiche encore sur Silex. |
+| **Pyrite** | La bibliothèque standard de Rust (étape 4) et le compilateur Rust sur Silex (étape 5) | [`silex-forge/pyrite`](https://github.com/silex-forge/pyrite) | 0.1.1 : conception, étude de faisabilité et plans ; aucun code. |
+| **Géode** | Le répertoire d'applications : format et signature des paquets, index du dépôt, client, outils de l'éditeur | [`silex-forge/geode`](https://github.com/silex-forge/geode) | 0.4.0 : jalons G.1 (format, encodage canonique, arbre de Merkle) et G.2 (fiche et paquet) terminés, sur l'hôte. |
+| **Ardoise** | Le système de fichiers : format sur disque, cœur (montage, lecture vérifiée, copie sur écriture, lots atomiques, quotas), outil hôte, et à terme le service `fs` | [`silex-forge/ardoise`](https://github.com/silex-forge/ardoise) | 0.2.0 : jalon A.1 (format v1 et lecture vérifiée, outil `mkfs`/`ls`/`cat`/`check`, fuzzing d'images hostiles) fini, sur l'hôte ; rien n'écrit encore (A.2). |
+| **rustty** (le terminal, pas une pierre) | L'émulateur de terminal ; son cœur portable servira la console et le terminal de Silex | [`yrbane/rustty`](https://github.com/yrbane/rustty) | 0.1.0-alpha.199 : alpha utilisable sur Linux, macOS et Windows (fenêtre GPU, onglets, panneaux) ; passé sous MIT OR Apache-2.0. Ne tourne pas encore sur Silex. |
 
-Les dépôts frères sont privés pour l'instant. Le dépôt public
-`yrbane/silex` est resté à la version 0.1.0 (le noyau des débuts) : Silex
-ne sera publié de nouveau que lorsque le bureau fonctionnera.
+Tous ces dépôts sont publics. Le dépôt public `silex-forge/silex` est
+resté à la version 0.1.0 (le noyau des débuts) : le travail d'assemblage
+décrit ici n'y sera publié que lorsque le bureau fonctionnera.
 
 ## L'ordre des étapes
 
@@ -35,7 +40,7 @@ ne sera publié de nouveau que lorsque le bureau fonctionnera.
 |---|---|---|---|
 | 1 | Noyau et chargeur | un `init` de test éprouve le noyau sous QEMU | Basalte, Galet — **en cours** (jalon 1.6) |
 | 2 | Pilotes : bus PCI, virtio (disque, écran, clavier, tablette), gestionnaire de périphériques | une image à l'écran, clavier et tablette lus, disque lu et écrit | Silex — conçue, jalons 2.1 à 2.7 proposés, pas commencée |
-| 3 | Fichiers, console, terminal et shell, autorisations et quotas en forme texte | un shell lit et écrit des fichiers | Silex — conçue, pas commencée |
+| 3 | Fichiers, console, terminal et shell, autorisations et quotas en forme texte | un shell lit et écrit des fichiers | Silex (intégration), Ardoise (système de fichiers, jalon A.1 fini sur l'hôte), rustty (cœur du terminal) — conçue, pas commencée côté Silex |
 | 4 | Bibliothèque standard de Rust | un programme Rust ordinaire tourne sur Silex | Pyrite — conçue, planifiée |
 | 5 | Compilateur Rust sur Silex | **Silex construit Silex** | Pyrite — conçue, planifiée |
 | 6 | Bureau : compositeur, session, applications, autorisations graphiques | on démarre sur le bureau | Silex (système), Jaspe (boîte à outils, commencée sur l'hôte), Géode (installation des applications) |
@@ -52,8 +57,9 @@ démarrage, charge Basalte et lui passe la main ; Basalte prend la machine
 (mémoire, exceptions et interruptions, minuterie, objets et capacités,
 processus, ordonnanceur, appels système, messages en cours) et lance un
 `init` de test qui l'éprouve puis arrête la machine. Tout se lit sur le
-port série. Sur la machine de travail, les crates de Jaspe et de Géode
-passent leurs tests, Miri compris.
+port série. Sur la machine de travail, les crates de Jaspe, de Géode et
+d'Ardoise passent leurs tests, Miri compris ; rustty tourne comme
+terminal ordinaire sur Linux, macOS et Windows.
 
 **Ne marche pas encore** : rien n'est dessiné à l'écran après le passage
 au noyau et aucune touche n'est lue ; un seul cœur est utilisé ; il n'y a
@@ -72,13 +78,18 @@ Jaspe ──(aujourd'hui : rien ; demain : std de Pyrite, protocoles et
          compositeur de l'étape 6, anneaux de l'étape 2)──▶ Pyrite, Silex
 Géode ──(fichiers, autorisations, lanceur, compositeur, réseau ;
          widgets ; construction déterministe)──▶ Silex, Basalte, Jaspe, Pyrite
+Ardoise ──(service de blocs et table de partitions, permd, rt ;
+           objets et appels système)──▶ Silex, Basalte
+Silex, étape 3 ──(format et cœur du système de fichiers)──▶ Ardoise
+Silex, étape 3 ──(cœur portable du terminal)──▶ rustty
 Silex, image complète (à venir) ──▶ tous
 ```
 
 Les attentes de chaque projet envers les autres sont écrites dans leurs
 dépôts : Pyrite, `docs/exigences-amont.md` ; Géode,
 `docs/design/conception.md` section 7 (X1 à X14) ; Jaspe,
-`docs/architecture.md` sections 7 et 11 ; et, pour le noyau,
+`docs/architecture.md` sections 7 et 11 ; Ardoise,
+`docs/design/conception.md` sections 1 et 4 ; et, pour le noyau,
 [`docs/design/README.md`](docs/design/README.md) section 7 (N1 à N19) et
 [`docs/design/etape-2-ecarts-noyau.md`](docs/design/etape-2-ecarts-noyau.md)
 (E1 à E10). Elles sont rassemblées, avec le jalon où chacune doit

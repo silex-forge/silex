@@ -7,7 +7,7 @@ Depuis la version 0.6.0, ce dépôt ne contient plus de ressource tierce.
 Les icônes IconPark (Apache-2.0, © ByteDance) et les polices Atkinson
 Hyperlegible Next et JetBrains Mono (SIL Open Font License 1.1), qui
 étaient dans docs/design/desktop/mockups/ jusqu'à la version 0.5.11, sont
-dans le dépôt Jaspe (https://github.com/yrbane/jaspe), dossier assets/,
+dans le dépôt Jaspe (https://github.com/silex-forge/jaspe), dossier assets/,
 avec leurs licences et leur NOTICE. Les outils et gabarits restés dans
 docs/design/desktop/ les citent par leur nom mais n'en contiennent aucune
 copie.

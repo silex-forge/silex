@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.7.0</span>
+      <span class="version">0.7.1</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -34,7 +34,7 @@
       <summary id="toc-titre">Sur cette page</summary>
       <ol>
         <li><a href="index.html#silex">Silex en bref</a></li>
-        <li><a href="index.html#projets">Les six projets</a></li>
+        <li><a href="index.html#projets">Les sept projets, et le terminal</a></li>
         <li><a href="index.html#etat">Où en est le système</a></li>
         <li><a href="index.html#guides">Les guides</a></li>
         <li><a href="index.html#noyau">Le manuel du noyau</a></li>
@@ -63,25 +63,27 @@
       </section>
 
       <section id="projets" aria-labelledby="projets-titre">
-        <h2 id="projets-titre">Les six projets</h2>
+        <h2 id="projets-titre">Les sept projets, et le terminal</h2>
         <p>Depuis le 9 décembre 2026, Silex est découpé en projets à noms de pierres, chacun avec son dépôt. Ce manuel décrit le système qu'ils forment ensemble.</p>
         <div class="table-wrap">
           <table>
             <caption>Les projets de Silex</caption>
             <thead><tr><th scope="col">Projet</th><th scope="col">Rôle</th><th scope="col">Dépôt</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Silex</th><td>L'assemblage : conception d'ensemble, feuille de route, pilotes, fichiers et terminal, côté système du bureau, réseau ; ce manuel</td><td><code>yrbane/silex</code></td></tr>
-              <tr><th scope="row">Basalte</th><td>Le noyau et son banc de test</td><td><a href="https://github.com/yrbane/basalte"><code>yrbane/basalte</code></a></td></tr>
-              <tr><th scope="row">Galet</th><td>Le chargeur de démarrage UEFI et son menu</td><td><a href="https://github.com/yrbane/galet"><code>yrbane/galet</code></a></td></tr>
-              <tr><th scope="row">Jaspe</th><td>La boîte à outils graphique et le système de design</td><td><a href="https://github.com/yrbane/jaspe"><code>yrbane/jaspe</code></a></td></tr>
-              <tr><th scope="row">Pyrite</th><td>La bibliothèque standard de Rust et le compilateur sur Silex</td><td><a href="https://github.com/yrbane/pyrite"><code>yrbane/pyrite</code></a></td></tr>
-              <tr><th scope="row">Géode</th><td>Le répertoire d'applications : paquets, signatures, installation</td><td><a href="https://github.com/yrbane/geode"><code>yrbane/geode</code></a></td></tr>
+              <tr><th scope="row">Silex</th><td>L'assemblage : conception d'ensemble, feuille de route, pilotes, intégration des fichiers et du terminal, côté système du bureau, réseau ; ce manuel</td><td><a href="https://github.com/silex-forge/silex"><code>silex-forge/silex</code></a></td></tr>
+              <tr><th scope="row">Basalte</th><td>Le noyau et son banc de test</td><td><a href="https://github.com/silex-forge/basalte"><code>silex-forge/basalte</code></a></td></tr>
+              <tr><th scope="row">Galet</th><td>Le chargeur de démarrage UEFI et son menu</td><td><a href="https://github.com/silex-forge/galet"><code>silex-forge/galet</code></a></td></tr>
+              <tr><th scope="row">Jaspe</th><td>La boîte à outils graphique et le système de design</td><td><a href="https://github.com/silex-forge/jaspe"><code>silex-forge/jaspe</code></a></td></tr>
+              <tr><th scope="row">Pyrite</th><td>La bibliothèque standard de Rust et le compilateur sur Silex</td><td><a href="https://github.com/silex-forge/pyrite"><code>silex-forge/pyrite</code></a></td></tr>
+              <tr><th scope="row">Géode</th><td>Le répertoire d'applications : paquets, signatures, installation</td><td><a href="https://github.com/silex-forge/geode"><code>silex-forge/geode</code></a></td></tr>
+              <tr><th scope="row">Ardoise</th><td>Le système de fichiers : format sur disque, cœur, outil hôte, et à terme le service de fichiers</td><td><a href="https://github.com/silex-forge/ardoise"><code>silex-forge/ardoise</code></a></td></tr>
+              <tr><th scope="row">rustty</th><td>Le terminal (pas une pierre) : son cœur portable servira la console et le terminal de Silex</td><td><a href="https://github.com/yrbane/rustty"><code>yrbane/rustty</code></a></td></tr>
             </tbody>
           </table>
         </div>
         <aside class="callout note" aria-label="Note">
           <p class="callout-title">Note</p>
-          <p>Les dépôts frères sont privés pour l'instant ; le dépôt public de Silex est resté à la version 0.1.0 et ne sera mis à jour que lorsque le bureau fonctionnera.</p>
+          <p>Tous ces dépôts sont publics, dans l'organisation <a href="https://github.com/silex-forge"><code>silex-forge</code></a> (rustty excepté). Le site du projet est <a href="https://silex-forge.github.io/">silex-forge.github.io</a>. Le dépôt public de Silex est resté à la version 0.1.0 et ne recevra le travail d'assemblage que lorsque le bureau fonctionnera.</p>
         </aside>
       </section>
 
@@ -94,7 +96,7 @@
             <tbody>
               <tr><td>1</td><td>Noyau et chargeur</td><td>Basalte, Galet</td><td><span class="state wip">en cours (jalons 1.1 à 1.5 faits, 1.6 en cours)</span></td></tr>
               <tr><td>2</td><td>Pilotes : PCI, virtio (disque, écran, clavier, tablette)</td><td>Silex</td><td><span class="state todo">conçue, à faire</span></td></tr>
-              <tr><td>3</td><td>Fichiers, console, terminal, shell</td><td>Silex</td><td><span class="state todo">conçue, à faire</span></td></tr>
+              <tr><td>3</td><td>Fichiers, console, terminal, shell</td><td>Silex, Ardoise, rustty</td><td><span class="state wip">conçue ; format et lecture du système de fichiers faits sur l'hôte (Ardoise) ; intégration à faire</span></td></tr>
               <tr><td>4</td><td>Bibliothèque standard de Rust</td><td>Pyrite</td><td><span class="state todo">conçue et planifiée, à faire</span></td></tr>
               <tr><td>5</td><td>Compilateur Rust sur Silex</td><td>Pyrite</td><td><span class="state todo">conçue et planifiée, à faire</span></td></tr>
               <tr><td>6</td><td>Bureau</td><td>Silex, Jaspe, Géode</td><td><span class="state wip">boîte à outils et format des paquets commencés sur l'hôte</span></td></tr>
@@ -119,7 +121,7 @@
 
       <section id="noyau" aria-labelledby="noyau-titre">
         <h2 id="noyau-titre">Le manuel du noyau</h2>
-        <p>Tout ce qui documente le noyau et le chargeur — construire et tester, scénarios QEMU, appels système, messages du port série, codes d'erreur, architecture interne — est dans le manuel de Basalte (dépôt <a href="https://github.com/yrbane/basalte"><code>yrbane/basalte</code></a>, dossier <code>docs/manual/</code>) et dans le <code>README.md</code> de Galet. Jusqu'à la version 0.5.11, ce manuel-ci les contenait ; cette version reste lisible dans l'historique du dépôt Silex (révision <code>03a2c3e</code>).</p>
+        <p>Tout ce qui documente le noyau et le chargeur — construire et tester, scénarios QEMU, appels système, messages du port série, codes d'erreur, architecture interne — est dans le manuel de Basalte (dépôt <a href="https://github.com/silex-forge/basalte"><code>silex-forge/basalte</code></a>, dossier <code>docs/manual/</code>) et dans le <code>README.md</code> de Galet. Jusqu'à la version 0.5.11, ce manuel-ci les contenait ; cette version reste lisible dans l'historique du dépôt Silex (révision <code>03a2c3e</code>).</p>
       </section>
 
       <section id="version" aria-labelledby="version-titre">

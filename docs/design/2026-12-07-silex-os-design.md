@@ -14,7 +14,7 @@ multi-fil, publication), puis au fil du travail du noyau
 > capacités vu par le système, feuille de route, règles transversales.
 > **Pour le détail de l'étape 1** (sections sur le noyau, le chargeur et
 > leurs jalons), la copie tenue dans le dépôt Basalte
-> (https://github.com/yrbane/basalte, même chemin) fait foi : ce texte en
+> (https://github.com/silex-forge/basalte, même chemin) fait foi : ce texte en
 > est repris tel quel à sa révision 6cc3a4f (Basalte 0.5.18), crates
 > renommées (`basalte-*`, et `galet-bootmenu` pour le menu, parti dans
 > Galet). Le système vu par l'utilisateur garde le nom Silex (menu de

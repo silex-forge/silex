@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.1 — 2026-12-11 · « Le README dit vrai »
+
+- **Organisation `silex-forge`** : toutes les adresses `yrbane/<projet>`
+  des documents (README, `docs/README.md`, conception d'ensemble, étapes 2,
+  4, 5 et 6, index des spécifications, atelier des maquettes, `NOTICE`,
+  manuel) deviennent `silex-forge/<projet>` ; les dépôts frères sont
+  **publics** (ils étaient dits privés) ; site https://silex-forge.github.io/
+  cité.
+- **Ardoise**, septième projet (le système de fichiers : format, cœur,
+  outil hôte, service `fs` à terme), ajoutée au tableau des projets, à
+  l'ordre des étapes (étape 3), aux dépendances, à la table « quelle étape
+  vit où » et au manuel.
+- **rustty** nommé comme terminal (dépôt `yrbane/rustty`, passé sous
+  MIT OR Apache-2.0) : son cœur portable servira la console et le terminal
+  de l'étape 3.
+- **États réels** relus dans le README et le CHANGELOG de chaque projet à
+  sa tête committée : Basalte 0.5.24 (jalon 1.6 en cours, tâches 1 à 4
+  faites et relues), Galet 0.1.2 (Basalte lu par HTTPS, épinglé à 0.5.16),
+  Jaspe 0.29.2, Pyrite 0.1.1, Géode 0.4.0 (G.1 et G.2 finis), Ardoise
+  0.2.0 (A.1 fini), rustty 0.1.0-alpha.199.
+- Manuel : page d'accueil (sept projets et le terminal, dépôts publics,
+  site), guide du développeur (Ardoise et rustty dans « où contribuer » et
+  le chemin vers la première application) ; manuel à 0.7.1.
+
 ## 0.7.0 — 2026-12-11 · « L'étape 2 en jalons, les projets en regard »
 
 - **Plans proposés de l'étape 2** versés dans `docs/plans/etape-2/` :
