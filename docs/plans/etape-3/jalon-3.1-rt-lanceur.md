@@ -4,7 +4,7 @@
 >
 > Abréviations : « É3 » = [conception de l'étape 3](../../design/2026-12-07-silex-etape-3-fichiers-terminal.md) ; « CE » = [conception d'ensemble](../../design/2026-12-07-silex-os-design.md) ; « README » = [index des spécifications](../../design/README.md) ; « B2 » = [plans de l'étape 2](../etape-2/00-decoupage.md) ; « 00 » = [découpage](00-decoupage.md) ; « 01 » à « 05 » = [écarts](../../design/etape-3-ecarts.md), [questions](../../design/etape-3-questions.md), [menace](../../design/etape-3-modele-de-menace.md), [Ardoise](../../design/etape-3-ardoise.md), [rustty](../../design/etape-3-rustty.md) ; « A… » = exigences de Pyrite (dépôt Pyrite, `docs/exigences-amont.md`) ; « X…, D… » = Géode (`docs/design/conception.md`) ; « J » = Jaspe (`docs/architecture.md`).
 
-> **Amendé le 2026-12-11** ([exigences du 2026-12-11](../../design/exigences-2026-12-11.md)) : `rt::random` (`RDSEED`/`RDRAND` → ChaCha20 par processus ; à défaut, service `entropy`) est ajouté à ce jalon (violation V14 de P1) ; `logd` limite le débit par étiquette (64 lignes/s, 4 Kio/s par application, le reste compté et perdu ; V9). Le bloc de démarrage porte l'identité (utilisateur, application) fixée par le lanceur.
+> **Amendé le 2026-12-11** ([exigences du 2026-12-11](../../design/exigences-2026-12-11.md)) : `rt::random` (`RDSEED`/`RDRAND` → ChaCha20 par processus ; service `entropy` ; **refus sans entropie suffisante**, décidé le 2026-12-11, section « `rt::random` et le service `entropy` ») est ajouté à ce jalon (violation V14 de P1) ; `logd` limite le débit par étiquette (64 lignes/s, 4 Kio/s par application, le reste compté et perdu ; V9). Le bloc de démarrage porte l'identité (utilisateur, application) fixée par le lanceur.
 
 **Objectif :** tout processus de Silex démarre par `silex-rt` avec un
 bloc de démarrage v1 (arguments, capacités nommées, espace de noms,
@@ -156,6 +156,43 @@ pointeur de fil, premier mot = auto-pointeur ; `.tdata` copié, `.tbss` mis
 à zéro) → bloc de démarrage scellé → `process_grant` de chaque poignée
 nommée (droits réduits) → budget, cœurs → `thread_create` (`fs_base`) →
 `process_start`.
+
+### `rt::random` et le service `entropy` (décidé le 2026-12-11)
+
+**Décidé par le contrôleur le 2026-12-11** (ferme l'incohérence 17 des
+exigences entre projets ; répond à O-X8 d'Obsidienne) : `rt::random`
+**refuse** quand l'entropie ne suffit pas, **jamais de repli silencieux**.
+
+- Service **`entropy`** (SV confiné, lancé par `init` en premier temps) :
+  mélange `RDSEED`/`RDRAND`, la gigue de la minuterie (TSC lu autour des
+  interruptions), `virtio-rng` quand le pilote existe (puis le TPM) et une
+  **graine persistée** (`system/entropy/seed`, 32 octets, réécrite à
+  chaque démarrage dès que le service est prêt, pour qu'une graine ne
+  serve jamais deux fois) ; il **dit quand il est prêt** (notification
+  `Ready`, et `status` : prêt, en attente, sources vues).
+- *Tranché au versement* (coût ci-dessous) : `entropy` est prêt quand une
+  **source matérielle** (`RDSEED`/`RDRAND` vérifié, `virtio-rng` ou TPM)
+  a fourni 256 bits ; la gigue et la graine persistée s'y mêlent mais ne
+  suffisent pas seules (la graine peut avoir été copiée avec le disque, la
+  gigue sous un hyperviseur est mal connue).
+- `rt::random::fill(&mut [u8]) -> Result<(), RandomError>` : ChaCha20 par
+  processus, ensemencé par `entropy` (ou directement par `RDSEED` quand il
+  est vérifié au démarrage du processus) ; `RandomError::NotReady` tant
+  qu'`entropy` n'est pas prêt ; **aucune** suite déterministe, aucun repli
+  sur le TSC. `accountd`, `vaultd`, `geode-fetch` attendent `Ready` avant
+  de servir.
+- La graine de 32 octets du bloc de démarrage et le placement aléatoire
+  de `silex-spawn` ne sont pas `rt::random` : ils ne servent ni de clé ni
+  de secret ; leur repli (TSC, ligne `spawn: weak entropy`) reste dit sur
+  le journal, jamais silencieux.
+- **Coût accepté** : sur un matériel sans aucune source, le démarrage
+  **reste bloqué** à l'attente d'`entropy` ; la console affiche
+  « En attente d'entropie : aucune source matérielle » (catalogue du
+  système), et rien qui dépend d'une clé ne démarre.
+- Preuves ajoutées : machine de test **sans** `RDRAND` (K8) → `entropy`
+  jamais prêt, `rt::random` rend `NotReady`, la ligne `entropy: waiting
+  (no hardware source)` apparaît, aucune clé n'est créée ; avec `RDRAND` →
+  `entropy: ready (rdrand)` avant le lancement d'`accountd`.
 
 ### `rt::thread`, primitives, réserve
 

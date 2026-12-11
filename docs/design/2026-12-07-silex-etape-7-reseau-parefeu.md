@@ -56,7 +56,8 @@ SSH (client et serveur) vient ensuite dans la même étape.
   TUF (signatures de Géode). Silex fournit donc **une** pile TLS, cliente
   d'abord, partagée par Géode et les applications qui en ont l'autorisation
   (`net:tls`, sans privilège de plus qu'une prise). Le **choix de la pile
-  auditée** est une **question ouverte** (section 13 bis) ; tant qu'il
+  auditée** est une **question ouverte** (section 13 bis), tranchée par un
+  dossier de décision à l'ouverture de l'étape 7 ; tant qu'il
   n'est pas tranché, Géode n'a de dépôt en ligne que sous TLS, et la clé
   USB (hors ligne) reste possible.
 - Filtrage par contenu, inspection profonde.
@@ -330,9 +331,15 @@ octet réseau est passé par une capacité.
 
 ## 13 bis. Question ouverte — quelle pile TLS auditée ?
 
-Ouverte le 2026-12-11 (TLS obligatoire pour Géode). À trancher avant
-7.5 par la conception détaillée du réseau, selon l'ordre sécurité >
-performance > légèreté :
+Ouverte le 2026-12-11 (TLS obligatoire pour Géode). **Comment elle sera
+tranchée — décidé par le contrôleur le 2026-12-11 (fin d'après-midi)** :
+par un **dossier de décision** à part (comme ceux du placement des
+pilotes ou du coffre), écrit **à l'ouverture de l'étape 7**, avant le
+plan 7.5 ; pas avant, parce que les candidats et leurs audits auront
+changé d'ici là. Le dossier compare au moins deux piles, vérifie les
+audits publiés à leur version, mesure, et propose ; la décision revient
+au propriétaire. Critères, selon l'ordre sécurité > performance >
+légèreté :
 
 - candidat cité par le dossier de Géode : `rustls` (Rust, licences
   permissives ; audit publié **à vérifier** ; fournisseur de

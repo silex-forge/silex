@@ -1,6 +1,6 @@
 # Exigences entre projets
 
-Date : 2026-12-11 (remis à plat en 0.9.1 ; décisions de l'après-midi et état relu en 0.10.2 ; Obsidienne 0.1.0 et écart cryptographique en 0.10.3) · Ce document rassemble ce que
+Date : 2026-12-11 (remis à plat en 0.9.1 ; décisions de l'après-midi et état relu en 0.10.2 ; Obsidienne 0.1.0 et écart cryptographique en 0.10.3 ; décisions du contrôleur de la fin d'après-midi en 0.10.4) · Ce document rassemble ce que
 chaque projet de Silex attend des autres : pour chaque exigence, **qui
 demande, à qui, pour quel jalon, et son état réel aujourd'hui**, vérifié
 à la tête committée du dépôt concerné (pas supposé). Il ne remplace pas
@@ -43,7 +43,7 @@ encore dans le code.
 | Ardoise | `406d598` | 0.2.2 | A.1 (format v1, lecture vérifiée, outil, fuzzing) ; relecture adversariale n° 1, première passe ; **format v2** (avec les réservations du chiffrement, §5.13) en préparation dans l'arbre de travail, **non committé** |
 | rustty | `fe3fe12` | 0.1.0-alpha.199 | terminal alpha sur l'hôte ; MIT OR Apache-2.0 |
 | Obsidienne | `4b4ab9e` | 0.1.0 | conception (modèle de menace V1 à V22, décisions D1 à D27, interfaces X1 à X14), format v1 spécifié à l'octet, questions Q1 à Q14, plans O.1 et O.2 détaillés, O.3 à O.7 en une page ; **aucun code** |
-| Silex | ce dépôt | 0.10.3 | documents seulement ; étapes 2 à 7 pas commencées ; version découplée des jalons (CE §5) |
+| Silex | ce dépôt | 0.10.4 | documents seulement ; étapes 2 à 7 pas commencées ; version découplée des jalons (CE §5) |
 | Quartz | — | — | n'existe pas : créé à l'ouverture de l'étape 2 (décidé le 2026-12-11) |
 
 ## 1. Ce que l'on attend de Basalte (le noyau)
@@ -84,6 +84,7 @@ encore dans le code.
 | J | Étiquette posée par la session (N12), `handle_info` avant projection (N7), pas de faute si un client détruit sa `Memory` (N9) | Jaspe (compositeur) | 1.4 | fait |
 | K-A6 | Aller-retour `call`/`reply` suivi à chaque jalon ; viser ≤ 1,2 µs **sans retirer de protection** (aujourd'hui 1 392 ns en profil « performance ») | Silex (pilotes hors du noyau, décidé par le propriétaire le 2026-12-11) | chaque jalon | suivi (banc `ipc-bench`) ; rien d'obligatoire |
 | K-A-irq | Banc `irq-latency` : interruption → pilote réveillé, mesuré (le dossier l'**estime** à 0,8–1 µs) | Silex (placement des pilotes §1.1) | 1.6 ou 1.8 | à faire (demandé) |
+| P1.14 | **Écran de panique** : texte seul, minimal, dans le tampon GOP reçu au démarrage ; aucune entrée, glyphes fixes | Silex (contrôleur, 2026-12-11, liste fermée de P1) | à fixer par Basalte (après 1.7, qui passe la géométrie du GOP, E4) | décidé ; à faire |
 | O-X14 | Révoquer une capacité `Memory` après une lecture (`OneShot`, remise unique d'un secret) — voir §8.1 | Obsidienne (O.4) | — (avant O.4) | à faire : Basalte 0.5.26 révoque par étiquette les poignées d'`Endpoint` (`endpoint_revoke`), rien pour une `Memory` ; à défaut, `vaultd` réécrit la zone à zéro au bout de 5 s |
 
 ## 2. Ce que l'on attend de Galet (le chargeur)
@@ -157,7 +158,7 @@ encore dans le code.
 | P3 | Lecture seule sur `NotDurable` (option `allow_volatile`) | Silex (étape 2, Q9) | A.2 ; Silex 3.4 | décidé (Ardoise §8, Q10) ; à faire |
 | — | Code du service `fs` et de `silex-proto-fs` (A.4 en lecture, A.5 en écriture) ; son intégration est dans les jalons 3.3 et 3.4 de Silex | Silex | A.4, A.5 | décidé (**confirmé** par le contrôleur le 2026-12-11) ; à faire |
 | AR-3.9 | `ardoise-crypt` : étendue authentifiée de 48 octets, nonce dérivé de (nonce d'objet, bloc logique, génération), données associées, outil hôte `check --keys` | Silex (plan 3.9) | jalon d'Ardoise à fixer, après A.5 | à faire (proposé) |
-| AR-Q391 | Réserver un **chiffrement des noms** (fonction incompatible distincte) avant toute image livrée, ou écrire la limite « noms en clair » | Silex (plan 3.9, Q-3.9-1) | avant Silex 3.4 | à trancher (le v2 en préparation garde les noms en clair) |
+| AR-Q391 | Réserver le **chiffrement des noms de fichiers** dans le format v2 | Silex (plan 3.9, Q-3.9-1) | avant Silex 3.4 | **décidé** (contrôleur, 2026-12-11) ; à la tête committée `406d598` : rien ; dans l'arbre de travail d'Ardoise (0.3.0, **non committé**) : réservé sous le bit `ENCRYPTION` (drapeau `ENCRYPTED` d'un dossier, noms de 48 à 272 octets, SIV, recherche par étiquette) |
 | O-X6 | Domaine `org.silex.vault` par uid, chiffré ; `rename` remplaçant **atomique** ; `sync` qui garantit l'ordre « entrées avant `head` » — voir §8.1 | Obsidienne (O.4) | 3.4, 3.9 (Ardoise A.2 et suivants) | à faire : Ardoise n'écrit rien encore (A.2) |
 
 ## 7. Ce que l'on attend de rustty
@@ -204,10 +205,10 @@ tête de chaque destinataire.
 | O-X2 | Silex (`accountd`) | 48 octets réservés dans l'enregistrement du compte pour (génération, empreinte) du coffre ; lecture et écriture par l'étiquette « coffre » | 3.8 | O.4 | proposé dans le plan 3.8 (O-S1) |
 | O-X3 | Silex (`accountd`) | `ReauthTicket` : vérification du mot de passe sur le chemin de confiance, liée à une action nommée, usage unique, 30 s ; même barème de délais | 3.8 (console), 6.5 (graphique) | O.4, O.5 | proposé dans le plan 3.8 (`AccountReauth::reauth`) ; graphique : prévu en 6.5 |
 | O-X4 | Silex (`sessiond`) | Lance un `vaultd` par session, le relance, lui transmet ses capacités | 3.8 | O.4 | proposé dans le plan 3.8 (étiquette « service » de `vaultd`) |
-| O-X5 | Silex (`permd`) | Ressources `vault:fill` et `vault:ssh-sign(clé)` ; déclaration au manifeste | 3.6 | O.5, O.6 | décidé (principe, É6 §5.9) ; **absent du plan 3.6** : à ajouter |
+| O-X5 | Silex (`permd`) | Ressources `vault:fill` et `vault:ssh-sign(clé)` ; déclaration au manifeste | 3.6 | O.5, O.6 | **proposé dans le plan 3.6** (ajouté en 0.10.4, décision du contrôleur : numéros fixés dès 3.6, `Unavailable` jusqu'à O.5 et O.6) |
 | O-X6 | Silex (É3) et Ardoise | Domaine `org.silex.vault` par uid, chiffré ; `rename` remplaçant atomique ; `sync` qui garantit l'ordre « entrées avant `head` » | 3.4, 3.9 | O.4 | domaine : proposé dans le plan 3.9 (`vault-domain`) ; `rename` et `sync` : à faire chez Ardoise (§6) |
-| O-X7 | Silex (É3) | Services marqués `secret` : aucun vidage mémoire dans les rapports de panne ; confirmation qu'il n'y a pas de pagination sur disque | 3.x | O.4 | `secret` : décidé (É3 §19) ; pagination sur disque : aucune étape n'en prévoit, **à confirmer par écrit** dans CE |
-| O-X8 | Silex (`rt`) | `rt::random` ; refus explicite sans entropie matérielle | 3.1 | O.4 | proposé (plan 3.1 amendé : `RDSEED`/`RDRAND`, à défaut service `entropy`) ; le **refus explicite** reste à écrire (incohérence 17) |
+| O-X7 | Silex (É3) | Services marqués `secret` : aucun vidage mémoire dans les rapports de panne ; confirmation qu'il n'y a pas de pagination sur disque | 3.x | O.4 | `secret` : décidé (É3 §19) ; pagination sur disque : **décidé** (principe P2 de CE §2, contrôleur, 2026-12-11) : aucune |
+| O-X8 | Silex (`rt`) | `rt::random` ; refus explicite sans entropie matérielle | 3.1 | O.4 | **décidé** (contrôleur, 2026-12-11) : `rt::random` rend `NotReady` tant que le service `entropy` n'est pas prêt, jamais de repli silencieux ; écrit dans le plan 3.1 (proposé) |
 | O-X9 | Silex (compositeur, `silex-comp-core`) | Drapeau de surface **non capturable** ; routage de `FillRequest` ; série d'événement ; identité de la surface au focus ; `ConsentTicket` | 6.x | O.5 | décidé (É6 §5.8, §5.9) ; à faire (VT-J2) |
 | O-X10 | Silex (compositeur) | Entrée de presse-papiers **sensible** (un collage, 30 s, jamais à `clipboard-read`) | 6.x | O.5 | décidé (É6 §5.7) ; à faire (VT-J2) |
 | O-X11 | Jaspe | `MaskedText` ; composants de `vault-ui` | — | O.5 | à faire (VT-J1 ; §3) |
@@ -247,7 +248,7 @@ qui lui reviendront sont écrites ici avec le jalon de l'étape 2.
 | X10, X11 | Invite d'installation et de mise à jour ; page Applications des Réglages | Géode | **6.6** (6.5 avant le 2026-12-11) | à faire |
 | J | Compositeur, `session`, `desktop`, `picker`, protocoles `silex-proto-window`, `-notify`, `-netpolicy`, `-perm` ; réservations d'effets (`alpha_mode`, `set_material`) dès 6.2 | Jaspe | étape 6 | à faire |
 | X12 | `connect tcp 443 hosts(<dépôt>)`, débit, client HTTP/1.1 minimal | Géode | 7.3 à 7.5 | à faire |
-| GM-S2 | **Pile TLS** cliente auditée (TLS 1.3), partagée par Géode et les applications autorisées ; choix ouvert (É7 §13 bis) | Géode (GM-2) | 7.5 | décidé (TLS obligatoire) ; pile à choisir |
+| GM-S2 | **Pile TLS** cliente auditée (TLS 1.3), partagée par Géode et les applications autorisées ; choix ouvert (É7 §13 bis) | Géode (GM-2) | 7.5 | décidé (TLS obligatoire) ; pile choisie par un **dossier de décision à l'ouverture de l'étape 7** (contrôleur, 2026-12-11) |
 | O-S2 | `vault-ui`, `silex-proto-fill` 1.0, surfaces non capturables, presse-papiers sensible | Obsidienne (O.5 ; O-X9, O-X10) | 6.6 | décidé (principe) ; à faire |
 | O-S3 | Client SSH qui signe par l'agent de `vaultd` (`vault:ssh-sign`) | Obsidienne (O.6 ; O-X13) | 7.7 | décidé ; à faire |
 | V18 | `sshd` ne crée pas lui-même la session (`accountd`, puis `sessiond`) | P1 | 7.8 | à faire |
@@ -296,9 +297,11 @@ committée de chaque dépôt ; les numéros de 0.9.1 sont gardés.
     `8363ac9`) nomme encore quatre projets (Silex, Basalte, Pyrite,
     Jaspe), sans Galet, Géode, Ardoise ni Obsidienne — alors qu'il décrit
     désormais le sous-ensemble pour Galet.
-11. **Noms de fichiers chiffrés** — *nouvelle* : la conception des
-    comptes (§7) chiffre les noms ; le §5.13 d'Ardoise en préparation les
-    laisse en clair. Question Q-3.9-1 du plan 3.9 (AR-Q391).
+11. **Noms de fichiers chiffrés** — *tranchée en 0.10.4, ouverte jusqu'au
+    commit d'Ardoise* : décidé par le contrôleur le 2026-12-11, Ardoise
+    réserve le chiffrement des noms dans son v2 (Q-3.9-1, AR-Q391) ; la
+    réservation existe dans l'arbre de travail d'Ardoise, pas à sa tête
+    committée (`406d598`).
 12. **Mise à jour du système chez Géode** — *nouvelle* : Géode §1.4 la
     range en non-objectif et Q3 la renvoie « après l'étape 7 » ; décidé
     le 2026-12-11 : par Géode, dès l'étape 3 par clé USB (GM-1).
@@ -317,13 +320,14 @@ committée de chaque dépôt ; les numéros de 0.9.1 sont gardés.
     publié et que l'audit de `chacha20poly1305` (2020, série 0.3) ne
     couvre pas la version employée (constat d'Obsidienne, D10). Règle
     reformulée, écart assumé avec ses compensations (CR-1).
-17. **Entropie absente** — *nouvelle* : Obsidienne (O-X8) demande un
-    **refus explicite** de `rt::random` sans entropie matérielle ; le plan
-    3.1 prévoit « à défaut, service `entropy` » sans dire ce que fait ce
-    service sans source matérielle. À trancher dans le plan 3.1.
+17. **Entropie absente** — **fermée en 0.10.4** par décision du
+    contrôleur : `rt::random` refuse (`NotReady`) tant que le service
+    `entropy` (RDRAND/RDSEED, gigue, `virtio-rng`, graine persistée) n'a
+    pas dit qu'il est prêt ; jamais de repli silencieux ; coût accepté :
+    démarrage bloqué sur un matériel sans source (plan 3.1, CE §2 V14).
 18. **Jalons du coffre** — *nouvelle, fermée en 0.10.3* : Obsidienne
     0.1.0 insère O.3 (imports et TOTP) ; les renvois de Silex (É3, É6,
     É7, plans 3.8 et 3.9, ces exigences) sont décalés d'un cran.
-19. **`vault:fill` absent du plan 3.6** — *nouvelle* : Obsidienne
-    (O-X5) attend les ressources `vault:fill` et `vault:ssh-sign` de
-    `permd` dès 3.6 ; le plan 3.6 ne les nomme pas.
+19. **`vault:fill` absent du plan 3.6** — **fermée en 0.10.4** : les
+    ressources `vault:fill` et `vault:ssh-sign` sont ajoutées au plan 3.6
+    (décision du contrôleur), numéros fixés dès 3.6.

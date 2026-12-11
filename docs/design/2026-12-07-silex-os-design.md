@@ -122,8 +122,9 @@ compromission borné et écrit ; (5) a quelqu'un qui le relance, et l'on
 sait ce que voit l'utilisateur. L'audit qui l'applique à chaque
 composant : [`tout-en-espace-utilisateur.md`](tout-en-espace-utilisateur.md).
 
-*Ce que Basalte garde — liste fermée* (P1.1 à P1.13, numérotés K1 à K13
-dans l'audit) ; tout le reste est hors du noyau :
+*Ce que Basalte garde — liste fermée* (P1.1 à P1.14 ; P1.1 à P1.13 sont
+numérotés K1 à K13 dans l'audit, P1.14 est ajouté le 2026-12-11) ; tout
+le reste est hors du noyau :
 
 | N° | Fonction | Pourquoi dans le noyau |
 |---|---|---|
@@ -140,6 +141,7 @@ dans l'audit) ; tout le reste est hors du noyau :
 | P1.11 | Chargement d'`init` (ELF minimal) et placement aléatoire de son espace | personne d'autre au démarrage |
 | P1.12 | Objet **`IoPort`** (proposé, N20) : permettre une plage de ports par la carte d'E/S du TSS, sans toucher aucun périphérique | seul l'anneau 0 écrit le TSS |
 | P1.13 | Journal série minimal (panique, lignes d'état) | dernier recours |
+| P1.14 | **Écran de panique** : texte seul, minimal, écrit dans le tampon GOP reçu au démarrage ; aucune entrée lue, aucune police analysée (glyphes fixes), aucun retour possible (décidé par le contrôleur le 2026-12-11) | quand le noyau panique, plus aucun processus ne peut dessiner ; sans écran, une panique sur une machine sans port série est muette |
 
 Hors du noyau, sans exception : tout pilote (clavier, écran, série en
 usage normal compris), PCI, AML et gestion d'énergie, systèmes de
@@ -154,9 +156,12 @@ noyau ». La question venait de sa demande du même jour (« Peut être que
 la couche driver ne doit pas être dans l'userspace. ») ; le dossier en
 chiffre le coût (≈ 5,5 µs de traversées par petite lecture synchrone,
 mesurées sur Basalte sauf l'interruption, **estimée**), et il reste la
-justification. La liste fermée ci-dessus ne change pas ; un **écran de
-panique** (lecture seule du tampon GOP, aucune entrée hostile) y est
-**proposé** comme ajout facultatif, non décidé. Les seuils **K-A1 à
+justification. La liste fermée ne change pas pour les pilotes ; l'**écran
+de panique**, d'abord proposé comme ajout facultatif, y **entre** sous le
+numéro P1.14 (décidé par le contrôleur le 2026-12-11 en fin
+d'après-midi) : texte seul, minimal, aucune entrée hostile ; ce n'est pas
+un pilote d'écran (il n'y a ni mode à choisir, ni curseur, ni défilement :
+quelques lignes écrites une fois, puis l'arrêt). Les seuils **K-A1 à
 K-A6** sont des critères de mesure des jalons 2.3, 2.7, de l'étape 3, de
 7.2 et de Basalte (É2 §16) ; décidé par le contrôleur le même jour :
 **anneaux partagés et lots exigés dès la conception** des pilotes de
@@ -184,11 +189,24 @@ affiché.
 | V18 | `sshd` créerait lui-même la session de l'utilisateur | `sshd` n'a que le réseau et `term` ; la session est créée par `sessiond` après `accountd` | 7.8 | à faire |
 | V10 | Aucune conception de l'alimentation ; arrêter un PC demande un port d'E/S | service `power` confiné (paquet `\_S5` seul, lecteur borné) ; objet noyau `IoPort` (P1.12, N20) donné à `power` seul ; arrêt ordonné | Basalte (N20) ; Silex étape 3 | à faire |
 | V15 | Personne ne met à jour la partition EFI ; rien ne vérifie ce qu'on y met | **`geode-sysupdate`** (Géode, SV confiné, seul à tenir la capacité de l'ESP) : paire A/B en fichiers préalloués, bloc de contrôle à essais lu par Galet, confirmation par `init`, retour automatique, anti-retour (`min_version`) ; signature vérifiée par Géode et, plus tard, par Galet ([dossier](geode-mise-a-jour-et-magasin.md) §3) | **dès l'étape 3, par clé USB** (décidé le 2026-12-11, contrôleur ; jalons G.8 et G.12 de Géode, proposés) ; en ligne avec 7.5 (TLS) | à faire |
-| V14 | Sans `RDRAND`, aucune source d'aléa sûre | `rt::random` (`RDSEED`/`RDRAND` → ChaCha20) ; à défaut service `entropy` (`virtio-rng`, puis TPM) ; `accountd` refuse de créer une clé sans source | 3.1, 3.8 | à faire |
+| V14 | Sans `RDRAND`, aucune source d'aléa sûre | service **`entropy`** qui mélange `RDRAND`/`RDSEED`, la gigue de la minuterie, `virtio-rng` (puis le TPM) et une **graine persistée** (réécrite à chaque démarrage), et **dit quand il est prêt** ; `rt::random` (ChaCha20 par processus, ensemencé par `entropy`) **refuse** tant qu'`entropy` n'est pas prêt — **jamais de repli silencieux** (décidé par le contrôleur le 2026-12-11) ; `accountd` refuse de créer une clé sans source | 3.1, 3.8 | à faire ; coût accepté : sur un matériel sans source, le démarrage reste bloqué à l'attente d'`entropy` et l'écran le dit |
 | V2 | `init` détient toutes les capacités de départ pour toujours | `init` abandonne ce qu'il a donné une fois pour toutes (tampon GOP, tables ACPI, image de démarrage) ; < 1 500 lignes ; aucune donnée hostile lue après le démarrage | Basalte 1.7, puis Silex 3.1 | à faire |
 
 Les zones grises acceptées (V3, V5 à V9, V13, V16, V17, V19) et leurs
 parades sont dans l'audit.
+
+**P2 — Aucune pagination sur disque** (décidé par le contrôleur le
+2026-12-11, en réponse à l'exigence O-X7 d'Obsidienne ; numéro P2 tranché
+au versement). Aucune page de mémoire d'un processus n'est jamais écrite
+sur un disque par le système : ni fichier ou partition d'échange, ni
+hibernation, ni vidage mémoire dans un rapport de panne d'un service
+marqué `secret` (É3 §19). Ce qui ne tient pas en mémoire vive est refusé
+par les quotas (`QuotaExceeded`), jamais déplacé. Raison : une clé, un
+mot de passe ou une clé de session effacés au verrouillage ne doivent
+pas survivre sur un support que l'on peut emporter. Coût : une machine à
+court de mémoire refuse plus tôt au lieu de ralentir ; une hibernation
+future devra être conçue à part (image chiffrée par une clé qui ne
+quitte pas la mémoire, ou rien) et rouvrir ce principe par écrit.
 
 ### Non-objectifs (pour l'instant)
 

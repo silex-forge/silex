@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.10.3</span>
+      <span class="version">0.10.4</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -80,6 +80,9 @@
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étapes 1.7, 2 et 3)</p>
           <p><code>init</code> lance les services d'après un manifeste : chaque service reçoit exactement les capacités qui y sont écrites, avec une politique de relance. Les services prévus sont, entre autres, le gestionnaire de périphériques et les pilotes (étape 2), le service de fichiers, le gardien des autorisations, le service de langue, les comptes (<code>accountd</code>) et les sessions (<code>sessiond</code>) (étape 3), les services d'arrêt (<code>power</code>, proposé) et de mise à jour du système (<code>geode-sysupdate</code>, de Géode, décidé), le coffre de mots de passe (<code>vaultd</code>, un par session, d'Obsidienne), le compositeur et la session (étape 6), la pile réseau et le pare-feu (étape 7).</p>
+          <p><strong>Aléa.</strong> Le service <code>entropy</code> mêle les instructions <code>RDRAND</code>/<code>RDSEED</code> du processeur, la gigue de la minuterie, <code>virtio-rng</code> et une graine gardée d'un démarrage à l'autre, et dit quand il est prêt. Tant qu'il ne l'est pas, aucun programme n'obtient d'aléa : il n'y a jamais de repli silencieux. Sur une machine sans aucune source matérielle d'aléa, le démarrage reste donc bloqué, et l'écran le dit (« En attente d'entropie : aucune source matérielle »).</p>
+          <p><strong>Mémoire.</strong> Silex n'écrit jamais la mémoire sur le disque : ni fichier d'échange, ni hibernation. Quand la mémoire manque, la demande est refusée par les quotas.</p>
+          <p><strong>Panique du noyau.</strong> Si le noyau s'arrête sur une erreur, il écrit quelques lignes de texte à l'écran (et sur le port série s'il y en a un), puis s'arrête ; il faut redémarrer.</p>
         </aside>
       </section>
 
@@ -105,7 +108,7 @@
         <h2 id="chiffrement-titre">Chiffrement</h2>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (jalon 3.9, format v2 d'Ardoise)</p>
-          <p>Les fichiers de chaque personne (contenu ; les noms, selon une question encore ouverte du plan 3.9) sont chiffrés et authentifiés sous une clé qui lui est propre, ouverte par son mot de passe ; les clés dérivées ne sont jamais écrites sur le disque et sont retirées à la déconnexion. Un disque volé ne livre rien, et un bloc modifié hors ligne est refusé. Les fichiers du système ne sont pas chiffrés : leur intégrité viendra des empreintes de Géode et d'un démarrage vérifié. Tant que le démarrage n'est ni vérifié ni mesuré, une clé n'est jamais scellée au TPM et le risque d'une machine trafiquée en votre absence est affiché.</p>
+          <p>Les fichiers de chaque personne (contenu et, dès que le format d'Ardoise les chiffre, noms : leur place est réservée dans son format v2, décidé le 11 décembre 2026 ; la longueur des noms à 32 octets près et la taille des fichiers restent visibles) sont chiffrés et authentifiés sous une clé qui lui est propre, ouverte par son mot de passe ; les clés dérivées ne sont jamais écrites sur le disque et sont retirées à la déconnexion. Un disque volé ne livre rien, et un bloc modifié hors ligne est refusé. Les fichiers du système ne sont pas chiffrés : leur intégrité viendra des empreintes de Géode et d'un démarrage vérifié. Tant que le démarrage n'est ni vérifié ni mesuré, une clé n'est jamais scellée au TPM et le risque d'une machine trafiquée en votre absence est affiché.</p>
         </aside>
       </section>
 
@@ -124,7 +127,7 @@
           <p class="callout-title">Prévu (Géode et Galet ; dès l'étape 3, par clé USB ; en ligne à l'étape 7)</p>
           <p>Le service <code>geode-sysupdate</code>, seul à pouvoir écrire sur la partition EFI, installe un <strong>ensemble système</strong> signé (noyau, image de démarrage et liste des services) dans l'emplacement inactif d'une paire A/B, écrite dans des fichiers préalloués à l'installation (Silex n'écrit pas la FAT). Un bloc de contrôle à deux copies dit quel emplacement essayer et combien d'essais restent ; Galet le lit et décrémente le compteur avant de lancer. Quand <code>fs</code>, <code>sessiond</code> et les services essentiels sont prêts dans les 60 secondes, <code>init</code> confirme le démarrage ; sans confirmation, au troisième essai raté, Galet revient à l'autre emplacement. La version minimale acceptée n'est relevée qu'à la confirmation (anti-retour).</p>
           <p>Chaque mise à jour demande une approbation d'administrateur liée à l'ensemble et à sa version ; une politique facultative applique sans demander les mises à jour de sécurité du canal stable. Limite affichée : sans TPM ni démarrage mesuré, quelqu'un qui démarre un autre système peut remettre un ancien bloc de contrôle.</p>
-          <p>En ligne, les téléchargements de Géode passent obligatoirement par TLS (confidentialité) ; leur authenticité vient des signatures (TUF). La pile TLS reste à choisir parmi les piles auditées.</p>
+          <p>En ligne, les téléchargements de Géode passent obligatoirement par TLS (confidentialité) ; leur authenticité vient des signatures (TUF). La pile TLS reste à choisir parmi les piles auditées, par un dossier de décision à l'ouverture de l'étape 7.</p>
         </aside>
       </section>
 
@@ -133,6 +136,7 @@
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (Obsidienne)</p>
           <p>Le service <code>vaultd</code>, un par session, enfant de <code>sessiond</code>, garde le coffre de la personne dans son domaine <code>org.silex.vault</code>, chiffré deux fois (par <code>fs</code> sous la clé de l'utilisateur, puis par <code>vaultd</code>, une clé par entrée). Il n'a ni réseau, ni écran, ni autre fichier ; les imports (KDBX 4, Bitwarden, CSV) sont analysés dans un processus sans aucune capacité. Sa clé vient de la session (remise par <code>accountd</code> à la connexion et à chaque déverrouillage) et est effacée au verrouillage. Une application ne reçoit que la ressource <code>vault:fill</code> : demander un remplissage, jamais lire. Un compteur de génération gardé par <code>accountd</code> refuse un coffre remplacé par une copie plus ancienne. Aucun vidage mémoire n'est jamais écrit pour <code>vaultd</code> ni pour <code>accountd</code>.</p>
+          <p>Option <strong>coffre renforcé</strong> (décidée, facultative, désactivée par défaut) : le coffre demande en plus une seconde phrase de passe, qui lui est propre. À l'activation, une clé de récupération du coffre est proposée ; sans elle, oublier la seconde phrase fait perdre le coffre, et la clé de récupération du compte ne le rouvre pas.</p>
         </aside>
       </section>
 

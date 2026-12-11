@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.10.4 — 2026-12-11 · « Les décisions laissées en attente »
+
+Décisions du contrôleur de la fin d'après-midi du 2026-12-11.
+
+- **Principe P2 — aucune pagination sur disque** (CE §2, exigence O-X7
+  d'Obsidienne) : ni échange, ni hibernation, ni vidage mémoire d'un
+  service `secret` ; la mémoire manquante est refusée par les quotas ; une
+  hibernation future devra rouvrir le principe par écrit. Numéro P2
+  tranché au versement.
+- **`rt::random` refuse sans entropie suffisante**, jamais de repli
+  silencieux : service `entropy` (RDRAND/RDSEED, gigue de la minuterie,
+  `virtio-rng`, puis TPM, graine persistée réécrite à chaque démarrage)
+  qui dit quand il est prêt ; `RandomError::NotReady` sinon. Coût accepté :
+  démarrage bloqué sur un matériel sans source, dit à l'écran. *Tranché au
+  versement* : une source matérielle est exigée, la gigue et la graine ne
+  suffisent pas seules. Plan 3.1 (nouvelle section, preuves sur la machine
+  sans `RDRAND`), CE §2 (V14) ; ferme l'incohérence 17 (O-X8).
+- **Ressources `vault:fill` et `vault:ssh-sign(<clé>)`** au plan 3.6,
+  numéros fixés dès 3.6, `Unavailable` jusqu'à O.5 et O.6 ; ferme
+  l'incohérence 19 (O-X5).
+- **Écran de panique dans la liste fermée de Basalte** (P1.14) : texte
+  seul, minimal, dans le tampon GOP, aucune entrée ; exigence inscrite vers
+  Basalte.
+- **Coffre renforcé à seconde phrase retenu, facultatif**, avec clé de
+  récupération facultative ; la clé de récupération du compte ne le rouvre
+  pas (dossier du coffre §4.1, plan 3.8).
+- **Pile TLS** : choisie par un dossier de décision écrit à l'ouverture de
+  l'étape 7 (É7 §13 bis, GM-S2).
+- **Noms de fichiers chiffrés réservés dans le format v2 d'Ardoise**
+  (réponse à Q-3.9-1, AR-Q391) ; état réel écrit : rien à la tête committée
+  d'Ardoise (`406d598`, 0.2.2), réservation présente dans son arbre de
+  travail (0.3.0 non committée : drapeau `ENCRYPTED` d'un dossier, noms de
+  48 à 272 octets, SIV, recherche par étiquette). Incohérence 11 tranchée,
+  ouverte jusqu'au commit d'Ardoise.
+- Index des décisions (`docs/design/README.md` §4) : six lignes ; manuel
+  administrateur (prévu) : aléa, mémoire jamais écrite sur disque, écran de
+  panique, noms chiffrés, coffre renforcé, pile TLS.
+
 ## 0.10.3 — 2026-12-11 · « Obsidienne 0.1.0 et l'écart cryptographique »
 
 - **Obsidienne inscrite avec son état réel** : 0.1.0 publiée (tête

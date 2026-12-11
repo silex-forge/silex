@@ -21,6 +21,13 @@
 > matériel (l'ancien O.6). Ses exigences sont recopiées dans les exigences
 > entre projets sous les numéros O-X1 à O-X14.
 >
+> **Suite (0.10.4)** : décisions du contrôleur de la fin d'après-midi —
+> coffre renforcé à seconde phrase **retenu, facultatif**, avec clé de
+> récupération facultative (§4.1) ; aucune pagination sur disque (principe
+> P2 de la conception d'ensemble, O-X7) ; `rt::random` refuse sans entropie
+> suffisante (plan 3.1, O-X8) ; `vault:fill` et `vault:ssh-sign` au plan 3.6
+> (O-X5).
+>
 > Demande d'origine : « Dans la couche user ajouter un
 > gestionnaire de mot de passe hyper secu. » S'appuie sur 01 (comptes,
 > `accountd`, `sessiond`, `UMK`, SAS, chiffrement d'Ardoise) et 02 (tout en
@@ -203,7 +210,13 @@ UMK (01 §7, ouverte par accountd à la connexion)
   que `fs`, qui garde ses clés, 01 §7) et à l'inactivité (5 min par défaut).
 - **Coffre renforcé** (option par coffre) : `VWK` mêlée à
   `Argon2id(phrase propre, 256 Mio, t = 3)` — deux secrets, à la manière de la
-  clé secrète de 1Password [S5].
+  clé secrète de 1Password [S5]. **Retenu, facultatif** (décision du
+  contrôleur, 2026-12-11, fin d'après-midi) : désactivé par défaut, activé par
+  coffre ; **clé de récupération facultative** propre au coffre renforcé
+  (proposée à l'activation, refusable) — sans elle, oublier la seconde phrase
+  perd le coffre, et l'écran d'activation le dit en une phrase. La clé de
+  récupération des comptes (01 §12) ne rouvre **pas** un coffre renforcé :
+  c'est le but de la seconde phrase.
 - **TPM / clé matérielle** (plus tard, 01 §6.4) : mêlés à `VWK` ; le TPM porte
   aussi le compteur anti-retour (§5.3).
 - Clé par entrée : une entrée n'est déchiffrée que pour être remplie ou

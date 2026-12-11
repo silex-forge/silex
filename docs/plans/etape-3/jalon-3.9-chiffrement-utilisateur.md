@@ -82,19 +82,33 @@ rechiffre rien (`UMK` réenveloppée seulement, B3.8).
   fichiers réécrits au hasard (choix de l'écrivain, permis par le
   format).
 
-### Noms — question ouverte (Q-3.9-1)
+### Noms — Q-3.9-1, répondue le 2026-12-11
 
-UC §7 demande des **noms chiffrés** ; le §5.13 d'Ardoise en préparation
-les laisse **en clair** (« le v2 ne réserve rien pour les cacher »).
-*Recommandé (par l'écrivain du dépôt, non décidé)* : livrer 3.9 avec les
-noms et les tailles en clair, **limite affichée** dans le manuel
-administrateur (« les noms de vos fichiers restent lisibles sur un disque
-volé »), et demander à Ardoise de réserver un chiffrement des noms
-(fonction incompatible distincte) avant toute image livrée. Coût si
-c'est faux : un disque volé révèle les noms de fichiers des utilisateurs
-(la leçon de LastPass, CO §2, vaut aussi ici) ; la réservation tardive
-coûte une version incompatible du format. Inscrite dans
-`exigences-entre-projets.md`.
+UC §7 demande des **noms chiffrés**. **Décidé par le contrôleur le
+2026-12-11 (fin d'après-midi)** : Ardoise **réserve dans son format v2**
+le chiffrement des noms de fichiers ; Silex ne livre pas de format qui
+devrait changer pour les cacher.
+
+*État réel, vérifié dans le dépôt Ardoise le 2026-12-11* : à sa **tête
+committée** (`406d598`, 0.2.2), rien n'est réservé (ni pour le contenu ni
+pour les noms : seule la clé `u32` par domaine) ; dans son **arbre de
+travail, non committé** (entrée 0.3.0 « Une position, un bloc » en
+préparation), la conception réserve les noms chiffrés sous le bit
+`ENCRYPTION` : drapeau `ENCRYPTED` d'un dossier = noms chiffrés,
+longueur des noms stockés sur 16 bits, nom stocké = étiquette de
+16 octets ‖ nom chiffré rempli au multiple de 32 (48 à 272 octets),
+construction à vecteur synthétique (SIV) dont l'étiquette, hachage à clé
+du nom, permet la recherche par nom sans le révéler ; clés des noms
+dérivées de la clé de domaine, jamais écrites ; refusé en v2, non
+implémenté. Cela ne vaut qu'au commit d'Ardoise : à relire alors.
+
+Ce qui reste en clair, même alors, et que le manuel administrateur dira :
+la **longueur** des noms à 32 octets près, les **tailles** des fichiers
+et la forme de l'arbre. Le chiffrement effectif des noms suit celui des
+contenus (`ardoise-crypt`, après A.5) ; 3.9 les chiffre si Ardoise les a
+écrits d'ici là, sinon 3.9 livre les noms en clair **sur un format qui
+les prévoit déjà**, limite affichée. Inscrite dans
+`exigences-entre-projets.md` (AR-Q391).
 
 ### Interfaces
 
@@ -204,8 +218,9 @@ mesures.
   (vérifié par `fs-encrypt` et `guest`).
 - Coût du chiffrement publié (K-A3 avec et sans), aucune cible
   bloquante à ce jalon.
-- Q-3.9-1 tranchée (noms) et la décision écrite dans É3 et dans le
-  manuel.
+- Q-3.9-1 tranchée le 2026-12-11 (réservation dans le v2 d'Ardoise) ;
+  reste à écrire dans É3 et dans le manuel ce qui est chiffré à la fin du
+  jalon (noms chiffrés ou en clair sur un format qui les prévoit).
 
 ## Laissé aux jalons suivants
 

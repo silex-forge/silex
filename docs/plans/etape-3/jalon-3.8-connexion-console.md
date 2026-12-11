@@ -274,7 +274,11 @@ de B3.5). Sur QEMU seulement : la SAS par QMP, les durées comparées,
 - `vaultd` et la commande `vault` : Obsidienne O.4 (après 3.9).
 - Écran de connexion graphique, bascule rapide : 6.5.
 - `sshd` par clé : 7.8. TPM et clé matérielle : matériel réel.
-- « Coffre renforcé » à seconde phrase (CO §4.1) : proposé, non décidé.
+- « Coffre renforcé » à seconde phrase (CO §4.1) : **retenu, facultatif**,
+  avec clé de récupération facultative (décision du contrôleur,
+  2026-12-11) ; il appartient à Obsidienne et ne demande rien de plus à
+  `accountd` (la VSK reste la même ; la seconde phrase est mêlée par
+  `vaultd`).
 
 ## À vérifier
 

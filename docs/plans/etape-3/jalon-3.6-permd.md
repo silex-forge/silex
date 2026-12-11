@@ -88,6 +88,20 @@ sans service à l'étape 3 → `Unavailable` ; `network` : la `NetPolicy`
 demandée doit être **incluse** dans une entrée déclarée (vérifié,
 `Unavailable` ensuite jusqu'à l'étape 7).
 
+**Ressources du coffre** (ajoutées le 2026-12-11, décision du contrôleur ;
+exigence O-X5 d'Obsidienne, ferme l'incohérence 19) — déclarées au
+manifeste, numéros fixés dans `silex-proto-perm` 1.0 dès ce jalon :
+
+| Ressource | Ce qu'elle permet | Accordée par | Servie à partir de |
+|---|---|---|---|
+| `vault:fill` | **demander** un remplissage d'identifiants pour un champ de connexion de l'application (jamais lire le coffre) ; la demande ouvre l'invite du coffre dans la couche système, refusée sans geste récent de l'utilisateur (É6 §5.9) | `permd`, sur déclaration ; aucune invite à l'installation, chaque remplissage est approuvé par `vaultd` | O.5 (bureau) ; à l'étape 3 : `Unavailable` |
+| `vault:ssh-sign(<clé>)` | demander à l'agent de `vaultd` une **signature** par une clé SSH nommée (la clé ne sort jamais) | `permd`, invite « Laisser *application* signer avec la clé *nom* ? » (cette fois, tant qu'ouverte, toujours) | O.6 (agent SSH) ; client SSH en 7.7 |
+
+Les deux sont dans la liste des ressources mémorisées par utilisateur,
+révocables par `perms` (3.7) et par les Réglages (étape 6) ; ni l'une ni
+l'autre ne transmet de poignée vers `vaultd` à l'application (O-P :
+aucune application ne lit le coffre).
+
 ### Chemin de décision (un seul fil, É3 §4.7)
 
 `request` → décision mémorisée ? → sinon invite (console, 3.5) → choix
