@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.11.2 — 2026-12-12 · « Les pierres, la palette et les rôles »
+
+- **Décisions de l'utilisateur du 2026-12-11 inscrites** (index des
+  décisions, README, table des étapes, manuel) : logos des pierres en
+  troisième version validée (« Cette version est bonne (pour le moment !) »),
+  palette « piste B » (« ok piste B » : schéma par défaut Galet, accent
+  `#65D0DC`, schémas nommés d'après les pierres, clair sur le gris chaud du
+  silex, sombre inchangé, icônes d'une seule teinte), rôle sous le nom de
+  chaque pierre (« Sous le nom de chaque pierre il faut le nom de ce que
+  c'est : exemple Basalte Kernel / Galet Amorceur ... » : Silex Système,
+  Basalte Kernel, Galet Amorceur, Jaspe Interface, Pyrite Compilateur, Géode
+  Applications, Ardoise Fichiers, Obsidienne Coffre, Onyx Cryptographie,
+  Quartz Pilotes, Cornaline Comptes). Le manuel montre le rôle de chaque
+  projet.
+- **Décisions du contrôleur du 2026-12-11** : nonce des étendues chiffrées
+  d'Ardoise **aléatoire, de 24 octets, rangé dans le pointeur** (plan 3.9
+  amendé : étendue de 72 octets ; ferme l'incohérence 21) ; coffre
+  d'Obsidienne : format « v1 » conservé malgré le changement d'octets de la
+  0.2.2, Argon2id plafonné à 256 Mio, 4 passes, 4 voies ; Géode signe en
+  classique seul, place post-quantique réservée, bascule sur Onyx à venir.
+- **États relus à la tête committée de chaque dépôt frère** : Basalte 0.6.9
+  (jalon 1.6 clos en v0.6.6, 1.7 en cours), Galet 0.3.0 (logo de Silex en
+  regard de l'entrée, 222 208 octets lus dans son README), Jaspe 0.41.0
+  (palette en 0.40.0, rôles en 0.41.0, onze SVG), Géode 0.5.2 (relecture
+  indépendante : 3 importants, un seul corrigé à la tête, deux dans l'arbre
+  de travail), Ardoise 0.3.1 (format v2 committé), Obsidienne 0.2.3, Onyx
+  0.7.1 (aucun audit publié), Pyrite 0.1.1 inchangé.
+- **Incohérences** : 6, 11 et 21 fermées ; 1, 10, 16 relues ; 20 et 22
+  restent ouvertes ; **23** (logo du manuel), **24** (deux constats de
+  relecture de Géode non committés) et **25** (contrôle « aucun C »
+  absent de Jaspe, Pyrite, rustty) ouvertes.
+- **Porte « aucun C »** relue dépôt par dépôt : présente chez Basalte,
+  Galet, Géode, Ardoise, Obsidienne et Onyx ; absente chez Jaspe, Pyrite
+  et rustty (NC-1).
+- Non vérifié : arbres de travail des frères (non committés), CI distantes,
+  exigences d'Obsidienne O-X1 à O-X14 recopiées sans relecture, état de X1
+  chez Basalte.
+
 ## 0.11.1 — 2026-12-11 · « Exigences relues, Onyx publié »
 
 - **`docs/exigences-entre-projets.md`** relu à la tête committée de chaque

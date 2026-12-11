@@ -477,3 +477,10 @@ main > article.home { max-width: 52rem; }
   pre, figure, table, .callout { break-inside: avoid; }
   pre { white-space: pre-wrap; border-left-width: 2px; }
 }
+
+.role {
+  display: block;
+  font-weight: 400;
+  font-size: 0.85em;
+  color: var(--muted, inherit);
+}

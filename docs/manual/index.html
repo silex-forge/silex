@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.11.1</span>
+      <span class="version">0.11.2</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -70,15 +70,15 @@
             <caption>Les projets de Silex</caption>
             <thead><tr><th scope="col">Projet</th><th scope="col">Rôle</th><th scope="col">Dépôt</th></tr></thead>
             <tbody>
-              <tr><th scope="row">Silex</th><td>L'assemblage : conception d'ensemble, feuille de route, pilotes, intégration des fichiers et du terminal, côté système du bureau, réseau ; ce manuel</td><td><a href="https://github.com/silex-forge/silex"><code>silex-forge/silex</code></a></td></tr>
-              <tr><th scope="row">Basalte</th><td>Le noyau et son banc de test</td><td><a href="https://github.com/silex-forge/basalte"><code>silex-forge/basalte</code></a></td></tr>
-              <tr><th scope="row">Galet</th><td>Le chargeur de démarrage UEFI et son menu</td><td><a href="https://github.com/silex-forge/galet"><code>silex-forge/galet</code></a></td></tr>
-              <tr><th scope="row">Jaspe</th><td>La boîte à outils graphique et le système de design</td><td><a href="https://github.com/silex-forge/jaspe"><code>silex-forge/jaspe</code></a></td></tr>
-              <tr><th scope="row">Pyrite</th><td>La bibliothèque standard de Rust et le compilateur sur Silex</td><td><a href="https://github.com/silex-forge/pyrite"><code>silex-forge/pyrite</code></a></td></tr>
-              <tr><th scope="row">Géode</th><td>Le répertoire d'applications : paquets, signatures, installation, magasin ; et la mise à jour du système (prévue)</td><td><a href="https://github.com/silex-forge/geode"><code>silex-forge/geode</code></a></td></tr>
-              <tr><th scope="row">Ardoise</th><td>Le système de fichiers : format sur disque, cœur, outil hôte, et à terme le service de fichiers</td><td><a href="https://github.com/silex-forge/ardoise"><code>silex-forge/ardoise</code></a></td></tr>
-              <tr><th scope="row">Obsidienne</th><td>Le coffre de mots de passe du système (prévu) : les applications ne lisent jamais le coffre, le système remplit pour elles avec votre accord</td><td><a href="https://github.com/silex-forge/obsidienne"><code>silex-forge/obsidienne</code></a> (conception et plans ; format et cryptographie sur l'hôte)</td></tr>
-              <tr><th scope="row">Onyx</th><td>La cryptographie commune de tout le système (prévue) : une seule couche, en Rust seulement, pour le coffre, les comptes, les applications, les fichiers, TLS et SSH</td><td><a href="https://github.com/silex-forge/onyx"><code>silex-forge/onyx</code></a> (extraite d'Obsidienne ; primitives ajoutées client par client)</td></tr>
+              <tr><th scope="row">Silex <span class="role">Système</span></th><td>L'assemblage : conception d'ensemble, feuille de route, pilotes, intégration des fichiers et du terminal, côté système du bureau, réseau ; ce manuel</td><td><a href="https://github.com/silex-forge/silex"><code>silex-forge/silex</code></a></td></tr>
+              <tr><th scope="row">Basalte <span class="role">Kernel</span></th><td>Le noyau et son banc de test</td><td><a href="https://github.com/silex-forge/basalte"><code>silex-forge/basalte</code></a></td></tr>
+              <tr><th scope="row">Galet <span class="role">Amorceur</span></th><td>Le chargeur de démarrage UEFI et son menu</td><td><a href="https://github.com/silex-forge/galet"><code>silex-forge/galet</code></a></td></tr>
+              <tr><th scope="row">Jaspe <span class="role">Interface</span></th><td>La boîte à outils graphique et le système de design</td><td><a href="https://github.com/silex-forge/jaspe"><code>silex-forge/jaspe</code></a></td></tr>
+              <tr><th scope="row">Pyrite <span class="role">Compilateur</span></th><td>La bibliothèque standard de Rust et le compilateur sur Silex</td><td><a href="https://github.com/silex-forge/pyrite"><code>silex-forge/pyrite</code></a></td></tr>
+              <tr><th scope="row">Géode <span class="role">Applications</span></th><td>Le répertoire d'applications : paquets, signatures, installation, magasin ; et la mise à jour du système (prévue)</td><td><a href="https://github.com/silex-forge/geode"><code>silex-forge/geode</code></a></td></tr>
+              <tr><th scope="row">Ardoise <span class="role">Fichiers</span></th><td>Le système de fichiers : format sur disque, cœur, outil hôte, et à terme le service de fichiers</td><td><a href="https://github.com/silex-forge/ardoise"><code>silex-forge/ardoise</code></a></td></tr>
+              <tr><th scope="row">Obsidienne <span class="role">Coffre</span></th><td>Le coffre de mots de passe du système (prévu) : les applications ne lisent jamais le coffre, le système remplit pour elles avec votre accord</td><td><a href="https://github.com/silex-forge/obsidienne"><code>silex-forge/obsidienne</code></a> (conception et plans ; format et cryptographie sur l'hôte)</td></tr>
+              <tr><th scope="row">Onyx <span class="role">Cryptographie</span></th><td>La cryptographie commune de tout le système (prévue) : une seule couche, en Rust seulement, pour le coffre, les comptes, les applications, les fichiers, TLS et SSH</td><td><a href="https://github.com/silex-forge/onyx"><code>silex-forge/onyx</code></a> (extraite d'Obsidienne ; primitives ajoutées client par client)</td></tr>
               <tr><th scope="row">rustty</th><td>Le terminal (pas une pierre) : son cœur portable servira la console et le terminal de Silex</td><td><a href="https://github.com/yrbane/rustty"><code>yrbane/rustty</code></a></td></tr>
             </tbody>
           </table>

@@ -3164,11 +3164,42 @@ garantie ou supprime un coût — jamais pour la forme (KISS, YAGNI) :
   de Jaspe aux tailles de la charte, favicon et en-tête du manuel, sites
   vitrines, README) en est **dérivé mécaniquement** par un outil de
   construction, jamais redessiné à la main ; Obsidienne est noire ; plus
-  d'éclats orange. **État : en cours** — les dessins en sont à leur
-  deuxième version, aucun fichier n'est encore retenu ni intégré (le
-  logo du manuel est l'ancien, à remplacer par le rendu dérivé). Le logo
-  de Silex en regard de l'entrée Silex du menu de Galet sera un rendu
-  pré-calculé à la construction (Galet n'embarque pas de rastériseur
-  SVG : J-G, exigences entre projets).
+  d'éclats orange. **État : fait pour les dessins** — la **troisième
+  version** (contour épais teinté, trois tons, reflets, d'après la
+  référence de style donnée par l'utilisateur) est validée : « Cette
+  version est bonne (pour le moment !) » (2026-12-11) ; les onze SVG sont
+  dans Jaspe (`design/logo/`), le logo de Silex est rendu dans le menu de
+  Galet 0.3.0 (pré-rendu à la construction, Galet n'embarque pas de
+  rastériseur SVG : J-G, exigences entre projets). Reste à dériver le
+  logo du manuel de Silex, des sites et des README (incohérence 23).
+- **Palette « piste B »** — *décision de l'utilisateur du 2026-12-11* :
+  « adapte les couleurs de la charte pour que tout s'harmonise avec nos
+  nouvelles pierres ! », puis, entre deux pistes proposées, « ok piste B ».
+  Schéma de couleurs **par défaut : Galet**, accent **`#65D0DC`**, schémas
+  **nommés d'après les pierres**, thème **clair sur le gris chaud du
+  silex**, thème **sombre inchangé**, icônes **d'une seule teinte**. Coût :
+  rupture d'API de Jaspe (0.40.0). Tenue par Jaspe (charte, `tokens.toml`).
+- **Rôle sous le nom de chaque pierre** — *décision de l'utilisateur du
+  2026-12-11*, mot pour mot : « Sous le nom de chaque pierre il faut le nom
+  de ce que c'est : exemple Basalte Kernel / Galet Amorceur ... ». Les
+  rôles : **Silex Système, Basalte Kernel, Galet Amorceur, Jaspe
+  Interface, Pyrite Compilateur, Géode Applications, Ardoise Fichiers,
+  Obsidienne Coffre, Onyx Cryptographie, Quartz Pilotes, Cornaline
+  Comptes** (chaînes localisables, Jaspe 0.41.0, `design/logo/pierres.toml`).
+- **Nonce des étendues chiffrées d'Ardoise** — *décision du contrôleur du
+  2026-12-11* : **aléatoire, de 24 octets, rangé dans le pointeur**, et
+  non dérivé (un nonce dérivé se répète si la génération revient en
+  arrière) ; coût : 24 octets par pointeur et un tirage d'aléa par étendue.
+  Amende le plan 3.9 (0.11.2).
+- **Coffre d'Obsidienne** — *décisions du contrôleur du 2026-12-11* : le
+  format garde le nom **« v1 »** malgré le changement d'octets de la
+  0.2.2 (aucun coffre réel n'existe ; coût si c'est faux : un coffre
+  d'essai antérieur ne s'ouvre plus) ; **Argon2id plafonné à 256 Mio,
+  4 passes, 4 voies** (borne l'attaque par fichier hostile ; relever le
+  plafond demandera une nouvelle version du format).
+- **Signature de Géode** — *décision du contrôleur du 2026-12-11* : Géode
+  signe **en classique seul** (Ed25519) pour l'instant, la **place
+  post-quantique reste réservée** (SLH-DSA-SHA2-128s visé), et la
+  **bascule sur Onyx** est à venir.
 - **Localisation** : français, langue de référence ; anglais livré
   complet.

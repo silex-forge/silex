@@ -32,7 +32,7 @@ Silex, étiquette « clés » et `Locked` dans `fs` < 400, invité < 300.
 
 | Préalable | Où | État au 2026-12-11 |
 |---|---|---|
-| Format v2 d'Ardoise avec les réservations de §5.13 (bit `ENCRYPTION`, drapeau `ENCRYPTED`, nonce d'objet, identité `(utilisateur, application)`, algorithme et version de clé par domaine, étendue de 48 octets) | Ardoise | **non committé** (arbre de travail) ; tête committée `406d598` (0.2.2) sans réservation |
+| Format v2 d'Ardoise avec les réservations de §5.13 (bit `ENCRYPTION`, drapeau `ENCRYPTED`, nonce d'objet, identité `(utilisateur, application)`, algorithme et version de clé par domaine, étendue de 72 octets avec son nonce) | Ardoise | **committé** (Ardoise 0.3.0, `e5dcfd8` ; tête `e408666`, 0.3.1) ; Ardoise lit le v2 et n'écrit pas encore en ligne |
 | Écriture, lots atomiques, quotas (A.2), service `fs` en écriture (A.5, B3.4) | Ardoise, Silex | à faire |
 | `accountd` : `UMK`, `key_install`/`key_drop` appelés (inopérants avant ce jalon) | B3.8 | proposé |
 | AEAD (`chacha20poly1305`, auditée par NCC Group en 2020 sur la série 0.3 seulement), `hkdf`, `sha2`, `zeroize` (aucun audit connu), pris **par Onyx** seulement ; `ardoise-crypt` et `fs` ne dépendent que d'Onyx (décision de l'utilisateur du 2026-12-11) | Onyx ; Ardoise et Silex l'épinglent | à faire ; **écart assumé** (CE §4.7 ; contrôleur, 2026-12-11) : versions épinglées, vecteurs officiels, vérification croisée, audit avant toute 1.0 |
@@ -67,11 +67,18 @@ rechiffre rien (`UMK` réenveloppée seulement, B3.8).
 
 - Une étendue d'un objet `ENCRYPTED` est l'**unité authentifiée** :
   XChaCha20-Poly1305, étiquette de 16 octets rangée dans l'étendue de
-  48 octets ; longueur ≤ 16 blocs (64 Kio).
-- Nonce de 24 octets dérivé de `(nonce d'objet, bloc logique de début,
-  génération de naissance de l'étendue)` : la copie sur écriture ne
-  réécrit jamais une étendue sous la même génération, donc jamais deux
-  fois le même nonce sous la même clé (propriété prouvée sur l'hôte).
+  72 octets (32 + nonce de 24 + 16) ; longueur ≤ 16 blocs (64 Kio).
+- **Nonce aléatoire de 24 octets, rangé dans le pointeur** avec
+  l'étiquette (étendue de 72 octets), tiré de l'aléa à chaque écriture
+  de l'étendue (*décision du contrôleur du 2026-12-11, amende la
+  proposition initiale, qui dérivait le nonce de `(nonce d'objet, bloc
+  logique de début, génération de naissance)`*). Raison : un nonce dérivé
+  se répète si la génération revient en arrière (panne avant validation
+  du superbloc, instantané, image copiée) ; avec 192 bits d'aléa la
+  collision est négligeable. Coût : 24 octets de pointeur de plus et un
+  tirage d'aléa par étendue (`rt::random`, qui refuse sans entropie).
+  Le nonce d'objet de 16 octets reste l'entrée de la dérivation de la
+  clé d'objet.
 - Données associées : `(UUID du volume, n° de domaine, n° d'objet, bloc
   logique, génération)` : une étendue déplacée d'un objet ou d'une
   position à l'autre est refusée.
@@ -89,18 +96,16 @@ UC §7 demande des **noms chiffrés**. **Décidé par le contrôleur le
 le chiffrement des noms de fichiers ; Silex ne livre pas de format qui
 devrait changer pour les cacher.
 
-*État réel, vérifié dans le dépôt Ardoise le 2026-12-11* : à sa **tête
-committée** (`406d598`, 0.2.2), rien n'est réservé (ni pour le contenu ni
-pour les noms : seule la clé `u32` par domaine) ; dans son **arbre de
-travail, non committé** (entrée 0.3.0 « Une position, un bloc » en
-préparation), la conception réserve les noms chiffrés sous le bit
-`ENCRYPTION` : drapeau `ENCRYPTED` d'un dossier = noms chiffrés,
-longueur des noms stockés sur 16 bits, nom stocké = étiquette de
-16 octets ‖ nom chiffré rempli au multiple de 32 (48 à 272 octets),
-construction à vecteur synthétique (SIV) dont l'étiquette, hachage à clé
-du nom, permet la recherche par nom sans le révéler ; clés des noms
-dérivées de la clé de domaine, jamais écrites ; refusé en v2, non
-implémenté. Cela ne vaut qu'au commit d'Ardoise : à relire alors.
+*État réel, relu dans le dépôt Ardoise le 2026-12-12* : le format v2 est
+**committé** (Ardoise 0.3.0, `e5dcfd8` ; tête `e408666`, 0.3.1) : la
+conception réserve les noms chiffrés sous le bit `ENCRYPTION` : drapeau
+`ENCRYPTED` d'un dossier = noms chiffrés, longueur des noms stockés sur
+16 bits, nom stocké = étiquette de 16 octets ‖ nom chiffré rempli au
+multiple de 32 (48 à 272 octets), construction à vecteur synthétique (SIV)
+dont l'étiquette, hachage à clé du nom, permet la recherche par nom sans
+le révéler ; clés des noms dérivées de la clé de domaine, jamais écrites ;
+refusé en v2, non implémenté. La primitive côté Onyx n'est que « à
+proposer » (feuille de route d'Onyx §3.2).
 
 Ce qui reste en clair, même alors, et que le manuel administrateur dira :
 la **longueur** des noms à 32 octets près, les **tailles** des fichiers
@@ -162,9 +167,10 @@ mot de passe, jamais écrite ; à la fermeture, `key_drop` puis
 
 Tests **d'abord**, sur l'hôte et sous Miri :
 
-- `ardoise-crypt` : vecteurs de XChaCha20-Poly1305 et d'HKDF ; propriété
-  « jamais deux fois le même nonce » sur toutes les suites d'écritures
-  d'`ardoise-sim` (10⁵ suites, coupures comprises) ; étiquette, données
+- `ardoise-crypt` : vecteurs de XChaCha20-Poly1305 et d'HKDF ; tirage
+  d'aléa lu par étendue et rangé dans le pointeur (relu à l'ouverture, même
+  après coupure) sur toutes les suites d'écritures d'`ardoise-sim` (10⁵
+  suites, coupures comprises) ; étiquette, données
   associées, longueur, bloc logique ou génération modifiés → `BadTag` et
   `out` intact ; étendue déplacée d'un objet à l'autre → refus.
 - `ardoise-sim` : coupure à chaque octet écrit pendant un lot sur un
@@ -195,7 +201,7 @@ mesures.
 ## Tâches
 
 1. (Ardoise) Relire §5.13 à la tête committée ; `ardoise-crypt` et ses
-   propriétés ; écriture et lecture des étendues de 48 octets ; outil
+   propriétés ; écriture et lecture des étendues de 72 octets ; outil
    hôte avec `--keys`.
 2. (Silex) `silex-proto-fs` : mineure `FsKeys`, `Locked` ; tests de
    codage.
