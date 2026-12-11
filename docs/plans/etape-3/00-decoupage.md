@@ -70,6 +70,8 @@ mineures avant 0.16.0.
 | 3.5 | 0.20.0 | console (`rustty-vt-core` + PSF), `silex-keymap`, `silex-l10n`, service `locale` | [`jalon-3.5-console-locale.md`](jalon-3.5-console-locale.md) |
 | 3.6 | 0.21.0 | `permd` : identité, bac à sable, invites, décisions, révocation, quotas | [`jalon-3.6-permd.md`](jalon-3.6-permd.md) |
 | 3.7 | 0.22.0 | shell : commandes, `run`, `--grant`, `perms`, `Ctrl+C`, secours, scénario `stage3` | [`jalon-3.7-shell.md`](jalon-3.7-shell.md) |
+| 3.8 | 0.23.0 | **ajouté le 2026-12-11** : comptes et connexion en console — `accountd`, `sessiond`, séquence d'attention `Ctrl+Alt+Suppr`, Argon2id, délais, premier démarrage, clé de récupération, deux comptes | pas encore de plan ; contenu dans [`comptes-et-connexion.md`](../../design/comptes-et-connexion.md) §17 |
+| 3.9 | 0.24.0 | **ajouté le 2026-12-11** : chiffrement authentifié par utilisateur (Ardoise, format v2), noms chiffrés, `key_install`/`key_drop`, `Locked`, invité à effacement cryptographique | pas encore de plan ; idem |
 
 ## Graphe des dépendances
 
@@ -93,7 +95,15 @@ mineures avant 0.16.0.
                                              │
                                              ▼
                                        3.6 permd ──▶ 3.7 shell, stage3
+                                                         │
+                                                         ▼
+                                          3.8 comptes, connexion ──▶ 3.9 chiffrement
 ```
+
+3.8 et 3.9 sont ajoutés le 2026-12-11 (exigence « Il faut un system
+d'user et de connexion ») ; leurs réservations (identité
+utilisateur ‖ application, arbre `users/<uid>/`, étiquette de `permd`
+avec l'utilisateur, format v2 d'Ardoise) arrivent dès 3.3, 3.4 et 3.6.
 
 3.5 ne dépend de 3.3–3.4 que pour lire les catalogues et la disposition
 du clavier depuis le disque ; en mode « image de démarrage seule », la

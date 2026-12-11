@@ -31,6 +31,15 @@ Charte visuelle : dépôt Jaspe, `design/charte.md`
 > [`etape-3-rustty.md`](etape-3-rustty.md)) ; son système de fichiers
 > est le projet Ardoise, son terminal rustty, et les pilotes de l'étape 2
 > iront dans le projet Quartz.
+>
+> **Exigences du 2026-12-11** (décidées) : synthèse
+> [`exigences-2026-12-11.md`](exigences-2026-12-11.md) ; détail :
+> [`comptes-et-connexion.md`](comptes-et-connexion.md),
+> [`tout-en-espace-utilisateur.md`](tout-en-espace-utilisateur.md)
+> (principe P1 de la conception d'ensemble),
+> [`galet-sur-jaspe.md`](galet-sur-jaspe.md),
+> [`effets-visuels.md`](effets-visuels.md). Jalons nouveaux 3.8, 3.9 et
+> 6.5 ; plages de versions ci-dessous renumérotées en conséquence.
 
 Ces documents précisent les étapes qui suivent le noyau, assez pour
 qu'on en tire les plans des jalons sans revenir demander une décision.
@@ -43,11 +52,11 @@ deux s'opposent, la première l'emporte et la décision le dit.
 | Étape | Document | Ce qu'on voit à la fin | Versions |
 |---|---|---|---|
 | 2 | [`2026-12-07-silex-etape-2-pilotes.md`](2026-12-07-silex-etape-2-pilotes.md) — bus PCI, modèle de pilote, virtio (`blk`, `gpu`, `input`), gestionnaire de périphériques, protocoles | une image à l'écran, clavier et tablette lus, disque lu et écrit | 0.9.0 – 0.15.0 |
-| 3 | [`2026-12-07-silex-etape-3-fichiers-terminal.md`](2026-12-07-silex-etape-3-fichiers-terminal.md) — `rt`, chargeur, GPT, système de fichiers (Ardoise, ex-silexfs), service de fichiers, bac à sable, console, terminal, shell, autorisations et quotas (forme texte), localisation | un shell qui lit et écrit des fichiers, en français ou en anglais | 0.16.0 – 0.22.0 |
-| 4 | [`2026-12-07-silex-etape-4-bibliotheque-standard.md`](2026-12-07-silex-etape-4-bibliotheque-standard.md) — `std` pour `x86_64-unknown-silex` | un programme Rust ordinaire tourne sur Silex | 0.23.0 – 0.27.0 |
-| 5 | [`2026-12-07-silex-etape-5-compilateur.md`](2026-12-07-silex-etape-5-compilateur.md) — `rustc` + Cranelift + `wild`, `cargo`, outils, « Silex construit Silex » | Silex se construit lui-même | 0.28.0 – 0.34.0 |
-| 6 | [`2026-12-07-silex-etape-6-bureau.md`](2026-12-07-silex-etape-6-bureau.md) — compositeur, protocole des fenêtres, boîte à outils, session, bureau, autorisations graphiques, pare-feu (interface), fichiers, terminal | on démarre sur le bureau | 0.35.0 – 0.42.0 |
-| 7 | [`2026-12-07-silex-etape-7-reseau-parefeu.md`](2026-12-07-silex-etape-7-reseau-parefeu.md) — `virtio-net`, pile `smoltcp`, prises par capacités, pare-feu, DNS, SSH | on se connecte en SSH depuis l'hôte | 0.43.0 – 0.50.0 |
+| 3 | [`2026-12-07-silex-etape-3-fichiers-terminal.md`](2026-12-07-silex-etape-3-fichiers-terminal.md) — `rt`, chargeur, GPT, système de fichiers (Ardoise, ex-silexfs), service de fichiers, bac à sable, console, terminal, shell, autorisations et quotas (forme texte), localisation | un shell qui lit et écrit des fichiers, en français ou en anglais | 0.16.0 – 0.24.0 |
+| 4 | [`2026-12-07-silex-etape-4-bibliotheque-standard.md`](2026-12-07-silex-etape-4-bibliotheque-standard.md) — `std` pour `x86_64-unknown-silex` | un programme Rust ordinaire tourne sur Silex | 0.25.0 – 0.29.0 |
+| 5 | [`2026-12-07-silex-etape-5-compilateur.md`](2026-12-07-silex-etape-5-compilateur.md) — `rustc` + Cranelift + `wild`, `cargo`, outils, « Silex construit Silex » | Silex se construit lui-même | 0.30.0 – 0.36.0 |
+| 6 | [`2026-12-07-silex-etape-6-bureau.md`](2026-12-07-silex-etape-6-bureau.md) — compositeur, protocole des fenêtres, boîte à outils, session, bureau, autorisations graphiques, pare-feu (interface), fichiers, terminal | on démarre sur le bureau | 0.37.0 – 0.45.0 |
+| 7 | [`2026-12-07-silex-etape-7-reseau-parefeu.md`](2026-12-07-silex-etape-7-reseau-parefeu.md) — `virtio-net`, pile `smoltcp`, prises par capacités, pare-feu, DNS, SSH | on se connecte en SSH depuis l'hôte | 0.46.0 – 0.53.0 |
 
 Le jalon N.M donne une version mineure qui suit la précédente sans trou
 (l'étape 1 finit à 0.8.0).
@@ -282,13 +291,13 @@ plusieurs Gio par processus, à vérifier au jalon 1.5.
 ## 8. Publication et règles permanentes
 
 - **Rien n'est poussé sur GitHub avant que le bureau fonctionne** (fin du
-  jalon 6.8). Jusque-là, chaque jalon et chaque commit donnent une
+  jalon 6.9, numéroté 6.8 avant le 2026-12-11). Jusque-là, chaque jalon et chaque commit donnent une
   **version locale** : version SemVer dans tous les manifestes, entrée du
   CHANGELOG, manuel à jour, et la **porte de qualité est locale** :
   `cargo xtask check` vert depuis la racine (formatage, clippy, tests
   hôte, Miri, scénarios QEMU). Pas de poussée, d'étiquette publiée, de
   version GitHub ni de mise à jour des sites vitrines comme obligation
-  d'un jalon avant ce point. Une fois le bureau fonctionnel (fin de 6.8,
+  d'un jalon avant ce point. Une fois le bureau fonctionnel (fin de 6.9,
   puis étape 7), les règles de publication de la conception d'ensemble
   (section 8) s'appliquent.
 - Noyau sans aucune dépendance tierce ; en espace utilisateur, crates

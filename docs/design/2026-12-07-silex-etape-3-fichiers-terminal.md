@@ -90,7 +90,10 @@ une forme texte que l'étape 6 habillera.
 
 ### Non-objectifs (pour cette étape)
 
-- Plusieurs utilisateurs, connexion, chiffrement du disque.
+- ~~Plusieurs utilisateurs, connexion, chiffrement du disque.~~ Retiré
+  le 2026-12-11 (« Il faut un system d'user et de connexion ») : jalons
+  3.8 (comptes et connexion en console) et 3.9 (chiffrement par
+  utilisateur), [`comptes-et-connexion.md`](comptes-et-connexion.md).
 - Tubes, redirections, scripts, variables d'environnement, contrôle des
   tâches au-delà d'un programme au premier plan.
 - Liens symboliques, liens physiques, attributs étendus, permissions
@@ -1329,7 +1332,13 @@ gardent leurs pages), N12 (étiquettes 64 bits). Nouveaux :
 Le jalon 3.N donne la version 0.(14+N).0 (l'étape 2 finit à 0.14.0).
 
 > **Amendé le 2026-12-11.** Le jalon IOMMU 2.5 de l'étape 2 est adopté :
-> le jalon 3.N donne **0.(15+N).0** (3.1 = 0.16.0). L'ordre de la fin est
+> le jalon 3.N donne **0.(15+N).0** (3.1 = 0.16.0). Deux jalons sont
+> ajoutés le même jour (exigences du propriétaire) : **3.8** comptes et
+> connexion en console (`accountd`, `sessiond`, séquence d'attention,
+> Argon2id, deux comptes) et **3.9** chiffrement authentifié par
+> utilisateur (Ardoise) ; l'étape finit à 0.24.0. L'arbre des fichiers
+> devient `users/<uid>/home` et `users/<uid>/appdata/<app>/` au lieu d'un
+> seul `user` et d'un seul `appdata/<id>` (sections 9.3 à 9.6). L'ordre de la fin est
 > changé : 3.5 console et `locale`, **3.6 `permd`, 3.7 interpréteur** et
 > `stage3` ; 3.1 complète `rt` et `silex-spawn` nés en 2.3. La table
 > ci-dessous garde le texte approuvé ; les plans proposés

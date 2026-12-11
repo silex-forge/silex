@@ -4,6 +4,8 @@
 >
 > Abréviations : « É3 » = [conception de l'étape 3](../../design/2026-12-07-silex-etape-3-fichiers-terminal.md) ; « CE » = [conception d'ensemble](../../design/2026-12-07-silex-os-design.md) ; « README » = [index des spécifications](../../design/README.md) ; « B2 » = [plans de l'étape 2](../etape-2/00-decoupage.md) ; « 00 » = [découpage](00-decoupage.md) ; « 01 » à « 05 » = [écarts](../../design/etape-3-ecarts.md), [questions](../../design/etape-3-questions.md), [menace](../../design/etape-3-modele-de-menace.md), [Ardoise](../../design/etape-3-ardoise.md), [rustty](../../design/etape-3-rustty.md) ; « A… » = exigences de Pyrite (dépôt Pyrite, `docs/exigences-amont.md`) ; « X…, D… » = Géode (`docs/design/conception.md`) ; « J » = Jaspe (`docs/architecture.md`).
 
+> **Amendé le 2026-12-11** ([exigences du 2026-12-11](../../design/exigences-2026-12-11.md)) : `rt::random` (`RDSEED`/`RDRAND` → ChaCha20 par processus ; à défaut, service `entropy`) est ajouté à ce jalon (violation V14 de P1) ; `logd` limite le débit par étiquette (64 lignes/s, 4 Kio/s par application, le reste compté et perdu ; V9). Le bloc de démarrage porte l'identité (utilisateur, application) fixée par le lanceur.
+
 **Objectif :** tout processus de Silex démarre par `silex-rt` avec un
 bloc de démarrage v1 (arguments, capacités nommées, espace de noms,
 dossier courant, environnement, graine, identité affichable, quotas) ;

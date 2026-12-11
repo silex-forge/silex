@@ -57,6 +57,9 @@ blocage). **Coût** : Géode devra écrire puis publier (déjà son patron,
 D8).
 
 ### Q5 — Qui crée `appdata/<id>` (I3)
+**Décidé le 2026-12-11** (exigences du 2026-12-11) : `permd`, à la
+première exécution, **par utilisateur** (`users/<uid>/appdata/<app>/`),
+et non Géode à l'installation.
 **Recommandé : `permd` seul**, `geoded` le lui demande. Une seule
 autorité sur les domaines d'`appdata`. **Coût** : deux autorités
 divergeraient sur les limites ; erreur de sécurité (quota contourné).

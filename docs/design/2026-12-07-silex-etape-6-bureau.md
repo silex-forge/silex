@@ -25,6 +25,23 @@ refait pas et ne fixe aucune valeur visuelle)
 > (https://github.com/silex-forge/geode). Les étapes 4 et 5 sont décrites
 > dans le dépôt Pyrite. Ce qu'ils attendent les uns des autres :
 > [`../exigences-entre-projets.md`](../exigences-entre-projets.md).
+>
+> **Amendé le 2026-12-11 (exigences du propriétaire, [`exigences-2026-12-11.md`](exigences-2026-12-11.md)).**
+> « Il faut un system d'user et de connexion » : l'écran de verrouillage,
+> la connexion et plusieurs utilisateurs ne sont plus des non-objectifs
+> (section 2) ; `session` devient une par utilisateur, enfant de
+> `sessiond` (section 4.3 : `desktop` est relancé par la `session` de son
+> utilisateur, non par `init`) ; un jalon **6.5** (connexion graphique,
+> verrouillage, bascule d'utilisateur, approbations d'administration en
+> interface) est inséré, les anciens 6.5 à 6.8 deviennent 6.6 à 6.9
+> (section 17). « Prévoir transparence flou et micro effets 3d pour
+> version future de jaspe » : les surfaces restent opaques en 1.0, mais la
+> transparence, le flou et les micro-effets 3D sont **prévus pour une
+> version future**, calculés par le **compositeur seul**, jamais dans la
+> couche système (invites, connexion), avec des réservations de protocole
+> dès 6.2 ([`effets-visuels.md`](effets-visuels.md)) ; le compositeur
+> devra pouvoir composer dans un tampon en mémoire vive quand un effet
+> est visible (section 5.1).
 
 Ce document s'appuie sur les six objets du noyau, sur les conventions de
 protocole de l'étape 2 (section 7) et sur le cœur des autorisations et des
@@ -84,7 +101,10 @@ sensible passe par une demande que seul le système peut dessiner.
 - Méthodes de saisie (IME : crochets réservés dans le protocole, 7.9),
   lecteur d'écran (pas de son ; l'arbre sémantique est prêt, 7.8),
   langue livrée de droite à gauche (le modèle la gère, 7.9), polices CJK.
-- Écran de verrouillage, connexion, plusieurs utilisateurs.
+- ~~Écran de verrouillage, connexion, plusieurs utilisateurs.~~ Retiré le
+  2026-12-11 : jalons 3.8 (console) et 6.5 (graphique).
+- Transparence, flou et micro-effets 3D **en 1.0** : prévus pour une
+  version future (réservations en 6.2), jamais un non-objectif définitif.
 - Corbeille, miniatures, recherche plein texte.
 - Pilotes micro et caméra (interfaces seulement, 9.5).
 
@@ -207,7 +227,7 @@ démarrage automatique à cette étape).
 | `virtio-input` | `devmgr` | quelques frappes perdues ; touches et boutons enfoncés relâchés |
 | `compositor` | `init` | l'image se fige < 300 ms, puis le bureau revient : chaque application (boîte à outils) se reconnecte seule et recrée ses fenêtres, replacées en cascade ; notification « L'affichage a redémarré » ; une invite ouverte est reposée par `permd`. Après 3 échecs en 30 s : console texte de secours (étape 3) |
 | `session` | `init` | les applications sont fermées (elles étaient ses enfants ; N8) ; notification « La session a redémarré, vos applications ont été fermées ». C'est pourquoi `session` est petite (< 2 000 lignes) et ne fait rien d'autre |
-| `desktop` | `init` | le panneau disparaît < 300 ms puis revient ; les fenêtres ne bougent pas |
+| `desktop` | `init` (amendé le 2026-12-11 : la `session` de son utilisateur) | le panneau disparaît < 300 ms puis revient ; les fenêtres ne bougent pas |
 | `permd` | `init` | rien, sauf une invite ouverte qui se ferme et se rouvre |
 | `fs` | `init` | rien (étiquettes sans état) ; une opération en cours peut échouer une fois |
 | une application | personne | sa fenêtre disparaît ; notification « « Nom » s'est arrêté » (ou « a atteint sa limite de mémoire ») avec l'action « Relancer » |
@@ -239,8 +259,10 @@ démarrage automatique à cette étape).
   nouveau). Le client dessine toujours dans le tampon non adopté ; la
   boîte à outils recopie d'abord les zones changées depuis l'avant-dernier
   rendu (âge du tampon = 2).
-- Toute surface est **opaque** (copie rapide) : la charte n'emploie ni
-  transparence ni coins arrondis. Les coins d'une fenêtre ou d'un menu
+- Toute surface est **opaque** en 1.0 (copie rapide) : la charte n'emploie ni
+  transparence ni coins arrondis. *Amendé le 2026-12-11* : opaque en 1.0
+  seulement ; les effets d'une version future sont calculés par le
+  compositeur seul ([`effets-visuels.md`](effets-visuels.md)). Les coins d'une fenêtre ou d'un menu
   sont taillés en pans à 45° par le compositeur (charte 4.2), sans alpha
   ni anticrénelage ; les pixels du client hors de cette forme ne sont pas
   montrés.
@@ -1028,7 +1050,7 @@ amenderait 1.3.
 | Composition directe dans le tampon du pilote, rythmée par `present` | aucune copie, aucun réveil au repos | pas de rythme régulier pour de futures animations |
 | Genre de tampon dans `attach`, composition derrière `Renderer`, rendu derrière la liste d'affichage | ajout du GPU sans toucher aux applications | — |
 | Décorations et invites dessinées par le compositeur, identité vérifiée en tête | titres et invites infalsifiables | le compositeur embarque le texte et quelques widgets |
-| Aucune surface translucide ; pans à 45° et strate opaque (charte) | rendu rapide, copie de lignes seulement | pas d'effets de verre |
+| Aucune surface translucide en 1.0 ; pans à 45° et strate opaque (charte) | rendu rapide, copie de lignes seulement | pas d'effets de verre en 1.0 ; prévus pour une version future, par le compositeur seul (amendé le 2026-12-11) |
 | IconPark trichrome, seules les icônes employées recopiées, rastérisé à la construction en 4 masques de poids (encre + 3 couleurs du schéma) | changement de schéma sans atlas ; teinte exacte ; dépôt léger | 5 tailles (charte 5.3) à 1× seulement à cette étape |
 | Thème par jetons, `theme_changed` à tous les clients | une seule source de valeurs ; changement sans redémarrage | chaque application redessine (fait par la boîte à outils) |
 | Une seule `session` qui crée toutes les fenêtres | identité et quotas toujours posés par un tiers de confiance | panne de la session = applications fermées |
@@ -1145,13 +1167,24 @@ consigné et expliqué dans le CHANGELOG, pas masqué.
 ## 17. Jalons
 
 Le jalon 6.N donne la version 0.(33+N).0 (l'étape 5, le compilateur sur Silex, finit à 0.33.0).
+
+> **Amendé le 2026-12-11.** Avec le jalon IOMMU 2.5 et les jalons 3.8 et
+> 3.9, l'étape 5 finit à 0.36.0 et le jalon 6.N donne **0.(36+N).0** ;
+> la table ci-dessous garde la formule approuvée, jalons décalés d'un rang à
+> partir de 6.5. Nouveau **6.5** (connexion graphique) : `greeter`,
+> verrouillage, bascule d'utilisateur, presse-papiers par session,
+> approbations d'administration en interface, Réglages › Comptes ;
+> scénarios `gui-login`, `gui-lock` (aucune frappe livrée pendant le
+> verrouillage), `gui-switch` (rien de la session inactive à la capture),
+> `admin-approve` ([`comptes-et-connexion.md`](comptes-et-connexion.md)
+> §17). 6.4 est amendé : `session` par utilisateur, enfant de `sessiond`.
 Le développement se fait sur Silex (7.11) ; la construction de référence
 de chaque jalon et ses scénarios QEMU tournent sur l'hôte, par la porte
-de qualité locale (`cargo xtask check`). Les jalons 6.1 à 6.8 sont des
+de qualité locale (`cargo xtask check`). Les jalons 6.1 à 6.9 (6.8 avant le 2026-12-11) sont des
 versions **locales** (commit et entrée du CHANGELOG) :
 rien n'est envoyé sur GitHub tant que le bureau ne fonctionne pas ; le
 premier envoi (avec intégration continue, étiquettes et versions
-publiées) suit la preuve de 6.8. Chaque jalon dit aussi « construit sur Silex » : `xtask build`
+publiées) suit la preuve de 6.9 (6.8 avant le 2026-12-11). Chaque jalon dit aussi « construit sur Silex » : `xtask build`
 lancé dans le terminal texte de Silex produit les mêmes binaires que
 l'hôte avec Cranelift (étape 5, preuve de reproductibilité).
 
@@ -1161,10 +1194,11 @@ l'hôte avec Cranelift (étape 5, preuve de reproductibilité).
 | 6.2 | 0.35.0 | Compositeur minimal : écran, entrées, surfaces, zones abîmées, couches, curseur, focus au clic ; `silex-proto-window` ; `jaspe-ui-window` | scénario `comp-basic` : deux clients ; clic injecté sur le second → il passe devant (sondes) ; frappes livrées au seul client focalisé |
 | 6.3 | 0.36.0 | Décorations, déplacement, redimensionnement, agrandir, fermer, raccourcis réservés, répétition des touches ; jetons, schémas de couleur, atlas IconPark, `theme_changed` ; tous les widgets de 7.5 ; application `gallery` | scénario `comp-decor` : somme de fenêtres décorées ; glisser la barre de titre déplace la fenêtre ; bouton fermer → `close_requested` ; scénario `ui-gallery` : somme pour chaque schéma, clair et sombre ; changement de schéma en cours d'exécution → même somme que le démarrage dans ce schéma ; tests de l'hôte : chaque icône IconPark recopiée se rastérise à chaque taille, la teinte par poids égale le rendu direct du SVG recoloré |
 | 6.4 | 0.37.0 | `session`, `desktop`, démarrage sur le bureau, pannes du tableau 4.3 | scénario `desktop` : `desktop: ready in <n> ms` (< 1 000) et `measure: memory <n> KiB` (< 65 536) ; sondes du panneau ; `Super`, nom, `Entrée` → `gallery` s'ouvre ; `Alt+Tab` ; scénario `comp-restart` : compositeur tué → fenêtres revenues, notification ; scénario `app-crash` |
-| 6.5 | 0.38.0 | Autorisations en interface : invites du compositeur, `picker`, indicateurs, Réglages (autorisations, quotas, stockage, réseau et pare-feu, langue et région), puces de capacité, repère personnel, `fwd` et `silex-proto-netpolicy`, `net-stub`, quotas réglables, bac à sable | scénario `perm-net` : `net-test` demande `connect tcp 443 internet` → invite (capture), « Refuser » → `net-test: denied` ; relance, « Tant que l'application est ouverte » → `net-test: echo ok` sur 443 ; port 80 → `net-test: port 80 refused` et `fwd: refused org.silex.nettest tcp 80` ; révocation dans Réglages → `net-test: revoked`, connexion fermée, fenêtre restée ; scénario `perm-cover` : `evil-test` tente de se placer et de focaliser pendant l'invite → l'invite reste au-dessus et focalisée, ses clics avant 500 ms ignorés ; scénario `perm-picker` ; scénario `sandbox-gui` : capacités = `config cache data resources fonts locale` + fenêtre + `permd`, aucun fichier de `user` sans sélecteur ; scénario `indicator` ; scénario `quota-gui` : `spin` à 20 %, latence du terminal p99 < 16 ms ; `hog` à 64 Mio → notification, les autres répondent |
-| 6.6 | 0.39.0 | Terminal graphique, presse-papiers | scénario `terminal` : `ls` tapé (lignes miroir sur la série en build de test) ; copier dans le terminal, coller dans `gallery` ; coller sans geste refusé |
-| 6.7 | 0.40.0 | Gestionnaire de fichiers, « Ouvrir avec » ; localisation de toutes les applications | scénario `files` : navigation, nouveau dossier, renommage (vérifié par `xtask disk ls` après arrêt), double-clic sur un texte → `viewer` l'affiche, avec ses seules capacités ; scénario `ui-locale` : démarrage en `en`, Réglages → `fr` → sans redémarrage, le panneau, Réglages et une invite passent en français (lignes `ui-tree:` attendues dans chaque langue) ; scénario `ui-pseudo-locale` : en `qps-ploc`, l'arbre sémantique ne montre aucun texte coupé sans signe de troncature ni aucun widget hors de sa fenêtre ; scénario `ui-rtl` : `gallery` en pseudo-langue de droite à gauche → mise en page miroir (sondes) |
-| 6.8 | 0.41.0 | Robustesse et cibles : pannes injectées de chaque composant, mesures finales, manuel | scénario `stage6` : démarrage sur le bureau, gestionnaire de fichiers et terminal ouverts, pannes successives (pilote d'écran, compositeur, bureau, application), retour à un écran de même somme ; mesures de 16 consignées |
+| 6.5 | 0.38.0 (inséré le 2026-12-11) | Connexion graphique : `greeter`, verrouillage, bascule d'utilisateur, presse-papiers par session, approbations d'administration, Réglages › Comptes | scénarios `gui-login`, `gui-lock`, `gui-switch`, `admin-approve` |
+| 6.6 | 0.39.0 | Autorisations en interface : invites du compositeur, `picker`, indicateurs, Réglages (autorisations, quotas, stockage, réseau et pare-feu, langue et région), puces de capacité, repère personnel, `fwd` et `silex-proto-netpolicy`, `net-stub`, quotas réglables, bac à sable | scénario `perm-net` : `net-test` demande `connect tcp 443 internet` → invite (capture), « Refuser » → `net-test: denied` ; relance, « Tant que l'application est ouverte » → `net-test: echo ok` sur 443 ; port 80 → `net-test: port 80 refused` et `fwd: refused org.silex.nettest tcp 80` ; révocation dans Réglages → `net-test: revoked`, connexion fermée, fenêtre restée ; scénario `perm-cover` : `evil-test` tente de se placer et de focaliser pendant l'invite → l'invite reste au-dessus et focalisée, ses clics avant 500 ms ignorés ; scénario `perm-picker` ; scénario `sandbox-gui` : capacités = `config cache data resources fonts locale` + fenêtre + `permd`, aucun fichier de `user` sans sélecteur ; scénario `indicator` ; scénario `quota-gui` : `spin` à 20 %, latence du terminal p99 < 16 ms ; `hog` à 64 Mio → notification, les autres répondent |
+| 6.7 | 0.40.0 | Terminal graphique, presse-papiers | scénario `terminal` : `ls` tapé (lignes miroir sur la série en build de test) ; copier dans le terminal, coller dans `gallery` ; coller sans geste refusé |
+| 6.8 | 0.41.0 | Gestionnaire de fichiers, « Ouvrir avec » ; localisation de toutes les applications | scénario `files` : navigation, nouveau dossier, renommage (vérifié par `xtask disk ls` après arrêt), double-clic sur un texte → `viewer` l'affiche, avec ses seules capacités ; scénario `ui-locale` : démarrage en `en`, Réglages → `fr` → sans redémarrage, le panneau, Réglages et une invite passent en français (lignes `ui-tree:` attendues dans chaque langue) ; scénario `ui-pseudo-locale` : en `qps-ploc`, l'arbre sémantique ne montre aucun texte coupé sans signe de troncature ni aucun widget hors de sa fenêtre ; scénario `ui-rtl` : `gallery` en pseudo-langue de droite à gauche → mise en page miroir (sondes) |
+| 6.9 | 0.42.0 | Robustesse et cibles : pannes injectées de chaque composant, mesures finales, manuel | scénario `stage6` : démarrage sur le bureau, gestionnaire de fichiers et terminal ouverts, pannes successives (pilote d'écran, compositeur, bureau, application), retour à un écran de même somme ; mesures de 16 consignées |
 
 À la fin de l'étape : on démarre sur le bureau.
 

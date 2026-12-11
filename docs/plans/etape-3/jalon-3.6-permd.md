@@ -4,6 +4,8 @@
 >
 > Abréviations : « É3 » = [conception de l'étape 3](../../design/2026-12-07-silex-etape-3-fichiers-terminal.md) ; « CE » = [conception d'ensemble](../../design/2026-12-07-silex-os-design.md) ; « README » = [index des spécifications](../../design/README.md) ; « B2 » = [plans de l'étape 2](../etape-2/00-decoupage.md) ; « 00 » = [découpage](00-decoupage.md) ; « 01 » à « 05 » = [écarts](../../design/etape-3-ecarts.md), [questions](../../design/etape-3-questions.md), [menace](../../design/etape-3-modele-de-menace.md), [Ardoise](../../design/etape-3-ardoise.md), [rustty](../../design/etape-3-rustty.md) ; « A… » = exigences de Pyrite (dépôt Pyrite, `docs/exigences-amont.md`) ; « X…, D… » = Géode (`docs/design/conception.md`) ; « J » = Jaspe (`docs/architecture.md`).
 
+> **Amendé le 2026-12-11** ([exigences du 2026-12-11](../../design/exigences-2026-12-11.md)) : Identité d'un processus = **(utilisateur, application)** (décidé le 2026-12-11) : l'étiquette de lanceur porte le numéro d'utilisateur, fixé par `sessiond` ; les décisions sont mémorisées par utilisateur ; **`permd` crée les domaines de quota à la première exécution, par utilisateur** (et non Géode à l'installation), sous `users/<uid>/appdata/<app>/` ; méthode `approve` pour les actions d'administration (pas de super-utilisateur : l'administrateur approuve chaque action après une nouvelle authentification).
+
 **Objectif :** le courtier `permd` calcule l'identité de tout programme
 lancé (jamais déclarée), lui crée ses dossiers `config`, `cache`, `data`
 avec leurs domaines de quota, rend au lanceur **l'image exacte qu'il a

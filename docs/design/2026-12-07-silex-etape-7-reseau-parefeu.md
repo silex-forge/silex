@@ -272,7 +272,7 @@ L'étape 6 (bureau) finit à 0.41.0 ; le jalon 7.N donne 0.(41+N).0.
 | 7.5 | 0.46.0 | Invites et Réglages sur la vraie pile, débit et taux | scénario `fw-gui` : invite « … veut se connecter à internet, TCP, port 443 », accord, connexion ; Réglages montre la connexion récente ; scénario `fw-rate` : application limitée à 256 Kio/s mesurée entre 230 et 280 Kio/s, une autre non ralentie ; scénario `fw-quota` : une application à quota de débit de 256 Kio/s qui envoie par deux autorisations reste entre 230 et 280 Kio/s au total |
 | 7.6 | 0.47.0 | IPv6 (lien local, SLAAC — prise en charge par `smoltcp` à vérifier) avec les mêmes politiques | scénario `net-ipv6` : écho sur IPv6 ; une politique `local` couvre le lien local |
 | 7.7 | 0.48.0 | Client SSH (crates de cryptographie auditées, licence permissive, listées dans `docs/dependencies.md`, choisies par sa conception détaillée) | scénario `ssh-client` : connexion à un serveur SSH de test sur l'hôte, commande exécutée |
-| 7.8 | 0.49.0 | Serveur SSH (service système, `listen tcp 22 local`, session `term`) | scénario `ssh-server` : `ssh` depuis l'hôte, `ls` dans le shell de Silex |
+| 7.8 | 0.49.0 | Serveur SSH (service système, `listen tcp 22 local`, session `term`). *Amendé le 2026-12-11 (P1, violation V18)* : `sshd` n'a que le réseau et `term` ; il ne crée pas lui-même la session : `accountd` vérifie la clé, `sessiond` crée la session (scénario de plus `ssh-locked-home`) | scénario `ssh-server` : `ssh` depuis l'hôte, `ls` dans le shell de Silex |
 
 À la fin de l'étape : on se connecte en SSH depuis l'hôte, et chaque
 octet réseau est passé par une capacité.

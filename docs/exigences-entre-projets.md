@@ -94,7 +94,7 @@ un jalon clos ou une tâche faite ; le reste est « à faire ».
 | A12 | Quotas d'objets dimensionnés pour ≈ 200 fils et ≈ 50 processus par session | Pyrite | 3.6 (`permd`, quotas) | 5.4 |
 | J | `rt::pool` (réserve de fils), `permd` (ressources `screen-capture`, `clipboard-read`), `silex-l10n` | Jaspe | étape 3 | widgets, compositeur |
 | X5 | `session` obtient le binaire d'une application par `geode-store` | Géode | 6.4 | G.9 |
-| X10, X11 | Invite d'installation et de mise à jour dans la zone système ; page Applications des Réglages | Géode | 6.5 | G.9 |
+| X10, X11 | Invite d'installation et de mise à jour dans la zone système ; page Applications des Réglages | Géode | 6.6 (6.5 avant le 2026-12-11) | G.9 |
 | J | Compositeur, `session`, `desktop`, `picker`, protocoles `silex-proto-window`, `-notify`, `-netpolicy`, `-perm` | Jaspe (`jaspe-ui-window`) | étape 6 | applications |
 | X12 | Capacité `connect tcp 443 hosts(<dépôt>)`, débit, client HTTP/1.1 minimal ; TLS hors de l'étape 7 | Géode | 7.3 à 7.5 | G.10 |
 | A7 | Piles de 8 Mio et 2 Mio par fil, aucune réservation de 256 Mio (conception de l'étape 5 à corriger) | Pyrite | 5.1 (dans Pyrite) | 5.1 |
@@ -118,6 +118,24 @@ un jalon clos ou une tâche faite ; le reste est « à faire ».
 Rien des autres projets ne dépend encore de Géode avant l'étape 6 : l'interpréteur
 (3.7) et la session (6.4) obtiendront les binaires des applications
 installées par `geode-store` (X5).
+
+## 7. Exigences nées le 2026-12-11 (comptes, P1, Galet, effets)
+
+Source : [`design/exigences-2026-12-11.md`](design/exigences-2026-12-11.md) ;
+détail dans ses documents. Toutes à faire.
+
+| N° | Exigence | Qui demande → à qui | Jalon |
+|---|---|---|---|
+| N20 | Objet noyau `IoPort` (plage de ports par la carte d'E/S du TSS), donné par `init` au seul service `power` (P1, V10) | Silex → Basalte | avant l'arrêt ordonné (étape 3) |
+| V2 | `init` abandonne ce qu'il a donné (tampon GOP, tables ACPI, image de démarrage) ; série réduite en construction livrée (V19) | Silex → Basalte | 1.7, 1.8 |
+| AR-v2 | Format v2 : chiffrement authentifié par utilisateur réservé (bit de fonctionnalité, drapeau par objet, nonce de 16 octets, identité de domaine utilisateur ‖ application, clés dérivées jamais écrites, une étiquette de 16 octets par étendue) ; un lecteur v1 refuse | Silex → Ardoise | avant 3.4 (réservation), 3.9 (chiffrement) |
+| GÉ-5.2 | Les domaines d'`appdata` sont créés par `permd` à la première exécution, par utilisateur, et non par `geoded` à l'installation ; installer pour soi ou pour tous (approbation) | Silex → Géode | G.7 |
+| GÉ-D16 | Signatures Ed25519 seules derrière une interface hybride tant qu'aucune implantation Rust de SLH-DSA n'est auditée (au 2026-12-11 : aucune) ; cible SLH-DSA-SHA2-128s ; écart provisoire assumé, à refermer — vaut aussi pour `sysupdate` et la vérification par Galet | décision du propriétaire, Géode → Silex, Galet | G.3 ; démarrage vérifié |
+| GÉ-X14 | Démarrage vérifié et mesuré avant tout scellement TPM (I11) | Silex → Géode, Galet | « démarrage vérifié » |
+| J-G1 à J-G8 | Crates de démarrage de Jaspe pour `x86_64-unknown-uefi` (`jaspe-display`, `jaspe-atlas`, `jaspe-atlas-build`, palette en constantes, `Canvas` sur tampon fourni, discipline de version, taille rapportée, ni `unsafe` ni flottant) — [`design/galet-sur-jaspe.md`](design/galet-sur-jaspe.md) §8 | Galet → Jaspe | Galet 0.2 |
+| J-V1 | Charte : « définitivement » retiré (§2, §13.2, §14), effets rangés dans une révision future ; architecture §3.3 alignée | Silex → Jaspe | révision 2 de la charte |
+| G-0.2 | Menu de Galet sur Jaspe, plafond de 256 Kio vérifié à la construction, aucune entrée de plus, repli en texte | Silex → Galet | Galet 0.2 |
+| A-V11 | Serveur de macros procédurales dans un processus à part (deux `Memory`, ni fichier ni réseau, quota) | Silex → Pyrite | étape 5 |
 
 ## Incohérences relevées en rassemblant ces sources
 

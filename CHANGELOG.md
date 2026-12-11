@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.9.0 — 2026-12-11 · « Les quatre exigences du 2026-12-11 »
+
+- **Documents versés** dans `docs/design/` (relus, chemins de machine
+  retirés, abréviations reliées) : synthèse et décisions
+  (`exigences-2026-12-11.md`), comptes et connexion
+  (`comptes-et-connexion.md`), audit « tout en espace utilisateur »
+  (`tout-en-espace-utilisateur.md`), Galet sur Jaspe
+  (`galet-sur-jaspe.md`), effets visuels (`effets-visuels.md`). Les
+  exigences du propriétaire y sont citées mot pour mot.
+- **Décidé le 2026-12-11** : comptes et sessions dans Silex (`accountd`,
+  `sessiond`, nom « Cornaline » réservé) ; `Ctrl+Alt+Suppr` exigée avant
+  toute saisie de mot de passe, réglable par l'administrateur ; 15
+  caractères au moins, 8 avec TPM ou clé matérielle ; pas de
+  super-utilisateur (l'administrateur approuve chaque action après une
+  nouvelle authentification) ; identité d'un processus = (utilisateur,
+  application), domaines de quota créés par `permd` à la première
+  exécution par utilisateur ; Galet sur Jaspe sous un plafond de 256 Kio,
+  variante la plus complète qui y tient ; « définitivement » retiré de la
+  charte, effets prévus pour une version future, calculés par le
+  compositeur seul ; signatures Ed25519 seules chez Géode derrière une
+  interface hybride (écart provisoire, cible SLH-DSA-SHA2-128s) ; format
+  v2 d'Ardoise réservant le chiffrement authentifié par utilisateur.
+- **Principe P1** dans la conception d'ensemble (§2) : « tout hors
+  Basalte est confiné en espace utilisateur », avec la liste fermée de ce
+  que Basalte garde (P1.1 à P1.13), l'exception bornée de Galet et les
+  violations à corriger avec leur jalon (DMA sans IOMMU, console à
+  scinder en `console` et `vt`, macros procédurales, `sshd`, `power` et
+  `IoPort`, `sysupdate`, entropie sans `RDRAND`, `init` qui garde tout).
+- **Jalons nouveaux** 3.8 (connexion en console), 3.9 (chiffrement par
+  utilisateur), 6.5 (connexion graphique ; anciens 6.5 à 6.8 → 6.6 à
+  6.9) ; versions renumérotées dans la conception d'ensemble §5, l'index,
+  É3 §19 et É6 §17 (étape 3 : 0.16.0 – 0.24.0 … étape 7 : 0.46.0 –
+  0.53.0).
+- **Conséquences portées** : non-objectifs d'É3 et d'É6 qui
+  contredisaient l'exigence 4 retirés ; É6 : opaque en 1.0 seulement,
+  `desktop` relancé par la session, tampon de composition ; É7 7.8 :
+  `sshd` ne crée pas la session ; É2 : anti-objectif des ports précisé ;
+  CE 4.5 (`init` abandonne ce qu'il a donné), 4.6 (IOMMU), Secure Boot
+  (démarrage vérifié préalable au scellement TPM), §8 (comptes) ; plans
+  3.1, 3.4, 3.5, 3.6 et 3.7 amendés ; question Q5 de l'étape 3 tranchée.
+- **Incohérences I1 à I12** de la synthèse : chacune a sa suite écrite ;
+  celles d'un dépôt frère (charte de Jaspe, Géode 5.2 et X14, Ardoise
+  5.11) sont inscrites dans `docs/exigences-entre-projets.md`, nouvelle
+  section 7.
+- README, `docs/README.md`, index des spécifications et manuel à 0.9.0.
+
 ## 0.8.0 — 2026-12-11 · « L'étape 3 en jalons »
 
 - **Plans proposés de l'étape 3** versés dans `docs/plans/etape-3/` :

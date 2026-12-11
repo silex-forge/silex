@@ -58,6 +58,9 @@ Le système s'appelle **Silex**.
   SSH).
 - Aucune autorité ambiante : un processus ne peut agir que sur les objets dont
   il détient une capacité. Pas de root, pas d'espace de noms global.
+  Amendé le 2026-12-11 : pas de super-utilisateur non plus quand il y a
+  des comptes — l'administrateur approuve chaque action, après une
+  nouvelle authentification ([`comptes-et-connexion.md`](comptes-et-connexion.md)).
 - Un service qui plante est relancé sans faire tomber le système.
 - **Autorisations explicites** : une application démarre sans autorité ;
   le micro, la caméra, le réseau, les fichiers hors de ses dossiers et
@@ -99,6 +102,76 @@ Meltdown, toutes les autres protections actives (`ipc-bench`, jalon 1.6,
 décisions 35 et 47 de 6.3 et 4.6) ; le chiffre du mode isolé est consigné
 sans cible. La taille du noyau est projetée jalon par jalon en 6.3.
 Chaque document d'étape ajoute ses propres cibles.
+
+### Principes numérotés
+
+> **Ajouté le 2026-12-11** (exigences du propriétaire,
+> [`exigences-2026-12-11.md`](exigences-2026-12-11.md)). C'est le premier
+> principe que la conception numérote ; la numérotation (« P1 ») est
+> tranchée au versement, pour que plans et revues puissent le citer.
+
+**P1 — Tout ce qui n'est pas dans Basalte est exécuté et confiné en
+espace utilisateur** (décidé le 2026-12-11). Exigence du propriétaire,
+mot pour mot : « Tout ce qui n'est pas dans basalte est exécuté et
+sandboxé en userspace. » La lettre était déjà tenue (pilotes, fichiers,
+réseau, fenêtrage sont des processus) ; P1 en fixe l'esprit. Chaque
+composant hors du noyau : (1) s'exécute en anneau 3 ; (2) ne reçoit que
+des capacités nommées dans un manifeste, chacune justifiée ; (3) a un
+quota (mémoire, part et cœurs, disque s'il écrit) ; (4) a un rayon de
+compromission borné et écrit ; (5) a quelqu'un qui le relance, et l'on
+sait ce que voit l'utilisateur. L'audit qui l'applique à chaque
+composant : [`tout-en-espace-utilisateur.md`](tout-en-espace-utilisateur.md).
+
+*Ce que Basalte garde — liste fermée* (P1.1 à P1.13, numérotés K1 à K13
+dans l'audit) ; tout le reste est hors du noyau :
+
+| N° | Fonction | Pourquoi dans le noyau |
+|---|---|---|
+| P1.1 | Trames physiques, tables de pages, espaces d'adressage, scellement des mémoires exécutables | c'est l'isolation |
+| P1.2 | Fils, ordonnanceur, budgets (N13), affinité (N14), changement de contexte (état étendu) | aucun autre code ne peut préempter |
+| P1.3 | Messages (`Endpoint`), `Notification`, chemin rapide | sur le chemin de chaque appel |
+| P1.4 | Tables de capacités, droits décroissants, étiquettes, révocation | c'est l'autorité |
+| P1.5 | Exceptions, interruptions (APIC, MSI-X par `Interrupt`), livraison sur `Notification` | seul l'anneau 0 reçoit les vecteurs |
+| P1.6 | IOMMU : domaines DMA par fonction, remappage des interruptions (jalon 2.5) | une IOMMU programmée en anneau 3 donnerait toute la mémoire à ce processus |
+| P1.7 | Minuterie, `clock_now` (TSC calibré, décalage UTC) | échéances du noyau |
+| P1.8 | Protections du processeur (NX, SMEP, SMAP, UMIP, KPTI, IBRS/IBPB, `verw`, RSB) | elles portent sur l'entrée et la sortie du noyau |
+| P1.9 | Démarrage des cœurs et le seul lecteur ACPI qu'il exige (MADT ; DMAR pour P1.6) | nécessaire avant tout processus |
+| P1.10 | Validation des pointeurs venus de l'espace utilisateur | frontière |
+| P1.11 | Chargement d'`init` (ELF minimal) et placement aléatoire de son espace | personne d'autre au démarrage |
+| P1.12 | Objet **`IoPort`** (proposé, N20) : permettre une plage de ports par la carte d'E/S du TSS, sans toucher aucun périphérique | seul l'anneau 0 écrit le TSS |
+| P1.13 | Journal série minimal (panique, lignes d'état) | dernier recours |
+
+Hors du noyau, sans exception : tout pilote (clavier, écran, série en
+usage normal compris), PCI, AML et gestion d'énergie, systèmes de
+fichiers, générateur d'aléa au-delà du placement d'`init`, réseau,
+cryptographie, texte et polices, politique, comptes, journal du système,
+appels aux services d'exécution d'UEFI.
+
+*L'exception bornée de Galet.* Galet s'exécute avant le noyau, en
+anneau 0, avec les services de démarrage d'UEFI : il ne peut pas être
+confiné. Il est **borné** : binaire de 256 Kio au plus, interface de
+Jaspe comprise ; aucune entrée de plus que le menu texte (rien lu sur le
+disque hors `kernel.elf` et `boot.img`, lecteurs purs fuzzés) ; plus tard,
+vérification de la signature de `kernel.elf` et `boot.img` avant toute
+analyse, et mesure en PCR 4 ; rien de Galet ne reste après le saut.
+Tant que la signature et la mesure manquent, le risque *evil maid* est
+affiché.
+
+*Violations relevées par l'audit, inscrites comme travail à faire* :
+
+| N° (audit) | Violation | Correction | Jalon | État |
+|---|---|---|---|---|
+| V1 | DMA sans IOMMU : un pilote `virtio` peut écrire toute la mémoire | jalon IOMMU (VT-d) ; sans unité, limite affichée | 2.5 (adopté le 2026-12-11) | à faire |
+| V4 | La console de l'étape 3 mêle l'analyseur VT hostile et le chemin de confiance (invites, connexion) | scinder en `console` (écran, clavier, ligne système, invites, connexion) et `vt` (confiné, `rustty-vt-core`, grille copiée puis validée par la console) | 3.5, avant 3.8 | à faire (plan 3.5 à amender) |
+| V11 | Macros procédurales chargées dans le processus du compilateur (`rt::dl`) | serveur de macros dans un processus à part, par crate, sans fichier ni réseau | Pyrite, étape 5 | à faire (exigence vers Pyrite) |
+| V18 | `sshd` créerait lui-même la session de l'utilisateur | `sshd` n'a que le réseau et `term` ; la session est créée par `sessiond` après `accountd` | 7.8 | à faire |
+| V10 | Aucune conception de l'alimentation ; arrêter un PC demande un port d'E/S | service `power` confiné (paquet `\_S5` seul, lecteur borné) ; objet noyau `IoPort` (P1.12, N20) donné à `power` seul ; arrêt ordonné | Basalte (N20) ; Silex étape 3 | à faire |
+| V15 | Personne ne met à jour la partition EFI ; rien ne vérifie ce qu'on y met | service `sysupdate` confiné, images A/B, signature vérifiée par `sysupdate` et par Galet | après l'étape 7 | à faire |
+| V14 | Sans `RDRAND`, aucune source d'aléa sûre | `rt::random` (`RDSEED`/`RDRAND` → ChaCha20) ; à défaut service `entropy` (`virtio-rng`, puis TPM) ; `accountd` refuse de créer une clé sans source | 3.1, 3.8 | à faire |
+| V2 | `init` détient toutes les capacités de départ pour toujours | `init` abandonne ce qu'il a donné une fois pour toutes (tampon GOP, tables ACPI, image de démarrage) ; < 1 500 lignes ; aucune donnée hostile lue après le démarrage | Basalte 1.7, puis Silex 3.1 | à faire |
+
+Les zones grises acceptées (V3, V5 à V9, V13, V16, V17, V19) et leurs
+parades sont dans l'audit.
 
 ### Non-objectifs (pour l'instant)
 
@@ -593,7 +666,9 @@ réservé ; la version 1 désigne cette disposition.
 
 - **`init`** reçoit du noyau toutes les capacités de départ (mémoire des
   périphériques, arène DMA, tables ACPI, interruptions, image disque de
-  démarrage). Il lit un
+  démarrage). *Amendé le 2026-12-11 (P1, violation V2)* : il abandonne
+  ce qu'il a donné une fois pour toutes et ne garde que ce qui sert à
+  relancer. Il lit un
   **manifeste** qui déclare, pour chaque service, son binaire et la liste
   exacte de capacités qu'il reçoit. Il surveille les services et les relance.
 - **Binaires** : ELF 64 bits, statiques, à position indépendante. Pas
@@ -618,8 +693,10 @@ réservé ; la version 1 désigne cette disposition.
 - **Services du système** (noms définis par les documents d'étape) :
   `init` (manifeste, supervision), `devmgr` (bus PCI, registre, lancement
   des pilotes, MSI-X), un pilote par processus, `fs` (service de fichiers,
-  silexfs), `permd` (identité des applications, courtier d'autorisations,
-  quotas), `locale` (langue, formats régionaux, fuseau, disposition du
+  Ardoise), `permd` (identité des applications, courtier d'autorisations,
+  quotas), `accountd` et `sessiond` (comptes, connexion, sessions par
+  utilisateur ; décidé le 2026-12-11), `power` et `sysupdate` (proposés,
+  P1), `locale` (langue, formats régionaux, fuseau, disposition du
   clavier), `fwd` (pare-feu), le compositeur et `session` (étape 6),
   `netsvc` (pile réseau) et `dnsd` (étape 7).
 
@@ -785,7 +862,9 @@ numérotation est commune à tous les tableaux de ce type dans ce document.
 | 47 | 1 µs « sur la machine de référence » : laquelle, avec quelles protections ? | cible jugée sur un processeur immunisé contre Meltdown, toutes les autres protections actives ; chiffre du mode isolé consigné sans cible ; non jugée sous IBPB à chaque entrée | la cible peut ne jamais être jugée si la machine de développement est un Intel concerné par Meltdown |
 - **Limite connue** : sans IOMMU, un pilote qui programme un périphérique
   capable d'écrire en mémoire (DMA) peut contourner l'isolation. L'IOMMU est
-  prévue avec le support du matériel réel. D'ici là, les pilotes virtio sont
+  prévue avec le support du matériel réel. *Amendé le 2026-12-11* : le
+  jalon IOMMU 2.5 (VT-d sous QEMU) est adopté ; c'est la violation V1 de
+  P1, à fermer à ce jalon. D'ici là, les pilotes virtio sont
   considérés comme de confiance pour ce point précis, et c'est documenté.
   L'arène DMA unique (N2) en borne la portée pour le cas ordinaire, sans
   rien garantir contre un pilote compromis.
@@ -913,15 +992,18 @@ noyau). Un plan par jalon les précise au moment où on les aborde.
 |---|---|---|---|
 | 1 | Noyau | deux processus isolés qui s'échangent des messages | 0.1.0 – 0.8.0 |
 | 2 | Bus PCI + pilotes virtio (disque, écran, entrées) | une image à l'écran, clavier et tablette lus, disque lu et écrit | 0.9.0 – 0.15.0 |
-| 3 | Système de fichiers, terminal ; autorisations et quotas (forme texte), localisation | un shell qui lit et écrit des fichiers, en français ou en anglais | 0.16.0 – 0.22.0 |
-| 4 | Bibliothèque standard Rust sur Silex | un programme Rust ordinaire tourne sur Silex | 0.23.0 – 0.27.0 |
-| 5 | Compilateur Rust sur Silex | **Silex construit Silex** | 0.28.0 – 0.34.0 |
-| 6 | Compositeur, bureau, gestionnaire de fichiers, autorisations graphiques — développés sur Silex | on démarre sur le bureau | 0.35.0 – 0.42.0 |
-| 7 | Pile réseau, pare-feu, DNS, SSH (client et serveur) | on se connecte en SSH depuis l'hôte | 0.43.0 – 0.50.0 |
+| 3 | Système de fichiers, terminal ; autorisations et quotas (forme texte), localisation ; comptes et connexion en console (3.8), chiffrement par utilisateur (3.9) | un shell qui lit et écrit des fichiers, en français ou en anglais, après connexion | 0.16.0 – 0.24.0 |
+| 4 | Bibliothèque standard Rust sur Silex | un programme Rust ordinaire tourne sur Silex | 0.25.0 – 0.29.0 |
+| 5 | Compilateur Rust sur Silex | **Silex construit Silex** | 0.30.0 – 0.36.0 |
+| 6 | Compositeur, bureau, gestionnaire de fichiers, autorisations graphiques, connexion graphique (6.5) — développés sur Silex | on démarre sur le bureau | 0.37.0 – 0.45.0 |
+| 7 | Pile réseau, pare-feu, DNS, SSH (client et serveur) | on se connecte en SSH depuis l'hôte | 0.46.0 – 0.53.0 |
 
 Le jalon N.M donne une version mineure qui suit la précédente sans trou.
 Amendé le 2026-12-11 : le jalon IOMMU 2.5 est adopté, l'étape 2 compte
-sept jalons et les étapes suivantes sont décalées d'une mineure. Depuis
+sept jalons et les étapes suivantes sont décalées d'une mineure.
+Amendé le même jour (exigences du 2026-12-11) : jalons nouveaux 3.8
+(connexion en console), 3.9 (chiffrement par utilisateur) et 6.5
+(connexion graphique ; les anciens 6.5 à 6.8 deviennent 6.6 à 6.9). Depuis
 le découpage, chaque projet a sa propre version : ces plages sont celles
 du système assemblé, et les jalons sont le repère entre projets.
 Chaque étape a son document (`2026-12-07-silex-etape-<N>-<sujet>.md`,
@@ -1161,7 +1243,13 @@ client avant 1.6.
     depuis le menu de démarrage du micrologiciel lui-même.
   - Limites : validé sous QEMU seulement tant que le matériel réel est hors
     périmètre ; le chargeur n'est pas signé, donc il ne démarre pas sur une
-    machine où Secure Boot est activé. Un firmware en pagination à 5 niveaux
+    machine où Secure Boot est activé. *Amendé le 2026-12-11 (incohérence
+    I11 des exigences du 2026-12-11)* : le démarrage vérifié et mesuré
+    (signature de `kernel.elf` et `boot.img` vérifiée par Galet, mesure en
+    PCR 4) n'est plus seulement « plus tard » : il est le préalable de tout
+    scellement d'une clé au TPM par `accountd` ; tant qu'il manque, le
+    risque *evil maid* sur le mot de passe est affiché (P1, exception de
+    Galet). Un firmware en pagination à 5 niveaux
     (`CR4.LA57`) est refusé (`unsupported paging mode`) ; les scénarios QEMU
     n'offrent jamais LA57 au processeur virtuel (`la57=off`, avec KVM comme
     avec TCG). L'OVMF installé reste en pagination à 4 niveaux même quand
@@ -2895,7 +2983,7 @@ garantie ou supprime un coût — jamais pour la forme (KISS, YAGNI) :
   légèreté, qualité, stabilité, beauté ; quand deux s'opposent, la
   première l'emporte et la décision le dit.
 - **Dépôt** : public sur GitHub, mais **rien n'y est poussé avant que le
-  bureau fonctionne** (fin du jalon 6.8) : seule la version 0.1.0 y est
+  bureau fonctionne** (fin du jalon 6.9, numéroté 6.8 avant le 2026-12-11) : seule la version 0.1.0 y est
   publiée, toutes les suivantes sont locales. Jusque-là, chaque commit et
   chaque jalon donnent une **version locale** (SemVer dans tous les
   manifestes, CHANGELOG, manuel à jour), et la porte de qualité est
@@ -2907,6 +2995,12 @@ garantie ou supprime un coût — jamais pour la forme (KISS, YAGNI) :
   fonctionnel, les règles de publication (CI verte avant l'étiquette,
   version GitHub avec les notes du CHANGELOG et les archives de
   construction) s'appliquent à chaque version.
+- **Comptes et sessions** (décidé le 2026-12-11) : dans Silex, services
+  `accountd` et `sessiond` ; le nom de pierre « Cornaline » est réservé si
+  le sujet grossit (TPM, clés matérielles, annuaire). Pas de
+  super-utilisateur : l'administrateur approuve chaque action après une
+  nouvelle authentification. Identité d'un processus = (utilisateur,
+  application). Détail : [`comptes-et-connexion.md`](comptes-et-connexion.md).
 - **Licences tierces** : permissives seulement, listées et auditées
   (4.7) ; noyau sans dépendance tierce.
 - **Localisation** : français, langue de référence ; anglais livré

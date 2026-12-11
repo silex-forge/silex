@@ -39,6 +39,7 @@ https://github.com/yrbane/rustty. Site : https://silex-forge.github.io/.
 | Chemin | Ce que c'est |
 |---|---|
 | [`design/`](design/) | Conception d'ensemble, décisions transversales, étapes 2, 3, 6 et 7 ; renvois pour les étapes 4 et 5. |
+| [`design/exigences-2026-12-11.md`](design/exigences-2026-12-11.md) | Les quatre exigences du 2026-12-11 (Galet sur Jaspe, effets visuels, tout hors Basalte confiné, comptes et connexion) : décisions, et leurs documents de détail. |
 | [`exigences-entre-projets.md`](exigences-entre-projets.md) | Ce que chaque projet attend des autres, et le jalon où chaque exigence doit exister. |
 | [`plans/etape-2/`](plans/etape-2/00-decoupage.md) | Plans proposés des jalons de l'étape 2 (2.1 à 2.7, dont le jalon IOMMU 2.5, adopté le 2026-12-11). |
 | [`plans/etape-3/`](plans/etape-3/00-decoupage.md) | Plans proposés des jalons de l'étape 3 (3.1 à 3.7 : `rt` et lanceur, GPT et `blocksvc`, Ardoise en lecture puis en écriture, console, `permd`, interpréteur). |

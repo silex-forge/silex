@@ -96,7 +96,11 @@ rien changer aux protocoles.
 - Un pilote dans le noyau, ou du code propre à un périphérique dans le
   noyau.
 - Ports d'entrée-sortie (`in`/`out`), transport virtio hérité, IOAPIC,
-  INTx, PS/2, VGA texte.
+  INTx, PS/2, VGA texte. *Précisé le 2026-12-11 (incohérence I7 des
+  exigences du 2026-12-11)* : l'anti-objectif vaut pour les **pilotes** ;
+  l'arrêt de la machine (ACPI `PM1a_CNT`) demande un port, donné par un
+  objet noyau `IoPort` (proposé, N20) au seul service `power`, hors de
+  cette étape (P1 de la conception d'ensemble, violation V10).
 - Un pilote qui reçoit l'ECAM entier, la racine de la mémoire des
   périphériques ou la racine des interruptions.
 - Un protocole défini deux fois (une fois côté client, une fois côté
