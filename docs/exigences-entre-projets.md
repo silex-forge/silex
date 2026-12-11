@@ -29,7 +29,8 @@ encore dans le code.
 | **J-G** | Ce que Galet attend de Jaspe, [`design/galet-sur-jaspe.md`](design/galet-sur-jaspe.md) §8 | Silex |
 | **AR** | Frontière et décisions d'Ardoise, `docs/design/conception.md` §1, §4, §8 | Ardoise |
 | **O-X** | Interfaces attendues des autres projets, `docs/design/conception.md` §12 (numérotées X1 à X14 chez Obsidienne ; **renommées ici O-X1 à O-X14**, le préfixe X étant déjà celui de Géode) | Obsidienne |
-| **CR** | Écart assumé sur l'audit des crates cryptographiques, CE §4.7 (décision du contrôleur du 2026-12-11) | Silex |
+| **CR** | Écart assumé sur l'audit des crates cryptographiques, CE §4.7 (décision du contrôleur du 2026-12-11), porté par Onyx depuis 0.11.0 | Silex |
+| **ONX, NC, LG** | Besoins des clients d'Onyx ; exigences communes à tous les dépôts (pas de C, logos) : décisions de l'utilisateur du 2026-12-11, CE §4.7 et §8 | Silex |
 
 ## État des dépôts, vérifié le 2026-12-11
 
@@ -43,7 +44,7 @@ encore dans le code.
 | Ardoise | `406d598` | 0.2.2 | A.1 (format v1, lecture vérifiée, outil, fuzzing) ; relecture adversariale n° 1, première passe ; **format v2** (avec les réservations du chiffrement, §5.13) en préparation dans l'arbre de travail, **non committé** |
 | rustty | `fe3fe12` | 0.1.0-alpha.199 | terminal alpha sur l'hôte ; MIT OR Apache-2.0 |
 | Obsidienne | `4b4ab9e` | 0.1.0 | conception (modèle de menace V1 à V22, décisions D1 à D27, interfaces X1 à X14), format v1 spécifié à l'octet, questions Q1 à Q14, plans O.1 et O.2 détaillés, O.3 à O.7 en une page ; **aucun code** |
-| Silex | ce dépôt | 0.10.4 | documents seulement ; étapes 2 à 7 pas commencées ; version découplée des jalons (CE §5) |
+| Silex | ce dépôt | 0.11.0 | documents seulement ; étapes 2 à 7 pas commencées ; version découplée des jalons (CE §5) |
 | Quartz | — | — | n'existe pas : créé à l'ouverture de l'étape 2 (décidé le 2026-12-11) |
 
 ## 1. Ce que l'on attend de Basalte (le noyau)
@@ -188,7 +189,7 @@ des imports) ; les renvois de Silex sont corrigés en 0.10.3.
 | O-1 | Cœur sur l'hôte (`no_std` + `alloc`, sans `unsafe`, Miri, fuzzing) : `obsidienne-format`, `-crypto`, `-core` (automate) | Silex | O.1 (proposé) | à faire |
 | O-2 | Imports hostiles dans `vault-parse` sans capacité (KDBX 4, Bitwarden, CSV ; aucun déclencheur importé), exports chiffrés, générateur (rejet uniforme), TOTP (RFC 6238) | Silex | O.2, O.3 | à faire |
 | O-3 | Primitives listées dans `docs/dependencies.md` **avec leur état d'audit** (règle reformulée, voir CR-1) ; **une** bibliothèque Ed25519 pour tout Silex (agent SSH) | Silex (CE, É7 7.7) | O.1, O.6 | état d'audit **fait** dans la conception (D10, vérifié le 2026-12-11) ; liste et Ed25519 à faire |
-| CR-1 | **Écart assumé, commun à Obsidienne et à `accountd`** : `argon2`, `hkdf`, `sha2`, `zeroize`, `subtle` n'ont **aucun audit publié** ; `chacha20poly1305` n'a été audité (NCC Group, 2020) que sur sa série 0.3, que la version employée ne reprend plus. Acceptées **en versions épinglées**, avec les **vecteurs officiels** et une **vérification croisée** contre les implantations de référence figée en vecteurs ; **audit exigé avant toute 1.0** | Silex (contrôleur, 2026-12-11), sur le constat d'Obsidienne (D10, Q1) | O.1 ; 3.8, 3.9 | décidé ; CE §4.7 reformulée ; répond à la question Q1 d'Obsidienne (à reporter dans son dépôt) |
+| CR-1 | **Écart assumé, porté par Onyx pour tout le système** (reformulé en 0.11.0 : décision de l'utilisateur du 2026-12-11, « Les bibli crypto serviront pour tout le système ») — il vaut pour chaque client d'Onyx (Obsidienne, `accountd`, `fs` en 3.9, Géode, TLS, SSH), et aucun client ne dépend directement d'une crate de primitives : `argon2`, `hkdf`, `sha2`, `zeroize`, `subtle` n'ont **aucun audit publié** ; `chacha20poly1305` n'a été audité (NCC Group, 2020) que sur sa série 0.3, que la version employée ne reprend plus. Acceptées **en versions épinglées**, avec les **vecteurs officiels** et une **vérification croisée** contre les implantations de référence figée en vecteurs engendrés hors du dépôt (aucun C appelé) ; **audit d'Onyx exigé avant toute 1.0** d'un projet qui en dépend | Silex (contrôleur, 2026-12-11), sur le constat d'Obsidienne (D10, Q1) ; reformulé sur la décision de l'utilisateur (Onyx) | O.1 ; 3.8, 3.9 ; G.3 ; 7.5, 7.7 | décidé ; CE §4.7 reformulée ; répond à la question Q1 d'Obsidienne (à reporter dans son dépôt) |
 | O-4 | Règle de versions d'Obsidienne (O.N → 0.(N+1).0, comme les dépôts frères) à confirmer à la création | Silex | création | **fait** (0.1.0, `docs/plans/00-decoupage-et-regles.md` : O.N livre 0.(N+1).0) |
 
 ### 8.1 Ce qu'Obsidienne attend des autres (O-X1 à O-X14)
@@ -252,6 +253,37 @@ qui lui reviendront sont écrites ici avec le jalon de l'étape 2.
 | O-S2 | `vault-ui`, `silex-proto-fill` 1.0, surfaces non capturables, presse-papiers sensible | Obsidienne (O.5 ; O-X9, O-X10) | 6.6 | décidé (principe) ; à faire |
 | O-S3 | Client SSH qui signe par l'agent de `vaultd` (`vault:ssh-sign`) | Obsidienne (O.6 ; O-X13) | 7.7 | décidé ; à faire |
 | V18 | `sshd` ne crée pas lui-même la session (`accountd`, puis `sessiond`) | P1 | 7.8 | à faire |
+
+## 10. Ce que l'on attend d'Onyx (la cryptographie commune)
+
+Décision de l'utilisateur du 2026-12-11, mot pour mot : « Les bibli crypto
+serviront pour tout le système » (CE §4.7, §8). Onyx (`silex-forge/onyx`)
+est **en cours d'extraction** depuis Obsidienne : à la date, la crate
+`onyx-crypto` vit à la tête d'Obsidienne (`32a19d9`, 0.2.0, conception
+D29) et dans un dépôt local d'Onyx (`c522391`, sans dépôt distant, sans
+README ni version, arbre de travail modifié) ; **rien n'est publié**.
+Interface à la tête d'Obsidienne : Argon2id à paramètres validés
+(`KdfParams`), XChaCha20-Poly1305 à nonce consommé par `seal`, HKDF-SHA-512
+à `Domain` obligatoire, SHA-256, comparaison à temps constant, `Key32` et
+`SecretBytes` effacés, `RandomSource` qui peut refuser ; `no_std` +
+`alloc`, sans `unsafe`, sans C.
+
+| N° | Besoin d'un client | Client | Jalon du client | État réel dans Onyx |
+|---|---|---|---|---|
+| ONX-0 | Dépôt publié, version, README, `docs/dependencies.md` avec l'état d'audit de chaque crate (CR-1), même porte « pas de C » qu'Obsidienne (NC-1) | tous | avant le premier client hors d'Obsidienne (3.8) | à faire (extraction en cours) |
+| ONX-1 | Argon2id, HKDF-SHA-512, XChaCha20-Poly1305, effacement, aléa qui refuse | Obsidienne (O.1) | O.1 | **fait** dans `onyx-crypto` à la tête d'Obsidienne (O.1 clos, 0.2.0) |
+| ONX-2 | Argon2id des mots de passe, HKDF des clés de service (`silex.service.v1`), tickets ; `RandomSource` branchée sur `rt::random` (qui refuse sans entropie, plan 3.1) | Silex (`accountd`, 3.8) | 3.8 | primitives présentes ; branchement à faire |
+| ONX-3 | AEAD d'étendue avec données associées (volume, domaine, objet, bloc logique, génération), dérivation de clé d'objet, chiffrement déterministe SIV des noms (AR-Q391) | Ardoise (`ardoise-crypt`), Silex (`fs`, 3.9) | 3.9 | AEAD présent ; **SIV des noms absent** |
+| ONX-4 | Signatures **Ed25519** (vérification, et signature pour les éditeurs), empreintes SHA-256 ; interface hybride prête pour SLH-DSA (GÉ-D16) | Géode (`geode-trust`, G.3) ; Galet (vérification, plus tard) | G.3 (Géode l'a fait sans Onyx) | **absent** ; Géode 0.5.0 (`16b39ba`) a écrit `geode-trust` directement sur `ed25519-dalek` : à faire passer par Onyx |
+| ONX-5 | **Une** Ed25519 pour tout le système : agent SSH de `vaultd`, client et serveur SSH | Obsidienne (O.6), Silex (7.7, 7.8) | O.6, 7.7 | absent (même manque qu'ONX-4) |
+| ONX-6 | Fournisseur de primitives de la pile TLS 1.3 (échange X25519, AEAD ChaCha20-Poly1305 et AES-GCM, SHA-384, vérification des certificats ECDSA P-256 et RSA) | Silex (7.5), Géode (`geode-fetch`, GM-2) | 7.5 | absent ; périmètre fixé par le dossier de décision TLS (É7 §13 bis) |
+
+## 11. Ce que l'on attend de tous les dépôts
+
+| N° | Exigence | Demandée par | Jalon | État réel |
+|---|---|---|---|---|
+| NC-1 | **Aucune dépendance C** : la porte de qualité de chaque dépôt refuse toute crate `-sys`, liaison FFI ou outil de construction de C (`cc`, `cmake`, `bindgen`, `pkg-config`) dans `cargo tree` (hôte et cible, développement et construction compris) | l'utilisateur, 2026-12-11 (« Galet à 320ko et bibli rust... pas de C ! ») | dès maintenant | **fait** chez Obsidienne (`check.sh`, 0.1.3) ; à faire ailleurs (relu à la tête de chaque dépôt en 0.11.1) |
+| LG-1 | **Un SVG source par pierre**, rendus dérivés mécaniquement (atlas, icônes, manuel, sites) | l'utilisateur, 2026-12-11 | à l'arrivée des dessins | **en cours** : dessins en deuxième version, rien d'intégré |
 
 ## Incohérences encore ouvertes
 

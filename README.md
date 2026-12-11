@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.10.4 — décisions du contrôleur laissées en attente : aucune pagination sur disque (principe P2), `rt::random` refuse sans entropie suffisante, écran de panique dans la liste fermée de Basalte, `vault:fill` et `vault:ssh-sign` au plan 3.6, coffre renforcé facultatif, pile TLS par dossier à l'étape 7, noms de fichiers chiffrés réservés chez Ardoise ; Obsidienne 0.1.0 inscrite, écart assumé sur l'audit des crates cryptographiques ; plans 3.8 et 3.9 proposés ; pilotes hors du noyau, version découplée des jalons.** Ce dépôt ne contient plus
+**État : 0.11.0 — décisions de l'utilisateur du 2026-12-11 : Galet plafonné à 320 Kio, Rust seulement sans aucune dépendance C, Onyx couche cryptographique commune (neuvième projet, en cours d'extraction), un SVG par pierre (dessins en cours), lanceur plein écran, Alt-Tab et touche Silex au bureau, aucun effet visuel sur processeur (seulement avec carte graphique) ; décisions du contrôleur : pagination, entropie, écran de panique, coffre renforcé, TLS, noms chiffrés ; plans 3.8 et 3.9 proposés ; pilotes hors du noyau.** Ce dépôt ne contient plus
 de code. Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -17,11 +17,11 @@ tard la construction d'une image complète à partir des autres.
 Site du projet : https://silex-forge.github.io/ (organisation
 https://github.com/silex-forge).
 
-## Les huit projets, et le terminal
+## Les neuf projets, et le terminal
 
 | Projet | Rôle | Dépôt | État au 2026-12-11 (tête committée) |
 |---|---|---|---|
-| **Silex** | L'assemblage : conception d'ensemble, feuille de route, étapes 2, 3 (intégration), 6 (côté système) et 7, manuel du système, image complète (à venir) | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | 0.10.4 : documents seulement ; plans proposés des jalons des étapes 2 et 3, exigences du 2026-12-11 (comptes, principe P1 ; après-midi : pilotes hors du noyau, coffre, mise à jour du système), exigences entre projets. |
+| **Silex** | L'assemblage : conception d'ensemble, feuille de route, étapes 2, 3 (intégration), 6 (côté système) et 7, manuel du système, image complète (à venir) | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | 0.11.0 : documents seulement ; plans proposés des jalons des étapes 2 et 3, exigences du 2026-12-11 (comptes, principe P1 ; après-midi : pilotes hors du noyau, coffre, mise à jour du système), exigences entre projets. |
 | **Basalte** | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; protocole de démarrage ; banc de test QEMU | [`silex-forge/basalte`](https://github.com/silex-forge/basalte) | 0.5.26 : jalons 1.1 à 1.5 clos ; jalon 1.6 (messages) en cours, tâches 1 à 6 committées (`call`, `receive`, `reply`, chemin rapide, `PeerClosed`, notifications et interruptions liées, explorateur d'entrelacements `basalte-interleave`, `endpoint_revoke`) ; restent le banc `ipc-bench` et la clôture du jalon ; 1.7 (`init`) et 1.8 (plusieurs cœurs) à faire. |
 | **Galet** | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`silex-forge/galet`](https://github.com/silex-forge/galet) | 0.1.2 : menu, chaînage et chargement de Basalte fonctionnent sous QEMU ; lit Basalte par HTTPS, épinglé à la révision de Basalte 0.5.16. |
 | **Jaspe** | La boîte à outils graphique, rendue sur le processeur, et le système de design (charte, jetons, polices, icônes) | [`silex-forge/jaspe`](https://github.com/silex-forge/jaspe) | 0.32.0 : crates pures (`no_std` + `alloc`, sans `unsafe`, sans dépendance tierce) testées sur l'hôte : géométrie, rastériseur, SVG, icônes, thème, texte, mise en page, arbre de widgets, widgets (liste virtualisée, champ, case, segment, boutons, barre d'outils, menus) ; effets visuels réservés pour une version future, charte sans « définitivement ». Rien ne s'affiche encore sur Silex. Sous-ensemble de démarrage pour Galet construit pour UEFI et mesuré (variante retenue : 49 664 octets, sous le plafond de 256 Kio). |
@@ -29,6 +29,7 @@ https://github.com/silex-forge).
 | **Géode** | Le répertoire d'applications : format et signature des paquets, index du dépôt, client, outils de l'éditeur, magasin ; et, décidé le 2026-12-11, la **mise à jour du système** (A/B sur l'ESP, essais, retour automatique) | [`silex-forge/geode`](https://github.com/silex-forge/geode) | 0.4.1 : jalons G.1 (format, encodage canonique, arbre de Merkle) et G.2 (fiche et paquet) terminés, sur l'hôte ; README pour le dépôt public. La mise à jour du système et le magasin complété sont décidés côté Silex (2026-12-11), pas encore repris dans la conception de Géode. |
 | **Ardoise** | Le système de fichiers : format sur disque, cœur (montage, lecture vérifiée, copie sur écriture, lots atomiques, quotas), outil hôte, et à terme le service `fs` | [`silex-forge/ardoise`](https://github.com/silex-forge/ardoise) | 0.2.2 : jalon A.1 (format v1 et lecture vérifiée, outil `mkfs`/`ls`/`cat`/`check`, fuzzing d'images hostiles) fini, sur l'hôte ; rien n'écrit encore (A.2). Relecture adversariale n° 1 (première passe) ; format v2 en préparation, non committé. |
 | **Obsidienne** | Le coffre de mots de passe du système (`vaultd`) : les applications ne lisent jamais le coffre, le remplissage est accordé dans la couche système, le secret est remis une fois et lié à l'identité de l'application ; clé issue de la session, effacée au verrouillage ; agent SSH à l'étape 7 | [`silex-forge/obsidienne`](https://github.com/silex-forge/obsidienne) | 0.1.0 : conception (modèle de menace, attaques V1 à V22 avec leur défense et leur test, décisions D1 à D27, interfaces attendues X1 à X14), format v1 spécifié à l'octet avec l'état d'audit vérifié des primitives, plans O.1 et O.2 détaillés, O.3 à O.7 en une page ; **aucun code** (le premier viendra avec O.1, sur l'hôte). Le dossier de Silex qui l'a précédée : [`docs/design/coffre-de-mots-de-passe.md`](docs/design/coffre-de-mots-de-passe.md). |
+| **Onyx** | La couche cryptographique commune de tout le système (décision de l'utilisateur du 2026-12-11 : « Les bibli crypto serviront pour tout le système ») : primitives Rust épinglées derrière une interface sûre (nonce à usage unique par construction, séparation de domaine obligatoire, secrets effacés), pour Obsidienne, les comptes, Géode, Ardoise, TLS et SSH ; aucune dépendance C | `silex-forge/onyx` (pas encore publié) | **en cours d'extraction** depuis Obsidienne (crate `onyx-crypto`, conception D29 d'Obsidienne) : dépôt local, ni version ni README à la date ; rien d'autre ne l'emploie encore. |
 | **rustty** (le terminal, pas une pierre) | L'émulateur de terminal ; son cœur portable servira la console et le terminal de Silex | [`yrbane/rustty`](https://github.com/yrbane/rustty) | 0.1.0-alpha.199 : alpha utilisable sur Linux, macOS et Windows (fenêtre GPU, onglets, panneaux) ; passé sous MIT OR Apache-2.0. Ne tourne pas encore sur Silex. |
 
 Tous ces dépôts sont publics. Le dépôt public `silex-forge/silex` est
@@ -83,6 +84,9 @@ Ardoise ──(service de blocs et table de partitions, permd, rt ;
            objets et appels système)──▶ Silex, Basalte
 Silex, étape 3 ──(format et cœur du système de fichiers)──▶ Ardoise
 Silex, étape 3 ──(cœur portable du terminal)──▶ rustty
+Obsidienne, Silex (comptes), Géode, Ardoise, TLS, SSH
+         ──(toute la cryptographie, décidé le 2026-12-11)──▶ Onyx
+Galet ──(menu graphique : crates jaspe-* épinglées, jaspe.rev)──▶ Jaspe
 Silex, image complète (à venir) ──▶ tous
 ```
 

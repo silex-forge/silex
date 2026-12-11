@@ -35,7 +35,7 @@ Silex, étiquette « clés » et `Locked` dans `fs` < 400, invité < 300.
 | Format v2 d'Ardoise avec les réservations de §5.13 (bit `ENCRYPTION`, drapeau `ENCRYPTED`, nonce d'objet, identité `(utilisateur, application)`, algorithme et version de clé par domaine, étendue de 48 octets) | Ardoise | **non committé** (arbre de travail) ; tête committée `406d598` (0.2.2) sans réservation |
 | Écriture, lots atomiques, quotas (A.2), service `fs` en écriture (A.5, B3.4) | Ardoise, Silex | à faire |
 | `accountd` : `UMK`, `key_install`/`key_drop` appelés (inopérants avant ce jalon) | B3.8 | proposé |
-| Crate AEAD `chacha20poly1305` (auditée par NCC Group en 2020 sur la série 0.3 seulement) ; `hkdf`, `sha2`, `zeroize` (aucun audit connu) | Silex et Ardoise, `docs/dependencies.md` | à faire ; **écart assumé** (CE §4.7 ; contrôleur, 2026-12-11) : versions épinglées, vecteurs officiels, vérification croisée, audit avant toute 1.0 |
+| AEAD (`chacha20poly1305`, auditée par NCC Group en 2020 sur la série 0.3 seulement), `hkdf`, `sha2`, `zeroize` (aucun audit connu), pris **par Onyx** seulement ; `ardoise-crypt` et `fs` ne dépendent que d'Onyx (décision de l'utilisateur du 2026-12-11) | Onyx ; Ardoise et Silex l'épinglent | à faire ; **écart assumé** (CE §4.7 ; contrôleur, 2026-12-11) : versions épinglées, vecteurs officiels, vérification croisée, audit avant toute 1.0 |
 
 ## Ce que les jalons suivants attendent de ce jalon
 

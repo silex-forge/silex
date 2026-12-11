@@ -15,7 +15,7 @@
     <p class="brand">
       <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.10.4</span>
+      <span class="version">0.11.0</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -42,6 +42,8 @@
         <li><a href="user.html#magasin">Applications et magasin</a></li>
         <li><a href="user.html#maj">Mises à jour du système</a></li>
         <li><a href="user.html#parefeu">Pare-feu</a></li>
+        <li><a href="user.html#bureau">Le bureau : lanceur, Alt-Tab, touche Silex</a></li>
+        <li><a href="user.html#effets">Effets visuels</a></li>
         <li><a href="user.html#langue">Langue et apparence</a></li>
         <li><a href="user.html#limites">Limites connues</a></li>
       </ol>
@@ -85,7 +87,7 @@
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étapes 3 et 6)</p>
           <p>Une application ne reçoit rien par défaut. Elle déclare ce qu'elle veut — un dossier, l'appareil photo, le réseau vers un hôte, le presse-papiers — et dit pourquoi. Silex le demande à l'utilisateur au premier usage, dans une demande dessinée par le système, qu'aucune application ne peut imiter ni recouvrir. Le choix se revoit et se retire à tout moment dans les Réglages, page de l'application ; un indicateur montre ce qui est en usage. Le choix d'un fichier passe par le sélecteur du système : l'application ne reçoit que le fichier choisi.</p>
-          <p>Les autorisations sont propres à chaque personne : ce que l'une a accordé à une application ne vaut pas pour une autre. Les demandes du système restent toujours opaques et sans effet visuel, même quand le bureau aura de la transparence (version future).</p>
+          <p>Les autorisations sont propres à chaque personne : ce que l'une a accordé à une application ne vaut pas pour une autre. Les demandes du système restent toujours opaques et sans effet visuel, même quand le bureau aura de la transparence (version future, avec carte graphique).</p>
         </aside>
       </section>
 
@@ -133,6 +135,27 @@
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étapes 6 et 7)</p>
           <p>Aucun processus n'atteint le réseau autrement que par une capacité. Le pare-feu est cette règle : une application qui veut se connecter ou écouter le demande, l'utilisateur accorde une portée précise (hôte, port, durée), et la page Pare-feu des Réglages montre et retire ce qui est accordé.</p>
+        </aside>
+      </section>
+
+      <section id="bureau" aria-labelledby="bureau-titre">
+        <h2 id="bureau-titre">Le bureau : lanceur, Alt-Tab, touche Silex</h2>
+        <p>Aujourd'hui, il n'y a pas de bureau. Ce qui suit est demandé par l'utilisateur et décidé le 11 décembre 2026 ; il sera construit à l'étape 6.</p>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (étape 6, jalons 6.2 à 6.4)</p>
+          <p><strong>La touche Silex.</strong> La touche marquée d'un logo, à gauche de la barre d'espace (la « touche Windows » des claviers de PC), s'appelle dans Silex la <kbd>touche Silex</kbd>. Appuyée seule, elle ouvre ou ferme le lanceur d'applications ; tenue avec une autre touche, elle sert aux raccourcis du système, par exemple <kbd>Silex</kbd>+<kbd>←</kbd> pour placer une fenêtre sur la moitié gauche de l'écran.</p>
+          <p><strong>Le lanceur d'applications.</strong> Il occupe tout l'écran et montre les applications installées en grandes icônes, avec leur nom. On l'ouvre par la touche Silex ou en cliquant sur le logo de Jaspe dans le panneau. Pour trouver une application, il suffit de taper son nom : la liste se filtre dès la première lettre, sans tenir compte des majuscules ni des accents. Les flèches déplacent la sélection, <kbd>Entrée</kbd> lance l'application, <kbd>Échap</kbd> referme le lanceur.</p>
+          <p><strong>Passer d'une application à l'autre.</strong> <kbd>Alt</kbd>+<kbd>Tab</kbd> ouvre le sélecteur : les applications ouvertes en grandes icônes, de la plus récemment utilisée à la plus ancienne, avec le titre de la fenêtre choisie. Gardez <kbd>Alt</kbd> enfoncée et appuyez de nouveau sur <kbd>Tab</kbd> pour avancer (<kbd>Maj</kbd>+<kbd>Tab</kbd> pour reculer) ; relâchez <kbd>Alt</kbd> pour passer à l'application choisie, ou appuyez sur <kbd>Échap</kbd> pour rester où vous étiez.</p>
+          <p>Aucune application ne reçoit la touche Silex ni <kbd>Alt</kbd>+<kbd>Tab</kbd>, et aucune ne peut les simuler : ce qui s'ouvre est toujours le système. Le lanceur et le sélecteur ne voient jamais le contenu de vos fenêtres ; les aperçus éventuels sont dessinés par le compositeur lui-même.</p>
+        </aside>
+      </section>
+
+      <section id="effets" aria-labelledby="effets-titre">
+        <h2 id="effets-titre">Effets visuels</h2>
+        <p>Le premier bureau de Silex est <strong>sans effets</strong> : tout y est opaque, et tout apparaît d'un coup, sans animation. C'est un choix, pas un manque : ce rendu, calculé par le processeur, reste aussi rapide que possible.</p>
+        <aside class="callout planned" aria-label="Prévu">
+          <p class="callout-title">Prévu (version future, avec carte graphique)</p>
+          <p>Avec une carte graphique gérée par Silex viendront la transparence, le flou d'arrière-plan (panneau, lanceur, menus), de légers effets 3D (un lanceur qui apparaît en profondeur, une sélection qui glisse dans le sélecteur <kbd>Alt</kbd>+<kbd>Tab</kbd>) et de courtes animations. Le flou est toujours calculé par le système, jamais par une application, qui ne voit donc jamais ce qui est derrière sa fenêtre ; les demandes du système restent toujours opaques. Deux réglages d'accessibilité, « Réduire la transparence » et « Réduire les animations », les retireront.</p>
         </aside>
       </section>
 

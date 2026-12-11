@@ -338,8 +338,13 @@ pilotes ou du coffre), écrit **à l'ouverture de l'étape 7**, avant le
 plan 7.5 ; pas avant, parce que les candidats et leurs audits auront
 changé d'ici là. Le dossier compare au moins deux piles, vérifie les
 audits publiés à leur version, mesure, et propose ; la décision revient
-au propriétaire. Critères, selon l'ordre sécurité > performance >
-légèreté :
+au propriétaire. Deux décisions de l'utilisateur du 2026-12-11 en
+deviennent des critères éliminatoires : **aucune dépendance C** (« Galet
+à 320ko et bibli rust... pas de C ! ») et **une seule couche
+cryptographique pour tout le système**, Onyx (« Les bibli crypto
+serviront pour tout le système ») — le fournisseur de primitives de la
+pile TLS est Onyx, ou passe par lui. Autres critères, selon l'ordre
+sécurité > performance > légèreté :
 
 - candidat cité par le dossier de Géode : `rustls` (Rust, licences
   permissives ; audit publié **à vérifier** ; fournisseur de

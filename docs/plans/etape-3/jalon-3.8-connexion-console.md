@@ -35,7 +35,7 @@ la console < 500 (dans le plafond de 2 000 lignes de `console`, B3.5).
 | `console` scindée de `vt`, mode connexion réservé, SAS interceptée | B3.5 | proposé (réécrit le 2026-12-11) |
 | `permd` : étiquette avec `uid`, décisions par `uid`, `approve` | B3.6 | proposé (amendé) |
 | Arbre `users/<uid>/`, domaines `user` par uid, identité de domaine `uid ‖ app` | B3.3, B3.4 ; AR | réservations demandées à Ardoise (I6) |
-| Crates `argon2`, `chacha20poly1305`, `hkdf`, `sha2`, `blake2`, `subtle`, `zeroize` (RustCrypto) listées dans `docs/dependencies.md` | Silex | à faire ; **écart assumé** : aucune n'a d'audit publié couvrant la version employée (CE §4.7 ; décision du contrôleur du 2026-12-11) — versions épinglées, vecteurs officiels, vérification croisée, audit exigé avant toute 1.0 |
+| Primitives (`argon2`, `chacha20poly1305`, `hkdf`, `sha2`, `blake2`, `subtle`, `zeroize`) prises **par Onyx** seulement (décision de l'utilisateur du 2026-12-11 : une seule couche cryptographique), listées dans son `docs/dependencies.md` ; `accountd` ne dépend que d'Onyx | Onyx | à faire (`blake2` absent de l'interface d'Onyx à la date) ; **écart assumé** : aucune n'a d'audit publié couvrant la version employée (CE §4.7 ; décision du contrôleur du 2026-12-11) — versions épinglées, vecteurs officiels, vérification croisée, audit exigé avant toute 1.0 |
 
 ## Ce que les jalons suivants attendent de ce jalon
 

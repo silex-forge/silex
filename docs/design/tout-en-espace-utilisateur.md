@@ -74,7 +74,7 @@ quand elle existe (« doc »), sinon **proposée** (« prop. ») — à mesurer.
 
 | Composant | Bac | Capacités | Quota | S'il plante | S'il est compromis | Relancé par |
 |---|---|---|---|---|---|---|
-| compositeur | SV | `display`, `input`, `resources`, son `config` (É6 3.3) | doc : 10 Mio (É6 16.1) ; + tampon de composition si effets (04) | image figée < 300 ms, fenêtres recréées (É6 4.3) | **tous les pixels et toutes les frappes** de toutes les sessions | `init` (3 échecs en 30 s → console de secours) |
+| compositeur | SV | `display`, `input`, `resources`, son `config` (É6 3.3) | doc : 10 Mio (É6 16.1) ; aucun effet sur processeur (04, corrigé en 0.11.0) | image figée < 300 ms, fenêtres recréées (É6 4.3) | **tous les pixels et toutes les frappes** de toutes les sessions | `init` (3 échecs en 30 s → console de secours) |
 | `greeter` (01) | `system-ui` | rôle `system-ui` limité, « saisie » d'`accountd` | prop. 4 Mio | écran de connexion redessiné | voir le mot de passe tapé chez lui | `sessiond` |
 | `session` (par uid) | S élargi | lanceur `permd` (uid), `home`, `apps` (lecture) | prop. 2 Mio + budget des applications | applications de cet utilisateur fermées | lancer des applications au nom de **cet** utilisateur seulement | `sessiond` |
 | `desktop` | S | rôle `shell` du compositeur, étiquette « bureau » de la session | doc : 5 Mio | panneau revient < 300 ms | voir titres et icônes des fenêtres de sa session | `init` → `session` (à aligner : par session) |

@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.11.0 — 2026-12-11 · « Les décisions de l'utilisateur »
+
+Décisions de l'utilisateur du 2026-12-11, citées mot pour mot dans les
+documents.
+
+- **« Galet à 320ko et bibli rust... pas de C ! »** : plafond du chargeur
+  relevé à **320 Kio** (exception bornée de Galet, CE §2 ; Galet 0.2.0, menu
+  dessiné par `jaspe-boot`, pèse **212 992 octets**, vérifié dans son
+  dépôt) ; **Rust seulement, aucune dépendance C** nulle part dans le
+  système, contrôle automatique de `cargo tree` dans chaque dépôt (CE §4.7,
+  anti-objectif renforcé ; exigence NC-1, faite chez Obsidienne). *Tranché
+  au versement* : la chaîne de l'hôte (LLVM, QEMU, OVMF) reste hors du
+  contrôle.
+- **« Les bibli crypto serviront pour tout le système »** : projet
+  **Onyx** (`silex-forge/onyx`, neuvième projet, en cours d'extraction
+  depuis Obsidienne, pas encore publié), seule couche cryptographique pour
+  Obsidienne, les comptes, Géode, Ardoise, TLS et SSH ; README (table des
+  projets, dépendances), table « quelle étape vit où », manuel (accueil) ;
+  écart CR-1 **reformulé** : porté par Onyx, audit d'Onyx avant toute 1.0,
+  vecteurs de référence engendrés hors du dépôt ; plans 3.8 et 3.9 :
+  primitives prises par Onyx seulement ; nouvelle section 10 des exigences
+  (besoins d'Onyx par client, ONX-0 à ONX-6 : Ed25519 et SIV absents,
+  `geode-trust` encore sur `ed25519-dalek`).
+- **Logos** (« Dans Galet, il serait bien de mettre le logo de Silex en
+  regard de l'entrée » ; « Le logo est un svg, on se sert du même de
+  partout ! » ; « fais un svg par minéral ! » ; « Vire les éclats orange.
+  Design plus moderne please. Obsidienne en noir ») : un SVG source par
+  pierre, rendus dérivés mécaniquement ; règle inscrite (CE §8, LG-1),
+  état **en cours** (deuxième version des dessins), aucun fichier intégré.
+- **Lanceur, Alt-Tab, touche Silex** (« Dans jaspe, j'aimerai avoir un
+  menu des applications comme dans macosx ou gnome… ») : É6 — lanceur
+  plein écran à grandes icônes SVG, recherche dès la première frappe,
+  sélecteur Alt-Tab (relâcher `Alt` valide, `Échap` annule, usage récent),
+  touche Super nommée **touche Silex**, bouton-logo de Jaspe dans le
+  panneau ; raccourcis globaux jamais livrés aux applications ; liste et
+  icônes par Géode ; aperçus par le compositeur seul ; jalons 6.2, 6.3,
+  6.4 et 6.9 complétés (scénario `shell-keys`). *Tranché au versement* :
+  icônes d'applications rastérisées à l'installation par un processus sans
+  capacité ; aperçus statiques sur processeur, sinon icônes seules.
+- **« Attention tous les efx/transparence/flou ne sont là que lorsque l'on
+  gère la cg, ce n'est pas la version cpu qui les gère »** : corrigé
+  partout — `effets-visuels.md` **réécrit** (rendu sur processeur opaque et
+  immédiat, effets seulement avec carte graphique et décrits d'ici là dans
+  les interfaces ; budget de 3 ms et tampon de composition en mémoire vive
+  retirés ; flou toujours calculé par le compositeur, pour le rendu
+  accéléré) ; É6 (en-tête, non-objectifs, §7.10), synthèse du matin (D8,
+  I3), audit P1, index des décisions, manuel.
+- Pile TLS : Onyx et « pas de C » deviennent des critères éliminatoires du
+  dossier de décision (É7 §13 bis).
+- Manuel (prévu) : utilisateur — le bureau (touche Silex, lanceur, Alt-Tab)
+  et les effets visuels (« avec carte graphique ») ; développeur — étape 6 ;
+  accueil — neuf projets, Onyx.
+
 ## 0.10.4 — 2026-12-11 · « Les décisions laissées en attente »
 
 Décisions du contrôleur de la fin d'après-midi du 2026-12-11.

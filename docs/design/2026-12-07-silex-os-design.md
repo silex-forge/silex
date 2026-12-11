@@ -171,8 +171,11 @@ rapides et colocation, peut rouvrir la question, pour le stockage seul.
 
 *L'exception bornée de Galet.* Galet s'exécute avant le noyau, en
 anneau 0, avec les services de démarrage d'UEFI : il ne peut pas être
-confiné. Il est **borné** : binaire de 256 Kio au plus, interface de
-Jaspe comprise ; aucune entrée de plus que le menu texte (rien lu sur le
+confiné. Il est **borné** : binaire de **320 Kio** au plus, interface
+de Jaspe comprise (plafond relevé de 256 à 320 Kio par l'utilisateur le
+2026-12-11, mot pour mot : « Galet à 320ko et bibli rust... pas de C ! » ;
+Galet 0.2.0 pèse 212 992 octets, plafond vérifié à chaque commit par
+`cargo xtask size`) ; aucune entrée de plus que le menu texte (rien lu sur le
 disque hors `kernel.elf` et `boot.img`, lecteurs purs fuzzés) ; plus tard,
 vérification de la signature de `kernel.elf` et `boot.img` avant toute
 analyse, et mesure en PCR 4 ; rien de Galet ne reste après le saut.
@@ -232,7 +235,9 @@ quitte pas la mémoire, ou rien) et rouvrir ce principe par écrit.
   de primitives standardisées ; leur état d'audit et l'écart assumé sont
   en 4.7).
 - Du code `unsafe` dispersé et non justifié.
-- Du C ou du C++ dans le système livré.
+- Du C ou du C++ dans le système, livré ou non : aucune dépendance C nulle
+  part, contrôle automatique dans chaque dépôt (§4.7, décision de
+  l'utilisateur du 2026-12-11).
 - Une autorisation accordée en silence : à l'installation, par défaut, ou
   par une invite qu'une application pourrait dessiner ou imiter.
 - Une application qui voit le système de fichiers au-delà de ses dossiers
@@ -980,18 +985,50 @@ numérotation est commune à tous les tableaux de ce type dans ce document.
   au 2026-12-11, `argon2`, `hkdf`, `sha2`, `zeroize` et `subtle` n'ont
   aucun audit publié, et `chacha20poly1305` n'a été audité (NCC Group,
   2020) que dans sa série 0.3, que la version employée ne reprend plus.
-  **Écart assumé**, commun à Obsidienne et à `accountd` (et à tout
-  service qui emploie ces crates : `fs` en 3.9, Géode) — *décision du
-  contrôleur du 2026-12-11* : ces crates sont acceptées **en versions
-  épinglées**, chacune derrière un seul module ; leurs **vecteurs
+  **Écart assumé** — *décision du contrôleur du 2026-12-11*, reformulée
+  en 0.11.0 : il est porté par **Onyx**, la couche cryptographique unique
+  du système (ci-dessous), et vaut donc pour tous ses clients
+  (Obsidienne, `accountd`, `fs` en 3.9, Géode, TLS, SSH) ; ces crates sont
+  acceptées **en versions épinglées**, **dans Onyx seulement** et chacune
+  derrière un seul module ; leurs **vecteurs
   officiels** (RFC 9106, RFC 5869, RFC 8439, brouillon XChaCha20 de
   l'IRTF, FIPS 180-4) sont rejoués sur l'hôte ; une **vérification
   croisée** contre les implantations de référence (référence C
-  d'Argon2, OpenSSL) est figée en vecteurs ; et un **audit est exigé
-  avant toute version 1.0** d'un projet qui en dépend. L'état d'audit de
-  chaque crate est tenu dans `docs/dependencies.md`. *Coût* : un défaut
-  dans une de ces crates n'est couvert que par les tests ; le
-  remplacement ne touche qu'un module.
+  d'Argon2, OpenSSL) est figée en vecteurs, **engendrés une fois hors du
+  dépôt** (aucun code C n'est compilé ni appelé par le projet : décision
+  ci-dessous) ; et un **audit d'Onyx est exigé avant toute version 1.0**
+  d'un projet qui en dépend. L'état d'audit de chaque crate est tenu dans
+  `docs/dependencies.md` d'Onyx. *Coût* : un défaut dans une de ces
+  crates n'est couvert que par les tests ; le remplacement ne touche
+  qu'un module d'Onyx, pour tout le système à la fois.
+- **Une seule couche cryptographique : Onyx** — *décision de
+  l'utilisateur du 2026-12-11*, mot pour mot : « Les bibli crypto
+  serviront pour tout le système ». Le projet **Onyx**
+  (`silex-forge/onyx`, neuvième projet) enveloppe les primitives
+  épinglées derrière une interface sûre (nonce à usage unique par
+  construction, séparation de domaine obligatoire, types secrets effacés,
+  aucun `unsafe`) ; il ne sait rien de ses clients. Obsidienne, les
+  comptes (`accountd`), Géode (signatures, empreintes), Ardoise
+  (`ardoise-crypt`), la pile TLS et SSH passent **tous** par lui ; aucun
+  autre projet ne dépend directement d'une crate de primitives. État au
+  2026-12-11 : en cours d'extraction depuis Obsidienne (crate
+  `onyx-crypto`, décision D29 d'Obsidienne), pas encore publié.
+- **Rust seulement, aucune dépendance C** — *décision de l'utilisateur du
+  2026-12-11*, mot pour mot : « Galet à 320ko et bibli rust... pas de
+  C ! ». Aucune crate du système — noyau, chargeur, services,
+  applications, outils de construction et de test du projet compris — ne
+  compile, ne lie ni n'appelle de code C ou C++ : pas de crate `-sys`, pas
+  de liaison FFI vers une bibliothèque C, pas d'outil de construction de C
+  (`cc`, `cmake`, `bindgen`, `pkg-config`). **Contrôle automatique** dans
+  chaque dépôt : une étape de sa porte de qualité lit `cargo tree` (hôte
+  et cible, dépendances de développement et de construction comprises)
+  et échoue sur l'un de ces motifs (fait chez Obsidienne depuis sa 0.1.3,
+  `check.sh` ; à faire ailleurs, exigences entre projets NC-1). *Tranché
+  au versement* : les outils de l'hôte qui ne sont pas des dépendances
+  d'une crate du projet (QEMU, OVMF, la chaîne `rustc` avec LLVM pour les
+  versions construites sur l'hôte) restent hors du contrôle ; coût : la
+  chaîne de l'hôte n'est pas en Rust pur, ce que l'étape 5 corrige pour
+  les images construites sur Silex (Cranelift).
 - **Conventions** : code en anglais, commentaires, documents et commits en
   français avec les accents, un commit = une version SemVer + entrée
   CHANGELOG, `git add` ciblé ; aucune mention, dans les documents, le code
@@ -3102,6 +3139,31 @@ garantie ou supprime un coût — jamais pour la forme (KISS, YAGNI) :
   nouvelle authentification. Identité d'un processus = (utilisateur,
   application). Détail : [`comptes-et-connexion.md`](comptes-et-connexion.md).
 - **Licences tierces** : permissives seulement, listées avec leur état
-  d'audit (4.7 ; crates cryptographiques non auditées : écart assumé) ; noyau sans dépendance tierce.
+  d'audit (4.7 ; crates cryptographiques non auditées : écart assumé,
+  porté par Onyx) ; noyau sans dépendance tierce ; aucune dépendance C
+  (4.7).
+- **Projets** (neuf, plus le terminal rustty) : Silex (assemblage),
+  Basalte (noyau), Galet (chargeur), Jaspe (interface), Pyrite
+  (bibliothèque standard et compilateur), Géode (applications), Ardoise
+  (fichiers), Obsidienne (coffre), **Onyx** (cryptographie commune,
+  décision de l'utilisateur du 2026-12-11) ; Quartz (pilotes) naîtra à
+  l'étape 2.
+- **Logos : un SVG par pierre** — *décisions de l'utilisateur du
+  2026-12-11*, mot pour mot : « Dans Galet, il serait bien de mettre le
+  logo de Silex en regard de l'entrée » ; « Le logo est un svg, on se sert
+  du même de partout ! » ; « fais un svg par minéral ! » ; puis « Vire les
+  éclats orange. Design plus moderne please. Obsidienne en noir ». Règle :
+  chaque pierre a **un seul fichier SVG source**, tenu dans son propre
+  dépôt (*lieu tranché au versement* ; coût : un dépôt qui affiche le logo
+  d'un autre l'épingle par révision, comme une dépendance) ; tout autre rendu (atlas pré-rendu de Galet, icônes rastérisées
+  de Jaspe aux tailles de la charte, favicon et en-tête du manuel, sites
+  vitrines, README) en est **dérivé mécaniquement** par un outil de
+  construction, jamais redessiné à la main ; Obsidienne est noire ; plus
+  d'éclats orange. **État : en cours** — les dessins en sont à leur
+  deuxième version, aucun fichier n'est encore retenu ni intégré (le
+  logo du manuel est l'ancien, à remplacer par le rendu dérivé). Le logo
+  de Silex en regard de l'entrée Silex du menu de Galet sera un rendu
+  pré-calculé à la construction (Galet n'embarque pas de rastériseur
+  SVG : J-G, exigences entre projets).
 - **Localisation** : français, langue de référence ; anglais livré
   complet.

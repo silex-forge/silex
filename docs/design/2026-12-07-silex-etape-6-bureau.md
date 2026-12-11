@@ -39,9 +39,31 @@ refait pas et ne fixe aucune valeur visuelle)
 > transparence, le flou et les micro-effets 3D sont **prévus pour une
 > version future**, calculés par le **compositeur seul**, jamais dans la
 > couche système (invites, connexion), avec des réservations de protocole
-> dès 6.2 ([`effets-visuels.md`](effets-visuels.md)) ; le compositeur
-> devra pouvoir composer dans un tampon en mémoire vive quand un effet
-> est visible (section 5.1).
+> dès 6.2 ([`effets-visuels.md`](effets-visuels.md)).
+>
+> **Amendé en 0.11.0** — correction de l'utilisateur du 2026-12-11, mot
+> pour mot : « Attention tous les efx/transparence/flou ne sont là que
+> lorsque l'on gère la cg, ce n'est pas la version cpu qui les gère ». Le
+> rendu sur processeur de cette étape ne fait **aucun** effet (opaque,
+> immédiat) ; transparence, flou, micro-effets 3D et animations
+> n'existent qu'avec le **rendu sur carte graphique**, version future, et
+> sont seulement décrits dans les interfaces. Le **premier bureau est sans
+> effets** ; il n'y a pas de tampon de composition en mémoire vive ni de
+> budget d'effets sur processeur (l'ancienne mention de la section 5.1 est
+> retirée).
+>
+> **Amendé en 0.11.0** — demande de l'utilisateur du 2026-12-11, mot pour
+> mot : « Dans jaspe, j'aimerai avoir un menu des applications comme dans
+> macosx ou gnome avec des gros icones svg avec un joli effet 3D quand il
+> apparait ! Le menu peut-être appelé avec la touche windows (pourquoi
+> c'est pas une touche) où en cliquant sur le svg jaspe dans la barre...
+> Il faut un alt-tab magnifique pour switcher d'une appli à l'autre ! » :
+> **lanceur d'applications plein écran** (grandes icônes SVG), **sélecteur
+> Alt-Tab**, touche Super nommée **touche Silex**, **bouton-logo** dans le
+> panneau (section 8.2) ; répartition entre Jaspe (widgets), le
+> compositeur (raccourcis globaux, aperçus) et Géode (liste des
+> applications et icônes) ; l'effet 3D de l'apparition est seulement
+> décrit, pour le rendu sur carte graphique.
 
 Ce document s'appuie sur les six objets du noyau, sur les conventions de
 protocole de l'étape 2 (section 7) et sur le cœur des autorisations et des
@@ -82,8 +104,9 @@ sensible passe par une demande que seul le système peut dessiner.
   thèmes par jetons, plusieurs schémas de couleur (six dans la charte),
   chacun en thème clair et sombre, arbre sémantique
   pour l'accessibilité, localisation de bout en bout.
-- Session (`session`) et bureau (`desktop`) : panneau, lanceur,
-  sélecteur de fenêtres, notifications.
+- Session (`session`) et bureau (`desktop`) : panneau (avec le
+  bouton-logo de Jaspe), **lanceur d'applications plein écran** à grandes
+  icônes SVG, **sélecteur Alt-Tab**, notifications ; touche Silex.
 - Autorisations en interface graphique : invites du compositeur,
   sélecteur de fichiers du système, application **Réglages**
   (autorisations, accès récents, quotas et usage), indicateurs d'usage.
@@ -96,15 +119,19 @@ sensible passe par une demande que seul le système peut dessiner.
 - Plusieurs écrans, haute densité (facteur d'échelle ≠ 1), rotation.
 - Accélération graphique (plus tard, 7.10), animations (aucune ; voir 13),
   transparence (aucune : la charte n'emploie ni transparence partielle, ni
-  flou, ni coins arrondis ; charte 13.2).
+  flou, ni coins arrondis ; charte 13.2). Le rendu sur processeur n'en
+  fera jamais : ces effets n'existeront qu'avec le rendu sur carte
+  graphique (décision de l'utilisateur du 2026-12-11).
 - Glisser-déposer entre applications, presse-papiers autre que du texte.
 - Méthodes de saisie (IME : crochets réservés dans le protocole, 7.9),
   lecteur d'écran (pas de son ; l'arbre sémantique est prêt, 7.8),
   langue livrée de droite à gauche (le modèle la gère, 7.9), polices CJK.
 - ~~Écran de verrouillage, connexion, plusieurs utilisateurs.~~ Retiré le
   2026-12-11 : jalons 3.8 (console) et 6.5 (graphique).
-- Transparence, flou et micro-effets 3D **en 1.0** : prévus pour une
-  version future (réservations en 6.2), jamais un non-objectif définitif.
+- Transparence, flou, micro-effets 3D et animations **en 1.0** : prévus
+  pour une version future **avec carte graphique** (réservations en 6.2),
+  jamais un non-objectif définitif ; le lanceur et l'Alt-Tab sont livrés
+  sans animation.
 - Corbeille, miniatures, recherche plein texte.
 - Pilotes micro et caméra (interfaces seulement, 9.5).
 
@@ -337,6 +364,23 @@ lui donner le focus).
   `Super` (lanceur), `Alt+Tab` (sélecteur), `Super+flèches`,
   `Ctrl+Alt+Retour arrière` (fermer la fenêtre au premier plan de force).
   Les trois premiers sont transmis au `desktop` par son rôle `shell`.
+- **Touche Silex** (ajouté en 0.11.0, demande de l'utilisateur du
+  2026-12-11) : la touche Super (« touche Windows ») s'appelle **touche
+  Silex** dans tout le système (catalogues, Réglages, manuel ; symbole :
+  le logo de Silex). Le compositeur la reconnaît seule : **appuyée puis
+  relâchée sans autre touche** → ouvrir ou fermer le lanceur ; tenue avec
+  une autre touche → raccourci (`Silex+flèches`…), sans ouvrir le
+  lanceur. Pendant une invite système ou sur l'écran de connexion, elle
+  ne fait rien. Ni la touche Silex ni `Alt+Tab` ne sont jamais livrées à
+  une application, même au focus (chemin de confiance : une application
+  ne peut ni les intercepter ni les simuler, et un événement synthétique
+  n'existe pas dans le protocole).
+- **Alt-Tab** (ajouté en 0.11.0) : `Alt+Tab` ouvre le sélecteur et avance
+  d'une application, `Alt+Maj+Tab` recule ; tant qu'`Alt` est tenu, le
+  sélecteur reste ouvert (flèches, `Tab`) ; **relâcher `Alt` valide**,
+  `Échap` annule et rend le focus d'avant. Ordre : usage récent. Le
+  compositeur tient l'état du maintien ; `desktop` dessine (rôle
+  `shell`), et le compositeur seul fournit les aperçus (§8.2).
 - Chaque événement d'entrée porte un **numéro de série** ; le compositeur
   garde, par client, la dernière série livrée et son heure : c'est la
   preuve d'un geste de l'utilisateur (presse-papiers, activation).
@@ -681,7 +725,11 @@ pilotes) s'ajoute sans changer les applications :
 - dans le compositeur, la composition est derrière un trait `Renderer`
   (rendu processeur aujourd'hui) ; dans la boîte à outils, la
   rastérisation est derrière la liste d'affichage : un rendu GPU de la
-  liste d'affichage remplacera `jaspe-raster` sans toucher aux widgets.
+  liste d'affichage remplacera `jaspe-raster` sans toucher aux widgets ;
+- **les effets n'arrivent qu'avec ce chemin** (décision de l'utilisateur
+  du 2026-12-11, [`effets-visuels.md`](effets-visuels.md)) : le
+  `Renderer` sur processeur reste opaque et immédiat, pour toujours ; il
+  est aussi le repli quand le pilote accéléré manque ou tombe.
 
 ### 7.11 Écrit avec `std`, développé sur Silex
 
@@ -754,16 +802,53 @@ Une seule application au rôle `shell` (le rôle donne les couches
 `background`, `panel`, `overlay` et les raccourcis réservés) :
 
 - **Fond du bureau** (couche `background`) : selon la charte.
-- **Panneau** : bouton du lanceur, applications ouvertes (identité,
+- **Panneau** : **bouton-logo** — le logo SVG de Jaspe, dessiné depuis sa
+  source unique (CE §8, « un SVG par pierre ») — qui ouvre le lanceur au
+  clic, applications ouvertes (identité,
   focus, clignotement d'une demande d'attention), horloge (heure UTC
   + fuseau fixé dans les réglages, réveil à la minute : N5, N4), zone des
   indicateurs d'usage (dessinée par le compositeur dans la couche
   `system`, pas par le bureau : 9.6).
-- **Lanceur** (`Super`) : liste des applications installées (manifestes
-  lus par la session ; une liste, pas une grille : charte 6.3), recherche
-  par nom au clavier.
-- **Sélecteur de fenêtres** (`Alt+Tab`) : vignettes **non** — liste
-  d'identités et de titres (le bureau ne voit pas les pixels des autres).
+- **Lanceur d'applications plein écran** (touche Silex seule, ou clic sur
+  le bouton-logo ; demande de l'utilisateur du 2026-12-11, *comme dans
+  macOS ou GNOME*) — remplace la liste prévue jusqu'ici (charte 6.3, « une
+  liste, pas une grille », à réviser chez Jaspe) :
+  - couche `overlay`, plein écran, opaque ; **grille de grandes icônes
+    SVG** (96 px proposé ; nom vérifié dessous, tronqué), pages ou
+    défilement ;
+  - **recherche dès la première frappe** (champ au focus, filtre par nom
+    et par identité, insensible à la casse et aux accents, localisé) ;
+    flèches pour se déplacer, `Entrée` lance, `Échap` ou la touche Silex
+    ferme, clic hors d'une icône ferme ; droite-à-gauche ; arbre
+    sémantique (chaque tuile : nom, « application », position) ;
+  - **sur processeur : apparition et disparition immédiates**, sans
+    animation ; l'**effet 3D d'apparition** demandé (profondeur, échelle,
+    légère inclinaison, fondu, fond flouté par le compositeur) est
+    seulement **décrit**, pour le rendu sur carte graphique
+    ([`effets-visuels.md`](effets-visuels.md) §6) ;
+  - données : la **liste des applications installées et leurs icônes**
+    viennent de **Géode** (`geode-store`, par la session), jamais lues par
+    `desktop` sur le disque. *Tranché au versement* : une icône SVG
+    d'application est une entrée hostile ; elle est rastérisée **à
+    l'installation**, par un processus sans capacité (lecteur durci
+    `jaspe-svg-subset`), aux tailles fixes de la charte, et `desktop` ne
+    reçoit que des pixels bruts. Coût : quelques Kio par application et
+    par taille, pas d'icône à une taille non prévue ; les icônes du
+    système (pierres, applications livrées) sont rastérisées à la
+    construction.
+- **Sélecteur Alt-Tab** (demande de l'utilisateur du 2026-12-11, « un
+  alt-tab magnifique ») : surface flottante centrée de la couche
+  `overlay`, **grandes icônes** des applications ouvertes, titre de la
+  fenêtre choisie sous la rangée, ordre par usage récent ; clavier : §5.6.
+  `desktop` ne voit **jamais** les pixels des autres : les **aperçus de
+  fenêtres** sont dessinés par le **compositeur** dans des rectangles que
+  `desktop` réserve (`preview_slot`), sans que leurs pixels lui soient
+  rendus. *Tranché au versement* : sur processeur, aperçus **statiques**,
+  réduits une fois à l'ouverture du sélecteur ; coût estimé (non mesuré)
+  d'une réduction par fenêtre ouverte, à mesurer au jalon 6.4 ; au-delà
+  de 4 ms pour l'ouverture, icônes seules. Sur processeur : aucune
+  animation (la sélection saute d'une icône à l'autre) ; l'animation est
+  décrite pour la carte graphique.
 - **Notifications** : servies par le `desktop` (protocole
   `silex-proto-notify`) ; une application ne peut en envoyer qu'avec
   l'autorisation `notifications` ; chaque bulle porte l'identité vérifiée
@@ -1212,6 +1297,37 @@ Le jalon 6.N donne la version 0.(33+N).0 (l'étape 5, le compilateur sur Silex, 
 > `vault-capture`, `vault-lock`. Le magasin graphique de Géode (G.11
 > proposé) attend 6.5 ; sa fiche montre l'**avis de confiance** et les
 > autorisations demandées.
+>
+> **Amendé en 0.11.0** (demandes de l'utilisateur du 2026-12-11 : lanceur,
+> Alt-Tab, touche Silex, bouton-logo ; correction : aucun effet sur
+> processeur) :
+>
+> - **6.2** fixe dans `silex-proto-window` 1.0 la touche Silex et
+>   `Alt+Tab` parmi les raccourcis réservés (jamais livrés), la méthode
+>   `preview_slot` du rôle `shell` et les réservations d'effets (§5.3,
+>   [`effets-visuels.md`](effets-visuels.md) §3), qui rendent `Opaque` ou
+>   `Unsupported`.
+> - **6.3** : Jaspe livre les widgets `LauncherGrid` (grille virtualisée
+>   de grandes icônes, recherche, navigation aux flèches, droite-à-gauche,
+>   arbre sémantique) et `AppSwitcher` (rangée d'icônes, titre, rectangles
+>   d'aperçu réservés), testés sur l'hôte par images de référence et dans
+>   l'exemple `vitrine` ; rastérisation des icônes SVG d'applications aux
+>   tailles fixes.
+> - **6.4** : critères ajoutés — touche Silex seule → lanceur plein écran
+>   (`ui-tree: launcher open`), première frappe filtre, `Entrée` lance,
+>   `Échap` ferme ; clic sur le bouton-logo → même lanceur ; touche Silex
+>   pendant une invite → rien ; `Alt+Tab` tenu, un `Tab` de plus, relâcher
+>   `Alt` → focus sur la troisième application par usage récent, `Échap` →
+>   focus inchangé ;
+>   une application au focus ne reçoit **ni** la touche Silex **ni**
+>   `Alt+Tab` (scénario `shell-keys`) ; ouverture du lanceur et du
+>   sélecteur **sans animation** et mesurée (< 16 ms jusqu'à l'image
+>   affichée, estimée, à confirmer) ; aperçus du sélecteur dessinés par le
+>   compositeur, `desktop` ne détient aucune poignée vers une surface
+>   d'autrui (vérifié par `handle_info`).
+> - **6.9** : mesures du lanceur et du sélecteur consignées ; les effets
+>   restent hors de l'étape (carte graphique).
+>
 Le développement se fait sur Silex (7.11) ; la construction de référence
 de chaque jalon et ses scénarios QEMU tournent sur l'hôte, par la porte
 de qualité locale (`cargo xtask check`). Les jalons 6.1 à 6.9 (6.8 avant le 2026-12-11) sont des
@@ -1227,7 +1343,7 @@ l'hôte avec Cranelift (étape 5, preuve de reproductibilité).
 | 6.1 | 0.34.0 | **Faisabilité de notre pile** : `jaspe-raster`, `jaspe-text` (polices, mise en forme, bidirectionnel), `jaspe-layout`, `jaspe-ui`, premiers widgets (`Label`, `Button`), arbre sémantique ; affichage direct par le protocole `display` (compositeur pas encore là) | scénario `ui-feasibility` : une fenêtre avec un texte mis en forme (accents, ligature, un mot arabe) et un bouton ; capture (somme, sondes) ; clic injecté → `ui-tree: button "Compter" … ` puis texte changé (nouvelle somme) ; mesures consignées : mémoire du processus, binaire, première image, temps `ui()` + rastérisation après le clic (< 2 ms), rectangle abîmé limité au texte changé |
 | 6.2 | 0.35.0 | Compositeur minimal : écran, entrées, surfaces, zones abîmées, couches, curseur, focus au clic ; `silex-proto-window` ; `jaspe-ui-window` | scénario `comp-basic` : deux clients ; clic injecté sur le second → il passe devant (sondes) ; frappes livrées au seul client focalisé |
 | 6.3 | 0.36.0 | Décorations, déplacement, redimensionnement, agrandir, fermer, raccourcis réservés, répétition des touches ; jetons, schémas de couleur, atlas IconPark, `theme_changed` ; tous les widgets de 7.5 ; application `gallery` | scénario `comp-decor` : somme de fenêtres décorées ; glisser la barre de titre déplace la fenêtre ; bouton fermer → `close_requested` ; scénario `ui-gallery` : somme pour chaque schéma, clair et sombre ; changement de schéma en cours d'exécution → même somme que le démarrage dans ce schéma ; tests de l'hôte : chaque icône IconPark recopiée se rastérise à chaque taille, la teinte par poids égale le rendu direct du SVG recoloré |
-| 6.4 | 0.37.0 | `session`, `desktop`, démarrage sur le bureau, pannes du tableau 4.3 | scénario `desktop` : `desktop: ready in <n> ms` (< 1 000) et `measure: memory <n> KiB` (< 65 536) ; sondes du panneau ; `Super`, nom, `Entrée` → `gallery` s'ouvre ; `Alt+Tab` ; scénario `comp-restart` : compositeur tué → fenêtres revenues, notification ; scénario `app-crash` |
+| 6.4 | 0.37.0 | `session`, `desktop`, démarrage sur le bureau, pannes du tableau 4.3 | scénario `desktop` : `desktop: ready in <n> ms` (< 1 000) et `measure: memory <n> KiB` (< 65 536) ; sondes du panneau ; touche Silex, nom, `Entrée` → `gallery` s'ouvre depuis le lanceur plein écran ; clic sur le bouton-logo ; `Alt+Tab` (sélecteur, relâcher `Alt` valide) ; scénario `shell-keys` (raccourcis jamais livrés aux applications) ; scénario `comp-restart` : compositeur tué → fenêtres revenues, notification ; scénario `app-crash` |
 | 6.5 | 0.38.0 (inséré le 2026-12-11) | Connexion graphique : `greeter`, verrouillage, bascule d'utilisateur, presse-papiers par session, approbations d'administration, Réglages › Comptes | scénarios `gui-login`, `gui-lock`, `gui-switch`, `admin-approve` |
 | 6.6 | 0.39.0 | Autorisations en interface : invites du compositeur, `picker`, indicateurs, Réglages (autorisations, quotas, stockage, réseau et pare-feu, langue et région), puces de capacité, repère personnel, `fwd` et `silex-proto-netpolicy`, `net-stub`, quotas réglables, bac à sable | scénario `perm-net` : `net-test` demande `connect tcp 443 internet` → invite (capture), « Refuser » → `net-test: denied` ; relance, « Tant que l'application est ouverte » → `net-test: echo ok` sur 443 ; port 80 → `net-test: port 80 refused` et `fwd: refused org.silex.nettest tcp 80` ; révocation dans Réglages → `net-test: revoked`, connexion fermée, fenêtre restée ; scénario `perm-cover` : `evil-test` tente de se placer et de focaliser pendant l'invite → l'invite reste au-dessus et focalisée, ses clics avant 500 ms ignorés ; scénario `perm-picker` ; scénario `sandbox-gui` : capacités = `config cache data resources fonts locale` + fenêtre + `permd`, aucun fichier de `user` sans sélecteur ; scénario `indicator` ; scénario `quota-gui` : `spin` à 20 %, latence du terminal p99 < 16 ms ; `hog` à 64 Mio → notification, les autres répondent |
 | 6.7 | 0.40.0 | Terminal graphique, presse-papiers | scénario `terminal` : `ls` tapé (lignes miroir sur la série en build de test) ; copier dans le terminal, coller dans `gallery` ; coller sans geste refusé |
