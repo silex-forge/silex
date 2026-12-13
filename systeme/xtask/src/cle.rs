@@ -149,7 +149,10 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
         "# Silex {version} — clé d'essai du bureau\n\n\
          Image d'essai : elle porte un **noyau de débogage** (appels de développement\n\
          ouverts, journal du noyau sur le port série). Elle n'est pas faite pour\n\
-         autre chose qu'un essai, et rien n'a encore été éprouvé sur matériel réel.\n\n\
+         autre chose qu'un essai. Sur matériel réel, une seule machine a été essayée\n\
+         (un portable) : avec la clé précédente le noyau y démarre en entier, mais le\n\
+         bureau n'obtenait pas l'écran ; cette clé corrige ce refus, ce que seul\n\
+         l'essai peut confirmer.\n\n\
          ## Préparer la clé\n\n\
          Copier le contenu de ce dossier à la racine d'une partition FAT32 (table GPT\n\
          ou MBR) : les dossiers `EFI` et `silex` doivent être à la racine. Démarrer la\n\
@@ -182,6 +185,19 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          Sans bandeau, si le pointeur ne bouge pas : pas de souris PS/2 (le pavé\n\
          tactile de beaucoup de portables n'est pas encore pris en charge, et rien\n\
          ne le dit encore à l'écran). Le bureau se pilote au clavier.\n\n\
+         ## Si les lignes du noyau restent à l'écran sans bureau\n\n\
+         Vu sur un portable avec la clé précédente : le noyau écrit ses lignes\n\
+         jusqu'à `bureau: FAILED no screen` puis `kernel: init exited`, parce que\n\
+         le micrologiciel range l'image de l'écran dans de la mémoire qu'il\n\
+         réserve et que le noyau refusait de la confier au bureau\n\
+         (`framebuffer: none (not derivable, AccessDenied)`). Le noyau de cette clé\n\
+         l'accepte, elle seule. Si le bureau n'apparaît toujours pas,\n\
+         **photographier l'écran entier** ; les lignes utiles commencent par\n\
+         `framebuffer:`, `devices:` (dont `devices: screen …` et `devices: MCFG\n\
+         ECAM …`), `ps2:` et `bureau:`. Une ligne `framebuffer: none (not\n\
+         derivable, inside a … region)` dit dans quel genre de mémoire le\n\
+         micrologiciel a rangé l'écran. La machine reste alors arrêtée sur ces\n\
+         lignes, sans redémarrer d'elle-même.\n\n\
          ## Si l'écran reste noir ou figé\n\n\
          Choisir de préférence la dernière entrée du menu, « Silex — diagnostic » :\n\
          le chargeur y écrit une ligne `boot: cpu: …` de plus. **Photographier\n\
@@ -202,7 +218,7 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          8. bleu (diagnostic seulement), sans texte du noyau au-dessus : le noyau a\n\
          \x20  ouvert l'écran et y écrit sans que rien n'arrive.\n\n\
          **Si le dernier pavé est le jaune** (ce qui a été vu sur un portable avec\n\
-         la clé précédente) : regarder la **rangée de petits pavés juste\n\
+         une clé plus ancienne, la 0.14.1) : regarder la **rangée de petits pavés juste\n\
          au-dessus**. Le chargeur y marque chaque appel au micrologiciel pendant\n\
          qu'il le quitte, quatre cases par tentative, de gauche à droite :\n\n\
          - blanc : il demande la carte mémoire ;\n\
@@ -214,8 +230,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          Dernière case blanche : le micrologiciel n'est pas revenu de la lecture de\n\
          la carte. Dernière case jaune : il n'est pas revenu de la demande de\n\
          sortie. Noter combien de cases sont visibles et la couleur de la dernière.\n\n\
-         Cette clé n'alloue plus de mémoire d'un type propre au chargeur, cause la\n\
-         plus probable de cet arrêt (non prouvée : seul cet essai peut le dire).\n\
+         Depuis la 0.14.2 le chargeur n'alloue plus de mémoire d'un type propre à\n\
+         lui, et le même portable passe cette étape.\n\
          Avec le bureau, l'entrée de diagnostic ne redémarre pas la machine\n\
          d'elle-même.\n\n\
          ## Si un autre système lancé depuis le menu ne démarre pas\n\n\

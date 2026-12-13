@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.3 — 2026-12-13 · « Un écran que le micrologiciel réserve »
+
+- **Fait nouveau, sur matériel réel** (même portable, clé 0.14.2, Galet 0.4.4) : le chargeur passe la main et le noyau 0.7.11 démarre en entier pour la première fois (`apic: x2apic, timer 100 Hz`, `smp: 16 cpus online`, `memory: 32193 MiB usable`, `ps2: keyboard ready (set 2)`, `ps2: no mouse`). Le risque noté en 0.14.2 (x2APIC laissé actif) ne s'est pas produit. Le bureau, lui, échoue : `framebuffer: none (not derivable, AccessDenied)`, `bureau: FAILED no screen`, `kernel: init exited (code 0x1)`.
+- **Cause** : le micrologiciel range le tampon d'image du GOP (à `0x70800000`) dans de la mémoire qu'il déclare réservée (mémoire prise par le processeur graphique intégré), que la racine des périphériques du noyau exclut ; sous QEMU ce tampon est dans un trou de la carte. Reproduite sous QEMU dans le banc de Basalte, même ligne ; le genre de la plage n'a pas été lu sur la machine.
+- **Basalte 0.7.12 adopté** (`1e051e9`) : la plage du tampon annoncé par le chargeur, elle seule, devient dérivable quand aucune de ses pages n'est dans de la mémoire utilisable, du noyau, du chargeur, de l'ACPI ou des services d'exécution ; les autres plages réservées restent refusées. Un refus nomme désormais le genre de la région (`framebuffer: none (not derivable, inside a … region)`), et l'autotest écrit `devices: MCFG ECAM … derivable|refused` pour chaque fenêtre de la MCFG (la ligne `devices: no ECAM derivable` vue sur la machine ne dit pas que l'ECAM est refusée : seulement qu'elle n'est pas dans de la mémoire réservée). Galet (0.4.4), Jaspe et Quartz inchangés ; Galet 0.4.5 et 0.4.6 n'ajoutent qu'une fonctionnalité d'essai pour le banc du noyau et ne sont pas adoptés : le chargeur de la clé reste celui qui a passé la main sur la machine.
+- **Clé d'essai** : `LISEZMOI.md` dit ce qui a été vu, quelles lignes photographier si le bureau n'apparaît toujours pas, et que la machine reste alors arrêtée sans redémarrer.
+- **Sans souris PS/2** (cas de la machine) : le pilote continue avec le clavier seul (`ps2: no mouse`) et le bureau se pilote au clavier, ce que joue le scénario `clavier` (aucun événement de souris) ; QEMU ne sait pas retirer la souris de son contrôleur i8042, aucun scénario ne démarre donc sans elle.
+- **Non vérifié** : rien de cette version sur matériel réel. Le bureau n'y a jamais été vu.
+
 ## 0.14.2 — 2026-12-13 · « Sortir du micrologiciel sans type de mémoire à soi »
 
 - **Fait nouveau, sur matériel réel** (portable récent, micrologiciel du
