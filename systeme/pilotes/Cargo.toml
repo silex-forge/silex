@@ -1,0 +1,20 @@
+[package]
+name = "silex-pilotes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Jonction sans matériel entre les pilotes de Quartz et le bureau de Jaspe : événements PS/2 traduits en événements du bureau, image du bureau recopiée vers un tampon d'écran (no_std, sans unsafe)"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+jaspe-desktop = { path = "../../../jaspe/crates/jaspe-desktop" }
+jaspe-geom = { path = "../../../jaspe/crates/jaspe-geom" }
+jaspe-raster = { path = "../../../jaspe/crates/jaspe-raster" }
+jaspe-ui = { path = "../../../jaspe/crates/jaspe-ui" }
+quartz-fb = { path = "../../../quartz/crates/quartz-fb" }
+quartz-ps2 = { path = "../../../quartz/crates/quartz-ps2" }

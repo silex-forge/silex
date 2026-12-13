@@ -1,0 +1,30 @@
+# Espace de travail d'assemblage de Silex : ce qui relie les projets frères
+# (Basalte, Galet, Jaspe, Quartz) en un système démarrable. Les dépôts
+# frères sont pris par chemin local, à côté de ce dépôt ; leurs révisions
+# sont notées dans `systeme/epinglage.toml`.
+[workspace]
+resolver = "3"
+members = ["systeme/xtask", "systeme/pilotes", "systeme/bureau"]
+# `bureau` ne se construit que pour la cible nue (par `cargo xtask`).
+default-members = ["systeme/xtask", "systeme/pilotes"]
+
+[workspace.package]
+version = "0.12.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/silex-forge/silex"
+rust-version = "1.96"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+
+# Les programmes de Silex n'ont pas de déroulement de pile. `cargo test`
+# ignore ce réglage : les tests de l'hôte déroulent toujours.
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"

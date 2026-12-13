@@ -1,0 +1,20 @@
+# Premier bureau de Silex : `init` ne lance que le bureau.
+#
+# Écart daté (2026-12-13) à l'exigence « un pilote = un processus isolé » :
+# le pilote PS/2 et l'écran vivent dans le processus du bureau, qui reçoit
+# donc lui-même le tampon d'écran, les deux ports de l'i8042 et les lignes
+# du clavier (1) et de la souris (12). Rien d'autre.
+#
+# L'ordre de `caps` fixe les poignées du service (2 à 6) : le garder en
+# accord avec `systeme/bureau/src/main.rs`.
+[system]
+reserve = 64M
+
+[bureau]
+source = boot:bureau
+caps = [framebuffer, ports:0x60+1, ports:0x64+1, irq:1, irq:12]
+# 32 Mio de tas, le binaire (police et icônes comprises), la marge.
+quota = 48M
+priority = session
+restart = never
+role = check

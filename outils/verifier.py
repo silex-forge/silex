@@ -122,6 +122,10 @@ def check_version(errors):
         found = set(re.findall(r'class="version">([^<]+)<', text))
         if found != {version}:
             errors.append(f"{page.relative_to(ROOT)}: version du pied {sorted(found)} ≠ {version}")
+    # L'espace de travail Cargo de l'assemblage porte la même version.
+    cargo = re.search(r'^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text(encoding="utf-8"), re.M)
+    if not cargo or cargo.group(1) != version:
+        errors.append(f"Cargo.toml: version {cargo and cargo.group(1)} ≠ VERSION {version}")
 
 
 def main():

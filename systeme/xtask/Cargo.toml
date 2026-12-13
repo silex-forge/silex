@@ -1,0 +1,20 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Outil d'assemblage de Silex : construit Galet, Basalte, init et le bureau, compose l'image de démarrage et l'ESP, lance QEMU, capture l'écran, joue les scénarios"
+publish = false
+
+[lints]
+workspace = true
+
+# Format de l'image de démarrage, du manifeste et chemins de l'ESP : les
+# bibliothèques de Basalte, jamais une copie.
+[dependencies]
+basalte-boot-info = { path = "../../../basalte/lib/boot-info" }
+basalte-bootimg = { path = "../../../basalte/lib/bootimg" }
+basalte-elf = { path = "../../../basalte/lib/elf" }
+basalte-manifest = { path = "../../../basalte/lib/manifest" }

@@ -1,0 +1,15 @@
+//! Jonction entre les pilotes de Quartz et le bureau de Jaspe, sans
+//! matériel : tout se teste sur l'hôte.
+//!
+//! - [`input`] : ce que publie le pilote PS/2 de Quartz, traduit en
+//!   événements du bureau (`jaspe_desktop::DeviceEvent`) ;
+//! - [`screen`] : l'image du bureau recopiée, zone par zone, vers un tampon
+//!   d'écran dont la géométrie a été vérifiée par `quartz-fb`.
+//!
+//! Le processus `bureau` fournit le reste : ports, interruptions et
+//! mémoire de l'écran, reçus de Basalte.
+#![no_std]
+#![forbid(unsafe_code)]
+
+pub mod input;
+pub mod screen;

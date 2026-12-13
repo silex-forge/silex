@@ -6,8 +6,8 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.11.3 — états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; premier essai sur matériel réel consigné sobrement (le chargeur Galet affiche son menu et lance un autre système ; le noyau n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne contient plus
-de code. Le système est découpé, depuis le 2026-12-09, en projets frères
+**État : 0.12.0 — premier bureau assemblé, sous QEMU seulement (Galet → Basalte → `init` → processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris PS/2 par la logique de Quartz liée dans le même processus, trois scénarios automatiques jugés sur captures d'écran) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; premier essai sur matériel réel consigné sobrement (le chargeur Galet affiche son menu et lance un autre système ; le noyau n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
 pas encore de projet à elles (intégration des fichiers et du terminal,
@@ -68,14 +68,25 @@ travail, les crates pures de Jaspe, Quartz, Géode, Ardoise, Obsidienne et
 Onyx passent leurs tests, Miri compris ; rustty tourne comme terminal
 ordinaire sur Linux, macOS et Windows.
 
+**Premier bureau, sous QEMU seulement** (0.12.0, `cargo xtask run`) : Galet
+charge Basalte, `init` lance le processus `bureau`, qui dessine le bureau
+de Jaspe dans le tampon d'écran (panneau, fond, lanceur, fenêtres) et lit
+le clavier et la souris PS/2 : la touche Silex ouvre le lanceur, la frappe
+arrive dans « Notes », la souris déplace le curseur, glisse et ferme une
+fenêtre. Trois scénarios (`cargo xtask test`) le vérifient sur des captures
+d'écran. Jamais essayé sur matériel réel.
+
 **Premier essai sur matériel réel** : le chargeur Galet affiche son menu
 et lance un autre système ; le noyau, lui, n'a pas encore été vu démarrer
 sur matériel réel au moment de la 0.6.22.
 
-**Ne marche pas encore** : aucun processus pilote ne tourne encore sur
-Basalte (ni clavier ni disque lus sur Silex) ; l'ordonnancement reste sur
-un seul cœur ; il n'y a ni service de fichiers, ni shell, ni bibliothèque
-standard, ni compilateur, ni bureau, ni réseau. Le chargeur n'est pas
+**Ne marche pas encore** : dans le premier bureau, le pilote PS/2 et
+l'écran vivent dans le processus du bureau, pas chacun dans un processus
+isolé (écart daté du 2026-12-13, écrit dans `systeme/manifestes/bureau.silex`),
+et les deux applications (Notes, À propos) sont intégrées au bureau ; aucun
+disque n'est lu sur Silex ; l'ordonnancement reste sur un seul cœur ; il
+n'y a ni service de fichiers, ni shell, ni bibliothèque standard, ni
+compilateur, ni réseau. Le chargeur n'est pas
 signé (Secure Boot doit être désactivé).
 
 ## Comment les projets dépendent les uns des autres
@@ -119,6 +130,8 @@ exister, dans
 | [`docs/plans/`](docs/plans/) | Plans proposés des jalons des étapes 2 ([`etape-2/`](docs/plans/etape-2/00-decoupage.md)) et 3 ([`etape-3/`](docs/plans/etape-3/00-decoupage.md)). |
 | [`docs/design/`](docs/design/) | Conception d'ensemble (fait foi pour ce qui traverse les projets), décisions transversales, conceptions des étapes 2, 3, 6 et 7 (avec écarts, questions et, pour l'étape 3, modèle de menace, état de l'art d'Ardoise et inventaire de rustty), renvois pour les étapes 4 et 5, reste de l'atelier des maquettes du bureau. |
 | [`docs/manual/`](docs/manual/index.html) | Le manuel du système, en HTML : utilisateur, administrateur, développeur d'applications. |
+| [`systeme/`](systeme/) | L'assemblage : `bureau/` (le processus du premier bureau), `pilotes/` (jonction sans matériel entre Quartz et Jaspe, testée sur l'hôte), `xtask/` (construction, ESP, QEMU, captures, scénarios), `manifestes/` (ce qu'`init` lance), `epinglage.toml` (révisions des dépôts frères). |
+| [`Cargo.toml`](Cargo.toml), `Cargo.lock`, `rust-toolchain.toml` | L'espace de travail Cargo de l'assemblage ; aucune dépendance tierce, aucun code C. |
 | [`outils/verifier.py`](outils/verifier.py) | Le contrôle du dépôt : liens relatifs, chemins de machine, cohérence des versions. |
 | [`CHANGELOG.md`](CHANGELOG.md), [`VERSION`](VERSION) | L'historique des versions et la version courante. |
 
@@ -130,7 +143,25 @@ python3 -I outils/verifier.py
 ```
 
 L'intégration continue (`.github/workflows/ci.yml`) ne lance que ce
-contrôle : il n'y a plus rien à construire ici.
+contrôle. L'assemblage, lui, se construit et s'éprouve en local : il prend
+Basalte, Galet, Jaspe et Quartz par chemin, **à côté de ce dépôt**
+(`../basalte`, `../galet`, `../jaspe`, `../quartz`), aux révisions notées
+dans `systeme/epinglage.toml`, et n'écrit rien chez eux (tout va dans
+`target/`). Il faut Rust 1.96.0 (cibles `x86_64-unknown-none` et
+`x86_64-unknown-uefi`), QEMU et OVMF.
+
+```sh
+cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
+cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
+cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
+cargo xtask test [scénario…]      # scénarios bureau, clavier, souris
+cargo test                        # tests de l'hôte (xtask, silex-pilotes)
+```
+
+`SILEX_OVMF_CODE` et `SILEX_OVMF_VARS` désignent un autre micrologiciel ;
+`SILEX_NO_KVM` force l'émulation. Le noyau construit est celui de
+développement (`debug-syscalls`) : les lignes d'état du bureau passent par
+`debug_write`.
 
 ## Où est parti le code, et son historique
 

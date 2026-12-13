@@ -1,0 +1,9 @@
+# Révisions des dépôts frères contre lesquelles l'assemblage a été construit
+# et ses scénarios joués pour la dernière fois (têtes locales, relevées le
+# 2026-12-13). Les dépendances sont prises par chemin (`../basalte`, …) :
+# `cargo xtask` prévient quand la tête d'un dépôt frère n'est plus celle
+# notée ici. Mettre ce fichier à jour après avoir rejoué `cargo xtask test`.
+basalte = "27b149e1f269585566b9ad0af512ec04b9985d77" # 0.7.7
+galet = "bad8b3d4b0a16b64497e32dae824ffbb5af0a08e" # 0.4.1
+jaspe = "8644510cf83b1d16263d6bd1c68ae027212b6182" # 0.49.0
+quartz = "528009d55da766ebce560cd6169130b9ce1d4bd7" # 0.10.0

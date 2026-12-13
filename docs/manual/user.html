@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.11.3</span>
+      <span class="version">0.12.0</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -62,7 +62,7 @@
       <section id="aujourdhui" aria-labelledby="aujourdhui-titre">
         <h2 id="aujourdhui-titre">Ce qu'est Silex aujourd'hui</h2>
         <p>Silex démarre dans une machine virtuelle QEMU (micrologiciel OVMF). Le chargeur, Galet, affiche un menu de démarrage graphique dessiné par la boîte à outils Jaspe (avec le logo de Silex et une entrée de diagnostic ; le menu texte reste en secours), récupère le journal du démarrage précédent dans <code>\silex\dmesg.log</code>, puis charge le noyau, Basalte. Le noyau écrit ses lignes sur le port série et sur le tampon d'écran GOP, puis lance <code>init</code>, qui démarre et supervise les services de son manifeste (dont le programme de test <code>probes</code>). Lors d'un premier essai sur matériel réel, le chargeur Galet affiche son menu et lance un autre système ; le noyau, lui, n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22.</p>
-        <p>Il n'y a pas encore de bureau, de fichiers en ligne ni d'applications : la suite de ce guide décrit ce qui est conçu, dans des encadrés <strong>Prévu</strong>.</p>
+        <p>Un premier bureau tourne, sous QEMU seulement (panneau, lanceur, deux applications intégrées, clavier et souris). Il n'y a pas encore de fichiers en ligne ni d'applications à installer : la suite de ce guide décrit ce qui est conçu, dans des encadrés <strong>Prévu</strong>.</p>
       </section>
 
       <section id="demarrer" aria-labelledby="demarrer-titre">
@@ -141,7 +141,7 @@
 
       <section id="bureau" aria-labelledby="bureau-titre">
         <h2 id="bureau-titre">Le bureau : lanceur, Alt-Tab, touche Silex</h2>
-        <p>Aujourd'hui, il n'y a pas de bureau. Ce qui suit est demandé par l'utilisateur et décidé le 11 décembre 2026 ; il sera construit à l'étape 6.</p>
+        <p>Aujourd'hui (0.12.0), un premier bureau tourne sous QEMU seulement : le panneau, le lanceur ouvert par la touche Silex, des fenêtres que la souris déplace et ferme, et deux applications intégrées, Notes et À propos. Il n'a jamais été essayé sur une vraie machine. Ce qui suit est demandé par l'utilisateur et décidé le 11 décembre 2026 ; il sera construit à l'étape 6.</p>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étape 6, jalons 6.2 à 6.4)</p>
           <p><strong>La touche Silex.</strong> La touche marquée d'un logo, à gauche de la barre d'espace (la « touche Windows » des claviers de PC), s'appelle dans Silex la <kbd>touche Silex</kbd>. Appuyée seule, elle ouvre ou ferme le lanceur d'applications ; tenue avec une autre touche, elle sert aux raccourcis du système, par exemple <kbd>Silex</kbd>+<kbd>←</kbd> pour placer une fenêtre sur la moitié gauche de l'écran.</p>

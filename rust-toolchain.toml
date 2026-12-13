@@ -1,0 +1,7 @@
+# Chaîne stable de Silex, la même que celle des projets frères.
+[toolchain]
+channel = "1.96.0"
+components = ["rustfmt", "clippy"]
+# Cible nue des programmes de Basalte, cible UEFI de Galet.
+targets = ["x86_64-unknown-none", "x86_64-unknown-uefi"]
+profile = "minimal"

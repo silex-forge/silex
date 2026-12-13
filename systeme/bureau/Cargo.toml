@@ -1,0 +1,29 @@
+[package]
+name = "silex-bureau"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Processus du premier bureau de Silex : le bureau de Jaspe dessiné dans le tampon d'écran reçu de Basalte, clavier et souris PS/2 par les pilotes de Quartz liés dans le même processus"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "bureau"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+basalte-heap = { path = "../../../basalte/lib/heap" }
+basalte-manifest = { path = "../../../basalte/lib/manifest" }
+basalte-sys = { path = "../../../basalte/user/sys" }
+jaspe-bureau = { path = "../../../jaspe/crates/jaspe-bureau" }
+jaspe-geom = { path = "../../../jaspe/crates/jaspe-geom" }
+jaspe-raster = { path = "../../../jaspe/crates/jaspe-raster" }
+quartz-fb = { path = "../../../quartz/crates/quartz-fb" }
+quartz-ps2 = { path = "../../../quartz/crates/quartz-ps2" }
+silex-pilotes = { path = "../pilotes" }

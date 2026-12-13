@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.11.3</span>
+      <span class="version">0.12.0</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -36,6 +36,7 @@
       <ol>
         <li><a href="dev.html#modele">Le modèle de programmation</a></li>
         <li><a href="dev.html#aujourdhui">Ce qu'on peut écrire aujourd'hui</a></li>
+        <li><a href="dev.html#assemblage">Construire et lancer le premier bureau</a></li>
         <li><a href="dev.html#identite">Identité et confinement</a></li>
         <li><a href="dev.html#secrets">Mots de passe et secrets</a></li>
         <li><a href="dev.html#chemin">Le chemin vers la première application</a></li>
@@ -67,6 +68,18 @@
       <section id="aujourdhui" aria-labelledby="aujourdhui-titre">
         <h2 id="aujourdhui-titre">Ce qu'on peut écrire aujourd'hui</h2>
         <p>Rien qui ressemble à une application. En espace utilisateur sur Basalte, <code>init</code> lance des services d'après un manifeste, écrits en Rust <code>no_std</code> sur la crate <code>basalte-sys</code> (appels système bruts). Sur la machine de travail, on peut déjà utiliser et tester les crates pures de Jaspe (géométrie, rastériseur, texte, widgets), de Quartz (logique des pilotes PS/2, PCI, tampon d'écran et virtio), de Géode (format des paquets et chaîne de confiance), d'Ardoise (format, lecture et écriture du système de fichiers), d'Obsidienne (format et moteur du coffre) et d'Onyx (cryptographie commune).</p>
+      </section>
+
+      <section id="assemblage" aria-labelledby="assemblage-titre">
+        <h2 id="assemblage-titre">Construire et lancer le premier bureau</h2>
+        <p>Le dépôt Silex assemble Galet, Basalte, Jaspe et Quartz, clonés à côté de lui, en un système démarrable sous QEMU. Depuis sa racine :</p>
+        <ul>
+          <li><code>cargo xtask build</code> construit le chargeur, le noyau de développement, <code>init</code> et le processus <code>bureau</code>, compose l'image de démarrage d'après <code>systeme/manifestes/bureau.silex</code> et pose l'ESP dans <code>target/silex/esp</code> ;</li>
+          <li><code>cargo xtask run</code> lance ensuite QEMU (q35 et OVMF) dans une fenêtre ;</li>
+          <li><code>cargo xtask capture</code> écrit une capture d'écran du bureau, sans fenêtre ;</li>
+          <li><code>cargo xtask test</code> joue les scénarios <code>bureau</code>, <code>clavier</code> et <code>souris</code>, qui envoient touches et déplacements par le moniteur de QEMU et jugent sur des captures.</li>
+        </ul>
+        <p>Le processus <code>bureau</code> ne reçoit que le tampon d'écran, les deux ports du contrôleur PS/2 et les lignes du clavier et de la souris. Le pilote PS/2 y est lié pour l'instant (écart daté du 13 décembre 2026 à la règle « un pilote, un processus ») ; les applications Notes et À propos sont celles de Jaspe, dans le même processus.</p>
       </section>
 
       <section id="identite" aria-labelledby="identite-titre">

@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.12.0 — 2026-12-13 · « Le premier bureau, sous QEMU »
+
+- **Espace de travail d'assemblage** à la racine (`Cargo.toml`, membres sous
+  `systeme/`) : Basalte, Galet, Jaspe et Quartz pris par chemin à côté du
+  dépôt, révisions notées dans `systeme/epinglage.toml` (Basalte `27b149e`
+  0.7.7, Galet `bad8b3d` 0.4.1, Jaspe `8644510` 0.49.0, Quartz `528009d`
+  0.10.0) ; `cargo xtask` prévient quand une tête a bougé. Aucune dépendance
+  tierce, aucun code C.
+- **Processus `bureau`** (`systeme/bureau`, `no_std`) : reçoit d'`init` le
+  tampon d'écran, les ports 0x60 et 0x64 et les lignes 1 et 12
+  (`systeme/manifestes/bureau.silex`), projette l'écran, met l'i8042 en
+  service par `quartz_ps2::driver::Driver`, attend les deux lignes sur une
+  notification et fait tourner `jaspe_bureau::run`. Tas : deux tas de
+  `basalte-heap` (32 Mio) sur une région projetée au démarrage. `unsafe`
+  limité à l'allocateur global, à l'écriture dans le tampon d'écran et à la
+  lecture du bloc de départ.
+- **Écart daté (2026-12-13)** à « un pilote = un processus isolé » : le
+  pilote PS/2 et l'écran vivent dans le processus du bureau, en attendant
+  le protocole d'événements du service PS/2 de Quartz.
+- **`silex-pilotes`** (`systeme/pilotes`, `no_std`, sans `unsafe`) : événements
+  du pilote PS/2 traduits en événements du bureau (sens vertical retourné,
+  un événement par bouton qui change, répétition = appui), image du bureau
+  recopiée zone par zone vers un tampon dont la géométrie est vérifiée par
+  `quartz-fb` ; 12 tests sur l'hôte.
+- **`cargo xtask`** : `build` (Galet, noyau de développement, `init`, bureau,
+  image de démarrage composée avec `basalte-bootimg` et `basalte-manifest`,
+  ESP), `run` (QEMU q35 + OVMF dans une fenêtre), `capture` (PNG de l'écran),
+  `test` ; touches, souris et captures par le moniteur de QEMU ; 17 tests
+  sur l'hôte.
+- **Trois scénarios**, jugés sur le journal du noyau et sur des captures :
+  `bureau` (le bureau est dessiné), `clavier` (la touche Silex ouvre le
+  lanceur, Échap le ferme sans laisser un point, Entrée lance Notes, la
+  frappe arrive dans son champ, la flèche lance « À propos »), `souris` (le
+  curseur suit la souris au point près, un glisser déplace la fenêtre de
+  200 × 160 points, un clic la ferme).
+- **Non prouvé** : rien sur matériel réel ; noyau de développement
+  seulement ; un seul mode d'écran (1280 × 800, BGR) ; pas de Miri ni de
+  mutants sur l'assemblage.
+- README, manuel (utilisateur et développeur) à jour.
+
 ## 0.11.3 — 2026-12-13 · « Quartz publié, le logo au manuel et les états relus »
 
 - **Quartz créé et publié** (`silex-forge/quartz`, **0.6.0**, étiquette `v0.6.0`,
