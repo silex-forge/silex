@@ -183,6 +183,26 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          tactile de beaucoup de portables n'est pas encore pris en charge, et rien\n\
          ne le dit encore à l'écran). Le bureau se pilote au clavier.\n\n\
          ## Si l'écran reste noir ou figé\n\n\
+         Choisir de préférence la dernière entrée du menu, « Silex — diagnostic » :\n\
+         le chargeur y écrit une ligne `boot: cpu: …` de plus. **Photographier\n\
+         l'écran entier**, lignes et coin bas droit compris.\n\n\
+         Après la ligne `boot: leaving the firmware, starting the kernel`, chaque\n\
+         étape franchie laisse un **pavé de couleur en bas à droite de l'écran**,\n\
+         de gauche à droite. Le dernier pavé dit où le démarrage s'est arrêté :\n\n\
+         1. blanc : le chargeur a écrit sa dernière ligne (aucun pavé : il n'arrive\n\
+         \x20  pas à écrire dans le tampon d'image de cette machine) ;\n\
+         2. jaune : il a lu l'heure ;\n\
+         3. orange : le micrologiciel a passé la main ;\n\
+         4. rouge : la carte mémoire et le contrat de démarrage sont écrits ;\n\
+         5. magenta : les tables de pages du noyau sont chargées — s'il est le\n\
+         \x20  dernier, le noyau n'a pas été atteint, ou s'est arrêté d'entrée ;\n\
+         6. cyan : le noyau est entré ;\n\
+         7. vert : ses tables sont en place — s'il est le dernier, le noyau tourne\n\
+         \x20  mais n'ouvre pas l'écran ;\n\
+         8. bleu (diagnostic seulement), sans texte du noyau au-dessus : le noyau a\n\
+         \x20  ouvert l'écran et y écrit sans que rien n'arrive.\n\n\
+         Ces pavés n'ont encore jamais été vus sur matériel réel. Avec le bureau,\n\
+         l'entrée de diagnostic ne redémarre pas la machine d'elle-même.\n\n\
          Noter la dernière chose vue (menu, fond sombre avec bandeau, bureau partiel).\n\
          Redémarrer ensuite sur la clé **sans couper l'alimentation** quand c'est\n\
          possible (Ctrl-Alt-Suppr ne répond pas : bouton de redémarrage, sinon arrêt\n\

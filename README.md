@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.14.0 — premier bureau assemblé, sous QEMU seulement, et clé d'essai pour une machine réelle (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; six scénarios automatiques jugés sur captures d'écran, dont la mort du pilote relancé par `init`, joués en 800 × 600 et 1280 × 800, avec et sans KVM ; l'image d'essai porte un noyau de débogage ; rien n'a encore été éprouvé sur matériel réel) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; premier essai sur matériel réel consigné sobrement (le chargeur Galet affiche son menu et lance un autre système ; le noyau n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.14.1 — premier bureau assemblé, sous QEMU seulement, et clé d'essai pour une machine réelle, dont le démarrage laisse désormais des jalons de couleur à l'écran entre la dernière ligne du chargeur et le noyau (Basalte 0.7.11, Galet 0.4.2 ; le gel observé sur un portable après « leaving the firmware » n'est ni reproduit ni expliqué) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; six scénarios automatiques jugés sur captures d'écran, dont la mort du pilote relancé par `init`, joués en 800 × 600 et 1280 × 800, avec et sans KVM ; l'image d'essai porte un noyau de débogage ; rien n'a encore été éprouvé sur matériel réel) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; premier essai sur matériel réel consigné sobrement (le chargeur Galet affiche son menu et lance un autre système ; le noyau n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -97,7 +97,11 @@ viendra avec virtio-gpu ou une vraie carte graphique.
 **Clé d'essai** (`cargo xtask cle --out <dossier>`) : l'arborescence à
 copier sur une partition FAT32 (`EFI/BOOT/BOOTX64.EFI`, `silex/kernel.elf`,
 `silex/boot.img`), ses sommes SHA-256 et un `LISEZMOI.md` qui dit ce qu'on
-doit voir et comment sortir. **Cette image porte un noyau de débogage**
+doit voir et comment sortir. Depuis la 0.14.1, entre la dernière ligne du
+chargeur et le noyau, chaque étape franchie laisse un pavé de couleur en bas
+à droite de l'écran (blanc, jaune, orange, rouge, magenta par Galet ; cyan,
+vert, puis bleu en diagnostic par Basalte) : le `LISEZMOI.md` en donne la
+légende, pour situer un gel sur une machine sans port série. **Cette image porte un noyau de débogage**
 (`debug-syscalls` : appels de développement ouverts, lignes d'état du bureau
 sur le port série) ; une image à noyau livré attend que Basalte offre un
 journal aux services.

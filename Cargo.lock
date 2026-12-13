@@ -4,40 +4,40 @@ version = 4
 
 [[package]]
 name = "basalte-abi"
-version = "0.7.9"
+version = "0.7.11"
 
 [[package]]
 name = "basalte-arch"
-version = "0.7.9"
+version = "0.7.11"
 
 [[package]]
 name = "basalte-boot-info"
-version = "0.7.9"
+version = "0.7.11"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-bootimg"
-version = "0.7.9"
+version = "0.7.11"
 
 [[package]]
 name = "basalte-elf"
-version = "0.7.9"
+version = "0.7.11"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-heap"
-version = "0.7.9"
+version = "0.7.11"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-image"
-version = "0.7.9"
+version = "0.7.11"
 dependencies = [
  "basalte-boot-info",
  "basalte-bootimg",
@@ -47,11 +47,11 @@ dependencies = [
 
 [[package]]
 name = "basalte-manifest"
-version = "0.7.9"
+version = "0.7.11"
 
 [[package]]
 name = "basalte-sys"
-version = "0.7.9"
+version = "0.7.11"
 dependencies = [
  "basalte-abi",
  "basalte-heap",
@@ -194,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "basalte-abi",
  "basalte-manifest",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "jaspe-desktop",
  "jaspe-geom",
@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "basalte-image",
  "basalte-manifest",

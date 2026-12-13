@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.14.1 — 2026-12-13 · « Des jalons pour situer un gel »
+
+- **Contexte.** Sur un portable réel, la clé 0.14.0 s'arrête comme les
+  précédentes : écran figé indéfiniment sur « boot: leaving the firmware,
+  starting the kernel », sans une ligne du noyau. Deuxième enquête, **sans
+  cause trouvée ni reproduction** : la piste d'un tampon d'image au-dessus
+  de 4 Gio est réfutée sous QEMU. Rien n'est corrigé ; l'assemblage prend
+  de quoi situer le gel au prochain essai.
+- **Révisions adoptées** : Basalte 0.7.11 (`923c9e7`) et Galet 0.4.2
+  (`3f729e0`). Le chargeur projette le tampon d'image dans les tables du
+  noyau et laisse cinq pavés de couleur en bas à droite de l'écran (blanc,
+  jaune, orange, rouge, magenta) ; le noyau peint les siens dès sa première
+  instruction (cyan, vert, puis bleu en diagnostic). Le chargeur écrit
+  l'adresse du tampon d'image et, en diagnostic, l'état du processeur
+  laissé par le micrologiciel (`boot: cpu: …`).
+- **Basalte 0.7.10 traversé** : `init` et le bureau lisent le bloc de
+  départ de leur Basalte épinglé ; `quartz-ps2d` reste construit contre le
+  Basalte de Quartz et démarre (scénarios verts).
+- **Clé d'essai** : `LISEZMOI.md` donne la légende des pavés, demande
+  l'entrée « diagnostic » et une photo de l'écran entier.
+- **Vérifié, avec une réserve** : les six scénarios (`cargo xtask test`)
+  sont verts sur deux passages complets ; cinq autres passages s'arrêtent
+  à un scénario dont la machine virtuelle n'a jamais lancé le chargeur
+  (journal série arrêté dans le micrologiciel, avant « BdsDxe: loading »,
+  90 s). Mesuré à part sur le même hôte, 20 s par essai : avec la clé
+  0.14.0 inchangée, 4 démarrages sur 12 ne lancent pas le chargeur ; 6 sur
+  12 avec la nouvelle. **Défaut intermittent du banc ou de l'hôte,
+  antérieur à cette version, non expliqué** ; aucun nouvel essai
+  automatique n'est ajouté pour le masquer.
+- **Non prouvé** : rien sur matériel réel, pavés compris.
+
 ## 0.14.0 — 2026-12-13 · « Un pilote, un processus »
 
 - **Pilote PS/2 sorti du bureau** (écart daté du 2026-12-13 fermé) :

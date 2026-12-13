@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.14.0</span>
+      <span class="version">0.14.1</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -79,7 +79,7 @@
           <li><code>cargo xtask run</code> lance ensuite QEMU (q35 et OVMF) dans une fenêtre ;</li>
           <li><code>cargo xtask capture</code> écrit une capture d'écran du bureau, sans fenêtre ;</li>
           <li><code>cargo xtask test</code> joue les scénarios <code>bureau</code>, <code>clavier</code> et <code>souris</code>, qui envoient touches et déplacements par le moniteur de QEMU et jugent sur des captures, puis <code>sans-ps2</code> (machine sans contrôleur i8042 : pilote abandonné, bureau et bandeau), <code>grand-ecran</code> (2880 × 1800, tout l'écran) et <code>mort</code> (le pilote PS/2 d'une image d'essai meurt à la touche F12, <code>init</code> le relance, clavier et souris répondent de nouveau) ;</li>
-          <li><code>cargo xtask cle --out &lt;dossier&gt;</code> pose la clé d'essai : les trois fichiers de l'ESP, <code>SHA256SUMS</code> et <code>LISEZMOI.md</code>.</li>
+          <li><code>cargo xtask cle --out &lt;dossier&gt;</code> pose la clé d'essai : les trois fichiers de l'ESP, <code>SHA256SUMS</code> et <code>LISEZMOI.md</code> (ce qu'on doit voir, et la légende des pavés de couleur que Galet 0.4.2 puis Basalte 0.7.11 laissent en bas à droite de l'écran entre la dernière ligne du chargeur et le noyau).</li>
         </ul>
         <p>Options de <code>run</code>, <code>capture</code> et <code>test</code> : <code>--mode &lt;L&gt;x&lt;H&gt;</code> (répétable pour <code>test</code> ; <code>--mode tous</code> : 800 × 600, 1024 × 768, 1280 × 800, 1920 × 1080, 2560 × 1600), <code>--tcg</code> (sans KVM), <code>--memoire &lt;Mio&gt;</code>, <code>--sans-ps2</code>. Le noyau construit est celui de débogage (<code>debug-syscalls</code>), dans l'ESP comme dans la clé d'essai.</p>
         <p>Le bureau s'affiche toujours. Dès que l'écran est projeté, il pose un fond et un bandeau ambre sur les 28 dernières lignes (« Silex démarre… ») ; le bandeau disparaît si le pilote répond, sinon il dit « Le pilote PS/2 ne répond pas » et le bureau occupe les lignes au-dessus. Le protocole ne dit pas encore si un clavier et une souris sont présents : rien ne signale une souris absente. Le tas du processus est celui de Basalte (<code>ProcessHeap</code>, 128 Mio au plus, débités du quota) ; un écran plus grand que 3840 × 2160 garde le bureau au milieu. La machine doit avoir 256 Mio.</p>
