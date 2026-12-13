@@ -201,8 +201,28 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          \x20  mais n'ouvre pas l'écran ;\n\
          8. bleu (diagnostic seulement), sans texte du noyau au-dessus : le noyau a\n\
          \x20  ouvert l'écran et y écrit sans que rien n'arrive.\n\n\
-         Ces pavés n'ont encore jamais été vus sur matériel réel. Avec le bureau,\n\
-         l'entrée de diagnostic ne redémarre pas la machine d'elle-même.\n\n\
+         **Si le dernier pavé est le jaune** (ce qui a été vu sur un portable avec\n\
+         la clé précédente) : regarder la **rangée de petits pavés juste\n\
+         au-dessus**. Le chargeur y marque chaque appel au micrologiciel pendant\n\
+         qu'il le quitte, quatre cases par tentative, de gauche à droite :\n\n\
+         - blanc : il demande la carte mémoire ;\n\
+         - bleu : il l'a reçue (magenta à la place : le micrologiciel a rendu une\n\
+         \x20 erreur) ;\n\
+         - jaune : il demande au micrologiciel de passer la main ;\n\
+         - rouge : le micrologiciel a refusé ; une nouvelle tentative commence à\n\
+         \x20 droite (quatre au plus, puis un bandeau rouge en haut de l'écran).\n\n\
+         Dernière case blanche : le micrologiciel n'est pas revenu de la lecture de\n\
+         la carte. Dernière case jaune : il n'est pas revenu de la demande de\n\
+         sortie. Noter combien de cases sont visibles et la couleur de la dernière.\n\n\
+         Cette clé n'alloue plus de mémoire d'un type propre au chargeur, cause la\n\
+         plus probable de cet arrêt (non prouvée : seul cet essai peut le dire).\n\
+         Avec le bureau, l'entrée de diagnostic ne redémarre pas la machine\n\
+         d'elle-même.\n\n\
+         ## Si un autre système lancé depuis le menu ne démarre pas\n\n\
+         Le chargeur écrit `boot: error: cannot start …`, puis `boot: <appel> status\n\
+         <code>` et `boot: path <chemin>`, et attend une touche. Photographier ces\n\
+         trois lignes. Si l'écran se fige sans ces lignes, le noter : l'autre\n\
+         système a été lancé et s'est arrêté de lui-même.\n\n\
          Noter la dernière chose vue (menu, fond sombre avec bandeau, bureau partiel).\n\
          Redémarrer ensuite sur la clé **sans couper l'alimentation** quand c'est\n\
          possible (Ctrl-Alt-Suppr ne répond pas : bouton de redémarrage, sinon arrêt\n\
@@ -298,6 +318,9 @@ mod tests {
         for part in [
             "Silex 9.8.7",
             "noyau de débogage",
+            "rangée de petits pavés",
+            "Dernière case jaune",
+            "boot: path",
             "Ce qu'on doit voir",
             "bouton\nd'alimentation",
             "silex/dmesg.log",

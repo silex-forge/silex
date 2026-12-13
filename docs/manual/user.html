@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.14.1</span>
+      <span class="version">0.14.2</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -141,7 +141,7 @@
 
       <section id="bureau" aria-labelledby="bureau-titre">
         <h2 id="bureau-titre">Le bureau : lanceur, Alt-Tab, touche Silex</h2>
-        <p>Aujourd'hui (0.14.1), un premier bureau tourne sous QEMU seulement : le panneau, le lanceur ouvert par la touche Silex, des fenêtres que la souris déplace et ferme, et deux applications intégrées, Notes et À propos. Sur la seule vraie machine essayée, un portable, l'écran reste figé sur la dernière ligne du chargeur et le bureau n'apparaît pas ; la cause n'est pas connue. La clé d'essai (noyau de débogage) laisse depuis la 0.14.1 des pavés de couleur en bas à droite de l'écran, un par étape franchie entre le chargeur et le noyau, dont son <code>LISEZMOI.md</code> donne la légende. Si le pilote du clavier et de la souris ne répond pas (machine sans contrôleur PS/2), le bureau s'affiche quand même et un bandeau ambre, en bas de l'écran, le dit. Le pavé tactile de beaucoup de portables n'est pas encore pris en charge, et rien ne le signale encore : le pointeur reste immobile, le bureau se pilote au clavier. Le bouton d'arrêt du panneau est encore sans effet : on maintient le bouton d'alimentation. Ce qui suit est demandé par l'utilisateur et décidé le 11 décembre 2026 ; il sera construit à l'étape 6.</p>
+        <p>Aujourd'hui (0.14.2), un premier bureau tourne sous QEMU seulement : le panneau, le lanceur ouvert par la touche Silex, des fenêtres que la souris déplace et ferme, et deux applications intégrées, Notes et À propos. Sur la seule vraie machine essayée, un portable, l'écran reste figé sur la dernière ligne du chargeur et le bureau n'apparaît pas : les pavés de la clé 0.14.1 s'y arrêtent au jaune, le micrologiciel ne rend pas la main au chargeur qui le quitte. La cause n'est pas prouvée ; la clé 0.14.2 retire la plus probable (des types de mémoire propres au chargeur) et marque chaque appel au micrologiciel d'un petit pavé, au-dessus des autres. La clé d'essai (noyau de débogage) laisse depuis la 0.14.1 des pavés de couleur en bas à droite de l'écran, un par étape franchie entre le chargeur et le noyau, dont son <code>LISEZMOI.md</code> donne la légende. Si le pilote du clavier et de la souris ne répond pas (machine sans contrôleur PS/2), le bureau s'affiche quand même et un bandeau ambre, en bas de l'écran, le dit. Le pavé tactile de beaucoup de portables n'est pas encore pris en charge, et rien ne le signale encore : le pointeur reste immobile, le bureau se pilote au clavier. Le bouton d'arrêt du panneau est encore sans effet : on maintient le bouton d'alimentation. Ce qui suit est demandé par l'utilisateur et décidé le 11 décembre 2026 ; il sera construit à l'étape 6.</p>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étape 6, jalons 6.2 à 6.4)</p>
           <p><strong>La touche Silex.</strong> La touche marquée d'un logo, à gauche de la barre d'espace (la « touche Windows » des claviers de PC), s'appelle dans Silex la <kbd>touche Silex</kbd>. Appuyée seule, elle ouvre ou ferme le lanceur d'applications ; tenue avec une autre touche, elle sert aux raccourcis du système, par exemple <kbd>Silex</kbd>+<kbd>←</kbd> pour placer une fenêtre sur la moitié gauche de l'écran.</p>

@@ -194,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.14.1"
+version = "0.14.2"
 dependencies = [
  "basalte-abi",
  "basalte-manifest",
@@ -209,7 +209,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.14.1"
+version = "0.14.2"
 dependencies = [
  "jaspe-desktop",
  "jaspe-geom",
@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.14.1"
+version = "0.14.2"
 dependencies = [
  "basalte-image",
  "basalte-manifest",

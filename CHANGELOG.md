@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.14.2 — 2026-12-13 · « Sortir du micrologiciel sans type de mémoire à soi »
+
+- **Fait nouveau, sur matériel réel** (portable récent, micrologiciel du
+  commerce, clé 0.14.1, entrée de diagnostic) : deux pavés seulement, blanc
+  puis jaune ; jamais l'orange, pas de bandeau de refus, écran figé. Le
+  micrologiciel ne revient donc pas de `GetMemoryMap` ou
+  d'`ExitBootServices`. Le tampon d'image est sous 4 Gio (`0x70800000`), la
+  carte mémoire compte 103 puis 116 entrées selon le démarrage. Lancer un
+  autre système depuis le menu de Galet échoue aussi sur cette machine
+  (symptôme non détaillé). Le noyau n'a jamais été atteint.
+- **Révision adoptée** : Galet 0.4.4 (`451c463`, qui contient la 0.4.3
+  `c5d467c`). Basalte, Jaspe et Quartz inchangés ; le contrat de démarrage
+  ne change pas.
+- **Ce que Galet change** : plus aucune allocation d'un type de mémoire
+  propre au chargeur (`0x8000_0000` pour le noyau, `0x8000_0001` pour le
+  journal préservé, celui-ci posé avant le menu) — tout est
+  `EfiLoaderData`, et le chargeur reconnaît ses régions par leur adresse.
+  Des micrologiciels du commerce se figent dans `ExitBootServices` devant
+  de tels types (tianocore/edk2 nº 13451, rust-osdev/uefi-rs nº 1375) :
+  **cause la plus probable des deux symptômes, non prouvée** tant que
+  l'essai n'est pas refait sur la machine. Une rangée de petits pavés
+  marque chaque appel au micrologiciel pendant la sortie ; le bandeau d'un
+  refus est écrit sans la console du micrologiciel ; un autre système qui
+  ne démarre pas laisse à l'écran le code UEFI exact et le chemin essayé.
+- **Clé d'essai** : `LISEZMOI.md` donne la légende des petits pavés et dit
+  quoi relever quand un autre système ne démarre pas.
+- **Prochain risque, non couvert** : la ligne `boot: cpu:` de l'essai
+  montre `apic 0xfee00d00`, donc un micrologiciel qui laisse **x2APIC
+  actif** à l'entrée du noyau. Aucun scénario de l'assemblage ne démarre le
+  noyau dans cet état (OVMF ne l'active qu'au-delà de 255 processeurs) : si
+  la sortie passe au prochain essai, c'est le premier écart que le noyau
+  rencontrera.
+- **Vérifié, avec la même réserve que la 0.14.1** : `cargo xtask test`,
+  huit passages complets — trois verts (deux sur trois avec Galet 0.4.3,
+  un sur cinq avec Galet 0.4.4), chacun des six scénarios vert au moins une
+  fois avec la révision adoptée. Les cinq autres s'arrêtent à un scénario
+  (« bureau: first frame » absent après 90 s) ; pour quatre d'entre eux le
+  journal série a été relu : il s'arrête dans le micrologiciel de la
+  machine virtuelle, avant « BdsDxe: loading », le chargeur n'est jamais
+  lancé (défaut intermittent antérieur, non expliqué) ; le journal du
+  cinquième a été écrasé avant d'être relu. Aucun nouvel essai automatique
+  ajouté. Rien n'est prouvé hors de QEMU.
+
 ## 0.14.1 — 2026-12-13 · « Des jalons pour situer un gel »
 
 - **Contexte.** Sur un portable réel, la clé 0.14.0 s'arrête comme les
