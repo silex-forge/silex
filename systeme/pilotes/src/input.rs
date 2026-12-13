@@ -68,6 +68,20 @@ impl Translator {
             }
         }
     }
+
+    /// Les entrées sont perdues : annonce le clavier perdu et relâche
+    /// chaque bouton tenu, pour que rien ne reste enfoncé dans le bureau.
+    pub fn lost(&mut self, sink: &mut impl FnMut(DeviceEvent)) {
+        sink(DeviceEvent::KeyboardLost);
+        for (i, button) in BUTTONS.into_iter().enumerate() {
+            if core::mem::take(&mut self.held[i]) {
+                sink(DeviceEvent::Button {
+                    button,
+                    pressed: false,
+                });
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -169,6 +183,30 @@ mod tests {
         assert_eq!(all(&mut t, Event::Mouse(held)), []);
         assert_eq!(all(&mut t, Event::Mouse(free)), [release]);
         assert_eq!(all(&mut t, Event::Mouse(free)), []);
+    }
+
+    #[test]
+    fn lost_inputs_release_the_keyboard_and_every_held_button_once() {
+        let mut t = Translator::new();
+        let held = packet(Protocol::Standard, &[0x0B, 0, 0]);
+        assert_eq!(all(&mut t, Event::Mouse(held)).len(), 2);
+        let mut out = Vec::new();
+        t.lost(&mut |e| out.push(e));
+        let release = |button| DeviceEvent::Button {
+            button,
+            pressed: false,
+        };
+        assert_eq!(
+            out,
+            [
+                DeviceEvent::KeyboardLost,
+                release(Button::Primary),
+                release(Button::Secondary),
+            ]
+        );
+        out.clear();
+        t.lost(&mut |e| out.push(e));
+        assert_eq!(out, [DeviceEvent::KeyboardLost]);
     }
 
     #[test]

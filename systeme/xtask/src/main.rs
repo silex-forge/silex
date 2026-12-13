@@ -4,9 +4,14 @@
 //! - `cargo xtask run` : la même chose, puis QEMU dans une fenêtre ;
 //! - `cargo xtask capture [fichier.png]` : démarre sans fenêtre, attend le
 //!   bureau, écrit une capture d'écran ;
-//! - `cargo xtask test [scénario…]` : joue les scénarios (tous par défaut).
+//! - `cargo xtask test [scénario…]` : joue les scénarios (tous par défaut) ;
+//! - `cargo xtask cle --out <dossier>` : pose dans le dossier la clé
+//!   d'essai (fichiers de l'ESP, sommes SHA-256, mode d'emploi).
+//!
+//! Options de la machine d'essai : voir [`USAGE`].
 
 mod build;
+mod cle;
 mod image;
 mod picture;
 mod pins;
@@ -19,16 +24,102 @@ use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage : cargo xtask <build | run | capture [fichier.png] | test [scénario…]>";
+use qemu::Rig;
 
-/// Construit tout et pose l'ESP ; rend son dossier.
-fn esp() -> io::Result<PathBuf> {
+const USAGE: &str = "usage : cargo xtask <build | run | capture [fichier.png] | test [scénario…] | cle --out <dossier>>
+options de run, capture et test :
+  --mode <L>x<H>   mode d'écran (répétable pour test ; « tous » : les modes éprouvés)
+  --tcg            sans KVM
+  --memoire <Mio>  mémoire de la machine (512 par défaut)
+  --sans-ps2       machine sans contrôleur i8042";
+
+/// Modes d'écran éprouvés par `--mode tous`.
+const MODES: [(u32, u32); 5] = [
+    (800, 600),
+    (1024, 768),
+    (1280, 800),
+    (1920, 1080),
+    (2560, 1600),
+];
+
+/// Ce que la ligne de commande demande après le nom de la commande.
+#[derive(Debug, PartialEq, Eq)]
+struct Options {
+    /// Une machine par mode demandé (la machine ordinaire sinon).
+    rigs: Vec<Rig>,
+    /// Arguments restants : scénarios ou fichier.
+    rest: Vec<String>,
+    /// Dossier de la clé d'essai (`--out`).
+    out: Option<PathBuf>,
+}
+
+fn parse_mode(text: &str) -> Option<(u32, u32)> {
+    let (w, h) = text.split_once('x')?;
+    Some((w.parse().ok()?, h.parse().ok()?))
+}
+
+fn options(args: &[String]) -> io::Result<Options> {
+    let mut base = Rig::DEFAULT;
+    let mut modes = Vec::new();
+    let mut rest = Vec::new();
+    let mut out = None;
+    let mut args = args.iter();
+    let missing = |what: &str| io::Error::other(format!("{what} : valeur absente ou refusée"));
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--mode" => match args.next().map(String::as_str) {
+                Some("tous") => modes.extend(MODES),
+                Some(text) => modes.push(parse_mode(text).ok_or_else(|| missing("--mode"))?),
+                None => return Err(missing("--mode")),
+            },
+            "--out" => out = Some(PathBuf::from(args.next().ok_or_else(|| missing("--out"))?)),
+            "--tcg" => base.kvm = false,
+            "--sans-ps2" => base.i8042 = false,
+            "--memoire" => {
+                base.memory_mib = args
+                    .next()
+                    .and_then(|m| m.parse().ok())
+                    .ok_or_else(|| missing("--memoire"))?;
+            }
+            other if other.starts_with("--") => {
+                return Err(io::Error::other(format!(
+                    "option inconnue : {other}\n{USAGE}"
+                )));
+            }
+            _ => rest.push(arg.clone()),
+        }
+    }
+    if modes.is_empty() {
+        modes.push((base.width, base.height));
+    }
+    let rigs = modes
+        .into_iter()
+        .map(|(width, height)| Rig {
+            width,
+            height,
+            ..base
+        })
+        .collect();
+    Ok(Options { rigs, rest, out })
+}
+
+/// Construit tout, depuis les copies épinglées des dépôts frères.
+fn parts() -> io::Result<build::Parts> {
+    let stale = pins::stale(&build::copies());
+    if !stale.is_empty() {
+        return Err(io::Error::other(stale.join("\n")));
+    }
     if let Some(siblings) = build::root().parent() {
         for warning in pins::warnings(siblings) {
             eprintln!("{warning}");
         }
     }
-    let parts = build::build_all()?;
+    build::build_all()
+}
+
+/// Construit tout et pose l'ESP ; rend son dossier.
+fn esp() -> io::Result<PathBuf> {
+    let parts = parts()?;
     let dir = build::work_dir().join("esp");
     build::write_esp(&dir, &parts)?;
     eprintln!(
@@ -41,12 +132,16 @@ fn esp() -> io::Result<PathBuf> {
     Ok(dir)
 }
 
-fn capture(out: Option<&String>) -> io::Result<()> {
+fn capture(options: &Options) -> io::Result<()> {
     let esp = esp()?;
+    let rig = options.rigs[0];
     let dir = build::work_dir().join("capture");
-    let out = out.map_or_else(|| dir.join("bureau.png"), PathBuf::from);
-    let mut machine = qemu::Machine::start(&esp, &dir)?;
-    let picture = scenario::desktop_shown(&mut machine)?;
+    let out = options
+        .rest
+        .first()
+        .map_or_else(|| dir.join("bureau.png"), PathBuf::from);
+    let mut machine = qemu::Machine::start(&esp, &dir, &rig)?;
+    let picture = scenario::desktop_shown(&mut machine, &rig)?;
     if let Some(parent) = out.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -55,12 +150,29 @@ fn capture(out: Option<&String>) -> io::Result<()> {
     Ok(())
 }
 
+/// Construit tout et pose la clé d'essai dans le dossier de `--out`.
+fn key(options: &Options) -> io::Result<()> {
+    let Some(out) = &options.out else {
+        return Err(io::Error::other(format!(
+            "cle : --out <dossier> attendu\n{USAGE}"
+        )));
+    };
+    cle::write(out, &parts()?, env!("CARGO_PKG_VERSION"))?;
+    println!("clé d'essai : {}", out.display());
+    Ok(())
+}
+
 fn run(args: &[String]) -> io::Result<()> {
-    match args.first().map(String::as_str) {
-        Some("build") => esp().map(|_| ()),
-        Some("run") => qemu::run_window(&esp()?, &build::work_dir().join("run")),
-        Some("capture") => capture(args.get(1)),
-        Some("test") => scenario::run(&esp()?, &args[1..]),
+    let Some((command, rest)) = args.split_first() else {
+        return Err(io::Error::other(USAGE));
+    };
+    let options = options(rest)?;
+    match command.as_str() {
+        "build" => esp().map(|_| ()),
+        "run" => qemu::run_window(&esp()?, &build::work_dir().join("run"), &options.rigs[0]),
+        "capture" => capture(&options),
+        "test" => scenario::run(&esp()?, &options.rigs, &options.rest),
+        "cle" => key(&options),
         _ => Err(io::Error::other(USAGE)),
     }
 }
@@ -72,6 +184,62 @@ fn main() -> ExitCode {
         Err(e) => {
             eprintln!("xtask : {e}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parsed(args: &[&str]) -> io::Result<Options> {
+        let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+        options(&args)
+    }
+
+    #[test]
+    fn without_options_the_ordinary_machine_plays_what_is_named() {
+        let o = parsed(&["clavier"]).unwrap();
+        assert_eq!(o.rigs, [Rig::DEFAULT]);
+        assert_eq!(o.rest, ["clavier"]);
+        assert_eq!(o.out, None);
+        let o = parsed(&["--out", "dossier"]).unwrap();
+        assert_eq!(o.out, Some(PathBuf::from("dossier")));
+    }
+
+    #[test]
+    fn each_mode_gives_a_machine_with_the_other_options() {
+        let o = parsed(&[
+            "--tcg",
+            "--mode",
+            "800x600",
+            "--mode",
+            "1024x768",
+            "--memoire",
+            "256",
+        ])
+        .unwrap();
+        assert_eq!(o.rigs.len(), 2);
+        assert_eq!(o.rigs[0].label(), "800x600-tcg-256M");
+        assert_eq!(o.rigs[1].label(), "1024x768-tcg-256M");
+        assert_eq!(parsed(&["--mode", "tous"]).unwrap().rigs.len(), MODES.len());
+        assert_eq!(
+            parsed(&["--sans-ps2"]).unwrap().rigs[0].label(),
+            "1280x800-sans-ps2"
+        );
+    }
+
+    #[test]
+    fn a_wrong_option_is_refused() {
+        for bad in [
+            &["--mode"][..],
+            &["--out"],
+            &["--mode", "800"],
+            &["--mode", "axb"],
+            &["--memoire", "beaucoup"],
+            &["--vite"],
+        ] {
+            assert!(parsed(bad).is_err(), "{bad:?}");
         }
     }
 }

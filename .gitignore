@@ -5,3 +5,5 @@
 /docs/design/desktop/mockups/tokens.css
 __pycache__/
 *.pyc
+# Copies des dépôts frères aux révisions épinglées (outils/freres.sh)
+/freres/

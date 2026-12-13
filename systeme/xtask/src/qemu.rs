@@ -27,12 +27,28 @@ const OVMF: [(&str, &str); 3] = [
     ),
 ];
 
-/// Mémoire de la machine, en Mio.
-const MEMORY_MIB: u32 = 512;
 /// Plus grand journal série relu.
 const MAX_LOG: u64 = 4 << 20;
 /// Pas des attentes.
 const STEP: Duration = Duration::from_millis(100);
+
+/// Plus grand pas d'un déplacement de souris, par axe.
+const MOUSE_STEP: i32 = 100;
+
+/// Les pas, de [`MOUSE_STEP`] au plus par axe, qui font `(dx, dy)`.
+fn mouse_steps(mut dx: i32, mut dy: i32) -> Vec<(i32, i32)> {
+    let mut steps = Vec::new();
+    while dx != 0 || dy != 0 {
+        let step = (
+            dx.clamp(-MOUSE_STEP, MOUSE_STEP),
+            dy.clamp(-MOUSE_STEP, MOUSE_STEP),
+        );
+        steps.push(step);
+        dx -= step.0;
+        dy -= step.1;
+    }
+    steps
+}
 
 /// OVMF : `SILEX_OVMF_CODE` et `SILEX_OVMF_VARS` ensemble, sinon le premier
 /// couple installé.
@@ -50,6 +66,54 @@ fn locate_ovmf() -> io::Result<(PathBuf, PathBuf)> {
         })
 }
 
+/// La machine d'essai : écran, mémoire, accélération, contrôleur PS/2.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rig {
+    /// Mode d'écran que le micrologiciel prend (lu de l'EDID de la carte).
+    pub width: u32,
+    pub height: u32,
+    /// Mémoire, en Mio.
+    pub memory_mib: u32,
+    /// KVM demandé (pris seulement si l'hôte l'offre) ; sinon TCG.
+    pub kvm: bool,
+    /// Contrôleur i8042 présent.
+    pub i8042: bool,
+}
+
+impl Rig {
+    /// La machine ordinaire des scénarios.
+    pub const DEFAULT: Self = Self {
+        width: 1280,
+        height: 800,
+        memory_mib: 512,
+        kvm: true,
+        i8042: true,
+    };
+
+    /// Nom court, pour les dossiers et les verdicts : `1280x800`, suivi de
+    /// ce qui s'écarte de la machine ordinaire.
+    pub fn label(&self) -> String {
+        let mut label = format!("{}x{}", self.width, self.height);
+        if !self.kvm {
+            label.push_str("-tcg");
+        }
+        if self.memory_mib != Self::DEFAULT.memory_mib {
+            label.push_str(&format!("-{}M", self.memory_mib));
+        }
+        if !self.i8042 {
+            label.push_str("-sans-ps2");
+        }
+        label
+    }
+
+    /// Mémoire vidéo de la carte, en Mio : une puissance de deux qui porte
+    /// le mode en 32 bits par point, 16 au moins.
+    fn video_mib(&self) -> u64 {
+        let bytes = u64::from(self.width) * u64::from(self.height) * 4;
+        bytes.div_ceil(1 << 20).next_power_of_two().max(16)
+    }
+}
+
 /// Comment la machine est montrée et écoutée.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -61,16 +125,32 @@ pub enum Mode {
 }
 
 /// Arguments de QEMU.
-fn args(code: &Path, vars: &Path, esp: &Path, kvm: bool, mode: Mode, serial: &Path) -> Vec<String> {
-    let mut args: Vec<String> = ["-machine", "q35", "-no-reboot"].map(String::from).to_vec();
-    let cpu = if kvm { "host,la57=off" } else { "max,la57=off" };
+fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, serial: &Path) -> Vec<String> {
+    let machine = if rig.i8042 { "q35" } else { "q35,i8042=off" };
+    let mut args: Vec<String> = ["-machine", machine, "-no-reboot"]
+        .map(String::from)
+        .to_vec();
+    let cpu = if rig.kvm {
+        "host,la57=off"
+    } else {
+        "max,la57=off"
+    };
     args.extend(["-cpu".to_string(), cpu.to_string()]);
-    if kvm {
+    if rig.kvm {
         args.extend(["-accel", "kvm"].map(String::from));
     }
     args.extend([
         "-m".to_string(),
-        format!("{MEMORY_MIB}M"),
+        format!("{}M", rig.memory_mib),
+        "-vga".to_string(),
+        "none".to_string(),
+        "-device".to_string(),
+        format!(
+            "VGA,xres={},yres={},vgamem_mb={}",
+            rig.width,
+            rig.height,
+            rig.video_mib()
+        ),
         "-drive".to_string(),
         format!("if=pflash,format=raw,readonly=on,file={}", code.display()),
         "-drive".to_string(),
@@ -94,23 +174,27 @@ fn args(code: &Path, vars: &Path, esp: &Path, kvm: bool, mode: Mode, serial: &Pa
     args
 }
 
-/// KVM si l'hôte l'offre et que `SILEX_NO_KVM` n'est pas défini.
-fn kvm() -> bool {
+/// L'hôte offre KVM et `SILEX_NO_KVM` n'est pas défini.
+fn kvm_offered() -> bool {
     env::var_os("SILEX_NO_KVM").is_none() && Path::new("/dev/kvm").exists()
 }
 
 /// Prépare la commande : copie fraîche des variables d'OVMF dans `dir`.
-fn command(esp: &Path, dir: &Path, mode: Mode) -> io::Result<Command> {
+fn command(esp: &Path, dir: &Path, rig: &Rig, mode: Mode) -> io::Result<Command> {
     let (code, vars) = locate_ovmf()?;
     fs::create_dir_all(dir)?;
     let vars_copy = dir.join("ovmf-vars.fd");
     fs::copy(&vars, &vars_copy)?;
+    let rig = Rig {
+        kvm: rig.kvm && kvm_offered(),
+        ..*rig
+    };
     let mut cmd = Command::new("qemu-system-x86_64");
     cmd.args(args(
         &code,
         &vars_copy,
         esp,
-        kvm(),
+        &rig,
         mode,
         &dir.join("serial.log"),
     ));
@@ -118,8 +202,8 @@ fn command(esp: &Path, dir: &Path, mode: Mode) -> io::Result<Command> {
 }
 
 /// Lance Silex dans une fenêtre et attend la fin de QEMU.
-pub fn run_window(esp: &Path, dir: &Path) -> io::Result<()> {
-    let status = command(esp, dir, Mode::Window)?.status()?;
+pub fn run_window(esp: &Path, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let status = command(esp, dir, rig, Mode::Window)?.status()?;
     if status.success() {
         Ok(())
     } else {
@@ -136,8 +220,8 @@ pub struct Machine {
 
 impl Machine {
     /// Démarre l'ESP `esp` ; fichiers de travail dans `dir`.
-    pub fn start(esp: &Path, dir: &Path) -> io::Result<Self> {
-        let mut cmd = command(esp, dir, Mode::Driven)?;
+    pub fn start(esp: &Path, dir: &Path, rig: &Rig) -> io::Result<Self> {
+        let mut cmd = command(esp, dir, rig, Mode::Driven)?;
         let serial = dir.join("serial.log");
         if serial.exists() {
             fs::remove_file(&serial)?;
@@ -203,8 +287,15 @@ impl Machine {
     }
 
     /// Déplace la souris de `(dx, dy)` points (vers la droite, vers le bas).
+    ///
+    /// La souris PS/2 de QEMU porte 127 points au plus par paquet et sa
+    /// file ne garde que quatre paquets : un grand déplacement demandé d'un
+    /// coup n'arriverait qu'en partie. Il est donc envoyé par pas.
     pub fn mouse_move(&mut self, dx: i32, dy: i32) -> io::Result<()> {
-        self.monitor(&format!("mouse_move {dx} {dy}"))?;
+        for (x, y) in mouse_steps(dx, dy) {
+            self.monitor(&format!("mouse_move {x} {y}"))?;
+            sleep(Duration::from_millis(40));
+        }
         sleep(STEP);
         Ok(())
     }
@@ -271,25 +362,31 @@ impl Drop for Machine {
 mod tests {
     use super::*;
 
-    fn joined(kvm: bool, mode: Mode) -> String {
+    fn joined(rig: &Rig, mode: Mode) -> String {
         args(
             Path::new("/c.fd"),
             Path::new("/v.fd"),
             Path::new("/esp"),
-            kvm,
+            rig,
             mode,
             Path::new("/s.log"),
         )
         .join(" ")
     }
 
+    const TCG: Rig = Rig {
+        kvm: false,
+        ..Rig::DEFAULT
+    };
+
     #[test]
     fn a_driven_machine_has_no_window_a_monitor_and_a_serial_file() {
-        let a = joined(false, Mode::Driven);
+        let a = joined(&TCG, Mode::Driven);
         for part in [
-            "-machine q35",
+            "-machine q35 ",
             "-cpu max,la57=off",
             "-m 512M",
+            "-vga none -device VGA,xres=1280,yres=800,vgamem_mb=16",
             "if=pflash,format=raw,readonly=on,file=/c.fd",
             "if=pflash,format=raw,file=/v.fd",
             "format=raw,file=fat:rw:/esp",
@@ -306,7 +403,7 @@ mod tests {
 
     #[test]
     fn a_window_shows_the_screen_and_the_serial_port() {
-        let a = joined(true, Mode::Window);
+        let a = joined(&Rig::DEFAULT, Mode::Window);
         assert!(
             a.contains("-serial stdio") && !a.contains("-display none"),
             "{a}"
@@ -315,5 +412,43 @@ mod tests {
             a.contains("-cpu host,la57=off") && a.contains("-accel kvm"),
             "{a}"
         );
+    }
+
+    #[test]
+    fn a_long_mouse_move_is_cut_into_steps_that_sum_to_it() {
+        assert_eq!(mouse_steps(50, -30), [(50, -30)]);
+        assert_eq!(mouse_steps(0, 0), []);
+        let steps = mouse_steps(-710, 120);
+        assert_eq!(steps.len(), 8);
+        assert!(steps.iter().all(|(x, y)| x.abs() <= 100 && y.abs() <= 100));
+        let sum = steps.iter().fold((0, 0), |a, s| (a.0 + s.0, a.1 + s.1));
+        assert_eq!(sum, (-710, 120));
+    }
+
+    #[test]
+    fn the_rig_sets_the_mode_the_memory_and_the_controller() {
+        let rig = Rig {
+            width: 2560,
+            height: 1600,
+            memory_mib: 256,
+            kvm: false,
+            i8042: false,
+        };
+        let a = joined(&rig, Mode::Driven);
+        for part in [
+            "-machine q35,i8042=off",
+            "-m 256M",
+            "VGA,xres=2560,yres=1600,vgamem_mb=16",
+        ] {
+            assert!(a.contains(part), "{part} absent de {a}");
+        }
+        assert_eq!(rig.label(), "2560x1600-tcg-256M-sans-ps2");
+        assert_eq!(Rig::DEFAULT.label(), "1280x800");
+        let wide = Rig {
+            width: 3840,
+            height: 2160,
+            ..Rig::DEFAULT
+        };
+        assert_eq!(wide.video_mib(), 32);
     }
 }

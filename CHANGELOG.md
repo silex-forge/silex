@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.13.0 — 2026-12-13 · « Un bureau qui tient hors de sa machine d'essai »
+
+- **Copies épinglées des dépôts frères** : `outils/freres.sh` tire de
+  chaque dépôt frère, par `git archive`, la révision de
+  `systeme/epinglage.toml` dans `freres/` (hors git) ; l'assemblage ne
+  compile plus que ces copies et `cargo xtask` refuse une copie qui n'est
+  pas à sa révision. Cause : un dépôt frère en cours de modification
+  faisait échouer la construction (`Cargo.lock` à récrire).
+- **Tout mode d'écran** : `--mode <L>x<H>` (répétable, `tous`) ; les
+  scénarios `bureau`, `clavier` et `souris` sont verts en 800 × 600,
+  1024 × 768, 1280 × 800, 1920 × 1080 et 2560 × 1600. Les positions du
+  scénario de la souris se calculent du mode ; un grand déplacement est
+  envoyé par pas (la souris PS/2 de QEMU n'en livre qu'une partie d'un
+  coup). RGB, BGR et pas plus large que l'écran restent prouvés sur
+  l'hôte (`silex-pilotes`), QEMU n'offrant que BGR sans marge.
+- **Écran plus grand que le bureau** : une image du bureau est une seule
+  allocation et le tas actuel en porte 16 Mio ; au-delà de 2560 × 1600 le
+  bureau mourait sans rien dire. Il occupe maintenant le milieu de
+  l'écran, sur un fond, et un bandeau le dit (scénario `grand-ecran`,
+  2880 × 1800).
+- **Sans KVM et avec peu de mémoire** : `--tcg` et `--memoire <Mio>` ;
+  scénarios verts en émulation pure (800 × 600 et 1280 × 800) et bureau
+  affiché avec 256, 128 et 96 Mio.
+- **Le bureau ne reste jamais muet** : fond et bandeau « Silex démarre… »
+  dès l'écran projeté ; contrôleur PS/2 absent ou muet (délai borné),
+  clavier absent, souris absente, entrées perdues en route : le bureau
+  s'affiche et un bandeau ambre de 28 lignes dit ce qui manque
+  (`silex_pilotes::notice`, texte dessiné avec la police de Jaspe). À la
+  perte des entrées, touches et boutons tenus sont relâchés. Scénario
+  `sans-ps2` (QEMU `i8042=off`) ; clavier seul et souris seule prouvés
+  sur l'hôte seulement.
+- **Clé d'essai** : `cargo xtask cle --out <dossier>` pose les trois
+  fichiers de l'ESP, `SHA256SUMS` (relu par `sha256sum -c`) et
+  `LISEZMOI.md` (préparer la clé, ce qu'on doit voir, les bandeaux, quoi
+  rapporter, comment sortir) sans rien effacer du dossier.
+- **Noyau de débogage, dit** : l'ESP et la clé portent un noyau
+  `debug-syscalls` ; README, manuel et `LISEZMOI.md` le disent. L'image à
+  noyau livré attend un journal pour les services (manque B-3).
+- Lecture faite : rien dans `bureau` ni `silex-pilotes` ne manipule
+  l'adresse physique du tampon d'écran (objet reçu, projeté à une adresse
+  virtuelle fixe) ; un tampon au-dessus de 4 Gio n'y change rien.
+- Non prouvé : matériel réel ; clavier seul, souris seule et perte des
+  entrées sous QEMU ; mode de cache de la projection du tampon.
+
 ## 0.12.0 — 2026-12-13 · « Le premier bureau, sous QEMU »
 
 - **Espace de travail d'assemblage** à la racine (`Cargo.toml`, membres sous

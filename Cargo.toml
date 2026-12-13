@@ -1,15 +1,17 @@
 # Espace de travail d'assemblage de Silex : ce qui relie les projets frères
 # (Basalte, Galet, Jaspe, Quartz) en un système démarrable. Les dépôts
-# frères sont pris par chemin local, à côté de ce dépôt ; leurs révisions
-# sont notées dans `systeme/epinglage.toml`.
+# frères sont pris par chemin dans `freres/`, copies posées par
+# `outils/freres.sh` aux révisions de `systeme/epinglage.toml`.
 [workspace]
 resolver = "3"
 members = ["systeme/xtask", "systeme/pilotes", "systeme/bureau"]
 # `bureau` ne se construit que pour la cible nue (par `cargo xtask`).
 default-members = ["systeme/xtask", "systeme/pilotes"]
+# Les copies gardent chacune leur espace de travail.
+exclude = ["freres"]
 
 [workspace.package]
-version = "0.12.0"
+version = "0.13.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/silex-forge/silex"

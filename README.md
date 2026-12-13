@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.12.0 — premier bureau assemblé, sous QEMU seulement (Galet → Basalte → `init` → processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris PS/2 par la logique de Quartz liée dans le même processus, trois scénarios automatiques jugés sur captures d'écran) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; premier essai sur matériel réel consigné sobrement (le chargeur Galet affiche son menu et lance un autre système ; le noyau n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.13.0 — premier bureau assemblé, sous QEMU seulement, et clé d'essai pour une machine réelle (Galet → Basalte → `init` → processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris PS/2 par la logique de Quartz liée dans le même processus ; cinq scénarios automatiques jugés sur captures d'écran, joués de 800 × 600 à 2560 × 1600, avec et sans KVM ; l'image d'essai porte un noyau de débogage ; rien n'a encore été éprouvé sur matériel réel) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; premier essai sur matériel réel consigné sobrement (le chargeur Galet affiche son menu et lance un autre système ; le noyau n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -68,13 +68,26 @@ travail, les crates pures de Jaspe, Quartz, Géode, Ardoise, Obsidienne et
 Onyx passent leurs tests, Miri compris ; rustty tourne comme terminal
 ordinaire sur Linux, macOS et Windows.
 
-**Premier bureau, sous QEMU seulement** (0.12.0, `cargo xtask run`) : Galet
+**Premier bureau, sous QEMU seulement** (`cargo xtask run`) : Galet
 charge Basalte, `init` lance le processus `bureau`, qui dessine le bureau
 de Jaspe dans le tampon d'écran (panneau, fond, lanceur, fenêtres) et lit
 le clavier et la souris PS/2 : la touche Silex ouvre le lanceur, la frappe
 arrive dans « Notes », la souris déplace le curseur, glisse et ferme une
-fenêtre. Trois scénarios (`cargo xtask test`) le vérifient sur des captures
-d'écran. Jamais essayé sur matériel réel.
+fenêtre. Cinq scénarios (`cargo xtask test`) le vérifient sur des captures
+d'écran, dans cinq modes d'écran (800 × 600, 1024 × 768, 1280 × 800,
+1920 × 1080, 2560 × 1600), avec KVM comme en émulation pure, et jusqu'à
+96 Mio de mémoire. Le bureau s'affiche toujours : sans contrôleur PS/2,
+sans clavier ou sans souris, un bandeau ambre le dit en bas de l'écran ;
+sur un écran plus grand que 2560 × 1600, il en occupe le milieu et le dit.
+Jamais essayé sur matériel réel.
+
+**Clé d'essai** (`cargo xtask cle --out <dossier>`) : l'arborescence à
+copier sur une partition FAT32 (`EFI/BOOT/BOOTX64.EFI`, `silex/kernel.elf`,
+`silex/boot.img`), ses sommes SHA-256 et un `LISEZMOI.md` qui dit ce qu'on
+doit voir et comment sortir. **Cette image porte un noyau de débogage**
+(`debug-syscalls` : appels de développement ouverts, lignes d'état du bureau
+sur le port série) ; une image à noyau livré attend que Basalte offre un
+journal aux services.
 
 **Premier essai sur matériel réel** : le chargeur Galet affiche son menu
 et lance un autre système ; le noyau, lui, n'a pas encore été vu démarrer
@@ -131,6 +144,7 @@ exister, dans
 | [`docs/design/`](docs/design/) | Conception d'ensemble (fait foi pour ce qui traverse les projets), décisions transversales, conceptions des étapes 2, 3, 6 et 7 (avec écarts, questions et, pour l'étape 3, modèle de menace, état de l'art d'Ardoise et inventaire de rustty), renvois pour les étapes 4 et 5, reste de l'atelier des maquettes du bureau. |
 | [`docs/manual/`](docs/manual/index.html) | Le manuel du système, en HTML : utilisateur, administrateur, développeur d'applications. |
 | [`systeme/`](systeme/) | L'assemblage : `bureau/` (le processus du premier bureau), `pilotes/` (jonction sans matériel entre Quartz et Jaspe, testée sur l'hôte), `xtask/` (construction, ESP, QEMU, captures, scénarios), `manifestes/` (ce qu'`init` lance), `epinglage.toml` (révisions des dépôts frères). |
+| [`outils/freres.sh`](outils/freres.sh) | Pose dans `freres/` (hors git) la copie de chaque dépôt frère à sa révision épinglée : l'assemblage ne compile que ces copies. |
 | [`Cargo.toml`](Cargo.toml), `Cargo.lock`, `rust-toolchain.toml` | L'espace de travail Cargo de l'assemblage ; aucune dépendance tierce, aucun code C. |
 | [`outils/verifier.py`](outils/verifier.py) | Le contrôle du dépôt : liens relatifs, chemins de machine, cohérence des versions. |
 | [`CHANGELOG.md`](CHANGELOG.md), [`VERSION`](VERSION) | L'historique des versions et la version courante. |
@@ -143,25 +157,39 @@ python3 -I outils/verifier.py
 ```
 
 L'intégration continue (`.github/workflows/ci.yml`) ne lance que ce
-contrôle. L'assemblage, lui, se construit et s'éprouve en local : il prend
-Basalte, Galet, Jaspe et Quartz par chemin, **à côté de ce dépôt**
-(`../basalte`, `../galet`, `../jaspe`, `../quartz`), aux révisions notées
-dans `systeme/epinglage.toml`, et n'écrit rien chez eux (tout va dans
-`target/`). Il faut Rust 1.96.0 (cibles `x86_64-unknown-none` et
+contrôle. L'assemblage, lui, se construit et s'éprouve en local. Basalte,
+Galet, Jaspe et Quartz sont clonés **à côté de ce dépôt** (`../basalte`,
+`../galet`, `../jaspe`, `../quartz`) ; `outils/freres.sh` en tire, par
+`git archive`, une copie à la révision notée dans `systeme/epinglage.toml`
+(dossier `freres/`, hors git). L'assemblage ne compile que ces copies : il
+ne lit pas l'arbre de travail des dépôts frères et n'y écrit rien (tout va
+dans `target/`). `cargo xtask` refuse une copie qui n'est pas à sa
+révision. Il faut Rust 1.96.0 (cibles `x86_64-unknown-none` et
 `x86_64-unknown-uefi`), QEMU et OVMF.
 
 ```sh
+outils/freres.sh                  # copies épinglées des dépôts frères (une fois, puis à chaque épinglage)
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
-cargo xtask test [scénario…]      # scénarios bureau, clavier, souris
+cargo xtask test [scénario…]      # scénarios bureau, clavier, souris, sans-ps2, grand-ecran
+cargo xtask cle --out <dossier>   # clé d'essai : ESP, SHA256SUMS, LISEZMOI.md
 cargo test                        # tests de l'hôte (xtask, silex-pilotes)
 ```
 
+Options de `run`, `capture` et `test` : `--mode <L>x<H>` choisit le mode
+d'écran (répétable pour `test` ; `--mode tous` joue les cinq modes
+éprouvés), `--tcg` se passe de KVM, `--memoire <Mio>` change la mémoire
+(512 par défaut), `--sans-ps2` retire le contrôleur i8042 de la machine.
+Le scénario `sans-ps2` démarre sans contrôleur et attend le bureau et son
+bandeau ; `grand-ecran` démarre en 2880 × 1800 et attend le bureau réduit
+à 2560 × 1600.
+
 `SILEX_OVMF_CODE` et `SILEX_OVMF_VARS` désignent un autre micrologiciel ;
-`SILEX_NO_KVM` force l'émulation. Le noyau construit est celui de
-développement (`debug-syscalls`) : les lignes d'état du bureau passent par
-`debug_write`.
+`SILEX_NO_KVM` force l'émulation. **Le noyau construit est celui de
+débogage** (`debug-syscalls`), dans l'ESP comme dans la clé d'essai : les
+lignes d'état du bureau passent par `debug_write`, que les scénarios
+lisent sur le port série.
 
 ## Où est parti le code, et son historique
 

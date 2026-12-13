@@ -1,7 +1,9 @@
 //! Épinglage des dépôts frères (`systeme/epinglage.toml`) : les révisions
-//! contre lesquelles l'assemblage a été éprouvé, comparées aux têtes
-//! présentes.
+//! que l'assemblage compile (copies de `freres/`, posées par
+//! `outils/freres.sh`), comparées aux têtes des dépôts frères.
 
+use std::fs;
+use std::io::Read;
 use std::path::Path;
 use std::process::Command;
 
@@ -34,6 +36,34 @@ fn head(dir: &Path) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
+/// Révision notée dans la copie `dir` (fichier `.revision`, borné).
+fn copied(dir: &Path) -> Option<String> {
+    let mut text = String::new();
+    fs::File::open(dir.join(".revision"))
+        .ok()?
+        .take(64)
+        .read_to_string(&mut text)
+        .ok()?;
+    Some(text.trim().to_string())
+}
+
+/// Refus : un par dépôt frère dont la copie (dans `copies`) n'est pas à la
+/// révision épinglée.
+pub fn stale(copies: &Path) -> Vec<String> {
+    parse(PINS)
+        .into_iter()
+        .filter_map(|(name, rev)| match copied(&copies.join(name)) {
+            Some(found) if found == rev => None,
+            Some(found) => Some(format!(
+                "la copie de {name} est à {found}, l'épinglage dit {rev} : relancer outils/freres.sh"
+            )),
+            None => Some(format!(
+                "copie de {name} absente de freres/ : lancer outils/freres.sh"
+            )),
+        })
+        .collect()
+}
+
 /// Avertissements : un par dépôt frère (dans `siblings`) dont la tête n'est
 /// pas la révision épinglée.
 pub fn warnings(siblings: &Path) -> Vec<String> {
@@ -42,7 +72,7 @@ pub fn warnings(siblings: &Path) -> Vec<String> {
         .filter_map(|(name, rev)| match head(&siblings.join(name)) {
             Some(found) if found == rev => None,
             Some(found) => Some(format!(
-                "attention : {name} est à {found}, l'assemblage est épinglé à {rev}"
+                "note : {name} est à {found}, l'assemblage compile sa copie épinglée à {rev}"
             )),
             None => Some(format!("attention : tête de {name} illisible")),
         })
@@ -70,6 +100,23 @@ mod tests {
                 "{name} : {rev}"
             );
         }
+    }
+
+    #[test]
+    fn a_copy_is_accepted_only_at_its_pinned_revision() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/silex/test-pins");
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(stale(&dir).len(), 4);
+        for (name, rev) in parse(PINS) {
+            fs::create_dir_all(dir.join(name)).unwrap();
+            fs::write(dir.join(name).join(".revision"), rev).unwrap();
+        }
+        assert_eq!(stale(&dir), Vec::<String>::new());
+        fs::write(dir.join("galet/.revision"), "0000").unwrap();
+        let refused = stale(&dir);
+        assert_eq!(refused.len(), 1);
+        assert!(refused[0].contains("galet") && refused[0].contains("freres.sh"));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -1,0 +1,285 @@
+//! Clé d'essai : l'arborescence à copier sur une partition FAT pour
+//! démarrer le bureau sur une machine réelle, ses sommes SHA-256 et un
+//! court mode d'emploi.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+
+use crate::build::{self, Parts};
+use crate::pins;
+
+/// Fichier des sommes, au format de `sha256sum` (`sha256sum -c` le relit).
+pub const SUMS: &str = "SHA256SUMS";
+/// Mode d'emploi.
+pub const README: &str = "LISEZMOI.md";
+
+/// Constantes de ronde de SHA-256 (FIPS 180-4, 4.2.2).
+const K: [u32; 64] = [
+    0x428a_2f98,
+    0x7137_4491,
+    0xb5c0_fbcf,
+    0xe9b5_dba5,
+    0x3956_c25b,
+    0x59f1_11f1,
+    0x923f_82a4,
+    0xab1c_5ed5,
+    0xd807_aa98,
+    0x1283_5b01,
+    0x2431_85be,
+    0x550c_7dc3,
+    0x72be_5d74,
+    0x80de_b1fe,
+    0x9bdc_06a7,
+    0xc19b_f174,
+    0xe49b_69c1,
+    0xefbe_4786,
+    0x0fc1_9dc6,
+    0x240c_a1cc,
+    0x2de9_2c6f,
+    0x4a74_84aa,
+    0x5cb0_a9dc,
+    0x76f9_88da,
+    0x983e_5152,
+    0xa831_c66d,
+    0xb003_27c8,
+    0xbf59_7fc7,
+    0xc6e0_0bf3,
+    0xd5a7_9147,
+    0x06ca_6351,
+    0x1429_2967,
+    0x27b7_0a85,
+    0x2e1b_2138,
+    0x4d2c_6dfc,
+    0x5338_0d13,
+    0x650a_7354,
+    0x766a_0abb,
+    0x81c2_c92e,
+    0x9272_2c85,
+    0xa2bf_e8a1,
+    0xa81a_664b,
+    0xc24b_8b70,
+    0xc76c_51a3,
+    0xd192_e819,
+    0xd699_0624,
+    0xf40e_3585,
+    0x106a_a070,
+    0x19a4_c116,
+    0x1e37_6c08,
+    0x2748_774c,
+    0x34b0_bcb5,
+    0x391c_0cb3,
+    0x4ed8_aa4a,
+    0x5b9c_ca4f,
+    0x682e_6ff3,
+    0x748f_82ee,
+    0x78a5_636f,
+    0x84c8_7814,
+    0x8cc7_0208,
+    0x90be_fffa,
+    0xa450_6ceb,
+    0xbef9_a3f7,
+    0xc671_78f2,
+];
+
+/// Somme SHA-256 de `data`, en hexadécimal.
+pub fn sha256_hex(data: &[u8]) -> String {
+    let mut h: [u32; 8] = [
+        0x6a09_e667,
+        0xbb67_ae85,
+        0x3c6e_f372,
+        0xa54f_f53a,
+        0x510e_527f,
+        0x9b05_688c,
+        0x1f83_d9ab,
+        0x5be0_cd19,
+    ];
+    let mut message = data.to_vec();
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&(data.len() as u64 * 8).to_be_bytes());
+    for block in message.chunks_exact(64) {
+        let mut w = [0u32; 64];
+        for (word, bytes) in w.iter_mut().zip(block.chunks_exact(4)) {
+            *word = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[i - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = hh
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[i])
+                .wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            (hh, g, f, e, d, c, b, a) = (g, f, e, d.wrapping_add(t1), c, b, a, t1.wrapping_add(t2));
+        }
+        for (state, add) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *state = state.wrapping_add(add);
+        }
+    }
+    h.iter().map(|word| format!("{word:08x}")).collect()
+}
+
+/// Le fichier des sommes de `files` (chemin relatif, contenu).
+fn sums(files: &[(String, &[u8])]) -> String {
+    files
+        .iter()
+        .map(|(path, content)| format!("{}  {path}\n", sha256_hex(content)))
+        .collect()
+}
+
+/// Le mode d'emploi : ce que porte la clé, ce qu'on doit voir, comment
+/// sortir. `version` est celle de Silex, `pins` les révisions des projets.
+fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> String {
+    let mut text = format!(
+        "# Silex {version} — clé d'essai du bureau\n\n\
+         Image d'essai : elle porte un **noyau de débogage** (appels de développement\n\
+         ouverts, journal du noyau sur le port série). Elle n'est pas faite pour\n\
+         autre chose qu'un essai, et rien n'a encore été éprouvé sur matériel réel.\n\n\
+         ## Préparer la clé\n\n\
+         Copier le contenu de ce dossier à la racine d'une partition FAT32 (table GPT\n\
+         ou MBR) : les dossiers `EFI` et `silex` doivent être à la racine. Démarrer la\n\
+         machine sur la clé par son menu de démarrage UEFI, Secure Boot désactivé.\n\
+         Rien n'est écrit sur les disques de la machine ; seul le fichier\n\
+         `silex/dmesg.log` peut être écrit sur la clé.\n\n\
+         ## Ce qu'on doit voir\n\n\
+         1. Le menu « Silex — démarrage » (Galet) : Entrée, ou attendre la fin du\n\
+         \x20  compte à rebours.\n\
+         2. Un fond sombre avec un bandeau ambre en bas : « Silex démarre : recherche\n\
+         \x20  du clavier et de la souris… » (quelques secondes au plus).\n\
+         3. Le bureau : panneau à gauche avec un logo rouge en haut, fond sombre à\n\
+         \x20  cercles, pointeur au milieu de l'écran. Le bandeau a disparu si clavier\n\
+         \x20  et souris répondent.\n\n\
+         À essayer : la touche Silex (Super, ou « Windows ») ouvre le lanceur, les\n\
+         flèches choisissent, Entrée lance (Notes, À propos), Échap referme ; on peut\n\
+         écrire dans Notes ; Alt-Tab change de fenêtre ; la souris déplace une\n\
+         fenêtre par sa barre de titre et la ferme par sa croix.\n\n\
+         ## Si un bandeau ambre reste en bas de l'écran\n\n\
+         - « Pas de souris PS/2 (pavé tactile non géré) » : attendu sur beaucoup de\n\
+         \x20 portables ; le bureau se pilote au clavier.\n\
+         - « Pas de clavier PS/2 », « Ni clavier ni souris PS/2 », « Aucun contrôleur\n\
+         \x20 PS/2 ne répond » : le bureau est affiché mais ne peut pas être piloté (les\n\
+         \x20 claviers et souris USB ne sont pas encore pris en charge).\n\
+         - « Clavier et souris perdus » : le contrôleur a cessé de répondre en route.\n\n\
+         Dans tous les cas, noter le texte exact du bandeau.\n\n\
+         ## Si l'écran reste noir ou figé\n\n\
+         Noter la dernière chose vue (menu, fond sombre avec bandeau, bureau partiel).\n\
+         Redémarrer ensuite sur la clé **sans couper l'alimentation** quand c'est\n\
+         possible (Ctrl-Alt-Suppr ne répond pas : bouton de redémarrage, sinon arrêt\n\
+         puis démarrage) : Galet retrouve le journal du noyau précédent et l'écrit\n\
+         dans `silex/dmesg.log` sur la clé. Rapporter ce fichier.\n\n\
+         ## Sortir\n\n\
+         Silex ne sait pas encore éteindre la machine : maintenir le bouton\n\
+         d'alimentation jusqu'à l'extinction. Retirer la clé pour retrouver le système\n\
+         habituel.\n\n\
+         ## Contenu\n\n"
+    );
+    for (path, content) in files {
+        text.push_str(&format!("- `{path}` : {} octets\n", content.len()));
+    }
+    text.push_str(&format!(
+        "\nSommes dans `{SUMS}` (`sha256sum -c {SUMS}` depuis ce dossier).\n\nRévisions assemblées :\n\n"
+    ));
+    for (name, rev) in pins {
+        text.push_str(&format!("- {name} `{rev}`\n"));
+    }
+    text
+}
+
+/// Écrit la clé dans `dir` : les fichiers de l'ESP, leurs sommes et le mode
+/// d'emploi. Rien d'autre n'est touché dans `dir` (ce peut être la racine
+/// d'une clé déjà montée) ; les fichiers de même nom sont remplacés.
+pub fn write(dir: &Path, parts: &Parts, version: &str) -> io::Result<()> {
+    let files = build::esp_files(parts);
+    for (path, content) in &files {
+        let path = dir.join(path);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, content)?;
+    }
+    fs::write(dir.join(SUMS), sums(&files))?;
+    let pins = pins::parse(pins::PINS);
+    fs::write(dir.join(README), readme(version, &pins, &files))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha256_matches_the_published_vectors() {
+        assert_eq!(
+            sha256_hex(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        // Deux blocs (FIPS 180-4, exemple B.2).
+        assert_eq!(
+            sha256_hex(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+        // Un million de « a » : beaucoup de blocs.
+        assert_eq!(
+            sha256_hex(&vec![b'a'; 1_000_000]),
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        );
+    }
+
+    #[test]
+    fn the_key_holds_the_three_files_their_sums_and_the_guide() {
+        let dir = build::work_dir().join("test-cle");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("autre")).unwrap();
+        fs::write(dir.join("autre/gardé.txt"), b"x").unwrap();
+        let parts = Parts {
+            loader: b"abc".to_vec(),
+            kernel: vec![2; 10],
+            boot_image: vec![3; 20],
+        };
+        write(&dir, &parts, "9.8.7").unwrap();
+        // Ce qui était là reste.
+        assert!(dir.join("autre/gardé.txt").is_file());
+        assert_eq!(fs::read(dir.join("EFI/BOOT/BOOTX64.EFI")).unwrap(), b"abc");
+        assert_eq!(fs::read(dir.join("silex/kernel.elf")).unwrap(), [2; 10]);
+        assert_eq!(fs::read(dir.join("silex/boot.img")).unwrap(), [3; 20]);
+        let sums = fs::read_to_string(dir.join(SUMS)).unwrap();
+        let lines: Vec<&str> = sums.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert_eq!(
+            lines[0],
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  EFI/BOOT/BOOTX64.EFI"
+        );
+        assert!(lines[1].ends_with("  silex/kernel.elf") && lines[2].ends_with("  silex/boot.img"));
+        let guide = fs::read_to_string(dir.join(README)).unwrap();
+        for part in [
+            "Silex 9.8.7",
+            "noyau de débogage",
+            "Ce qu'on doit voir",
+            "bouton\nd'alimentation",
+            "silex/dmesg.log",
+            "`silex/boot.img` : 20 octets",
+            "- basalte `",
+        ] {
+            assert!(guide.contains(part), "{part} absent du mode d'emploi");
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

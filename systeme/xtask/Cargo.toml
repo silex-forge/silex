@@ -14,7 +14,7 @@ workspace = true
 # Format de l'image de démarrage, du manifeste et chemins de l'ESP : les
 # bibliothèques de Basalte, jamais une copie.
 [dependencies]
-basalte-boot-info = { path = "../../../basalte/lib/boot-info" }
-basalte-bootimg = { path = "../../../basalte/lib/bootimg" }
-basalte-elf = { path = "../../../basalte/lib/elf" }
-basalte-manifest = { path = "../../../basalte/lib/manifest" }
+basalte-boot-info = { path = "../../freres/basalte/lib/boot-info" }
+basalte-bootimg = { path = "../../freres/basalte/lib/bootimg" }
+basalte-elf = { path = "../../freres/basalte/lib/elf" }
+basalte-manifest = { path = "../../freres/basalte/lib/manifest" }

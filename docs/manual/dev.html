@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.12.0</span>
+      <span class="version">0.13.0</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -74,11 +74,15 @@
         <h2 id="assemblage-titre">Construire et lancer le premier bureau</h2>
         <p>Le dépôt Silex assemble Galet, Basalte, Jaspe et Quartz, clonés à côté de lui, en un système démarrable sous QEMU. Depuis sa racine :</p>
         <ul>
+          <li><code>outils/freres.sh</code> pose dans <code>freres/</code> une copie de chaque dépôt frère à la révision de <code>systeme/epinglage.toml</code> ; l'assemblage ne compile que ces copies et refuse une copie qui n'est pas à sa révision ;</li>
           <li><code>cargo xtask build</code> construit le chargeur, le noyau de développement, <code>init</code> et le processus <code>bureau</code>, compose l'image de démarrage d'après <code>systeme/manifestes/bureau.silex</code> et pose l'ESP dans <code>target/silex/esp</code> ;</li>
           <li><code>cargo xtask run</code> lance ensuite QEMU (q35 et OVMF) dans une fenêtre ;</li>
           <li><code>cargo xtask capture</code> écrit une capture d'écran du bureau, sans fenêtre ;</li>
-          <li><code>cargo xtask test</code> joue les scénarios <code>bureau</code>, <code>clavier</code> et <code>souris</code>, qui envoient touches et déplacements par le moniteur de QEMU et jugent sur des captures.</li>
+          <li><code>cargo xtask test</code> joue les scénarios <code>bureau</code>, <code>clavier</code> et <code>souris</code>, qui envoient touches et déplacements par le moniteur de QEMU et jugent sur des captures, puis <code>sans-ps2</code> (machine sans contrôleur i8042 : le bureau et son bandeau) et <code>grand-ecran</code> (2880 × 1800 : le bureau réduit à 2560 × 1600) ;</li>
+          <li><code>cargo xtask cle --out &lt;dossier&gt;</code> pose la clé d'essai : les trois fichiers de l'ESP, <code>SHA256SUMS</code> et <code>LISEZMOI.md</code>.</li>
         </ul>
+        <p>Options de <code>run</code>, <code>capture</code> et <code>test</code> : <code>--mode &lt;L&gt;x&lt;H&gt;</code> (répétable pour <code>test</code> ; <code>--mode tous</code> : 800 × 600, 1024 × 768, 1280 × 800, 1920 × 1080, 2560 × 1600), <code>--tcg</code> (sans KVM), <code>--memoire &lt;Mio&gt;</code>, <code>--sans-ps2</code>. Le noyau construit est celui de débogage (<code>debug-syscalls</code>), dans l'ESP comme dans la clé d'essai.</p>
+        <p>Le bureau s'affiche toujours. Dès que l'écran est projeté, il pose un fond et un bandeau ambre sur les 28 dernières lignes (« Silex démarre… ») ; le bandeau disparaît si clavier et souris répondent, sinon il dit ce qui manque (pas de contrôleur PS/2, pas de clavier, pas de souris, entrées perdues en route) et le bureau occupe les lignes au-dessus. Un écran plus grand que 2560 × 1600 garde le bureau au milieu, limite du tas actuel du processus.</p>
         <p>Le processus <code>bureau</code> ne reçoit que le tampon d'écran, les deux ports du contrôleur PS/2 et les lignes du clavier et de la souris. Le pilote PS/2 y est lié pour l'instant (écart daté du 13 décembre 2026 à la règle « un pilote, un processus ») ; les applications Notes et À propos sont celles de Jaspe, dans le même processus.</p>
       </section>
 

@@ -5,16 +5,17 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Jonction sans matériel entre les pilotes de Quartz et le bureau de Jaspe : événements PS/2 traduits en événements du bureau, image du bureau recopiée vers un tampon d'écran (no_std, sans unsafe)"
+description = "Jonction sans matériel entre les pilotes de Quartz et le bureau de Jaspe : événements PS/2 traduits en événements du bureau, image du bureau recopiée vers un tampon d'écran, bandeau d'état quand une entrée manque (no_std, sans unsafe)"
 publish = false
 
 [lints]
 workspace = true
 
 [dependencies]
-jaspe-desktop = { path = "../../../jaspe/crates/jaspe-desktop" }
-jaspe-geom = { path = "../../../jaspe/crates/jaspe-geom" }
-jaspe-raster = { path = "../../../jaspe/crates/jaspe-raster" }
-jaspe-ui = { path = "../../../jaspe/crates/jaspe-ui" }
-quartz-fb = { path = "../../../quartz/crates/quartz-fb" }
-quartz-ps2 = { path = "../../../quartz/crates/quartz-ps2" }
+jaspe-desktop = { path = "../../freres/jaspe/crates/jaspe-desktop" }
+jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
+jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
+jaspe-text = { path = "../../freres/jaspe/crates/jaspe-text" }
+jaspe-ui = { path = "../../freres/jaspe/crates/jaspe-ui" }
+quartz-fb = { path = "../../freres/quartz/crates/quartz-fb" }
+quartz-ps2 = { path = "../../freres/quartz/crates/quartz-ps2" }

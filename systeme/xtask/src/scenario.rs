@@ -9,20 +9,84 @@ use std::time::Duration;
 
 use crate::build;
 use crate::picture::Picture;
-use crate::qemu::Machine;
+use crate::qemu::{Machine, Rig};
 
-/// Délai du démarrage jusqu'à la première image du bureau.
-const BOOT_TIMEOUT: Duration = Duration::from_secs(90);
+/// Délai du démarrage jusqu'à la première image du bureau : sans KVM,
+/// tout est émulé.
+fn boot_timeout(rig: &Rig) -> Duration {
+    Duration::from_secs(if rig.kvm { 90 } else { 300 })
+}
 
-/// Un scénario : nom et déroulement.
-type Scenario = (&'static str, fn(&mut Machine, &Path) -> io::Result<()>);
+/// Un scénario.
+struct Scenario {
+    name: &'static str,
+    /// Machine avec un contrôleur i8042.
+    i8042: bool,
+    /// Mode d'écran imposé ; `None` : joué dans chaque mode demandé.
+    mode: Option<(u32, u32)>,
+    play: fn(&mut Machine, &Path, &Rig) -> io::Result<()>,
+}
 
-/// Les scénarios, un par palier.
-const SCENARIOS: [Scenario; 3] = [
-    ("bureau", desktop),
-    ("clavier", keyboard),
-    ("souris", mouse),
+/// Les scénarios.
+const SCENARIOS: [Scenario; 5] = [
+    Scenario {
+        name: "bureau",
+        i8042: true,
+        mode: None,
+        play: desktop,
+    },
+    Scenario {
+        name: "clavier",
+        i8042: true,
+        mode: None,
+        play: keyboard,
+    },
+    Scenario {
+        name: "souris",
+        i8042: true,
+        mode: None,
+        play: mouse,
+    },
+    Scenario {
+        name: "sans-ps2",
+        i8042: false,
+        mode: None,
+        play: no_controller,
+    },
+    Scenario {
+        name: "grand-ecran",
+        i8042: true,
+        mode: Some(LARGE_SCREEN),
+        play: large_screen,
+    },
 ];
+
+/// Un écran plus grand que ce que le bureau sait couvrir, et la part
+/// qu'il en occupe (`MAX_DESKTOP` du processus `bureau`).
+const LARGE_SCREEN: (u32, u32) = (2880, 1800);
+const LARGEST_DESKTOP: (u32, u32) = (2560, 1600);
+/// Fond d'attente du processus `bureau`, autour d'un bureau réduit.
+const BACKDROP: u32 = 0x0016_181D;
+
+/// Hauteur et fond du bandeau d'état (`silex_pilotes::notice`).
+const BAND_HEIGHT: u32 = 28;
+const BAND_BACKGROUND: u32 = 0x00F2_C14E;
+/// Délai accordé au bureau, de l'écran projeté à sa première image, quand
+/// le contrôleur PS/2 ne répond pas.
+const SILENT_CONTROLLER_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Part, en millièmes, des points des dernières lignes de l'écran qui ont
+/// la couleur de fond du bandeau.
+fn band_share(picture: &Picture) -> u64 {
+    let top = picture.height.saturating_sub(BAND_HEIGHT);
+    let mut same = 0u64;
+    for y in top..picture.height {
+        for x in 0..picture.width {
+            same += u64::from(picture.pixel(x, y) & 0x00FF_FFFF == BAND_BACKGROUND);
+        }
+    }
+    same * 1000 / (u64::from(picture.width) * u64::from(BAND_HEIGHT)).max(1)
+}
 
 fn refuse(why: String) -> io::Error {
     io::Error::other(why)
@@ -39,9 +103,18 @@ fn save(dir: &Path, name: &str, picture: &Picture) -> io::Result<()> {
 
 /// Attend la première image du bureau, puis l'écran au repos. Refuse si le
 /// bureau a annoncé un échec.
-pub fn desktop_shown(machine: &mut Machine) -> io::Result<Picture> {
-    machine.wait_for("bureau: first frame", BOOT_TIMEOUT)?;
+pub fn desktop_shown(machine: &mut Machine, rig: &Rig) -> io::Result<Picture> {
+    machine.wait_for("bureau: first frame", boot_timeout(rig))?;
     let picture = machine.settled()?;
+    check(
+        (picture.width, picture.height) == (rig.width, rig.height),
+        || {
+            format!(
+                "écran de {} × {} au lieu de {} × {}",
+                picture.width, picture.height, rig.width, rig.height
+            )
+        },
+    )?;
     let log = machine.log();
     check(!log.contains("FAILED") && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
@@ -50,8 +123,8 @@ pub fn desktop_shown(machine: &mut Machine) -> io::Result<Picture> {
 }
 
 /// Palier a : le bureau est dessiné dans le tampon d'écran.
-fn desktop(machine: &mut Machine, dir: &Path) -> io::Result<()> {
-    let shown = desktop_shown(machine)?;
+fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau", &shown)?;
     let log = machine.log();
     for line in ["screen: handed to init", "bureau: screen mapped"] {
@@ -62,6 +135,82 @@ fn desktop(machine: &mut Machine, dir: &Path) -> io::Result<()> {
     let colors = shown.colors(64);
     check(colors >= 64, || {
         format!("l'écran n'a que {colors} couleurs : pas un bureau")
+    })?;
+    for line in ["bureau: keyboard ready", "bureau: mouse ready"] {
+        check(log.contains(line), || {
+            format!("« {line} » absent du journal")
+        })?;
+    }
+    let share = band_share(&shown);
+    check(share == 0, || {
+        format!(
+            "un bandeau reste à l'écran ({share} ‰ des dernières lignes) alors que rien ne manque"
+        )
+    })
+}
+
+/// Écran plus grand que le bureau : le bureau en occupe le milieu, le
+/// reste garde le fond d'attente, un bandeau le dit.
+fn large_screen(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "grand-ecran", &shown)?;
+    let log = machine.log();
+    check(log.contains("bureau: desktop reduced"), || {
+        "« bureau: desktop reduced » absent du journal".to_string()
+    })?;
+    let share = band_share(&shown);
+    check((500..1000).contains(&share), || {
+        format!("pas de bandeau lisible : {share} ‰ des dernières lignes à sa couleur de fond")
+    })?;
+    let rows = rig.height - BAND_HEIGHT;
+    let left = (rig.width - LARGEST_DESKTOP.0) / 2;
+    let top = (rows - LARGEST_DESKTOP.1) / 2;
+    // Autour du bureau : le fond d'attente, jusqu'au bord de sa part.
+    let around = [
+        (0, 0),
+        (left - 1, top + 5),
+        (left + 5, top - 1),
+        (left + LARGEST_DESKTOP.0, rows - 1),
+        (rig.width - 1, rows - 1),
+    ];
+    for (x, y) in around {
+        check(shown.pixel(x, y) == BACKDROP, || {
+            format!(
+                "le point ({x}, {y}), hors du bureau, vaut {:06x}",
+                shown.pixel(x, y)
+            )
+        })?;
+    }
+    // Le panneau du bureau commence au coin de sa part.
+    check(shown.pixel(left + 5, top + 200) != BACKDROP, || {
+        format!("pas de bureau à partir de ({left}, {top})")
+    })?;
+    let colors = shown.colors(64);
+    check(colors >= 64, || {
+        format!("l'écran n'a que {colors} couleurs : pas un bureau")
+    })
+}
+
+/// Machine sans contrôleur i8042 : le bureau s'affiche quand même, dans un
+/// délai borné, et un bandeau dit que clavier et souris manquent.
+fn no_controller(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    machine.wait_for("bureau: screen mapped", boot_timeout(rig))?;
+    machine.wait_for("bureau: first frame", SILENT_CONTROLLER_TIMEOUT)?;
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau-sans-ps2", &shown)?;
+    let log = machine.log();
+    for line in ["bureau: no controller", "bureau: notice shown"] {
+        check(log.contains(line), || {
+            format!("« {line} » absent du journal")
+        })?;
+    }
+    let share = band_share(&shown);
+    check((500..1000).contains(&share), || {
+        format!("pas de bandeau lisible : {share} ‰ des dernières lignes à sa couleur de fond")
+    })?;
+    let colors = shown.colors(64);
+    check(colors >= 64, || {
+        format!("l'écran n'a que {colors} couleurs : pas un bureau au-dessus du bandeau")
     })
 }
 
@@ -79,8 +228,8 @@ fn after_keys(machine: &mut Machine, dir: &Path, keys: &[&str], name: &str) -> i
 /// Palier b : la touche Silex ouvre le lanceur, Échap le ferme, Entrée
 /// lance Notes, la frappe arrive dans son champ, la flèche choisit
 /// « À propos ».
-fn keyboard(machine: &mut Machine, dir: &Path) -> io::Result<()> {
-    let base = desktop_shown(machine)?;
+fn keyboard(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
     save(dir, "1-bureau", &base)?;
     let total = u64::from(base.width) * u64::from(base.height);
     let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
@@ -130,6 +279,14 @@ const DRAG_STEPS: i32 = 4;
 /// avant comme après le glisser : `(x0, y0, x1, y1)`.
 const WINDOW_INSIDE: (u32, u32, u32, u32) = (100, 100, 480, 400);
 
+/// Premier déplacement de la souris, en points (droite, bas).
+const NUDGE: (i32, i32) = (50, 30);
+/// Largeur et hauteur du dessin du pointeur.
+const CURSOR: (u32, u32) = (12, 19);
+/// Un point de la barre de titre de la fenêtre de Notes à son ouverture
+/// (la fenêtre s'ouvre au même endroit dans tous les modes éprouvés).
+const TITLE_BAR: (i32, i32) = (300, 50);
+
 /// Capture l'écran au repos et la garde sous `name`.
 fn still(machine: &mut Machine, dir: &Path, name: &str) -> io::Result<Picture> {
     let picture = machine.settled()?;
@@ -139,29 +296,35 @@ fn still(machine: &mut Machine, dir: &Path, name: &str) -> io::Result<Picture> {
 
 /// Palier c : le curseur suit la souris, un glisser de la barre de titre
 /// déplace la fenêtre, un clic sur son bouton la ferme.
-fn mouse(machine: &mut Machine, dir: &Path) -> io::Result<()> {
-    let base = desktop_shown(machine)?;
+fn mouse(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
     let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
     let window = after_keys(machine, dir, &["meta_l", "ret"], "1-fenetre")?;
 
-    machine.mouse_move(50, 30)?;
+    // Le pointeur part du milieu de l'écran.
+    let (cx, cy) = (rig.width / 2, rig.height / 2);
+    machine.mouse_move(NUDGE.0, NUDGE.1)?;
     let moved = still(machine, dir, "2-curseur")?;
     let n = changed(&moved, &window);
     check(n > 0 && n < 2_000, || {
         format!("le déplacement de la souris a changé {n} points : pas un curseur")
     })?;
-    check(
-        moved.changed_box(&window) == Some((640, 400, 702, 449)),
-        || {
-            format!(
-                "curseur ailleurs qu'attendu (du centre, 50 à droite, 30 en bas) : {:?}",
-                moved.changed_box(&window)
-            )
-        },
-    )?;
+    let expected = (
+        cx,
+        cy,
+        cx + NUDGE.0.unsigned_abs() + CURSOR.0,
+        cy + NUDGE.1.unsigned_abs() + CURSOR.1,
+    );
+    check(moved.changed_box(&window) == Some(expected), || {
+        format!(
+            "curseur ailleurs qu'attendu (du milieu, {NUDGE:?} plus loin, soit {expected:?}) : {:?}",
+            moved.changed_box(&window)
+        )
+    })?;
 
-    // Du point (690, 430) à la barre de titre de la fenêtre, puis glisser.
-    machine.mouse_move(-390, -380)?;
+    // De là à la barre de titre de la fenêtre, puis glisser.
+    let here = (cx.cast_signed() + NUDGE.0, cy.cast_signed() + NUDGE.1);
+    machine.mouse_move(TITLE_BAR.0 - here.0, TITLE_BAR.1 - here.1)?;
     let before = still(machine, dir, "3-sur-la-barre")?;
     machine.mouse_left(true)?;
     for _ in 0..DRAG_STEPS {
@@ -200,26 +363,46 @@ fn mouse(machine: &mut Machine, dir: &Path) -> io::Result<()> {
     })
 }
 
-/// Joue les scénarios nommés (tous si `names` est vide), une machine
-/// neuve pour chacun ; s'arrête au premier échec.
-pub fn run(esp: &Path, names: &[String]) -> io::Result<()> {
+/// Joue sur chaque machine de `rigs` les scénarios nommés (tous si
+/// `names` est vide), une machine neuve pour chacun ; s'arrête au premier
+/// échec.
+pub fn run(esp: &Path, rigs: &[Rig], names: &[String]) -> io::Result<()> {
     for name in names {
-        check(SCENARIOS.iter().any(|(n, _)| n == name), || {
+        check(SCENARIOS.iter().any(|s| s.name == name), || {
             format!("scénario inconnu : {name}")
         })?;
     }
-    for (name, play) in SCENARIOS {
-        if !names.is_empty() && !names.iter().any(|n| n == name) {
-            continue;
-        }
-        let dir = build::work_dir().join("scenarios").join(name);
-        fs::create_dir_all(&dir)?;
-        let mut machine = Machine::start(esp, &dir)?;
-        let result = play(&mut machine, &dir);
-        drop(machine);
-        match result {
-            Ok(()) => println!("{name} : ok"),
-            Err(e) => return Err(refuse(format!("{name} : ÉCHEC — {e}"))),
+    for (i, rig) in rigs.iter().enumerate() {
+        for scenario in &SCENARIOS {
+            let name = scenario.name;
+            if !names.is_empty() && !names.iter().any(|n| n == name) {
+                continue;
+            }
+            // Chaque scénario dit s'il veut un contrôleur PS/2 ; celui
+            // qui impose son mode n'est joué qu'une fois.
+            let (width, height) = match scenario.mode {
+                Some(_) if i > 0 => continue,
+                Some(mode) => mode,
+                None => (rig.width, rig.height),
+            };
+            let rig = &Rig {
+                i8042: scenario.i8042,
+                width,
+                height,
+                ..*rig
+            };
+            let title = format!("{name} ({})", rig.label());
+            let dir = build::work_dir()
+                .join("scenarios")
+                .join(format!("{name}-{}", rig.label()));
+            fs::create_dir_all(&dir)?;
+            let mut machine = Machine::start(esp, &dir, rig)?;
+            let result = (scenario.play)(&mut machine, &dir, rig);
+            drop(machine);
+            match result {
+                Ok(()) => println!("{title} : ok"),
+                Err(e) => return Err(refuse(format!("{title} : ÉCHEC — {e}"))),
+            }
         }
     }
     Ok(())

@@ -18,12 +18,12 @@ test = false
 bench = false
 
 [dependencies]
-basalte-heap = { path = "../../../basalte/lib/heap" }
-basalte-manifest = { path = "../../../basalte/lib/manifest" }
-basalte-sys = { path = "../../../basalte/user/sys" }
-jaspe-bureau = { path = "../../../jaspe/crates/jaspe-bureau" }
-jaspe-geom = { path = "../../../jaspe/crates/jaspe-geom" }
-jaspe-raster = { path = "../../../jaspe/crates/jaspe-raster" }
-quartz-fb = { path = "../../../quartz/crates/quartz-fb" }
-quartz-ps2 = { path = "../../../quartz/crates/quartz-ps2" }
+basalte-heap = { path = "../../freres/basalte/lib/heap" }
+basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
+basalte-sys = { path = "../../freres/basalte/user/sys" }
+jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
+jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
+jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
+quartz-fb = { path = "../../freres/quartz/crates/quartz-fb" }
+quartz-ps2 = { path = "../../freres/quartz/crates/quartz-ps2" }
 silex-pilotes = { path = "../pilotes" }

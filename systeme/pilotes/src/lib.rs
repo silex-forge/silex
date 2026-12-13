@@ -3,6 +3,7 @@
 //!
 //! - [`input`] : ce que publie le pilote PS/2 de Quartz, traduit en
 //!   événements du bureau (`jaspe_desktop::DeviceEvent`) ;
+//! - [`notice`] : le bandeau qui dit à l'écran quelle entrée manque ;
 //! - [`screen`] : l'image du bureau recopiée, zone par zone, vers un tampon
 //!   d'écran dont la géométrie a été vérifiée par `quartz-fb`.
 //!
@@ -12,4 +13,5 @@
 #![forbid(unsafe_code)]
 
 pub mod input;
+pub mod notice;
 pub mod screen;

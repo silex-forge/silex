@@ -1,6 +1,7 @@
 //! Construction de Silex : Galet, le noyau et l'`init` de Basalte depuis
-//! les dépôts frères (rien n'y est écrit : tout va dans `target/` de ce
-//! dépôt), le bureau depuis cet espace de travail, puis l'ESP.
+//! les copies épinglées des dépôts frères (`freres/`, posées par
+//! `outils/freres.sh` ; tout se compile dans `target/` de ce dépôt), le
+//! bureau depuis cet espace de travail, puis l'ESP.
 
 use std::fs;
 use std::io;
@@ -44,13 +45,21 @@ pub fn work_dir() -> PathBuf {
     root().join("target").join("silex")
 }
 
-/// Dépôt frère `name`, à côté de celui-ci.
+/// Dossier des copies épinglées des dépôts frères.
+pub fn copies() -> PathBuf {
+    root().join("freres")
+}
+
+/// Copie épinglée du dépôt frère `name`.
 fn sibling(name: &str) -> io::Result<PathBuf> {
-    let dir = root()
-        .parent()
-        .map(|p| p.join(name))
-        .filter(|p| p.join("Cargo.toml").is_file());
-    dir.ok_or_else(|| io::Error::other(format!("dépôt frère `{name}` introuvable à côté de Silex")))
+    let dir = copies().join(name);
+    if dir.join("Cargo.toml").is_file() {
+        Ok(dir)
+    } else {
+        Err(io::Error::other(format!(
+            "copie de `{name}` absente de freres/ : lancer outils/freres.sh"
+        )))
+    }
 }
 
 /// Arguments de `cargo` pour compiler `package` en version livrée pour
@@ -187,17 +196,22 @@ fn esp_path(uefi_path: &str) -> String {
     uefi_path.trim_start_matches('\\').replace('\\', "/")
 }
 
+/// Les fichiers de l'ESP : (chemin relatif, contenu) du chargeur, du noyau
+/// et de l'image de démarrage.
+pub fn esp_files(parts: &Parts) -> Vec<(String, &[u8])> {
+    vec![
+        (LOADER_PATH.to_string(), parts.loader.as_slice()),
+        (esp_path(KERNEL_PATH), parts.kernel.as_slice()),
+        (esp_path(BOOT_IMAGE_PATH), parts.boot_image.as_slice()),
+    ]
+}
+
 /// Vide `dir` puis y pose l'ESP : chargeur, noyau, image de démarrage.
 pub fn write_esp(dir: &Path, parts: &Parts) -> io::Result<()> {
     if dir.exists() {
         fs::remove_dir_all(dir)?;
     }
-    let files = [
-        (LOADER_PATH.to_string(), &parts.loader),
-        (esp_path(KERNEL_PATH), &parts.kernel),
-        (esp_path(BOOT_IMAGE_PATH), &parts.boot_image),
-    ];
-    for (path, content) in files {
+    for (path, content) in esp_files(parts) {
         let path = dir.join(path);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;

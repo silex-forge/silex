@@ -2,6 +2,11 @@
 //! dans le tampon d'écran reçu de Basalte, clavier et souris PS/2 par la
 //! logique de Quartz (`quartz-ps2`).
 //!
+//! Le bureau s'affiche toujours : si le contrôleur PS/2 est absent ou muet,
+//! si le clavier ou la souris manque, ou si les entrées s'arrêtent en
+//! route, un bandeau le dit sur les dernières lignes de l'écran
+//! (`silex_pilotes::notice`) et le bureau reste à l'écran.
+//!
 //! Écart daté (2026-12-13) à l'exigence « un pilote = un processus isolé » :
 //! le pilote PS/2 et l'écran vivent ici, dans le processus du bureau. Le
 //! manifeste ne lui confie que le tampon d'écran, les ports 0x60 et 0x64 et
@@ -30,7 +35,8 @@ use quartz_fb::Geometry;
 use quartz_ps2::controller::{Fault, Port};
 use quartz_ps2::driver::Driver;
 use silex_pilotes::input::Translator;
-use silex_pilotes::screen::{Scanout, geometry, present};
+use silex_pilotes::notice::{self, Inputs};
+use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
 
 #[global_allocator]
 static HEAP: heap::Allocator = heap::Allocator::new();
@@ -60,11 +66,11 @@ const PACKET_SILENCE_NS: u64 = 100_000_000;
 /// Codes de sortie, un par cause.
 const FAILED_BLOCK: u64 = 0xB0_0002;
 const FAILED_HEAP: u64 = 0xB0_0003;
+const FAILED_NOTIFICATION: u64 = 0xB0_0008;
 const FAILED_NO_SCREEN: u64 = 0xB0_0004;
 const FAILED_GEOMETRY: u64 = 0xB0_0005;
 const FAILED_MAP: u64 = 0xB0_0006;
-const FAILED_CONTROLLER: u64 = 0xB0_0007;
-const FAILED_LINES: u64 = 0xB0_0008;
+const FAILED_STOPPED: u64 = 0xB0_0007;
 const FAILED_DESKTOP: u64 = 0xB0_0001;
 
 /// Ligne du journal du noyau. L'appel n'existe que dans un noyau de
@@ -110,8 +116,59 @@ struct Display {
     geometry: Geometry,
     /// Mots de 32 bits projetés.
     words: usize,
+    /// Part de l'écran laissée au bureau : les lignes sous elle portent
+    /// le bandeau quand il y en a un.
+    area: Area,
     /// Une zone au moins a été présentée.
     shown: bool,
+}
+
+/// Plus grande image que le bureau sait tenir (largeur, hauteur) : une
+/// image est une seule allocation, et un tas de `basalte-heap` porte
+/// 16 Mio. Un écran plus grand garde le bureau au milieu.
+const MAX_DESKTOP: (u32, u32) = (2560, 1600);
+
+/// Fond posé avant la première image du bureau, `0xAARRGGBB`.
+const BACKDROP: u32 = 0xFF16_181D;
+
+impl Display {
+    /// Couvre tout l'écran du fond d'attente.
+    fn clear(&mut self) {
+        let geometry = self.geometry;
+        fill(BACKDROP, &geometry, self);
+    }
+
+    /// Pose le bandeau `text` sur les dernières lignes de l'écran, que le
+    /// bureau n'écrit plus. Un écran trop petit n'a pas de bandeau.
+    fn notice(&mut self, text: &str) {
+        let geometry = self.geometry;
+        let rows = notice::rows_above(geometry.height());
+        if rows == geometry.height() {
+            return;
+        }
+        let Some(px) = notice::render(geometry.width(), text) else {
+            return;
+        };
+        let width = geometry.width();
+        if let Ok(band) = Pixels::new(&px, width, notice::HEIGHT, width as usize) {
+            self.area.height = self.area.height.min(rows.saturating_sub(self.area.top));
+            present_band(&band, &geometry, self);
+        }
+    }
+
+    /// Fixe la part de l'écran donnée au bureau : tout l'écran, moins le
+    /// bandeau s'il y en a un (`banded`), dans la limite de
+    /// [`MAX_DESKTOP`]. Vrai si le bureau est réduit par cette limite.
+    fn settle(&mut self, banded: bool) -> bool {
+        let (width, height) = (self.geometry.width(), self.geometry.height());
+        let rows = if banded {
+            notice::rows_above(height)
+        } else {
+            height
+        };
+        self.area = Area::centered(width, rows, MAX_DESKTOP);
+        self.area.width < width || self.area.height < rows
+    }
 }
 
 impl Scanout for Display {
@@ -133,12 +190,13 @@ impl Scanout for Display {
 
 impl Screen for Display {
     fn size(&self) -> Size {
-        Size::new(self.geometry.width(), self.geometry.height())
+        Size::new(self.area.width, self.area.height)
     }
 
     fn present(&mut self, frame: &Pixels<'_>, rect: Rect) {
         let geometry = self.geometry;
-        present(frame, rect, &geometry, self);
+        let area = self.area;
+        present_in(frame, rect, &geometry, &area, self);
         if !self.shown {
             self.shown = true;
             say(b"bureau: first frame\n");
@@ -177,6 +235,7 @@ fn map_screen(block: &StartBlock) -> Display {
     Display {
         geometry,
         words: (bytes / 4) as usize,
+        area: Area::centered(geometry.width(), geometry.height(), MAX_DESKTOP),
         shown: false,
     }
 }
@@ -185,7 +244,8 @@ fn map_screen(block: &StartBlock) -> Display {
 struct Desk {
     display: Display,
     ports: Ports,
-    driver: Driver,
+    /// Le pilote PS/2 ; `None` : pas de contrôleur, ou entrées perdues.
+    driver: Option<Driver>,
     translator: Translator,
     events: VecDeque<DeviceEvent>,
     notification: u64,
@@ -201,6 +261,9 @@ impl Desk {
             events,
             ..
         } = self;
+        let Some(driver) = driver else {
+            return true;
+        };
         loop {
             let more = driver.pump(ports, &mut |event| {
                 translator.translate(event, &mut |e| events.push_back(e));
@@ -210,6 +273,49 @@ impl Desk {
                 Ok(false) => return true,
                 Err(_) => return false,
             }
+        }
+    }
+
+    /// Les entrées ne répondent plus : le bureau reste, tout est relâché,
+    /// le bandeau le dit.
+    fn lose_inputs(&mut self) {
+        if self.driver.take().is_none() {
+            return;
+        }
+        say(b"bureau: inputs lost\n");
+        let Self {
+            translator, events, ..
+        } = self;
+        translator.lost(&mut |e| events.push_back(e));
+        self.display.notice(notice::LOST);
+    }
+
+    /// Attend les lignes du contrôleur et prend ce qu'il présente.
+    fn listen(&mut self) {
+        let deadline = match &self.driver {
+            Some(driver) if driver.mouse_in_packet() => match clock_now(0) {
+                Ok(now) => now.saturating_add(PACKET_SILENCE_NS),
+                Err(_) => NO_DEADLINE,
+            },
+            _ => NO_DEADLINE,
+        };
+        match wait(self.notification, deadline) {
+            Ok(bits) => {
+                // Les octets sont lus avant que les lignes puissent
+                // signaler de nouveau.
+                let alive = self.pump()
+                    && (bits & KEYBOARD_BIT == 0 || interrupt_ack(KEYBOARD_LINE).is_ok())
+                    && (bits & MOUSE_BIT == 0 || interrupt_ack(MOUSE_LINE).is_ok());
+                if !alive {
+                    self.lose_inputs();
+                }
+            }
+            Err(Error::TimedOut) => {
+                if let Some(driver) = &mut self.driver {
+                    driver.silence();
+                }
+            }
+            Err(_) => self.lose_inputs(),
         }
     }
 }
@@ -223,36 +329,44 @@ impl Platform for Desk {
         &mut self.display
     }
 
+    /// Sans entrées, l'attente ne finit pas : le bureau reste affiché.
     fn wait(&mut self) -> bool {
         while self.events.is_empty() {
-            let deadline = if self.driver.mouse_in_packet() {
-                match clock_now(0) {
-                    Ok(now) => now.saturating_add(PACKET_SILENCE_NS),
-                    Err(_) => return false,
-                }
+            if self.driver.is_some() {
+                self.listen();
             } else {
-                NO_DEADLINE
-            };
-            match wait(self.notification, deadline) {
-                Ok(bits) => {
-                    if !self.pump() {
-                        return false;
-                    }
-                    // Les octets sont lus : les lignes peuvent signaler de
-                    // nouveau.
-                    if bits & KEYBOARD_BIT != 0 && interrupt_ack(KEYBOARD_LINE).is_err() {
-                        return false;
-                    }
-                    if bits & MOUSE_BIT != 0 && interrupt_ack(MOUSE_LINE).is_err() {
-                        return false;
-                    }
-                }
-                Err(Error::TimedOut) => self.driver.silence(),
-                Err(_) => return false,
+                let _ = wait(self.notification, NO_DEADLINE);
             }
         }
         true
     }
+}
+
+/// Met le contrôleur en service et lie ses deux lignes à `notification`.
+/// `None` : pas d'entrées (contrôleur absent, muet, ou lignes refusées).
+fn start_inputs(ports: &mut Ports, notification: u64) -> (Option<Driver>, Inputs) {
+    let Ok((driver, devices)) = Driver::start(ports) else {
+        say(b"bureau: no controller\n");
+        return (None, Inputs::NoController);
+    };
+    say(if devices.keyboard {
+        b"bureau: keyboard ready\n"
+    } else {
+        b"bureau: no keyboard\n"
+    });
+    say(if devices.mouse.is_some() {
+        b"bureau: mouse ready\n"
+    } else {
+        b"bureau: no mouse\n"
+    });
+    if interrupt_bind(KEYBOARD_LINE, notification, KEYBOARD_BIT).is_err()
+        || interrupt_bind(MOUSE_LINE, notification, MOUSE_BIT).is_err()
+    {
+        say(b"bureau: lines refused\n");
+        return (None, Inputs::NoController);
+    }
+    let inputs = Inputs::found(devices.keyboard, devices.mouse.is_some());
+    (Some(driver), inputs)
 }
 
 #[unsafe(no_mangle)]
@@ -266,30 +380,30 @@ extern "C" fn basalte_main(word: u64) -> ! {
     if !HEAP.init() {
         fail(b"heap", FAILED_HEAP);
     }
-    let display = map_screen(&block);
-    let screen = display.size();
+    let mut display = map_screen(&block);
     say(b"bureau: screen mapped\n");
+    // L'écran n'attend pas les entrées : fond et bandeau tout de suite.
+    display.clear();
+    display.notice(notice::STARTING);
 
     let mut ports = Ports;
-    let (driver, devices) =
-        Driver::start(&mut ports).unwrap_or_else(|_| fail(b"i8042", FAILED_CONTROLLER));
-    say(if devices.keyboard {
-        b"bureau: keyboard ready\n"
-    } else {
-        b"bureau: no keyboard\n"
-    });
-    say(if devices.mouse.is_some() {
-        b"bureau: mouse ready\n"
-    } else {
-        b"bureau: no mouse\n"
-    });
-    let notification = notification_create().unwrap_or_else(|_| fail(b"lines", FAILED_LINES));
-    if interrupt_bind(KEYBOARD_LINE, notification, KEYBOARD_BIT).is_err()
-        || interrupt_bind(MOUSE_LINE, notification, MOUSE_BIT).is_err()
-    {
-        fail(b"lines", FAILED_LINES);
+    let notification =
+        notification_create().unwrap_or_else(|_| fail(b"notification", FAILED_NOTIFICATION));
+    let (driver, inputs) = start_inputs(&mut ports, notification);
+    // Un seul bandeau : l'entrée qui manque d'abord, sinon l'écran réduit.
+    let missing = inputs.notice();
+    let reduced = display.settle(missing.is_some());
+    if let Some(text) = missing {
+        say(b"bureau: notice shown\n");
+        display.notice(text);
+    } else if reduced {
+        say(b"bureau: desktop reduced\n");
+        display.settle(true);
+        let screen = (display.geometry.width(), display.geometry.height());
+        let shown = (display.area.width, display.area.height);
+        display.notice(&notice::reduced(screen, shown));
     }
-
+    let screen = display.size();
     let mut desk = Desk {
         display,
         ports,
@@ -300,7 +414,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
     };
     // Ce qui est arrivé entre la mise en service et la liaison des lignes.
     if !desk.pump() {
-        fail(b"i8042", FAILED_CONTROLLER);
+        desk.lose_inputs();
     }
     say(b"bureau: desktop starting\n");
     let setup = Setup {
@@ -309,7 +423,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         layout: Layout::Fr,
     };
     match jaspe_bureau::run(&mut desk, setup) {
-        Ok(()) => fail(b"drivers stopped", FAILED_CONTROLLER),
+        Ok(()) => fail(b"desktop stopped", FAILED_STOPPED),
         Err(_) => fail(b"desktop", FAILED_DESKTOP),
     }
 }

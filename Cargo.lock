@@ -182,7 +182,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "basalte-heap",
  "basalte-manifest",
@@ -197,11 +197,12 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "jaspe-desktop",
  "jaspe-geom",
  "jaspe-raster",
+ "jaspe-text",
  "jaspe-ui",
  "quartz-fb",
  "quartz-ps2",
@@ -209,7 +210,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "basalte-boot-info",
  "basalte-bootimg",
