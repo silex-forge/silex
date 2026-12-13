@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0 — 2026-12-13 · « Un noyau livré, et un bouton d'arrêt qui éteint »
+
+- **Basalte 0.7.14 adopté** (`93f9ecf`, avec la 0.7.13 `c017969`) : journal de service dans tout noyau (capacité `log`, demande B-3) et arrêt de la machine par un service (capacité `power`, demande B-5).
+- **Noyau livré** : l'image, celle de la clé comme celle des scénarios, porte désormais le noyau sans `debug-syscalls` — plus aucun appel de développement ouvert. Le bureau écrit ses lignes `bureau: …` par `log_write` (une ligne par appel ; repli sur l'appel de développement si le manifeste ne donne pas `log`). Le pilote PS/2 de Quartz 0.11.0 écrit encore par l'appel de développement : ses lignes (`ps2: keyboard ready`, `ps2: no mouse`…) **ne paraissent plus**, ni à l'écran ni sur le port série ; demande Q-6 inscrite.
+- **Arrêt** : le bouton d'arrêt du panneau et Silex + Maj + Q éteignent la machine (`system_power`, arrêt ACPI S5), sans confirmation. Si l'appel revient (pas d'arrêt ACPI lisible, ou écriture sans effet), le bureau l'écrit au journal et pose le bandeau « Cette machine ne s'éteint pas à la demande : maintenir le bouton d'alimentation. » — chemin lu, jamais joué : QEMU s'éteint toujours.
+- **Manifeste** : `caps = [framebuffer, endpoint:ps2, log, power]` pour le bureau.
+- **Scénario `arret`** (le huitième) : Silex + Maj + Q, QEMU finit de lui-même en moins de 15 s, le journal porte `power: off by ACPI S5` au démarrage puis `bureau: power off asked`, sans refus.
+- **Scénarios sous noyau livré** : `bureau` n'exige plus les lignes du pilote et refuse d'en voir une (ce serait un noyau de débogage) ; `mort` attend quatre secondes après `init: ps2 exited` au lieu de guetter `ps2: keyboard ready`, et juge sur la frappe et le curseur revenus ; la ligne `screen: handed to init` est devenue `screen: handed to a service`.
+- **Clé d'essai, README, manuel** : noyau livré, arrêt par le bureau, quoi faire si la machine ne s'éteint pas.
+- **Non fait** : le redémarrage demandé par le bureau (Jaspe n'a que `Request::PowerOff` ; demande J-7) ; une confirmation avant l'arrêt.
+- **Non vérifié** : rien de cette version sur matériel réel — ni le noyau livré, ni l'arrêt ACPI. Galet 0.4.4, Jaspe 0.53.1 et Quartz 0.11.0 inchangés ; le pilote PS/2, construit contre le Basalte que Quartz épingle (0.7.6), tourne sous le noyau 0.7.14 dans les scénarios.
+
 ## 0.15.0 — 2026-12-13 · « Le premier bureau sur une vraie machine, et le bureau sans souris »
 
 - **Fait nouveau, sur matériel réel** (le même portable, clé d'essai 0.14.3 : Galet 0.4.4, Basalte 0.7.12, Jaspe 0.52.0, Quartz 0.11.0, noyau de débogage) : **le bureau s'affiche**. Écran en 800 × 600 (le mode que le micrologiciel donne), clavier PS/2 qui répond, pas de souris PS/2 ; le lanceur s'ouvre par la touche Silex, Notes se lance, la frappe arrive. Le tampon d'écran rangé par le micrologiciel en mémoire réservée est donc bien confié au bureau sur cette machine (correctif de la 0.14.3, jusque-là vu sous QEMU seulement).

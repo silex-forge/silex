@@ -130,8 +130,9 @@ pub struct Parts {
 /// la première touche F12 : pour le scénario de relance seulement.
 const DEATH_FEATURE: &str = "essai-mort";
 
-/// Construit tout. Le noyau est celui de développement (`debug-syscalls`) :
-/// les lignes d'état du bureau passent par `debug_write`. Avec `death`,
+/// Construit tout. Le noyau est le noyau livré, sans appel de
+/// développement : les lignes d'état du bureau passent par sa capacité
+/// `log`. Avec `death`,
 /// le pilote PS/2 est celui qui meurt sur commande : image d'essai, jamais
 /// celle de la clé.
 pub fn build_all(death: bool) -> io::Result<Parts> {
@@ -152,7 +153,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         package: "basalte-kernel",
         artifact: "basalte-kernel",
         target: TARGET,
-        features: &["debug-syscalls"],
+        features: &[],
         flags: KERNEL_RUSTFLAGS,
         target_name: "basalte",
     })?;

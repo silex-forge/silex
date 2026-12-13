@@ -43,6 +43,9 @@ pub const STARTING: &str = "Silex démarre : recherche du clavier et de la souri
 /// Dit quand le pilote des entrées ne répond pas (abandonné par son
 /// superviseur, ou appel refusé).
 pub const SILENT: &str = "Le pilote PS/2 ne répond pas : ni clavier ni souris. Pour éteindre : bouton d'alimentation maintenu.";
+/// Dit que la machine ne s'est pas éteinte à la demande.
+pub const NO_POWER_OFF: &str =
+    "Cette machine ne s'éteint pas à la demande : maintenir le bouton d'alimentation.";
 /// Dit quand le pilote répond de nouveau après un bandeau [`SILENT`].
 pub const BACK: &str = "Le pilote PS/2 répond de nouveau : clavier et souris en service.";
 
@@ -150,7 +153,7 @@ mod tests {
 
     #[test]
     fn every_notice_fits_an_800_point_screen_without_being_cut() {
-        let texts = [STARTING, SILENT, BACK];
+        let texts = [STARTING, SILENT, BACK, NO_POWER_OFF];
         for text in texts {
             let wide = render(4000, text).unwrap();
             let (_, last) = ink_columns(&wide, 4000).unwrap();

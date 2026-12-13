@@ -30,7 +30,7 @@ struct Scenario {
 }
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 7] = [
+const SCENARIOS: [Scenario; 8] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -58,6 +58,13 @@ const SCENARIOS: [Scenario; 7] = [
         mode: None,
         death: false,
         play: mouse,
+    },
+    Scenario {
+        name: "arret",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        play: power_off,
     },
     Scenario {
         name: "sans-ps2",
@@ -153,7 +160,7 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau", &shown)?;
     let log = machine.log();
-    for line in ["screen: handed to init", "bureau: screen mapped"] {
+    for line in ["screen: handed to a service", "bureau: screen mapped"] {
         check(log.contains(line), || {
             format!("« {line} » absent du journal")
         })?;
@@ -162,15 +169,17 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(colors >= 64, || {
         format!("l'écran n'a que {colors} couleurs : pas un bureau")
     })?;
-    for line in [
-        "ps2: keyboard ready",
-        "ps2: mouse ready",
-        "bureau: input driver subscribed",
-    ] {
-        check(log.contains(line), || {
-            format!("« {line} » absent du journal")
-        })?;
-    }
+    // Le noyau est le noyau livré : les lignes du pilote PS/2, écrites par
+    // l'appel de développement, n'y paraissent pas ; l'abonnement du bureau
+    // dit que le pilote répond.
+    let line = "bureau: input driver subscribed";
+    check(log.contains(line), || {
+        format!("« {line} » absent du journal")
+    })?;
+    check(!log.contains("ps2: "), || {
+        "une ligne du pilote par l'appel de développement : ce noyau n'est pas le noyau livré"
+            .to_string()
+    })?;
     let share = band_share(&shown);
     check(share == 0, || {
         format!(
@@ -220,16 +229,9 @@ fn driver_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
     machine.key("f12")?;
     machine.wait_for("init: ps2 exited", Duration::from_secs(20))?;
     // Le pilote relancé remet le contrôleur en service ; le bureau le
-    // relit au plus 200 ms plus tard.
-    let ready = |log: &str| log.matches("ps2: keyboard ready").count() >= 2;
-    let end = std::time::Instant::now() + Duration::from_secs(30);
-    while !ready(&machine.log()) {
-        check(std::time::Instant::now() < end, || {
-            "le pilote PS/2 n'a pas été relancé en 30 s".to_string()
-        })?;
-        std::thread::sleep(Duration::from_millis(200));
-    }
-    std::thread::sleep(Duration::from_secs(1));
+    // relit au plus 200 ms plus tard. Sous un noyau livré le pilote n'écrit
+    // rien au journal : la frappe, plus bas, dit s'il est revenu.
+    std::thread::sleep(RESTART_PAUSE);
     let after = still(machine, dir, "2-pilote-relance")?;
 
     let typed = after_keys(machine, dir, &["b", "o", "n"], "3-frappe")?;
@@ -243,18 +245,48 @@ fn driver_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
     check(n > 0 && n < 2_000, || {
         format!("après la relance du pilote, la souris a changé {n} points : pas un curseur")
     })?;
-    // Un seul échec annoncé, celui du pilote tué ; le bureau ne l'a jamais
-    // tenu pour muet et n'a rien annoncé lui-même.
+    // Aucun échec annoncé (celui du pilote tué ne s'écrit pas sous un
+    // noyau livré) ; le bureau ne l'a jamais tenu pour muet.
     let log = machine.log();
-    let failures = log.matches("FAILED").count();
-    check(
-        failures == 1 && log.contains("ps2: FAILED killed by the scenario"),
-        || format!("{failures} échecs annoncés dans le journal :\n{log}"),
-    )?;
+    check(!log.contains("FAILED"), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })?;
     check(
         !log.contains("bureau: input driver silent") && !log.contains("panic"),
         || format!("le bureau a perdu son pilote ou paniqué :\n{log}"),
     )
+}
+
+/// Délai laissé au pilote PS/2 relancé pour remettre le contrôleur en
+/// service.
+const RESTART_PAUSE: Duration = Duration::from_secs(4);
+/// Délai accordé à la machine pour s'éteindre après la demande.
+const POWER_OFF_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// L'arrêt : Silex + Maj + Q, comme le bouton d'arrêt du panneau, éteint
+/// la machine (QEMU finit de lui-même, par l'arrêt ACPI).
+fn power_off(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "1-avant-l-arret", &shown)?;
+    let log = machine.log();
+    check(log.contains("power: off by ACPI S5"), || {
+        format!("le noyau n'annonce pas d'arrêt ACPI :\n{log}")
+    })?;
+    // Q d'AZERTY : la touche que le moniteur de QEMU appelle `a`.
+    machine.key("meta_l-shift-a")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    let log = machine.log();
+    check(log.contains("bureau: power off asked"), || {
+        format!("la machine s'est arrêtée sans que le bureau l'ait demandé :\n{log}")
+    })?;
+    // Une seule ligne d'arrêt : la demande, sans refus derrière.
+    let lines = log.matches("bureau: power off ").count();
+    check(lines == 1, || {
+        format!("l'arrêt demandé a été refusé :\n{log}")
+    })?;
+    check(!log.contains("FAILED") && !log.contains("panic"), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
 }
 
 /// Machine sans contrôleur i8042 : le bureau s'affiche quand même, dans un

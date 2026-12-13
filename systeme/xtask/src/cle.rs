@@ -147,9 +147,9 @@ fn sums(files: &[(String, &[u8])]) -> String {
 fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> String {
     let mut text = format!(
         "# Silex {version} — clé d'essai du bureau\n\n\
-         Image d'essai : elle porte un **noyau de débogage** (appels de développement\n\
-         ouverts, journal du noyau sur le port série). Elle n'est pas faite pour\n\
-         autre chose qu'un essai. Sur matériel réel, une seule machine a été essayée\n\
+         Image d'essai. Elle porte le **noyau livré** : aucun appel de développement\n\
+         n'y est ouvert (les clés jusqu'à la 0.15.0 portaient un noyau de débogage).\n\
+         Elle n'est pas faite pour autre chose qu'un essai. Sur matériel réel, une seule machine a été essayée\n\
          (un portable, écran pris en 800 × 600, clavier PS/2, pas de souris PS/2) :\n\
          avec la clé 0.14.3 le bureau s'y affiche, le lanceur s'ouvre, Notes se\n\
          lance et reçoit la frappe. Les raccourcis du bureau sans souris, plus bas,\n\
@@ -166,8 +166,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          \x20  compte à rebours.\n\
          2. Un fond sombre avec un bandeau ambre en bas : « Silex démarre : recherche\n\
          \x20  du clavier et de la souris… » (quelques secondes au plus).\n\
-         3. Le bureau : panneau à gauche (logo rouge en haut, bouton d'arrêt en bas,\n\
-         \x20  encore sans effet), fond sombre à cercles, une fenêtre « À propos »\n\
+         3. Le bureau : panneau à gauche (logo rouge en haut, bouton d'arrêt en bas),\n\
+         \x20  fond sombre à cercles, une fenêtre « À propos »\n\
          \x20  ouverte, pointeur au milieu de l'écran. Le bandeau a disparu si le\n\
          \x20  pilote du clavier et de la souris répond.\n\n\
          À essayer : la touche Silex (Super, ou « Windows ») ouvre le lanceur, les\n\
@@ -181,8 +181,7 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          - Entrée : l'agrandir, ou lui rendre sa taille ;\n\
          - R : la réduire dans le panneau (Alt-Tab la ramène) ;\n\
          - Q : la fermer ;\n\
-         - Maj + Q : demander l'arrêt, comme le bouton du panneau (encore sans\n\
-         \x20 effet).\n\n\
+         - Maj + Q : éteindre la machine, comme le bouton du panneau.\n\n\
          Les lettres sont celles d'un clavier AZERTY, que le bureau suppose. Une\n\
          touche tenue se répète (après une demi-seconde). Relâcher la touche Silex\n\
          après un de ces accords n'ouvre pas le lanceur. Les touches mortes « ^ »\n\
@@ -262,8 +261,12 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          puis démarrage) : Galet retrouve le journal du noyau précédent et l'écrit\n\
          dans `silex/dmesg.log` sur la clé. Rapporter ce fichier.\n\n\
          ## Sortir\n\n\
-         Silex ne sait pas encore éteindre la machine : maintenir le bouton\n\
-         d'alimentation jusqu'à l'extinction. Retirer la clé pour retrouver le système\n\
+         Le bouton d'arrêt, en bas du panneau, ou Silex + Maj + Q (la touche Q d'un\n\
+         clavier AZERTY) éteint la machine, sans demander confirmation. Cela n'a\n\
+         été vu que dans une machine virtuelle. Si un bandeau ambre répond « Cette\n\
+         machine ne s'éteint pas à la demande », ou si rien ne se passe :\n\
+         maintenir le bouton\n\
+         d'alimentation jusqu'à l'extinction, et noter ce qui s'est passé. Retirer la clé pour retrouver le système\n\
          habituel.\n\n\
          ## Contenu\n\n"
     );
@@ -350,7 +353,7 @@ mod tests {
         let guide = fs::read_to_string(dir.join(README)).unwrap();
         for part in [
             "Silex 9.8.7",
-            "noyau de débogage",
+            "noyau livré",
             "rangée de petits pavés",
             "Dernière case jaune",
             "boot: path",

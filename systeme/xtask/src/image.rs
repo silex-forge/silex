@@ -37,9 +37,11 @@ mod tests {
         );
         assert_eq!(ps2.band, Band::Service);
         assert_eq!((bureau.name(), bureau.source()), ("bureau", "bureau"));
-        assert_eq!(bureau.caps().len(), 2);
-        assert_eq!(bureau.caps()[0], Cap::Framebuffer);
-        assert!(matches!(bureau.caps()[1], Cap::Endpoint(_)));
+        // L'écran, le pilote, son journal, l'arrêt : ni port ni interruption.
+        assert!(matches!(
+            bureau.caps(),
+            [Cap::Framebuffer, Cap::Endpoint(_), Cap::Log, Cap::Power]
+        ));
         assert_eq!(bureau.band, Band::Session);
     }
 

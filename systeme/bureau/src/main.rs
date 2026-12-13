@@ -3,11 +3,16 @@
 //! pilote PS/2 de Quartz (`quartz-ps2d`, un autre processus) par le
 //! protocole des entrées (`quartz_wire::input`).
 //!
-//! Le manifeste ne confie à ce processus que le tampon d'écran et le point
-//! d'appel vers le pilote : poignées 2 et 3, dans l'ordre de `caps`. Aucun
-//! port, aucune ligne d'interruption. Le tampon d'écran hérité du
+//! Le manifeste ne confie à ce processus que le tampon d'écran, le point
+//! d'appel vers le pilote (poignées 2 et 3, dans l'ordre de `caps`), son
+//! journal et l'arrêt de la machine. Aucun port, aucune ligne
+//! d'interruption. Le tampon d'écran hérité du
 //! micrologiciel est tenu par le compositeur lui-même (décision du
 //! 2026-12-13 : un processus relais n'ajouterait aucune isolation).
+//!
+//! Ses lignes d'état passent par le journal de service de Basalte
+//! (capacité `log`) : elles s'écrivent aussi sous un noyau livré. Le bouton
+//! d'arrêt du panneau éteint la machine par la capacité `power`.
 //!
 //! Le bureau s'affiche toujours : si le pilote ne répond pas (contrôleur
 //! absent, pilote abandonné par son superviseur), un bandeau le dit sur les
@@ -19,15 +24,16 @@
 extern crate alloc;
 
 use alloc::collections::VecDeque;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 use basalte_abi::{BUFFER_HANDLES, BUFFER_RIGHTS};
-use basalte_manifest::StartWord;
 use basalte_manifest::start::{START_BYTES, StartBlock, start_block_address};
+use basalte_manifest::{Cap, StartWord};
 use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{
-    ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, MAX_MAP_PAGES, Rights, call, clock_now,
-    debug_write, handle_close, handle_duplicate, handle_info, memory_map, message_info,
-    notification_create, process_exit, wait,
+    ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, LOG_LINE_MAX, MAX_MAP_PAGES, POWER_OFF, Rights,
+    call, clock_now, debug_write, handle_close, handle_duplicate, handle_info, log_write,
+    memory_map, message_info, notification_create, process_exit, system_power, wait,
 };
 use jaspe_bureau::{
     ABOUT, Device, DeviceEvent, Layout, Look, Platform, Request, Screen, Setup, Time,
@@ -74,16 +80,36 @@ const FAILED_MAP: u64 = 0xB0_0006;
 const FAILED_STOPPED: u64 = 0xB0_0007;
 const FAILED_DESKTOP: u64 = 0xB0_0001;
 
-/// Ligne du journal du noyau. L'appel n'existe que dans un noyau de
-/// développement : son refus est ignoré.
+/// Poignée du journal de service (capacité `log`) ; 0 tant qu'elle n'est
+/// pas lue du bloc de départ, ou si le manifeste ne la donne pas.
+static LOG: AtomicU64 = AtomicU64::new(0);
+
+/// Écrit la ligne `bureau: <text>` au journal du noyau. Par la capacité
+/// `log`, dans tout noyau ; sans elle, par l'appel de développement, que
+/// seul un noyau de débogage accepte. Un refus est ignoré.
 fn say(text: &[u8]) {
-    let _ = debug_write(text);
+    match LOG.load(Ordering::Relaxed) {
+        0 => {
+            let _ = debug_write(b"bureau: ");
+            let _ = debug_write(text);
+            let _ = debug_write(b"\n");
+        }
+        log => {
+            let _ = log_write(log, text);
+        }
+    }
 }
 
 fn fail(why: &[u8], code: u64) -> ! {
-    say(b"bureau: FAILED ");
-    say(why);
-    say(b"\n");
+    let mut line = [0u8; LOG_LINE_MAX as usize];
+    let mut len = 0;
+    for byte in b"FAILED ".iter().chain(why) {
+        if let Some(slot) = line.get_mut(len) {
+            *slot = *byte;
+            len += 1;
+        }
+    }
+    say(line.get(..len).unwrap_or_default());
     process_exit(code)
 }
 /// Le point d'appel vers le pilote des entrées : les deux appels au noyau
@@ -222,7 +248,7 @@ impl Screen for Display {
         present_in(frame, rect, &geometry, &area, self);
         if !self.shown {
             self.shown = true;
-            say(b"bureau: first frame\n");
+            say(b"first frame");
         }
     }
 }
@@ -273,6 +299,9 @@ struct Desk {
     answering: bool,
     /// Le bandeau du pilote muet a été posé.
     noticed: bool,
+    /// Poignée de l'arrêt de la machine (capacité `power`), si le
+    /// manifeste la donne.
+    power: Option<u64>,
 }
 
 impl Desk {
@@ -300,7 +329,7 @@ impl Desk {
             return;
         }
         self.answering = false;
-        say(b"bureau: input driver silent\n");
+        say(b"input driver silent");
         let Self {
             translator, events, ..
         } = self;
@@ -317,7 +346,7 @@ impl Desk {
             return;
         }
         self.answering = true;
-        say(b"bureau: input driver answering\n");
+        say(b"input driver answering");
         self.announce(true);
         self.display.notice(notice::BACK);
     }
@@ -363,11 +392,23 @@ impl Platform for Desk {
         true
     }
 
-    /// Basalte n'offre pas encore l'arrêt de la machine à un service : le
-    /// bouton d'arrêt du panneau reste sans effet.
+    /// Le bouton d'arrêt du panneau, ou Silex + Maj + Q : éteint la
+    /// machine. L'appel ne revient que si elle ne s'éteint pas ; un bandeau
+    /// le dit alors.
     fn request(&mut self, request: Request) {
         match request {
-            Request::PowerOff => say(b"bureau: power off asked, not offered yet\n"),
+            Request::PowerOff => {
+                say(b"power off asked");
+                let refusal = self
+                    .power
+                    .map_or(Error::InvalidHandle, |power| system_power(power, POWER_OFF));
+                say(match refusal {
+                    Error::NotSupported => b"power off not supported by this machine",
+                    Error::TimedOut => b"power off without effect",
+                    _ => b"power off refused",
+                });
+                self.display.notice(notice::NO_POWER_OFF);
+            }
         }
     }
 }
@@ -383,8 +424,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
     // convenue, avant de démarrer ce seul fil. On en lit l'en-tête.
     let bytes = unsafe { core::slice::from_raw_parts(address as *const u8, START_BYTES) };
     let block = StartBlock::read(bytes).unwrap_or_else(|_| fail(b"start block", FAILED_BLOCK));
+    LOG.store(
+        block.handle(Cap::Log).map_or(0, u64::from),
+        Ordering::Relaxed,
+    );
     let mut display = map_screen(&block);
-    say(b"bureau: screen mapped\n");
+    say(b"screen mapped");
     // L'écran n'attend pas les entrées : fond et bandeau tout de suite.
     display.clear();
     display.notice(notice::STARTING);
@@ -402,20 +447,21 @@ extern "C" fn basalte_main(word: u64) -> ! {
         events: VecDeque::new(),
         answering: true,
         noticed: false,
+        power: block.handle(Cap::Power).map(u64::from),
     };
     // Premier échange avec le pilote : abonnement, ou bandeau s'il est muet.
     desk.pump();
     say(if desk.answering {
-        b"bureau: input driver subscribed\n"
+        b"input driver subscribed"
     } else {
-        b"bureau: notice shown\n"
+        b"notice shown"
     });
     // Un seul bandeau : le pilote muet d'abord, sinon l'écran réduit.
     let reduced = desk.display.settle(desk.noticed);
     if desk.noticed {
         desk.display.notice(notice::SILENT);
     } else if reduced {
-        say(b"bureau: desktop reduced\n");
+        say(b"desktop reduced");
         desk.display.settle(true);
         let geometry = desk.display.geometry;
         let shown = (desk.display.area.width, desk.display.area.height);
@@ -425,7 +471,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         ));
     }
     let screen = desk.display.size();
-    say(b"bureau: desktop starting\n");
+    say(b"desktop starting");
     let setup = Setup {
         screen,
         look: Look::default(),

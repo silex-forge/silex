@@ -283,6 +283,21 @@ impl Machine {
         }
     }
 
+    /// Attend que QEMU finisse de lui-même (machine éteinte).
+    pub fn wait_exit(&mut self, timeout: Duration) -> io::Result<()> {
+        let end = Instant::now() + timeout;
+        while self.child.try_wait()?.is_none() {
+            if Instant::now() >= end {
+                return Err(io::Error::other(format!(
+                    "la machine tourne encore après {} s",
+                    timeout.as_secs()
+                )));
+            }
+            sleep(STEP);
+        }
+        Ok(())
+    }
+
     /// Envoie une commande au moniteur.
     pub fn monitor(&mut self, command: &str) -> io::Result<()> {
         writeln!(self.monitor, "{command}")?;

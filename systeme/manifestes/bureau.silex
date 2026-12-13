@@ -31,7 +31,9 @@ restart = 5/30s
 [bureau]
 source = boot:bureau
 after = [ps2]
-caps = [framebuffer, endpoint:ps2]
+# `log` : ses lignes d'état au journal du noyau, noyau livré compris ;
+# `power` : le bouton d'arrêt du panneau éteint la machine.
+caps = [framebuffer, endpoint:ps2, log, power]
 # Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
 # débité de ce quota ; plus le binaire (polices et icônes) et la marge.
 quota = 152M
