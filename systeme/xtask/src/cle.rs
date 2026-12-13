@@ -150,9 +150,11 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          Image d'essai : elle porte un **noyau de débogage** (appels de développement\n\
          ouverts, journal du noyau sur le port série). Elle n'est pas faite pour\n\
          autre chose qu'un essai. Sur matériel réel, une seule machine a été essayée\n\
-         (un portable) : avec la clé précédente le noyau y démarre en entier, mais le\n\
-         bureau n'obtenait pas l'écran ; cette clé corrige ce refus, ce que seul\n\
-         l'essai peut confirmer.\n\n\
+         (un portable, écran pris en 800 × 600, clavier PS/2, pas de souris PS/2) :\n\
+         avec la clé 0.14.3 le bureau s'y affiche, le lanceur s'ouvre, Notes se\n\
+         lance et reçoit la frappe. Les raccourcis du bureau sans souris, plus bas,\n\
+         n'ont été joués que dans une machine virtuelle. Aucune autre machine n'a\n\
+         été essayée.\n\n\
          ## Préparer la clé\n\n\
          Copier le contenu de ce dossier à la racine d'une partition FAT32 (table GPT\n\
          ou MBR) : les dossiers `EFI` et `silex` doivent être à la racine. Démarrer la\n\
@@ -172,6 +174,19 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          flèches choisissent, Entrée lance (Notes, À propos), Échap referme ; on peut\n\
          écrire dans Notes ; Alt-Tab change de fenêtre ; la souris déplace une\n\
          fenêtre par sa barre de titre et la ferme par sa croix.\n\n\
+         ## Sans souris : tout au clavier\n\n\
+         La touche Silex **tenue**, sur la fenêtre qui a le clavier :\n\n\
+         - flèches : la déplacer, de 32 points par appui ;\n\
+         - Maj + flèches : la redimensionner par son coin bas droit ;\n\
+         - Entrée : l'agrandir, ou lui rendre sa taille ;\n\
+         - R : la réduire dans le panneau (Alt-Tab la ramène) ;\n\
+         - Q : la fermer ;\n\
+         - Maj + Q : demander l'arrêt, comme le bouton du panneau (encore sans\n\
+         \x20 effet).\n\n\
+         Les lettres sont celles d'un clavier AZERTY, que le bureau suppose. Une\n\
+         touche tenue se répète (après une demi-seconde). Relâcher la touche Silex\n\
+         après un de ces accords n'ouvre pas le lanceur. Les touches mortes « ^ »\n\
+         et « ¨ » composent leur lettre dans Notes.\n\n\
          ## Si un bandeau ambre reste en bas de l'écran\n\n\
          - « Le pilote PS/2 ne répond pas : ni clavier ni souris » : la machine n'a\n\
          \x20 pas de contrôleur PS/2, ou il ne répond pas. Le bureau est affiché mais ne\n\
@@ -184,14 +199,16 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          Dans tous les cas, noter le texte exact du bandeau.\n\n\
          Sans bandeau, si le pointeur ne bouge pas : pas de souris PS/2 (le pavé\n\
          tactile de beaucoup de portables n'est pas encore pris en charge, et rien\n\
-         ne le dit encore à l'écran). Le bureau se pilote au clavier.\n\n\
+         ne le dit encore à l'écran). Le bureau se pilote au clavier : voir « Sans\n\
+         souris » plus haut.\n\n\
          ## Si les lignes du noyau restent à l'écran sans bureau\n\n\
-         Vu sur un portable avec la clé précédente : le noyau écrit ses lignes\n\
+         Vu sur un portable avec la clé 0.14.2 : le noyau écrit ses lignes\n\
          jusqu'à `bureau: FAILED no screen` puis `kernel: init exited`, parce que\n\
          le micrologiciel range l'image de l'écran dans de la mémoire qu'il\n\
          réserve et que le noyau refusait de la confier au bureau\n\
-         (`framebuffer: none (not derivable, AccessDenied)`). Le noyau de cette clé\n\
-         l'accepte, elle seule. Si le bureau n'apparaît toujours pas,\n\
+         (`framebuffer: none (not derivable, AccessDenied)`). Depuis la 0.14.3 le\n\
+         noyau l'accepte, elle seule, et le bureau est apparu sur ce portable. Si\n\
+         le bureau n'apparaît pas sur une autre machine,\n\
          **photographier l'écran entier** ; les lignes utiles commencent par\n\
          `framebuffer:`, `devices:` (dont `devices: screen …` et `devices: MCFG\n\
          ECAM …`), `ps2:` et `bureau:`. Une ligne `framebuffer: none (not\n\

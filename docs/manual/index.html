@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.14.3</span>
+      <span class="version">0.15.0</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -108,7 +108,7 @@
             </tbody>
           </table>
         </div>
-        <p>Aujourd'hui, sous QEMU, Silex affiche son menu de démarrage graphique, passe la main au noyau (qui écrit ses traces sur le port série et sur le tampon d'écran GOP), et <code>init</code> lance et supervise des services selon son manifeste. Lors d'un premier essai sur matériel réel, le chargeur Galet affiche son menu et lance un autre système ; le noyau, lui, n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22. Il n'y a encore ni pilote actif sur Basalte, ni fichiers en ligne, ni applications.</p>
+        <p>Aujourd'hui, sous QEMU, Silex affiche son menu de démarrage graphique, passe la main au noyau (qui écrit ses traces sur le port série et sur le tampon d'écran GOP), et <code>init</code> lance et supervise des services selon son manifeste. Un premier bureau tourne (panneau, lanceur, deux applications intégrées), clavier et souris lus par un pilote PS/2 dans son processus. Sur matériel réel, une seule machine a été essayée, un portable : le démarrage, le bureau en 800 × 600, le lanceur et la frappe au clavier y ont été vus, rien d'autre. Il n'y a encore ni fichiers en ligne, ni applications à installer.</p>
       </section>
 
       <section id="guides" aria-labelledby="guides-titre">

@@ -30,7 +30,7 @@ struct Scenario {
 }
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 6] = [
+const SCENARIOS: [Scenario; 7] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -44,6 +44,13 @@ const SCENARIOS: [Scenario; 6] = [
         mode: None,
         death: false,
         play: keyboard,
+    },
+    Scenario {
+        name: "clavier-seul",
+        i8042: true,
+        mode: None,
+        death: false,
+        play: keyboard_only,
     },
     Scenario {
         name: "souris",
@@ -328,6 +335,65 @@ fn keyboard(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let n = changed(&about, &typed);
     check(n > 10_000 && n < total / 2, || {
         format!("la seconde application a changé {n} points : pas une fenêtre de plus")
+    })?;
+    let log = machine.log();
+    check(!log.contains("FAILED") && !log.contains("panic"), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
+/// Pas d'un déplacement au clavier (`jaspe_desktop::KEY_STEP`), en points.
+const KEY_STEP: u32 = 32;
+/// Déplacements joués par le scénario `clavier-seul` : vers la droite,
+/// puis vers le bas.
+const KEY_MOVES: (u32, u32) = (3, 2);
+
+/// Vrai si `(x, y)` est sous le dessin du pointeur, posé au milieu de
+/// l'écran tant qu'aucune souris n'a bougé.
+fn under_cursor(rig: &Rig, x: u32, y: u32) -> bool {
+    let (cx, cy) = (rig.width / 2, rig.height / 2);
+    (cx..cx + CURSOR.0).contains(&x) && (cy..cy + CURSOR.1).contains(&y)
+}
+
+/// Le bureau sans souris : la touche Silex tenue, les flèches déplacent la
+/// fenêtre qui a le clavier et Q la ferme ; la touche Silex relâchée après
+/// un accord n'ouvre pas le lanceur. Aucun événement de souris n'est
+/// envoyé.
+fn keyboard_only(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
+    let window = after_keys(machine, dir, &["meta_l", "ret"], "1-fenetre")?;
+    let n = changed(&window, &base);
+    check(n > 10_000, || {
+        format!("Entrée dans le lanceur a changé {n} points : pas une fenêtre")
+    })?;
+
+    let mut keys = vec!["meta_l-right"; KEY_MOVES.0 as usize];
+    keys.extend(vec!["meta_l-down"; KEY_MOVES.1 as usize]);
+    let moved = after_keys(machine, dir, &keys, "2-fenetre-deplacee")?;
+    let (dx, dy) = (KEY_MOVES.0 * KEY_STEP, KEY_MOVES.1 * KEY_STEP);
+    let (x0, y0, x1, y1) = WINDOW_INSIDE;
+    let mut wrong = 0u32;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            if under_cursor(rig, x, y) || under_cursor(rig, x + dx, y + dy) {
+                continue;
+            }
+            wrong += u32::from(moved.pixel(x + dx, y + dy) != window.pixel(x, y));
+        }
+    }
+    check(wrong == 0, || {
+        format!("{wrong} points de la fenêtre ne sont pas ({dx}, {dy}) plus loin après les flèches")
+    })?;
+    // L'ancienne place n'est pas comparée au bureau d'avant : la fenêtre
+    // « À propos » qui s'y trouve n'a plus le clavier et se dessine
+    // autrement. La fermeture, plus bas, rend l'écran d'avant au point près.
+    // Le bureau lit le clavier en AZERTY : sa touche Q est celle que le
+    // moniteur de QEMU, qui nomme les touches à l'américaine, appelle `a`.
+    let closed = after_keys(machine, dir, &["meta_l-a"], "3-fenetre-fermee")?;
+    let n = changed(&closed, &base);
+    check(n == 0, || {
+        format!("après Silex + Q, {n} points diffèrent du bureau d'avant la fenêtre")
     })?;
     let log = machine.log();
     check(!log.contains("FAILED") && !log.contains("panic"), || {

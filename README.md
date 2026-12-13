@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.14.3 — premier bureau assemblé, sous QEMU seulement, et clé d'essai pour une machine réelle (Basalte 0.7.12, Galet 0.4.4 ; sur un portable, avec la clé 0.14.2, le chargeur passe la main et le noyau démarre en entier pour la première fois — x2APIC, 16 processeurs, clavier PS/2 prêt, pas de souris PS/2 — mais le bureau n'obtient pas l'écran : le micrologiciel range le tampon d'image dans de la mémoire qu'il réserve, que le noyau refusait de confier à un processus ; Basalte 0.7.12 donne cette plage, elle seule, reproduction et correctif vus sous QEMU, le bureau n'a pas encore été vu sur matériel réel) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; six scénarios automatiques jugés sur captures d'écran, dont la mort du pilote relancé par `init`, joués en 800 × 600 et 1280 × 800, avec et sans KVM ; l'image d'essai porte un noyau de débogage ; rien n'a encore été éprouvé sur matériel réel) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; premier essai sur matériel réel consigné sobrement (le chargeur Galet affiche son menu et lance un autre système ; le noyau n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.15.0 — premier bureau assemblé, vu sur une machine réelle et pilotable au clavier seul (Basalte 0.7.12, Galet 0.4.4, Jaspe 0.53.1, Quartz 0.11.0 ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; sept scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris et la mort du pilote relancé par `init` ; l'image d'essai porte un noyau de débogage) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -68,14 +68,17 @@ travail, les crates pures de Jaspe, Quartz, Géode, Ardoise, Obsidienne et
 Onyx passent leurs tests, Miri compris ; rustty tourne comme terminal
 ordinaire sur Linux, macOS et Windows.
 
-**Premier bureau, sous QEMU seulement** (`cargo xtask run`) : Galet
+**Premier bureau** (`cargo xtask run` sous QEMU) : Galet
 charge Basalte, `init` lance le pilote PS/2 de Quartz (`quartz-ps2d`) puis
 le processus `bureau`, qui dessine le bureau de Jaspe dans le tampon
 d'écran (panneau, fond, lanceur, fenêtres, « À propos » ouverte au
 démarrage) et lit le clavier et la souris auprès du pilote (protocole des
 entrées de `quartz-wire`) : la touche Silex ouvre le lanceur, la frappe
 arrive dans « Notes », la souris déplace le curseur, glisse et ferme une
-fenêtre. Six scénarios (`cargo xtask test`) le vérifient sur des captures
+fenêtre. Sans souris, tout se fait au clavier (Jaspe 0.53) : la touche
+Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj +
+flèches la redimensionnent, Entrée l'agrandit, R la réduit, Q la ferme ;
+une touche tenue se répète. Sept scénarios (`cargo xtask test`) le vérifient sur des captures
 d'écran : en 800 × 600 et 1280 × 800 sur cette version, avec KVM comme en
 émulation pure, et en 2880 × 1800 ; les modes 1024 × 768, 1920 × 1080 et
 2560 × 1600 ont été joués en 0.13.0 et pas rejoués depuis. Il faut 256 Mio de mémoire (le manifeste en réserve 164 pour le tas
@@ -86,7 +89,6 @@ bureau s'affiche toujours : sans contrôleur PS/2, le pilote est abandonné
 et un bandeau ambre le dit en bas de l'écran. Limite connue : le
 protocole ne dit pas encore ce que le pilote a trouvé, donc « pas de
 souris » (pavé tactile non pris en charge) n'est pas dit à l'écran.
-Jamais essayé sur matériel réel.
 
 **Écran** (décision du 2026-12-13) : le tampon d'écran hérité du
 micrologiciel est tenu par le compositeur lui-même, par la capacité
@@ -107,15 +109,24 @@ appel au micrologiciel pendant la sortie (carte demandée, carte reçue,
 sortie demandée, refus), et un autre système qui ne démarre pas depuis le
 menu laisse à l'écran le code UEFI et le chemin essayé. Depuis la 0.14.3
 (Basalte 0.7.12), un écran que le micrologiciel range dans de la mémoire
-réservée est confié au bureau, et un refus nomme le genre de mémoire en
-cause. **Cette image porte un noyau de débogage**
+réservée est confié au bureau (vu sur un portable), et un refus nomme le
+genre de mémoire en cause. **Cette image porte un noyau de débogage**
 (`debug-syscalls` : appels de développement ouverts, lignes d'état du bureau
 sur le port série) ; une image à noyau livré attend que Basalte offre un
 journal aux services.
 
-**Premier essai sur matériel réel** : le chargeur Galet affiche son menu
-et lance un autre système ; le noyau, lui, n'a pas encore été vu démarrer
-sur matériel réel au moment de la 0.6.22.
+**Sur matériel réel** (une seule machine, un portable, clé d'essai 0.14.3 à
+noyau de débogage, le 2026-12-13). **Vu** : le menu de Galet, la main
+passée au noyau, le noyau démarré en entier (x2APIC, seize processeurs,
+clavier PS/2), l'écran que le micrologiciel range en mémoire réservée
+confié au bureau, le bureau affiché en 800 × 600 (le mode que le
+micrologiciel donne), le lanceur ouvert par la touche Silex, Notes lancé,
+la frappe reçue. **Pas vu, ou pas essayé** : une souris ou un pavé tactile
+(la machine n'a pas de souris PS/2) ; les raccourcis du bureau sans souris
+de cette version (joués dans une machine virtuelle seulement) ; le mode
+natif de l'écran ; l'arrêt ; un noyau livré ; la relance d'un pilote mort ;
+la tenue dans la durée ; une seconde machine. Tout le reste
+de ce fichier est prouvé sous QEMU, pas ailleurs.
 
 **Ne marche pas encore** : dans le premier bureau, les deux applications
 (Notes, À propos) sont intégrées au bureau, le bouton d'arrêt du panneau
@@ -197,7 +208,7 @@ outils/freres.sh                  # copies épinglées des dépôts frères (une
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
-cargo xtask test [scénario…]      # scénarios bureau, clavier, souris, sans-ps2, grand-ecran, mort
+cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, sans-ps2, grand-ecran, mort
 cargo xtask cle --out <dossier>   # clé d'essai : ESP, SHA256SUMS, LISEZMOI.md
 cargo test                        # tests de l'hôte (xtask, silex-pilotes)
 ```
@@ -206,6 +217,8 @@ Options de `run`, `capture` et `test` : `--mode <L>x<H>` choisit le mode
 d'écran (répétable pour `test` ; `--mode tous` joue les cinq modes
 éprouvés), `--tcg` se passe de KVM, `--memoire <Mio>` change la mémoire
 (512 par défaut), `--sans-ps2` retire le contrôleur i8042 de la machine.
+Le scénario `clavier-seul` n'envoie aucun événement de souris : il déplace
+une fenêtre par la touche Silex et les flèches, puis la ferme par Silex + Q.
 Le scénario `sans-ps2` démarre sans contrôleur et attend l'abandon du
 pilote, le bureau et son bandeau ; `grand-ecran` démarre en 2880 × 1800
 et attend le bureau sur tout l'écran ; `mort` tue le pilote PS/2 (image
@@ -213,7 +226,10 @@ d'essai à part, `target/silex/esp-mort`, jamais celle de la clé) et
 attend que clavier et souris répondent de nouveau.
 
 `SILEX_OVMF_CODE` et `SILEX_OVMF_VARS` désignent un autre micrologiciel ;
-`SILEX_NO_KVM` force l'émulation. **Le noyau construit est celui de
+`SILEX_NO_KVM` force l'émulation. Sous KVM, les machines du banc
+prennent `kernel-irqchip=split` : avec l'APIC émulé par le noyau de l'hôte,
+un processeur virtuel arrêté dans le micrologiciel n'était parfois plus
+réveillé par sa minuterie, et le menu du chargeur restait figé. **Le noyau construit est celui de
 débogage** (`debug-syscalls`), dans l'ESP comme dans la clé d'essai : les
 lignes d'état du bureau passent par `debug_write`, que les scénarios
 lisent sur le port série.

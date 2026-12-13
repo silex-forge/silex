@@ -124,12 +124,24 @@ pub enum Mode {
     Driven,
 }
 
+/// Sous KVM, l'APIC local est émulé par QEMU et non par le noyau de l'hôte.
+/// Avec l'APIC du noyau, sur la machine de travail, un processeur virtuel
+/// arrêté par `hlt` dans le micrologiciel n'était parfois plus réveillé par
+/// sa minuterie : le menu du chargeur restait figé sur « Démarrage dans
+/// 3 s » jusqu'à ce qu'une commande du moniteur réveille le processeur, et
+/// le scénario échouait faute de première image.
+const KVM_IRQCHIP: &str = ",kernel-irqchip=split";
+
 /// Arguments de QEMU.
 fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, serial: &Path) -> Vec<String> {
-    let machine = if rig.i8042 { "q35" } else { "q35,i8042=off" };
-    let mut args: Vec<String> = ["-machine", machine, "-no-reboot"]
-        .map(String::from)
-        .to_vec();
+    let mut machine = String::from("q35");
+    if !rig.i8042 {
+        machine.push_str(",i8042=off");
+    }
+    if rig.kvm {
+        machine.push_str(KVM_IRQCHIP);
+    }
+    let mut args = vec!["-machine".to_string(), machine, "-no-reboot".to_string()];
     let cpu = if rig.kvm {
         "host,la57=off"
     } else {
@@ -412,6 +424,7 @@ mod tests {
             a.contains("-cpu host,la57=off") && a.contains("-accel kvm"),
             "{a}"
         );
+        assert!(a.contains("-machine q35,kernel-irqchip=split "), "{a}");
     }
 
     #[test]
