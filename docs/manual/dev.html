@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manuel de Silex — guide du développeur d'applications</title>
 <meta name="description" content="Guide du développeur d'applications pour Silex : modèle de programmation par capacités, chemin vers la première application, où contribuer.">
+<link rel="icon" type="image/svg+xml" href="silex.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,9 +14,9 @@
 <header class="site-header">
   <div class="inner">
     <p class="brand">
-      <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
+      <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.11.2</span>
+      <span class="version">0.11.3</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -65,7 +66,7 @@
 
       <section id="aujourdhui" aria-labelledby="aujourdhui-titre">
         <h2 id="aujourdhui-titre">Ce qu'on peut écrire aujourd'hui</h2>
-        <p>Rien qui ressemble à une application. Le seul programme en espace utilisateur est l'<code>init</code> de test de Basalte, écrit en Rust <code>no_std</code> sur la crate <code>basalte-sys</code> (appels système bruts). Sur la machine de travail, on peut déjà utiliser et tester les crates pures de Jaspe (géométrie, rastériseur, texte, widgets), de Géode (format des paquets) et d'Ardoise (format du système de fichiers, outil <code>ardoise</code> qui fabrique et relit une image).</p>
+        <p>Rien qui ressemble à une application. En espace utilisateur sur Basalte, <code>init</code> lance des services d'après un manifeste, écrits en Rust <code>no_std</code> sur la crate <code>basalte-sys</code> (appels système bruts). Sur la machine de travail, on peut déjà utiliser et tester les crates pures de Jaspe (géométrie, rastériseur, texte, widgets), de Quartz (logique des pilotes PS/2, PCI, tampon d'écran et virtio), de Géode (format des paquets et chaîne de confiance), d'Ardoise (format, lecture et écriture du système de fichiers), d'Obsidienne (format et moteur du coffre) et d'Onyx (cryptographie commune).</p>
       </section>
 
       <section id="identite" aria-labelledby="identite-titre">
@@ -84,7 +85,7 @@
           <p class="callout-title">Prévu (Obsidienne ; jalon 6.6 de Silex)</p>
           <p>Une application ne stocke pas les mots de passe de l'utilisateur et ne lit jamais son coffre. Elle déclare la ressource <code>vault:fill</code> dans sa fiche ; quand un champ de connexion a le focus et que l'utilisateur vient de faire un geste (moins de 2 secondes), elle demande au compositeur un remplissage (<code>silex-proto-fill</code>, proposé) pour ce champ. Le système fait choisir l'utilisateur ; l'application reçoit le résultat — rempli (une seule lecture, détruite au bout de 5 secondes), refusé, aucune entrée, ou coffre verrouillé — sans savoir ce que le coffre contient d'autre. Les secrets sont liés à l'identité de l'application : une autre application ne les obtient jamais. Un navigateur déclaré comme tel peut annoncer l'origine d'un site ; elle est affichée telle quelle à l'utilisateur.</p>
           <p>Pour SSH (étape 7), la clé privée ne quitte jamais le coffre : le client demande une signature à l'agent du coffre.</p>
-          <p>Cryptographie : Silex n'écrit aucune primitive. Toute la cryptographie du système passe par une seule couche, <strong>Onyx</strong> (décidé le 11 décembre 2026), qui enveloppe des bibliothèques Rust publiques de primitives standardisées (Argon2id, XChaCha20-Poly1305, HKDF, SHA-2, Ed25519 depuis Onyx 0.2.0 ; Géode signe encore avec sa propre dépendance, la bascule sur Onyx est à venir) derrière une interface qui rend le mauvais usage difficile à écrire : un nonce ne sert qu'une fois, une dérivation de clé nomme toujours son usage, une clé s'efface et ne s'imprime pas. Aucun code C, nulle part dans le système : le contrôle existe aujourd'hui dans la porte de qualité de Basalte, Galet, Géode, Ardoise, Obsidienne et Onyx, pas encore dans celle de Jaspe, de Pyrite ni de rustty. Limite connue : la plupart n'ont pas d'audit publié, et celle du chiffrement authentifié n'a été auditée que dans une version ancienne. Elles sont figées à une version précise, vérifiées par les vecteurs de test officiels et par comparaison avec les implantations de référence ; un audit sera exigé avant toute version 1.0.</p>
+          <p>Cryptographie : Silex n'écrit aucune primitive. Toute la cryptographie du système passe par une seule couche, <strong>Onyx</strong> (décidé le 11 décembre 2026), qui enveloppe des bibliothèques Rust publiques de primitives standardisées (Argon2id, XChaCha20-Poly1305, HKDF, SHA-2, Ed25519 strict ; Géode signe encore avec sa propre dépendance, la bascule sur Onyx est à venir) derrière une interface qui rend le mauvais usage difficile à écrire : un nonce ne sert qu'une fois, une dérivation de clé nomme toujours son usage, une clé s'efface et ne s'imprime pas. Aucun code C, nulle part dans le système : le contrôle existe aujourd'hui dans la porte de qualité de Basalte, Galet, Jaspe, Quartz, Géode, Ardoise, Obsidienne et Onyx, pas encore dans celle de Pyrite (aucun code) ni de rustty. Limite connue : aucune primitive employée par Onyx n'a d'audit publié à la version utilisée. Elles sont figées à une version précise, vérifiées par les vecteurs de test officiels et par comparaison avec les implantations de référence ; un audit sera exigé avant toute version 1.0.</p>
         </aside>
       </section>
 
@@ -95,8 +96,8 @@
             <caption>Ce qu'apporte chaque étape au développeur</caption>
             <thead><tr><th scope="col">Étape</th><th scope="col">Ce qu'elle apporte</th><th scope="col">Projet</th></tr></thead>
             <tbody>
-              <tr><td>1.7, 1.8</td><td><code>init</code> qui lance des services d'après un manifeste ; plusieurs cœurs</td><td>Basalte</td></tr>
-              <tr><td>2</td><td>pilotes et leurs protocoles (disque, écran, entrées), anneaux partagés, IOMMU</td><td>Silex (conception), Quartz (code, à créer)</td></tr>
+              <tr><td>1.7 à 1.9</td><td><code>init</code> qui lance et supervise des services (1.7 clos), primitives pour pilotes (1.9 clos), plusieurs cœurs (1.8 commencé)</td><td>Basalte</td></tr>
+              <tr><td>2</td><td>pilotes en espace utilisateur (PS/2, PCI, tampon d'écran, virtio), anneaux partagés, IOMMU</td><td>Silex (conception), Quartz (créé et publié, logique pure de Q.1, Q.2 et Q.5 sur l'hôte)</td></tr>
               <tr><td>3</td><td>bibliothèque d'exécution <code>rt</code>, lancement de programmes, fichiers, terminal, shell, autorisations ; comptes et connexion (3.8), chiffrement par utilisateur (3.9)</td><td>Silex, Ardoise, rustty</td></tr>
               <tr><td>4</td><td><code>std</code> : un programme Rust ordinaire tourne sur Silex</td><td>Pyrite</td></tr>
               <tr><td>5</td><td><code>rustc</code> et l'outil de construction sur Silex</td><td>Pyrite</td></tr>
@@ -118,7 +119,7 @@
           <dt>Chargeur de démarrage, menu</dt><dd>Galet</dd>
           <dt>Pilotes, intégration des fichiers et du terminal, shell, compositeur, session, réseau, conception d'ensemble</dt><dd>Silex</dd>
           <dt>Format sur disque, cœur et service du système de fichiers</dt><dd>Ardoise</dd>
-          <dt>Pilotes (à partir de l'étape 2)</dt><dd>Quartz, à créer</dd>
+          <dt>Pilotes en espace utilisateur (PCI, PS/2, tampon d'écran, virtio)</dt><dd>Quartz</dd>
           <dt>Émulateur de terminal</dt><dd>rustty</dd>
           <dt>Boîte à outils graphique, charte, icônes, polices</dt><dd>Jaspe</dd>
           <dt>Bibliothèque standard, compilateur, outils de construction</dt><dd>Pyrite</dd>

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Manuel de Silex — guide de l'utilisateur</title>
 <meta name="description" content="Guide de l'utilisateur de Silex : voir le système démarrer aujourd'hui, et ce que l'utilisateur trouvera sur le système.">
+<link rel="icon" type="image/svg+xml" href="silex.svg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,9 +14,9 @@
 <header class="site-header">
   <div class="inner">
     <p class="brand">
-      <a href="index.html"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="logo-stone" d="M5 22 10 9.5 20 6.5 26.5 14.5 23.5 25.5 11.5 27.5Z"/><path class="logo-spark" d="M25 1.5l1.3 3.4 3.4 1.3-3.4 1.3L25 10.9l-1.3-3.4-3.4-1.3 3.4-1.3z"/></svg>Silex</a>
+      <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.11.2</span>
+      <span class="version">0.11.3</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -60,8 +61,8 @@
 
       <section id="aujourdhui" aria-labelledby="aujourdhui-titre">
         <h2 id="aujourdhui-titre">Ce qu'est Silex aujourd'hui</h2>
-        <p>Silex démarre dans une machine virtuelle QEMU (micrologiciel OVMF), jamais encore sur un ordinateur réel. Le chargeur, Galet, affiche un menu de démarrage graphique, dessiné par la boîte à outils Jaspe, quand d'autres systèmes sont présents (le menu texte reste en secours), puis charge le noyau, Basalte. Le noyau lance un programme de test, <code>init</code>, qui l'éprouve puis arrête la machine. Tout ce que dit le système passe par le port série : rien n'est dessiné à l'écran après le menu, aucune touche n'est lue.</p>
-        <p>Il n'y a pas encore de bureau, de fichiers ni d'applications : la suite de ce guide décrit ce qui est conçu, dans des encadrés <strong>Prévu</strong>.</p>
+        <p>Silex démarre dans une machine virtuelle QEMU (micrologiciel OVMF). Le chargeur, Galet, affiche un menu de démarrage graphique dessiné par la boîte à outils Jaspe (avec le logo de Silex et une entrée de diagnostic ; le menu texte reste en secours), récupère le journal du démarrage précédent dans <code>\silex\dmesg.log</code>, puis charge le noyau, Basalte. Le noyau écrit ses lignes sur le port série et sur le tampon d'écran GOP, puis lance <code>init</code>, qui démarre et supervise les services de son manifeste (dont le programme de test <code>probes</code>). Lors d'un premier essai sur matériel réel, le chargeur Galet affiche son menu et lance un autre système ; le noyau, lui, n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22.</p>
+        <p>Il n'y a pas encore de bureau, de fichiers en ligne ni d'applications : la suite de ce guide décrit ce qui est conçu, dans des encadrés <strong>Prévu</strong>.</p>
       </section>
 
       <section id="demarrer" aria-labelledby="demarrer-titre">
@@ -170,9 +171,9 @@
       <section id="limites" aria-labelledby="limites-titre">
         <h2 id="limites-titre">Limites connues</h2>
         <ul>
-          <li>Machine virtuelle seulement (QEMU et OVMF) ; jamais démarré sur un ordinateur réel.</li>
+          <li>Machine virtuelle seulement (QEMU et OVMF) pour le système complet ; sur matériel réel, le chargeur Galet affiche son menu et lance un autre système, mais le noyau n'a pas encore été vu démarrer sur matériel réel au moment de la 0.6.22.</li>
           <li>Le chargeur n'est pas signé : Secure Boot doit être désactivé.</li>
-          <li>Port série seulement, un seul cœur, un seul programme (l'<code>init</code> de test).</li>
+          <li>Aucun processus pilote actif sur Basalte (ni clavier ni disque lus sur Silex) ; ordonnancement sur un seul cœur.</li>
           <li>Ni compte, ni connexion, ni chiffrement : prévus (jalons 3.8, 3.9, 6.5), pas encore construits.</li>
           <li>Ni coffre de mots de passe, ni magasin, ni mise à jour du système : prévus (Obsidienne, Géode), pas encore construits.</li>
         </ul>

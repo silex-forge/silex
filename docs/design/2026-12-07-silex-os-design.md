@@ -3144,12 +3144,13 @@ garantie ou supprime un coût — jamais pour la forme (KISS, YAGNI) :
   d'audit (4.7 ; crates cryptographiques non auditées : écart assumé,
   porté par Onyx) ; noyau sans dépendance tierce ; aucune dépendance C
   (4.7).
-- **Projets** (neuf, plus le terminal rustty) : Silex (assemblage),
-  Basalte (noyau), Galet (chargeur), Jaspe (interface), Pyrite
-  (bibliothèque standard et compilateur), Géode (applications), Ardoise
-  (fichiers), Obsidienne (coffre), **Onyx** (cryptographie commune,
-  décision de l'utilisateur du 2026-12-11) ; Quartz (pilotes) naîtra à
-  l'étape 2.
+- **Projets** (dix, plus le terminal rustty) : Silex (assemblage),
+  Basalte (noyau), Galet (chargeur), Jaspe (interface), **Quartz**
+  (pilotes en espace utilisateur, créé et publié sous
+  `silex-forge/quartz`, PS/2 dans son périmètre), Pyrite (bibliothèque
+  standard et compilateur), Géode (applications), Ardoise (fichiers),
+  Obsidienne (coffre), **Onyx** (cryptographie commune, décision de
+  l'utilisateur du 2026-12-11).
 - **Logos : un SVG par pierre** — *décisions de l'utilisateur du
   2026-12-11*, mot pour mot : « Dans Galet, il serait bien de mettre le
   logo de Silex en regard de l'entrée » ; « Le logo est un svg, on se sert
@@ -3164,14 +3165,15 @@ garantie ou supprime un coût — jamais pour la forme (KISS, YAGNI) :
   de Jaspe aux tailles de la charte, favicon et en-tête du manuel, sites
   vitrines, README) en est **dérivé mécaniquement** par un outil de
   construction, jamais redessiné à la main ; Obsidienne est noire ; plus
-  d'éclats orange. **État : fait pour les dessins** — la **troisième
-  version** (contour épais teinté, trois tons, reflets, d'après la
-  référence de style donnée par l'utilisateur) est validée : « Cette
-  version est bonne (pour le moment !) » (2026-12-11) ; les onze SVG sont
-  dans Jaspe (`design/logo/`), le logo de Silex est rendu dans le menu de
-  Galet 0.3.0 (pré-rendu à la construction, Galet n'embarque pas de
-  rastériseur SVG : J-G, exigences entre projets). Reste à dériver le
-  logo du manuel de Silex, des sites et des README (incohérence 23).
+  d'éclats orange. **État : fait pour les dessins, Galet et le manuel de
+  Silex** — la **troisième version** (contour épais teinté, trois tons,
+  reflets, d'après la référence de style donnée par l'utilisateur) est
+  validée : « Cette version est bonne (pour le moment !) » (2026-12-11) ;
+  les onze SVG sont dans Jaspe (`design/logo/`), le logo de Silex est
+  rendu dans le menu de Galet (pré-rendu à la construction, Galet
+  n'embarque pas de rastériseur SVG : J-G, exigences entre projets) et
+  copié à l'octet près dans le manuel HTML de Silex (`docs/manual/silex.svg`,
+  0.11.3, ferme l'incohérence 23). Restent les sites et les README.
 - **Palette « piste B »** — *décision de l'utilisateur du 2026-12-11* :
   « adapte les couleurs de la charte pour que tout s'harmonise avec nos
   nouvelles pierres ! », puis, entre deux pistes proposées, « ok piste B ».

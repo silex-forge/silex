@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.11.3 — 2026-12-13 · « Quartz publié, le logo au manuel et les états relus »
+
+- **Quartz créé et publié** (`silex-forge/quartz`, **0.6.0**, étiquette `v0.6.0`,
+  tête `529ff49`) : le dixième projet porte les **pilotes en espace utilisateur**,
+  avec **PS/2 dans son périmètre** (`quartz-ps2`, vérifié contre capture i8042 de
+  QEMU). Jalons **Q.1** (`quartz-ps2`, `quartz-pci`, file `quartz-virtio`), **Q.2**
+  (`quartz-fb`, `surface-de-sortie.md`) et **Q.5** (transport virtio 1.x sur PCI)
+  faits sur l'hôte en logique pure, sans dépendance tierce ni C ; aucun processus
+  pilote sur Basalte encore ; 0.7.0 (`quartz-virtio-blk`) en cours dans l'arbre
+  de travail. README, table des étapes, index des décisions, exigences et manuel
+  mis à jour (« dix projets, et le terminal »).
+- **Premier essai sur matériel réel consigné sobrement** (README, exigences,
+  manuel utilisateur et administrateur) : le chargeur Galet affiche son menu et
+  lance un autre système ; le noyau Basalte, lui, n'a pas encore été vu démarrer
+  sur matériel réel au moment de la 0.6.22.
+- **Logo validé de Silex repris dans le manuel HTML** : le SVG officiel de la
+  charte de Jaspe (`design/logo/silex.svg`) est copié à l'octet près dans
+  `docs/manual/silex.svg`, sans retouche, et référencé en en-tête et en icône
+  d'onglet des quatre pages du manuel ; ferme l'**incohérence 23**.
+- **États relus à la tête committée de chaque dépôt frère** (le 2026-12-13) :
+  - **Basalte** `bdbaf10` **0.7.3**, non tagué (dernière étiquette `v0.6.24`) :
+    jalons **1.7 (`init`) et 1.9 (pilotes) clos**, **1.8 (plusieurs cœurs)
+    commencé** (réveil des cœurs au repos), contrat v11, traces sur le tampon GOP
+    au démarrage et sur panique (ferme P1.14), 73 scénarios QEMU ;
+  - **Galet** `6024985` **0.4.0**, non tagué (dernière étiquette `v0.3.0` ; 0.4.1
+    dans l'arbre de travail) : contrat v11, `\silex\dmesg.log`, entrée « Silex —
+    diagnostic », 253 440 octets sous 320 Kio ;
+  - **Jaspe** `6c52653` **0.45.0**, non tagué (dernière étiquette `v0.42.0` ;
+    0.46.0 dans l'arbre de travail) : contrôle « aucun C » (0.41.1), lanceur
+    plein écran en grille et charte § 6.3 réécrite (0.42.0), sélecteur Alt-Tab
+    (0.43.0), bouton-logo et `GlobalKeys` (0.44.0), onglets `Tabs` (0.45.0) ;
+  - **Géode** `83547e0` **0.5.6**, non tagué (dernière étiquette `v0.5.1` ; 0.5.7
+    dans l'arbre de travail) : tous les constats de la relecture de G.3 corrigés,
+    contrôle « aucun C » durci (0.5.5), toujours sur `ed25519-dalek` ;
+  - **Ardoise** `a4843d4` **0.4.1** (`v0.4.1`) : **jalon A.2 clos** (écriture en
+    ligne par copie sur écriture, `rename` remplaçant, lots `apply`, quotas,
+    `scrub`, `ardoise-sim` et campagnes de coupures) ;
+  - **Obsidienne** `3bc0d96` **0.2.12** (`v0.2.12` ; 0.2.13 dans l'arbre de
+    travail) : basculé sur Onyx 0.13.0, jalon O.2 avancé sur l'hôte (tâches 1 à
+    8 et 10) ;
+  - **Onyx** `aaf71fd` **0.13.0** (`v0.13.0` ; 0.14.0 dans l'arbre de travail) :
+    relecture adverse 2 corrigée (0.8.0 à 0.13.0, rupture HKDF en 0.11.0, porte
+    « aucun C » étendue), toujours aucun audit publié ;
+  - **Pyrite** `8c4ff43` **0.1.1**, non tagué (dernière étiquette `v0.1.0`) et
+    **rustty** `fe3fe12` **0.1.0-alpha.199**, inchangés.
+- **Incohérences** : **20** (lanceur en grille chez Jaspe), **23** (logo du
+  manuel) et **24** (constats I-2 et I-3 de Géode) **fermées** ; **25** (porte
+  « aucun C ») **allégée** (faite chez Jaspe et Quartz, absente de Pyrite et
+  rustty) ; **1**, **10**, **14** (Galet écrit `\silex\dmesg.log`, GA-B2 reste à
+  faire) et **22** relues ; **26 ouverte** (correspondance entre les jalons Q.1 à
+  Q.8 / PS/2 de Quartz et les plans 2.1 à 2.7 de Silex).
+- Non vérifié : arbres de travail non committés des frères (notés sans être
+  comptés), CI distantes, scénario exact de X1 et O-X14 dans Basalte, détail de
+  O-X1 à O-X14 chez Obsidienne.
+
 ## 0.11.2 — 2026-12-12 · « Les pierres, la palette et les rôles »
 
 - **Décisions de l'utilisateur du 2026-12-11 inscrites** (index des
