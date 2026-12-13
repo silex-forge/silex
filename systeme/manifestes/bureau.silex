@@ -1,20 +1,40 @@
-# Premier bureau de Silex : `init` ne lance que le bureau.
+# Premier bureau de Silex : `init` lance le pilote PS/2 de Quartz, puis le
+# bureau.
 #
-# Écart daté (2026-12-13) à l'exigence « un pilote = un processus isolé » :
-# le pilote PS/2 et l'écran vivent dans le processus du bureau, qui reçoit
-# donc lui-même le tampon d'écran, les deux ports de l'i8042 et les lignes
-# du clavier (1) et de la souris (12). Rien d'autre.
+# Un pilote = un processus isolé : le pilote PS/2 (`quartz-ps2d`) reçoit
+# seul les deux ports de l'i8042 et les lignes du clavier (1) et de la
+# souris (12) ; le bureau ne peut que l'appeler (`endpoint:ps2`, protocole
+# des entrées de `quartz-wire`). L'écart daté du 2026-12-13 (pilote lié
+# dans le processus du bureau) est fermé.
 #
-# L'ordre de `caps` fixe les poignées du service (2 à 6) : le garder en
-# accord avec `systeme/bureau/src/main.rs`.
+# Écran, décision du 2026-12-13 : le tampon d'écran hérité du micrologiciel
+# est tenu par le compositeur lui-même (`framebuffer`) ; il n'y a pas de
+# processus pilote d'écran, un relais n'ajouterait aucune isolation. Un
+# pilote d'écran en processus viendra avec virtio-gpu ou une vraie carte
+# graphique.
+#
+# L'ordre de `caps` fixe les poignées de chaque service (à partir de 2) :
+# le garder en accord avec `systeme/bureau/src/main.rs` et avec
+# `services/ps2/src/main.rs` de Quartz.
 [system]
-reserve = 64M
+reserve = 164M
+
+# Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
+# secondes (contrôleur absent) : le bureau le dit alors par un bandeau.
+[ps2]
+source = boot:quartz-ps2d
+caps = [receive, ports:0x60+1, ports:0x64+1, irq:1, irq:12]
+quota = 1M
+priority = service
+restart = 5/30s
 
 [bureau]
 source = boot:bureau
-caps = [framebuffer, ports:0x60+1, ports:0x64+1, irq:1, irq:12]
-# 32 Mio de tas, le binaire (police et icônes comprises), la marge.
-quota = 48M
+after = [ps2]
+caps = [framebuffer, endpoint:ps2]
+# Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
+# débité de ce quota ; plus le binaire (polices et icônes) et la marge.
+quota = 152M
 priority = session
 restart = never
 role = check

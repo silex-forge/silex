@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::build;
@@ -24,48 +24,60 @@ struct Scenario {
     i8042: bool,
     /// Mode d'écran imposé ; `None` : joué dans chaque mode demandé.
     mode: Option<(u32, u32)>,
+    /// Image d'essai dont le pilote PS/2 meurt à la première touche F12.
+    death: bool,
     play: fn(&mut Machine, &Path, &Rig) -> io::Result<()>,
 }
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 5] = [
+const SCENARIOS: [Scenario; 6] = [
     Scenario {
         name: "bureau",
         i8042: true,
         mode: None,
+        death: false,
         play: desktop,
     },
     Scenario {
         name: "clavier",
         i8042: true,
         mode: None,
+        death: false,
         play: keyboard,
     },
     Scenario {
         name: "souris",
         i8042: true,
         mode: None,
+        death: false,
         play: mouse,
     },
     Scenario {
         name: "sans-ps2",
         i8042: false,
         mode: None,
+        death: false,
         play: no_controller,
     },
     Scenario {
         name: "grand-ecran",
         i8042: true,
         mode: Some(LARGE_SCREEN),
+        death: false,
         play: large_screen,
+    },
+    Scenario {
+        name: "mort",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: true,
+        play: driver_death,
     },
 ];
 
-/// Un écran plus grand que ce que le bureau sait couvrir, et la part
-/// qu'il en occupe (`MAX_DESKTOP` du processus `bureau`).
+/// Un écran dont l'image dépasse 16 Mio.
 const LARGE_SCREEN: (u32, u32) = (2880, 1800);
-const LARGEST_DESKTOP: (u32, u32) = (2560, 1600);
-/// Fond d'attente du processus `bureau`, autour d'un bureau réduit.
+/// Fond d'attente du processus `bureau`, avant la première image.
 const BACKDROP: u32 = 0x0016_181D;
 
 /// Hauteur et fond du bandeau d'état (`silex_pilotes::notice`).
@@ -115,8 +127,15 @@ pub fn desktop_shown(machine: &mut Machine, rig: &Rig) -> io::Result<Picture> {
             )
         },
     )?;
+    // Sans contrôleur, le pilote PS/2 annonce son échec : c'est attendu ;
+    // seul celui du bureau compte.
+    let failure = if rig.i8042 {
+        "FAILED"
+    } else {
+        "bureau: FAILED"
+    };
     let log = machine.log();
-    check(!log.contains("FAILED") && !log.contains("panic"), || {
+    check(!log.contains(failure) && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })?;
     Ok(picture)
@@ -136,7 +155,11 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(colors >= 64, || {
         format!("l'écran n'a que {colors} couleurs : pas un bureau")
     })?;
-    for line in ["bureau: keyboard ready", "bureau: mouse ready"] {
+    for line in [
+        "ps2: keyboard ready",
+        "ps2: mouse ready",
+        "bureau: input driver subscribed",
+    ] {
         check(log.contains(line), || {
             format!("« {line} » absent du journal")
         })?;
@@ -149,46 +172,82 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     })
 }
 
-/// Écran plus grand que le bureau : le bureau en occupe le milieu, le
-/// reste garde le fond d'attente, un bandeau le dit.
+/// Grand écran (une image de plus de 16 Mio, que l'ancien tas ne portait
+/// pas) : le bureau le couvre en entier, sans bandeau.
 fn large_screen(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_shown(machine, rig)?;
     save(dir, "grand-ecran", &shown)?;
     let log = machine.log();
-    check(log.contains("bureau: desktop reduced"), || {
-        "« bureau: desktop reduced » absent du journal".to_string()
+    check(!log.contains("bureau: desktop reduced"), || {
+        "le bureau s'est réduit sur un écran qu'il doit couvrir".to_string()
     })?;
     let share = band_share(&shown);
-    check((500..1000).contains(&share), || {
-        format!("pas de bandeau lisible : {share} ‰ des dernières lignes à sa couleur de fond")
+    check(share == 0, || {
+        format!("un bandeau reste à l'écran ({share} ‰ des dernières lignes)")
     })?;
-    let rows = rig.height - BAND_HEIGHT;
-    let left = (rig.width - LARGEST_DESKTOP.0) / 2;
-    let top = (rows - LARGEST_DESKTOP.1) / 2;
-    // Autour du bureau : le fond d'attente, jusqu'au bord de sa part.
-    let around = [
-        (0, 0),
-        (left - 1, top + 5),
-        (left + 5, top - 1),
-        (left + LARGEST_DESKTOP.0, rows - 1),
-        (rig.width - 1, rows - 1),
-    ];
-    for (x, y) in around {
-        check(shown.pixel(x, y) == BACKDROP, || {
-            format!(
-                "le point ({x}, {y}), hors du bureau, vaut {:06x}",
-                shown.pixel(x, y)
-            )
+    // Le bureau va jusqu'aux bords : plus de fond d'attente aux coins.
+    let (right, bottom) = (rig.width - 3, rig.height - 3);
+    for (x, y) in [(2, 2), (right, 2), (2, bottom), (right, bottom)] {
+        check(shown.pixel(x, y) != BACKDROP, || {
+            format!("le point ({x}, {y}) garde le fond d'attente : bureau absent de ce coin")
         })?;
     }
-    // Le panneau du bureau commence au coin de sa part.
-    check(shown.pixel(left + 5, top + 200) != BACKDROP, || {
-        format!("pas de bureau à partir de ({left}, {top})")
-    })?;
     let colors = shown.colors(64);
     check(colors >= 64, || {
         format!("l'écran n'a que {colors} couleurs : pas un bureau")
     })
+}
+
+/// Le pilote PS/2 meurt (F12, image d'essai) : `init` le relance, le
+/// bureau reste affiché, le retrouve seul, et clavier et souris répondent
+/// de nouveau.
+fn driver_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
+    let notes = after_keys(machine, dir, &["meta_l", "ret", "a"], "1-avant")?;
+    let n = changed(&notes, &base);
+    check(n > 10_000, || {
+        format!("avant la mort du pilote, le clavier n'a changé que {n} points")
+    })?;
+
+    machine.key("f12")?;
+    machine.wait_for("init: ps2 exited", Duration::from_secs(20))?;
+    // Le pilote relancé remet le contrôleur en service ; le bureau le
+    // relit au plus 200 ms plus tard.
+    let ready = |log: &str| log.matches("ps2: keyboard ready").count() >= 2;
+    let end = std::time::Instant::now() + Duration::from_secs(30);
+    while !ready(&machine.log()) {
+        check(std::time::Instant::now() < end, || {
+            "le pilote PS/2 n'a pas été relancé en 30 s".to_string()
+        })?;
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    let after = still(machine, dir, "2-pilote-relance")?;
+
+    let typed = after_keys(machine, dir, &["b", "o", "n"], "3-frappe")?;
+    let n = changed(&typed, &after);
+    check(n > 50 && n < 20_000, || {
+        format!("après la relance du pilote, la frappe a changé {n} points : clavier perdu")
+    })?;
+    machine.mouse_move(NUDGE.0, NUDGE.1)?;
+    let moved = still(machine, dir, "4-curseur")?;
+    let n = changed(&moved, &typed);
+    check(n > 0 && n < 2_000, || {
+        format!("après la relance du pilote, la souris a changé {n} points : pas un curseur")
+    })?;
+    // Un seul échec annoncé, celui du pilote tué ; le bureau ne l'a jamais
+    // tenu pour muet et n'a rien annoncé lui-même.
+    let log = machine.log();
+    let failures = log.matches("FAILED").count();
+    check(
+        failures == 1 && log.contains("ps2: FAILED killed by the scenario"),
+        || format!("{failures} échecs annoncés dans le journal :\n{log}"),
+    )?;
+    check(
+        !log.contains("bureau: input driver silent") && !log.contains("panic"),
+        || format!("le bureau a perdu son pilote ou paniqué :\n{log}"),
+    )
 }
 
 /// Machine sans contrôleur i8042 : le bureau s'affiche quand même, dans un
@@ -199,7 +258,11 @@ fn no_controller(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
     let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau-sans-ps2", &shown)?;
     let log = machine.log();
-    for line in ["bureau: no controller", "bureau: notice shown"] {
+    for line in [
+        "init: ps2 failed, giving up",
+        "bureau: input driver silent",
+        "bureau: notice shown",
+    ] {
         check(log.contains(line), || {
             format!("« {line} » absent du journal")
         })?;
@@ -277,15 +340,16 @@ const DRAG: (i32, i32) = (200, 160);
 const DRAG_STEPS: i32 = 4;
 /// Intérieur de la fenêtre de Notes à son ouverture, hors du curseur
 /// avant comme après le glisser : `(x0, y0, x1, y1)`.
-const WINDOW_INSIDE: (u32, u32, u32, u32) = (100, 100, 480, 400);
+const WINDOW_INSIDE: (u32, u32, u32, u32) = (132, 132, 512, 432);
 
 /// Premier déplacement de la souris, en points (droite, bas).
 const NUDGE: (i32, i32) = (50, 30);
 /// Largeur et hauteur du dessin du pointeur.
 const CURSOR: (u32, u32) = (12, 19);
-/// Un point de la barre de titre de la fenêtre de Notes à son ouverture
-/// (la fenêtre s'ouvre au même endroit dans tous les modes éprouvés).
-const TITLE_BAR: (i32, i32) = (300, 50);
+/// Un point de la barre de titre de la fenêtre de Notes à son ouverture :
+/// la seconde fenêtre, « À propos » étant ouverte au démarrage (elle
+/// s'ouvre au même endroit dans tous les modes éprouvés).
+const TITLE_BAR: (i32, i32) = (332, 82);
 
 /// Capture l'écran au repos et la garde sous `name`.
 fn still(machine: &mut Machine, dir: &Path, name: &str) -> io::Result<Picture> {
@@ -365,13 +429,19 @@ fn mouse(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
 
 /// Joue sur chaque machine de `rigs` les scénarios nommés (tous si
 /// `names` est vide), une machine neuve pour chacun ; s'arrête au premier
-/// échec.
-pub fn run(esp: &Path, rigs: &[Rig], names: &[String]) -> io::Result<()> {
+/// échec. `esp` construit l'ESP ordinaire (`false`) ou celle du scénario
+/// de relance (`true`) ; chacune n'est construite qu'au besoin, une fois.
+pub fn run(
+    esp: &dyn Fn(bool) -> io::Result<PathBuf>,
+    rigs: &[Rig],
+    names: &[String],
+) -> io::Result<()> {
     for name in names {
         check(SCENARIOS.iter().any(|s| s.name == name), || {
             format!("scénario inconnu : {name}")
         })?;
     }
+    let mut built: [Option<PathBuf>; 2] = [None, None];
     for (i, rig) in rigs.iter().enumerate() {
         for scenario in &SCENARIOS {
             let name = scenario.name;
@@ -391,12 +461,17 @@ pub fn run(esp: &Path, rigs: &[Rig], names: &[String]) -> io::Result<()> {
                 height,
                 ..*rig
             };
+            let slot = &mut built[usize::from(scenario.death)];
+            let esp = match slot {
+                Some(dir) => dir.clone(),
+                None => slot.insert(esp(scenario.death)?).clone(),
+            };
             let title = format!("{name} ({})", rig.label());
             let dir = build::work_dir()
                 .join("scenarios")
                 .join(format!("{name}-{}", rig.label()));
             fs::create_dir_all(&dir)?;
-            let mut machine = Machine::start(esp, &dir, rig)?;
+            let mut machine = Machine::start(&esp, &dir, rig)?;
             let result = (scenario.play)(&mut machine, &dir, rig);
             drop(machine);
             match result {

@@ -1,10 +1,11 @@
-//! Événements du pilote PS/2 de Quartz traduits pour le bureau de Jaspe
+//! Événements du pilote d'entrées de Quartz (`quartz_wire::input`, le
+//! protocole que sert `quartz-ps2d`) traduits pour le bureau de Jaspe
 //! (`docs/interface-bureau.md` de Jaspe, 2.2).
 
 use jaspe_desktop::DeviceEvent;
 use jaspe_ui::Button;
-use quartz_ps2::driver::Event;
-use quartz_ps2::keyboard::Transition;
+use quartz_hid::Transition;
+use quartz_wire::input::Event;
 
 /// Traducteur : garde les boutons tenus, pour n'annoncer que ceux qui
 /// changent.
@@ -14,7 +15,8 @@ pub struct Translator {
     held: [bool; 3],
 }
 
-/// Boutons du bureau, dans l'ordre de [`Translator::held`].
+/// Boutons du bureau, dans l'ordre de [`Translator::held`] et des bits du
+/// protocole (0 gauche, 1 droit, 2 milieu).
 const BUTTONS: [Button; 3] = [Button::Primary, Button::Secondary, Button::Middle];
 
 impl Translator {
@@ -26,50 +28,52 @@ impl Translator {
 
     /// Donne à `sink` les événements du bureau que forme `event`.
     ///
-    /// Une touche répétée par le clavier est un nouvel appui. Un paquet de
-    /// souris donne, dans l'ordre : le déplacement s'il n'est pas nul (le
+    /// Une touche répétée par le clavier est un nouvel appui. Un paquet du
+    /// pointeur donne, dans l'ordre : le déplacement s'il n'est pas nul (le
     /// sens vertical du protocole est retourné : l'écran compte vers le
     /// bas), un événement par bouton qui a changé, puis la molette. Les
-    /// boutons 4 et 5 ne sont pas transmis.
+    /// boutons 4 et 5 ne sont pas transmis. « Perdu » relâche tout
+    /// ([`Translator::lost`]).
     pub fn translate(&mut self, event: Event, sink: &mut impl FnMut(DeviceEvent)) {
         match event {
-            Event::Key(key) => sink(DeviceEvent::Key {
-                usage: key.key.usage(),
-                pressed: key.transition != Transition::Released,
+            Event::Key { usage, transition } => sink(DeviceEvent::Key {
+                usage,
+                pressed: transition != Transition::Released,
             }),
-            Event::KeyboardLost => sink(DeviceEvent::KeyboardLost),
-            Event::Mouse(motion) => {
-                if motion.dx != 0 || motion.dy != 0 {
+            Event::Lost => self.lost(sink),
+            Event::Pointer {
+                dx,
+                dy,
+                wheel,
+                buttons,
+            } => {
+                if dx != 0 || dy != 0 {
                     sink(DeviceEvent::Motion {
-                        dx: i32::from(motion.dx),
-                        dy: -i32::from(motion.dy),
+                        dx: i32::from(dx),
+                        dy: -i32::from(dy),
                     });
                 }
-                let now = [
-                    motion.buttons.left(),
-                    motion.buttons.right(),
-                    motion.buttons.middle(),
-                ];
                 for (i, button) in BUTTONS.into_iter().enumerate() {
-                    if now[i] != self.held[i] {
-                        self.held[i] = now[i];
+                    let now = buttons & (1 << i) != 0;
+                    if now != self.held[i] {
+                        self.held[i] = now;
                         sink(DeviceEvent::Button {
                             button,
-                            pressed: now[i],
+                            pressed: now,
                         });
                     }
                 }
-                if motion.wheel != 0 {
+                if wheel != 0 {
                     sink(DeviceEvent::Wheel {
                         dx: 0,
-                        dy: i32::from(motion.wheel),
+                        dy: i32::from(wheel),
                     });
                 }
             }
         }
     }
 
-    /// Les entrées sont perdues : annonce le clavier perdu et relâche
+    /// L'état des entrées est perdu : annonce le clavier perdu et relâche
     /// chaque bouton tenu, pour que rien ne reste enfoncé dans le bureau.
     pub fn lost(&mut self, sink: &mut impl FnMut(DeviceEvent)) {
         sink(DeviceEvent::KeyboardLost);
@@ -89,35 +93,32 @@ mod tests {
     extern crate alloc;
     use alloc::vec::Vec;
 
-    use quartz_ps2::Key;
-    use quartz_ps2::keyboard::{KeyEvent, Locks, Modifiers};
-    use quartz_ps2::mouse::{Decoder, Motion, Protocol};
-
     use super::*;
 
     fn key(usage: u8, transition: Transition) -> Event {
-        Event::Key(KeyEvent {
-            key: Key::from_usage(usage),
-            transition,
-            modifiers: Modifiers::default(),
-            locks: Locks::default(),
-        })
+        Event::Key { usage, transition }
     }
 
-    /// Paquet décodé par Quartz à partir des octets du protocole.
-    fn packet(protocol: Protocol, bytes: &[u8]) -> Motion {
-        let mut decoder = Decoder::new(protocol);
-        let mut motion = None;
-        for b in bytes {
-            motion = decoder.feed(*b);
-        }
-        motion.expect("paquet complet")
+    /// Paquet du pointeur tel que le protocole le porte, passé par son mot
+    /// (ce que le client reçoit vraiment).
+    fn packet(buttons: u8, dx: i16, dy: i16, wheel: i8) -> Event {
+        let event = Event::Pointer {
+            dx,
+            dy,
+            wheel,
+            buttons,
+        };
+        Event::decode(event.encode()).expect("événement du protocole")
     }
 
     fn all(t: &mut Translator, event: Event) -> Vec<DeviceEvent> {
         let mut out = Vec::new();
         t.translate(event, &mut |e| out.push(e));
         out
+    }
+
+    fn button(button: Button, pressed: bool) -> DeviceEvent {
+        DeviceEvent::Button { button, pressed }
     }
 
     #[test]
@@ -139,98 +140,73 @@ mod tests {
     }
 
     #[test]
-    fn a_lost_keyboard_is_announced() {
-        let mut t = Translator::new();
-        assert_eq!(
-            all(&mut t, Event::KeyboardLost),
-            [DeviceEvent::KeyboardLost]
-        );
-    }
-
-    #[test]
     fn motion_goes_down_the_screen_when_the_mouse_goes_down() {
         let mut t = Translator::new();
         // 5 vers la droite, 3 vers le haut (sens du protocole).
-        let up = packet(Protocol::Standard, &[0x08, 5, 3]);
-        assert_eq!((up.dx, up.dy), (5, 3));
         assert_eq!(
-            all(&mut t, Event::Mouse(up)),
+            all(&mut t, packet(0, 5, 3, 0)),
             [DeviceEvent::Motion { dx: 5, dy: -3 }]
+        );
+        assert_eq!(
+            all(&mut t, packet(0, -300, -200, 0)),
+            [DeviceEvent::Motion { dx: -300, dy: 200 }]
         );
     }
 
     #[test]
     fn a_still_packet_without_change_says_nothing() {
         let mut t = Translator::new();
-        let still = packet(Protocol::Standard, &[0x08, 0, 0]);
-        assert_eq!(all(&mut t, Event::Mouse(still)), []);
+        assert_eq!(all(&mut t, packet(0, 0, 0, 0)), []);
     }
 
     #[test]
     fn a_button_is_announced_once_per_change() {
         let mut t = Translator::new();
-        let held = packet(Protocol::Standard, &[0x09, 0, 0]);
-        let free = packet(Protocol::Standard, &[0x08, 0, 0]);
-        let press = DeviceEvent::Button {
-            button: Button::Primary,
-            pressed: true,
-        };
-        let release = DeviceEvent::Button {
-            button: Button::Primary,
-            pressed: false,
-        };
-        assert_eq!(all(&mut t, Event::Mouse(held)), [press]);
-        assert_eq!(all(&mut t, Event::Mouse(held)), []);
-        assert_eq!(all(&mut t, Event::Mouse(free)), [release]);
-        assert_eq!(all(&mut t, Event::Mouse(free)), []);
-    }
-
-    #[test]
-    fn lost_inputs_release_the_keyboard_and_every_held_button_once() {
-        let mut t = Translator::new();
-        let held = packet(Protocol::Standard, &[0x0B, 0, 0]);
-        assert_eq!(all(&mut t, Event::Mouse(held)).len(), 2);
-        let mut out = Vec::new();
-        t.lost(&mut |e| out.push(e));
-        let release = |button| DeviceEvent::Button {
-            button,
-            pressed: false,
-        };
         assert_eq!(
-            out,
-            [
-                DeviceEvent::KeyboardLost,
-                release(Button::Primary),
-                release(Button::Secondary),
-            ]
+            all(&mut t, packet(1, 0, 0, 0)),
+            [button(Button::Primary, true)]
         );
-        out.clear();
-        t.lost(&mut |e| out.push(e));
-        assert_eq!(out, [DeviceEvent::KeyboardLost]);
+        assert_eq!(all(&mut t, packet(1, 0, 0, 0)), []);
+        assert_eq!(
+            all(&mut t, packet(0, 0, 0, 0)),
+            [button(Button::Primary, false)]
+        );
+        assert_eq!(all(&mut t, packet(0, 0, 0, 0)), []);
     }
 
     #[test]
     fn motion_comes_first_then_buttons_in_order_then_the_wheel() {
         let mut t = Translator::new();
-        // Trois boutons, 1 à droite, 1 vers le haut, un cran de molette.
-        let m = packet(Protocol::Wheel, &[0x0F, 1, 1, 1]);
-        assert_ne!(m.wheel, 0);
-        let button = |button| DeviceEvent::Button {
-            button,
-            pressed: true,
-        };
+        // Les cinq boutons tenus : les deux derniers ne sont pas transmis.
         assert_eq!(
-            all(&mut t, Event::Mouse(m)),
+            all(&mut t, packet(0x1F, 1, 1, 1)),
             [
                 DeviceEvent::Motion { dx: 1, dy: -1 },
-                button(Button::Primary),
-                button(Button::Secondary),
-                button(Button::Middle),
-                DeviceEvent::Wheel {
-                    dx: 0,
-                    dy: i32::from(m.wheel)
-                },
+                button(Button::Primary, true),
+                button(Button::Secondary, true),
+                button(Button::Middle, true),
+                DeviceEvent::Wheel { dx: 0, dy: 1 },
             ]
+        );
+    }
+
+    #[test]
+    fn a_lost_state_releases_the_keyboard_and_every_held_button_once() {
+        let mut t = Translator::new();
+        assert_eq!(all(&mut t, packet(0b011, 0, 0, 0)).len(), 2);
+        assert_eq!(
+            all(&mut t, Event::Lost),
+            [
+                DeviceEvent::KeyboardLost,
+                button(Button::Primary, false),
+                button(Button::Secondary, false),
+            ]
+        );
+        assert_eq!(all(&mut t, Event::Lost), [DeviceEvent::KeyboardLost]);
+        // Après la perte, un bouton encore tenu est de nouveau annoncé.
+        assert_eq!(
+            all(&mut t, packet(1, 0, 0, 0)),
+            [button(Button::Primary, true)]
         );
     }
 }

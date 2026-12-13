@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Jonction sans matériel entre les pilotes de Quartz et le bureau de Jaspe : événements PS/2 traduits en événements du bureau, image du bureau recopiée vers un tampon d'écran, bandeau d'état quand une entrée manque (no_std, sans unsafe)"
+description = "Jonction sans matériel entre les pilotes de Quartz et le bureau de Jaspe : événements du protocole des entrées traduits en événements du bureau, image du bureau recopiée vers un tampon d'écran, bandeau d'état quand le pilote des entrées ne répond pas (no_std, sans unsafe)"
 publish = false
 
 [lints]
@@ -18,4 +18,5 @@ jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
 jaspe-text = { path = "../../freres/jaspe/crates/jaspe-text" }
 jaspe-ui = { path = "../../freres/jaspe/crates/jaspe-ui" }
 quartz-fb = { path = "../../freres/quartz/crates/quartz-fb" }
-quartz-ps2 = { path = "../../freres/quartz/crates/quartz-ps2" }
+quartz-hid = { path = "../../freres/quartz/crates/quartz-hid" }
+quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }

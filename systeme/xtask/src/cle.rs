@@ -161,21 +161,27 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          \x20  compte à rebours.\n\
          2. Un fond sombre avec un bandeau ambre en bas : « Silex démarre : recherche\n\
          \x20  du clavier et de la souris… » (quelques secondes au plus).\n\
-         3. Le bureau : panneau à gauche avec un logo rouge en haut, fond sombre à\n\
-         \x20  cercles, pointeur au milieu de l'écran. Le bandeau a disparu si clavier\n\
-         \x20  et souris répondent.\n\n\
+         3. Le bureau : panneau à gauche (logo rouge en haut, bouton d'arrêt en bas,\n\
+         \x20  encore sans effet), fond sombre à cercles, une fenêtre « À propos »\n\
+         \x20  ouverte, pointeur au milieu de l'écran. Le bandeau a disparu si le\n\
+         \x20  pilote du clavier et de la souris répond.\n\n\
          À essayer : la touche Silex (Super, ou « Windows ») ouvre le lanceur, les\n\
          flèches choisissent, Entrée lance (Notes, À propos), Échap referme ; on peut\n\
          écrire dans Notes ; Alt-Tab change de fenêtre ; la souris déplace une\n\
          fenêtre par sa barre de titre et la ferme par sa croix.\n\n\
          ## Si un bandeau ambre reste en bas de l'écran\n\n\
-         - « Pas de souris PS/2 (pavé tactile non géré) » : attendu sur beaucoup de\n\
-         \x20 portables ; le bureau se pilote au clavier.\n\
-         - « Pas de clavier PS/2 », « Ni clavier ni souris PS/2 », « Aucun contrôleur\n\
-         \x20 PS/2 ne répond » : le bureau est affiché mais ne peut pas être piloté (les\n\
-         \x20 claviers et souris USB ne sont pas encore pris en charge).\n\
-         - « Clavier et souris perdus » : le contrôleur a cessé de répondre en route.\n\n\
+         - « Le pilote PS/2 ne répond pas : ni clavier ni souris » : la machine n'a\n\
+         \x20 pas de contrôleur PS/2, ou il ne répond pas. Le bureau est affiché mais ne\n\
+         \x20 peut pas être piloté (claviers et souris USB ne sont pas encore pris en\n\
+         \x20 charge).\n\
+         - « Le pilote PS/2 répond de nouveau » : il avait cessé de répondre, puis\n\
+         \x20 est revenu.\n\
+         - « Écran de … : le bureau n'en occupe que … » : écran plus grand que\n\
+         \x20 3840 × 2160.\n\n\
          Dans tous les cas, noter le texte exact du bandeau.\n\n\
+         Sans bandeau, si le pointeur ne bouge pas : pas de souris PS/2 (le pavé\n\
+         tactile de beaucoup de portables n'est pas encore pris en charge, et rien\n\
+         ne le dit encore à l'écran). Le bureau se pilote au clavier.\n\n\
          ## Si l'écran reste noir ou figé\n\n\
          Noter la dernière chose vue (menu, fond sombre avec bandeau, bureau partiel).\n\
          Redémarrer ensuite sur la clé **sans couper l'alimentation** quand c'est\n\

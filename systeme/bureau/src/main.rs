@@ -1,71 +1,72 @@
 //! Le premier bureau de Silex : le bureau de Jaspe (`jaspe-bureau`) dessiné
-//! dans le tampon d'écran reçu de Basalte, clavier et souris PS/2 par la
-//! logique de Quartz (`quartz-ps2`).
+//! dans le tampon d'écran reçu de Basalte, clavier et souris lus auprès du
+//! pilote PS/2 de Quartz (`quartz-ps2d`, un autre processus) par le
+//! protocole des entrées (`quartz_wire::input`).
 //!
-//! Le bureau s'affiche toujours : si le contrôleur PS/2 est absent ou muet,
-//! si le clavier ou la souris manque, ou si les entrées s'arrêtent en
-//! route, un bandeau le dit sur les dernières lignes de l'écran
-//! (`silex_pilotes::notice`) et le bureau reste à l'écran.
+//! Le manifeste ne confie à ce processus que le tampon d'écran et le point
+//! d'appel vers le pilote : poignées 2 et 3, dans l'ordre de `caps`. Aucun
+//! port, aucune ligne d'interruption. Le tampon d'écran hérité du
+//! micrologiciel est tenu par le compositeur lui-même (décision du
+//! 2026-12-13 : un processus relais n'ajouterait aucune isolation).
 //!
-//! Écart daté (2026-12-13) à l'exigence « un pilote = un processus isolé » :
-//! le pilote PS/2 et l'écran vivent ici, dans le processus du bureau. Le
-//! manifeste ne lui confie que le tampon d'écran, les ports 0x60 et 0x64 et
-//! les lignes 1 et 12 ; les capacités sont, dans l'ordre du manifeste, les
-//! poignées 2 à 6.
+//! Le bureau s'affiche toujours : si le pilote ne répond pas (contrôleur
+//! absent, pilote abandonné par son superviseur), un bandeau le dit sur les
+//! dernières lignes de l'écran (`silex_pilotes::notice`). Un pilote relancé
+//! est retrouvé seul : le bureau lit au moins toutes les 200 ms.
 #![no_std]
 #![no_main]
 
 extern crate alloc;
 
-mod heap;
-
 use alloc::collections::VecDeque;
 
+use basalte_abi::{BUFFER_HANDLES, BUFFER_RIGHTS};
 use basalte_manifest::StartWord;
 use basalte_manifest::start::{START_BYTES, StartBlock, start_block_address};
+use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{
-    ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, MAX_MAP_PAGES, MAX_SPIN_NS, clock_now,
-    debug_write, handle_info, interrupt_ack, interrupt_bind, ioports_read, ioports_write,
-    memory_map, notification_create, process_exit, spin_delay, wait,
+    ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, MAX_MAP_PAGES, Rights, call, clock_now,
+    debug_write, handle_close, handle_duplicate, handle_info, memory_map, message_info,
+    notification_create, process_exit, wait,
 };
-use jaspe_bureau::{DeviceEvent, Layout, Look, Platform, Screen, Setup};
+use jaspe_bureau::{
+    ABOUT, Device, DeviceEvent, Layout, Look, Platform, Request, Screen, Setup, Time,
+};
 use jaspe_geom::{Rect, Size};
 use jaspe_raster::Pixels;
 use quartz_fb::Geometry;
-use quartz_ps2::controller::{Fault, Port};
-use quartz_ps2::driver::Driver;
+use quartz_wire::Words;
+use quartz_wire::input::{Client, Link};
 use silex_pilotes::input::Translator;
-use silex_pilotes::notice::{self, Inputs};
+use silex_pilotes::notice;
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
 
-#[global_allocator]
-static HEAP: heap::Allocator = heap::Allocator::new();
+/// Borne du tas : le tas de processus de Basalte grandit à la demande
+/// jusque-là, débité du quota du manifeste (à garder en accord).
+const HEAP_BYTES: usize = 128 << 20;
 
+#[global_allocator]
+static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
 /// Capacités du manifeste, dans l'ordre de `caps`.
 const FRAMEBUFFER: u64 = 2;
-const DATA: u64 = 3;
-const COMMAND: u64 = 4;
-const KEYBOARD_LINE: u64 = 5;
-const MOUSE_LINE: u64 = 6;
+const INPUT_DRIVER: u64 = 3;
 
-/// Ports du contrôleur i8042.
-const DATA_PORT: u64 = 0x60;
-const COMMAND_PORT: u64 = 0x64;
-
-/// Bits de la notification : une ligne chacun.
-const KEYBOARD_BIT: u64 = 1;
-const MOUSE_BIT: u64 = 2;
+/// Bit que le pilote des entrées lève dans la notification du bureau.
+const INPUT_BIT: u64 = 1;
 
 /// Adresse où le tampon d'écran est projeté.
 const SCREEN_VA: u64 = 344 << 30;
-/// Pas d'échéance (`wait`).
-const NO_DEADLINE: u64 = u64::MAX;
-/// Silence après lequel un paquet de souris commencé est abandonné.
-const PACKET_SILENCE_NS: u64 = 100_000_000;
+/// Nanosecondes par milliseconde.
+const NS_PER_MS: u64 = 1_000_000;
+/// Plus longue attente sans lire le pilote : relancé, il ne connaît plus
+/// son abonné et ne le réveille pas.
+const POLL_NS: u64 = 200 * NS_PER_MS;
+/// Événements pris au pilote par tour : un pilote bavard ne retient pas
+/// le bureau.
+const PUMP_MAX: u32 = 1024;
 
 /// Codes de sortie, un par cause.
 const FAILED_BLOCK: u64 = 0xB0_0002;
-const FAILED_HEAP: u64 = 0xB0_0003;
 const FAILED_NOTIFICATION: u64 = 0xB0_0008;
 const FAILED_NO_SCREEN: u64 = 0xB0_0004;
 const FAILED_GEOMETRY: u64 = 0xB0_0005;
@@ -85,29 +86,50 @@ fn fail(why: &[u8], code: u64) -> ! {
     say(b"\n");
     process_exit(code)
 }
+/// Le point d'appel vers le pilote des entrées : les deux appels au noyau
+/// du protocole (modèle : `quartz_rt::InputLink`).
+struct Wire {
+    /// Notification du bureau, que le pilote lève.
+    notification: u64,
+    /// Page du tampon de messages du fil.
+    messages: u64,
+}
 
-/// Les deux ports du contrôleur, par les capacités du manifeste.
-struct Ports;
+impl Wire {
+    /// Écrit `bytes` à l'octet `at` du tampon de messages.
+    fn write(&mut self, at: u64, bytes: &[u8]) {
+        for (offset, byte) in (at..).zip(bytes) {
+            // SAFETY: `at` et la longueur sont des constantes de l'ABI,
+            // dans la page du tampon de messages qu'`init` a projetée en
+            // lecture et écriture pour la vie du processus à l'adresse du
+            // mot de départ ; ce seul fil y écrit, hors de tout appel.
+            unsafe { ((self.messages + offset) as *mut u8).write_volatile(*byte) };
+        }
+    }
+}
 
-impl Port for Ports {
-    fn status(&mut self) -> Result<u8, Fault> {
-        ioports_read(COMMAND, COMMAND_PORT).map_err(|_| Fault)
+impl Link for Wire {
+    type Error = Error;
+
+    fn call(&mut self, label: u32, words: Words) -> Result<Words, Error> {
+        call(INPUT_DRIVER, message_info(0, 0, label, false), words).map(|reply| reply.words)
     }
 
-    fn data(&mut self) -> Result<u8, Fault> {
-        ioports_read(DATA, DATA_PORT).map_err(|_| Fault)
-    }
-
-    fn write_data(&mut self, byte: u8) -> Result<(), Fault> {
-        ioports_write(DATA, DATA_PORT, byte).map_err(|_| Fault)
-    }
-
-    fn write_command(&mut self, byte: u8) -> Result<(), Fault> {
-        ioports_write(COMMAND, COMMAND_PORT, byte).map_err(|_| Fault)
-    }
-
-    fn pause(&mut self) {
-        let _ = spin_delay(MAX_SPIN_NS / 2);
+    fn call_with_notification(&mut self, label: u32, words: Words) -> Result<Words, Error> {
+        // Un double part avec le message ; le bureau garde sa notification.
+        let rights = u64::from(Rights::SEND.union(Rights::TRANSFER).bits());
+        let double = handle_duplicate(self.notification, rights, 0, 0)?;
+        // Une poignée qui ne tient pas dans 32 bits n'existe pas : 0 est
+        // refusé par le noyau.
+        let handle = u32::try_from(double).unwrap_or(0);
+        self.write(BUFFER_HANDLES, &handle.to_le_bytes());
+        self.write(BUFFER_RIGHTS, &Rights::SEND.bits().to_le_bytes());
+        let reply = call(INPUT_DRIVER, message_info(0, 1, label, false), words);
+        if reply.is_err() {
+            // Tout ou rien : le double n'est pas parti.
+            let _ = handle_close(double);
+        }
+        reply.map(|reply| reply.words)
     }
 }
 
@@ -123,10 +145,11 @@ struct Display {
     shown: bool,
 }
 
-/// Plus grande image que le bureau sait tenir (largeur, hauteur) : une
-/// image est une seule allocation, et un tas de `basalte-heap` porte
-/// 16 Mio. Un écran plus grand garde le bureau au milieu.
-const MAX_DESKTOP: (u32, u32) = (2560, 1600);
+/// Plus grande image que le bureau tient (largeur, hauteur) : l'image de
+/// l'écran et celle d'une fenêtre agrandie sont chacune une allocation de
+/// quatre octets par point, à tenir dans [`HEAP_BYTES`]. Un écran plus
+/// grand garde le bureau au milieu.
+const MAX_DESKTOP: (u32, u32) = (3840, 2160);
 
 /// Fond posé avant la première image du bureau, `0xAARRGGBB`.
 const BACKDROP: u32 = 0xFF16_181D;
@@ -239,83 +262,71 @@ fn map_screen(block: &StartBlock) -> Display {
         shown: false,
     }
 }
-
 /// Ce que le bureau de Jaspe attend du système.
 struct Desk {
     display: Display,
-    ports: Ports,
-    /// Le pilote PS/2 ; `None` : pas de contrôleur, ou entrées perdues.
-    driver: Option<Driver>,
+    wire: Wire,
+    client: Client,
     translator: Translator,
     events: VecDeque<DeviceEvent>,
-    notification: u64,
+    /// Le pilote a répondu à la dernière lecture.
+    answering: bool,
+    /// Le bandeau du pilote muet a été posé.
+    noticed: bool,
 }
 
 impl Desk {
-    /// Prend tous les octets du contrôleur. Faux si un port est refusé.
-    fn pump(&mut self) -> bool {
-        let Self {
-            ports,
-            driver,
-            translator,
-            events,
-            ..
-        } = self;
-        let Some(driver) = driver else {
-            return true;
-        };
-        loop {
-            let more = driver.pump(ports, &mut |event| {
-                translator.translate(event, &mut |e| events.push_back(e));
-            });
-            match more {
-                Ok(true) => {}
-                Ok(false) => return true,
-                Err(_) => return false,
+    /// Prend au pilote les événements qu'il a, [`PUMP_MAX`] au plus.
+    fn pump(&mut self) {
+        for _ in 0..PUMP_MAX {
+            match self.client.next(&mut self.wire) {
+                Ok(Some(event)) => {
+                    self.answered();
+                    let Self {
+                        translator, events, ..
+                    } = self;
+                    translator.translate(event, &mut |e| events.push_back(e));
+                }
+                Ok(None) => return self.answered(),
+                Err(_) => return self.silent(),
             }
         }
     }
 
-    /// Les entrées ne répondent plus : le bureau reste, tout est relâché,
-    /// le bandeau le dit.
-    fn lose_inputs(&mut self) {
-        if self.driver.take().is_none() {
+    /// Le pilote ne répond pas : le bureau reste, tout est relâché, clavier
+    /// et souris sont annoncés absents, le bandeau le dit.
+    fn silent(&mut self) {
+        if !self.answering {
             return;
         }
-        say(b"bureau: inputs lost\n");
+        self.answering = false;
+        say(b"bureau: input driver silent\n");
         let Self {
             translator, events, ..
         } = self;
         translator.lost(&mut |e| events.push_back(e));
-        self.display.notice(notice::LOST);
+        self.announce(false);
+        self.noticed = true;
+        self.display.notice(notice::SILENT);
     }
 
-    /// Attend les lignes du contrôleur et prend ce qu'il présente.
-    fn listen(&mut self) {
-        let deadline = match &self.driver {
-            Some(driver) if driver.mouse_in_packet() => match clock_now(0) {
-                Ok(now) => now.saturating_add(PACKET_SILENCE_NS),
-                Err(_) => NO_DEADLINE,
-            },
-            _ => NO_DEADLINE,
-        };
-        match wait(self.notification, deadline) {
-            Ok(bits) => {
-                // Les octets sont lus avant que les lignes puissent
-                // signaler de nouveau.
-                let alive = self.pump()
-                    && (bits & KEYBOARD_BIT == 0 || interrupt_ack(KEYBOARD_LINE).is_ok())
-                    && (bits & MOUSE_BIT == 0 || interrupt_ack(MOUSE_LINE).is_ok());
-                if !alive {
-                    self.lose_inputs();
-                }
-            }
-            Err(Error::TimedOut) => {
-                if let Some(driver) = &mut self.driver {
-                    driver.silence();
-                }
-            }
-            Err(_) => self.lose_inputs(),
+    /// Le pilote répond : s'il était muet, clavier et souris reviennent et
+    /// le bandeau le dit.
+    fn answered(&mut self) {
+        if self.answering {
+            return;
+        }
+        self.answering = true;
+        say(b"bureau: input driver answering\n");
+        self.announce(true);
+        self.display.notice(notice::BACK);
+    }
+
+    /// Annonce au bureau la présence du clavier et du pointeur.
+    fn announce(&mut self, present: bool) {
+        for device in [Device::Keyboard, Device::Pointer] {
+            self.events
+                .push_back(DeviceEvent::Presence { device, present });
         }
     }
 }
@@ -329,98 +340,99 @@ impl Platform for Desk {
         &mut self.display
     }
 
-    /// Sans entrées, l'attente ne finit pas : le bureau reste affiché.
-    fn wait(&mut self) -> bool {
-        while self.events.is_empty() {
-            if self.driver.is_some() {
-                self.listen();
-            } else {
-                let _ = wait(self.notification, NO_DEADLINE);
-            }
+    /// Horloge monotone du noyau, en millisecondes ; pas d'horloge murale
+    /// offerte à un service : le panneau ne montre pas l'heure.
+    fn time(&mut self) -> Time {
+        Time {
+            now: clock_now(0).map_or(0, |ns| ns / NS_PER_MS),
+            day: None,
+        }
+    }
+
+    /// Attend le réveil du pilote, au plus tard jusqu'à `deadline`
+    /// (millisecondes de [`Platform::time`]) et jamais plus de
+    /// [`POLL_NS`], puis lit le pilote.
+    fn wait(&mut self, deadline: Option<u64>) -> bool {
+        if self.events.is_empty() {
+            let poll = clock_now(0).map_or(0, |now| now.saturating_add(POLL_NS));
+            let until = deadline.map_or(poll, |ms| ms.saturating_mul(NS_PER_MS).min(poll));
+            // Réveil, échéance ou refus : dans tous les cas, lire.
+            let _ = wait(self.wire.notification, until);
+            self.pump();
         }
         true
     }
-}
 
-/// Met le contrôleur en service et lie ses deux lignes à `notification`.
-/// `None` : pas d'entrées (contrôleur absent, muet, ou lignes refusées).
-fn start_inputs(ports: &mut Ports, notification: u64) -> (Option<Driver>, Inputs) {
-    let Ok((driver, devices)) = Driver::start(ports) else {
-        say(b"bureau: no controller\n");
-        return (None, Inputs::NoController);
-    };
-    say(if devices.keyboard {
-        b"bureau: keyboard ready\n"
-    } else {
-        b"bureau: no keyboard\n"
-    });
-    say(if devices.mouse.is_some() {
-        b"bureau: mouse ready\n"
-    } else {
-        b"bureau: no mouse\n"
-    });
-    if interrupt_bind(KEYBOARD_LINE, notification, KEYBOARD_BIT).is_err()
-        || interrupt_bind(MOUSE_LINE, notification, MOUSE_BIT).is_err()
-    {
-        say(b"bureau: lines refused\n");
-        return (None, Inputs::NoController);
+    /// Basalte n'offre pas encore l'arrêt de la machine à un service : le
+    /// bouton d'arrêt du panneau reste sans effet.
+    fn request(&mut self, request: Request) {
+        match request {
+            Request::PowerOff => say(b"bureau: power off asked, not offered yet\n"),
+        }
     }
-    let inputs = Inputs::found(devices.keyboard, devices.mouse.is_some());
-    (Some(driver), inputs)
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn basalte_main(word: u64) -> ! {
     let messages = StartWord::decode(word).messages;
+    if messages == 0 {
+        fail(b"message buffer", FAILED_BLOCK);
+    }
     let address = start_block_address(messages);
     // SAFETY: `init` a projeté la page en lecture seule à l'adresse
     // convenue, avant de démarrer ce seul fil. On en lit l'en-tête.
     let bytes = unsafe { core::slice::from_raw_parts(address as *const u8, START_BYTES) };
     let block = StartBlock::read(bytes).unwrap_or_else(|_| fail(b"start block", FAILED_BLOCK));
-    if !HEAP.init() {
-        fail(b"heap", FAILED_HEAP);
-    }
     let mut display = map_screen(&block);
     say(b"bureau: screen mapped\n");
     // L'écran n'attend pas les entrées : fond et bandeau tout de suite.
     display.clear();
     display.notice(notice::STARTING);
 
-    let mut ports = Ports;
     let notification =
         notification_create().unwrap_or_else(|_| fail(b"notification", FAILED_NOTIFICATION));
-    let (driver, inputs) = start_inputs(&mut ports, notification);
-    // Un seul bandeau : l'entrée qui manque d'abord, sinon l'écran réduit.
-    let missing = inputs.notice();
-    let reduced = display.settle(missing.is_some());
-    if let Some(text) = missing {
-        say(b"bureau: notice shown\n");
-        display.notice(text);
-    } else if reduced {
-        say(b"bureau: desktop reduced\n");
-        display.settle(true);
-        let screen = (display.geometry.width(), display.geometry.height());
-        let shown = (display.area.width, display.area.height);
-        display.notice(&notice::reduced(screen, shown));
-    }
-    let screen = display.size();
     let mut desk = Desk {
         display,
-        ports,
-        driver,
+        wire: Wire {
+            notification,
+            messages,
+        },
+        client: Client::new(INPUT_BIT),
         translator: Translator::new(),
         events: VecDeque::new(),
-        notification,
+        answering: true,
+        noticed: false,
     };
-    // Ce qui est arrivé entre la mise en service et la liaison des lignes.
-    if !desk.pump() {
-        desk.lose_inputs();
+    // Premier échange avec le pilote : abonnement, ou bandeau s'il est muet.
+    desk.pump();
+    say(if desk.answering {
+        b"bureau: input driver subscribed\n"
+    } else {
+        b"bureau: notice shown\n"
+    });
+    // Un seul bandeau : le pilote muet d'abord, sinon l'écran réduit.
+    let reduced = desk.display.settle(desk.noticed);
+    if desk.noticed {
+        desk.display.notice(notice::SILENT);
+    } else if reduced {
+        say(b"bureau: desktop reduced\n");
+        desk.display.settle(true);
+        let geometry = desk.display.geometry;
+        let shown = (desk.display.area.width, desk.display.area.height);
+        desk.display.notice(&notice::reduced(
+            (geometry.width(), geometry.height()),
+            shown,
+        ));
     }
+    let screen = desk.display.size();
     say(b"bureau: desktop starting\n");
     let setup = Setup {
         screen,
         look: Look::default(),
         layout: Layout::Fr,
+        // Une fenêtre dès la première image : sans clavier, le bureau
+        // montre quand même plus qu'un fond.
+        autostart: &[ABOUT],
     };
     match jaspe_bureau::run(&mut desk, setup) {
         Ok(()) => fail(b"desktop stopped", FAILED_STOPPED),

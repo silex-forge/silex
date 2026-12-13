@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Processus du premier bureau de Silex : le bureau de Jaspe dessiné dans le tampon d'écran reçu de Basalte, clavier et souris PS/2 par les pilotes de Quartz liés dans le même processus"
+description = "Processus du premier bureau de Silex : le bureau de Jaspe dessiné dans le tampon d'écran reçu de Basalte, clavier et souris lus auprès du pilote PS/2 de Quartz, un autre processus, par le protocole des entrées"
 publish = false
 
 [lints]
@@ -18,12 +18,12 @@ test = false
 bench = false
 
 [dependencies]
-basalte-heap = { path = "../../freres/basalte/lib/heap" }
+basalte-abi = { path = "../../freres/basalte/lib/abi" }
 basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
-basalte-sys = { path = "../../freres/basalte/user/sys" }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
 jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
 jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
 jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
 quartz-fb = { path = "../../freres/quartz/crates/quartz-fb" }
-quartz-ps2 = { path = "../../freres/quartz/crates/quartz-ps2" }
+quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }
 silex-pilotes = { path = "../pilotes" }

@@ -1,10 +1,9 @@
 //! Bandeau d'état du bureau : ce qui manque pour le piloter, dit à l'écran.
 //!
-//! Sur une machine réelle, le contrôleur PS/2 peut être absent ou muet, et
-//! le pavé tactile d'un portable est souvent hors de portée (I2C). Le
-//! bureau s'affiche quand même ; ce bandeau, posé sur les dernières lignes
-//! de l'écran, dit pourquoi il ne répond pas ou comment s'en servir sans
-//! souris.
+//! Sur une machine réelle, le contrôleur PS/2 peut être absent ou muet :
+//! son pilote est alors abandonné. Le bureau s'affiche quand même ; ce
+//! bandeau, posé sur les dernières lignes de l'écran, dit pourquoi il ne
+//! répond pas.
 
 extern crate alloc;
 
@@ -39,10 +38,13 @@ const GLYPH_BYTES: usize = 64 << 10;
 static FONT: &[u8] =
     include_bytes!("../../../freres/jaspe/assets/fonts/AtkinsonHyperlegibleNext[wght].ttf");
 
-/// Dit pendant la mise en service des entrées, avant la première image.
+/// Dit dès que l'écran est projeté, avant la première image.
 pub const STARTING: &str = "Silex démarre : recherche du clavier et de la souris…";
-/// Dit quand les entrées s'arrêtent après le démarrage.
-pub const LOST: &str = "Clavier et souris perdus : le contrôleur PS/2 ne répond plus. Pour éteindre : bouton d'alimentation maintenu.";
+/// Dit quand le pilote des entrées ne répond pas (abandonné par son
+/// superviseur, ou appel refusé).
+pub const SILENT: &str = "Le pilote PS/2 ne répond pas : ni clavier ni souris. Pour éteindre : bouton d'alimentation maintenu.";
+/// Dit quand le pilote répond de nouveau après un bandeau [`SILENT`].
+pub const BACK: &str = "Le pilote PS/2 répond de nouveau : clavier et souris en service.";
 
 /// Dit quand l'écran dépasse ce que le bureau sait couvrir : il n'en occupe
 /// que `shown` (largeur, hauteur), au milieu.
@@ -52,52 +54,6 @@ pub fn reduced(screen: (u32, u32), shown: (u32, u32)) -> String {
         "Écran de {} × {} : le bureau n'en occupe que {} × {} pour l'instant.",
         screen.0, screen.1, shown.0, shown.1
     )
-}
-
-/// Ce que la mise en service des entrées a trouvé.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Inputs {
-    /// Clavier et souris.
-    Both,
-    /// Clavier sans souris (cas d'un portable à pavé tactile I2C).
-    KeyboardOnly,
-    /// Souris sans clavier.
-    MouseOnly,
-    /// Un contrôleur, aucun périphérique.
-    NoDevice,
-    /// Pas de contrôleur, ou il ne répond pas.
-    NoController,
-}
-
-impl Inputs {
-    /// D'après ce qui répond derrière un contrôleur en service.
-    #[must_use]
-    pub const fn found(keyboard: bool, mouse: bool) -> Self {
-        match (keyboard, mouse) {
-            (true, true) => Self::Both,
-            (true, false) => Self::KeyboardOnly,
-            (false, true) => Self::MouseOnly,
-            (false, false) => Self::NoDevice,
-        }
-    }
-
-    /// Texte du bandeau ; `None` : rien ne manque, pas de bandeau.
-    #[must_use]
-    pub const fn notice(self) -> Option<&'static str> {
-        match self {
-            Self::Both => None,
-            Self::KeyboardOnly => Some(
-                "Pas de souris PS/2 (pavé tactile non géré) : touche Silex pour le lanceur, Alt-Tab pour les fenêtres.",
-            ),
-            Self::MouseOnly => Some("Pas de clavier PS/2 : souris seulement."),
-            Self::NoDevice => Some(
-                "Ni clavier ni souris PS/2 : le bureau ne peut pas être piloté. Pour éteindre : bouton d'alimentation maintenu.",
-            ),
-            Self::NoController => Some(
-                "Aucun contrôleur PS/2 ne répond : ni clavier ni souris. Pour éteindre : bouton d'alimentation maintenu.",
-            ),
-        }
-    }
 }
 
 /// Lignes de l'écran laissées au bureau quand un bandeau est posé sur un
@@ -165,34 +121,10 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_said_when_keyboard_and_mouse_answer() {
-        assert_eq!(Inputs::found(true, true), Inputs::Both);
-        assert_eq!(Inputs::Both.notice(), None);
-    }
-
-    #[test]
-    fn each_missing_input_has_its_own_words() {
-        let cases = [
-            (Inputs::found(true, false), "souris"),
-            (Inputs::found(false, true), "clavier"),
-            (Inputs::found(false, false), "Ni clavier ni souris"),
-            (Inputs::NoController, "contrôleur"),
-        ];
-        let mut seen = Vec::new();
-        for (inputs, word) in cases {
-            let text = inputs.notice().expect("un bandeau");
-            assert!(text.contains(word), "{text}");
-            assert!(!seen.contains(&text));
-            seen.push(text);
-        }
-        // Sans souris, le bandeau dit comment faire au clavier.
-        let keyboard_only = Inputs::KeyboardOnly.notice().unwrap();
-        assert!(keyboard_only.contains("touche Silex") && keyboard_only.contains("Alt-Tab"));
-        // Sans clavier, il dit comment sortir.
-        for inputs in [Inputs::NoDevice, Inputs::NoController] {
-            assert!(inputs.notice().unwrap().contains("bouton d'alimentation"));
-        }
-        assert!(LOST.contains("bouton d'alimentation"));
+    fn a_silent_driver_is_named_with_the_way_out() {
+        assert!(SILENT.contains("pilote PS/2") && SILENT.contains("bouton d'alimentation"));
+        assert!(BACK.contains("de nouveau"));
+        assert_ne!(SILENT, BACK);
     }
 
     #[test]
@@ -218,15 +150,8 @@ mod tests {
 
     #[test]
     fn every_notice_fits_an_800_point_screen_without_being_cut() {
-        let texts = [
-            Some(STARTING),
-            Some(LOST),
-            Inputs::KeyboardOnly.notice(),
-            Inputs::MouseOnly.notice(),
-            Inputs::NoDevice.notice(),
-            Inputs::NoController.notice(),
-        ];
-        for text in texts.into_iter().flatten() {
+        let texts = [STARTING, SILENT, BACK];
+        for text in texts {
             let wide = render(4000, text).unwrap();
             let (_, last) = ink_columns(&wide, 4000).unwrap();
             assert!(last < 800 - PADDING, "{text} : jusqu'à la colonne {last}");
@@ -247,7 +172,7 @@ mod tests {
 
     #[test]
     fn a_text_too_long_is_cut_inside_the_margins() {
-        let px = render(200, LOST).unwrap();
+        let px = render(200, SILENT).unwrap();
         let (first, last) = ink_columns(&px, 200).unwrap();
         assert!(first >= PADDING && last < 200 - PADDING, "{first}..{last}");
     }

@@ -103,8 +103,9 @@ fn options(args: &[String]) -> io::Result<Options> {
     Ok(Options { rigs, rest, out })
 }
 
-/// Construit tout, depuis les copies épinglées des dépôts frères.
-fn parts() -> io::Result<build::Parts> {
+/// Construit tout, depuis les copies épinglées des dépôts frères ; avec
+/// `death`, le pilote PS/2 qui meurt sur commande (scénario de relance).
+fn parts(death: bool) -> io::Result<build::Parts> {
     let stale = pins::stale(&build::copies());
     if !stale.is_empty() {
         return Err(io::Error::other(stale.join("\n")));
@@ -114,13 +115,14 @@ fn parts() -> io::Result<build::Parts> {
             eprintln!("{warning}");
         }
     }
-    build::build_all()
+    build::build_all(death)
 }
 
-/// Construit tout et pose l'ESP ; rend son dossier.
-fn esp() -> io::Result<PathBuf> {
-    let parts = parts()?;
-    let dir = build::work_dir().join("esp");
+/// Construit tout et pose l'ESP ; rend son dossier. Avec `death`, l'ESP
+/// d'essai du scénario de relance, dans un autre dossier.
+fn esp(death: bool) -> io::Result<PathBuf> {
+    let parts = parts(death)?;
+    let dir = build::work_dir().join(if death { "esp-mort" } else { "esp" });
     build::write_esp(&dir, &parts)?;
     eprintln!(
         "ESP : {} (chargeur {} octets, noyau {}, image de démarrage {})",
@@ -133,7 +135,7 @@ fn esp() -> io::Result<PathBuf> {
 }
 
 fn capture(options: &Options) -> io::Result<()> {
-    let esp = esp()?;
+    let esp = esp(false)?;
     let rig = options.rigs[0];
     let dir = build::work_dir().join("capture");
     let out = options
@@ -157,7 +159,7 @@ fn key(options: &Options) -> io::Result<()> {
             "cle : --out <dossier> attendu\n{USAGE}"
         )));
     };
-    cle::write(out, &parts()?, env!("CARGO_PKG_VERSION"))?;
+    cle::write(out, &parts(false)?, env!("CARGO_PKG_VERSION"))?;
     println!("clé d'essai : {}", out.display());
     Ok(())
 }
@@ -168,10 +170,14 @@ fn run(args: &[String]) -> io::Result<()> {
     };
     let options = options(rest)?;
     match command.as_str() {
-        "build" => esp().map(|_| ()),
-        "run" => qemu::run_window(&esp()?, &build::work_dir().join("run"), &options.rigs[0]),
+        "build" => esp(false).map(|_| ()),
+        "run" => qemu::run_window(
+            &esp(false)?,
+            &build::work_dir().join("run"),
+            &options.rigs[0],
+        ),
         "capture" => capture(&options),
-        "test" => scenario::run(&esp()?, &options.rigs, &options.rest),
+        "test" => scenario::run(&esp, &options.rigs, &options.rest),
         "cle" => key(&options),
         _ => Err(io::Error::other(USAGE)),
     }

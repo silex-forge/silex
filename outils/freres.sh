@@ -26,6 +26,15 @@ while IFS= read -r line; do
   rm -rf "$copy"
   mkdir -p "$copy"
   git -C "$source" archive --format=tar "$rev" | tar -x -C "$copy"
+  # Les services de Quartz se construisent contre le Basalte que Quartz a
+  # épinglé lui-même (`basalte.rev`), attendu sous son `target/basalte`.
+  if [[ $name == quartz && -f $copy/basalte.rev && ! -L $copy/basalte.rev ]]; then
+    own=$(head -c 40 "$copy/basalte.rev")
+    [[ $own =~ ^[0-9a-f]{40}$ ]] || { echo "quartz : basalte.rev illisible" >&2; exit 1; }
+    mkdir -p "$copy/target/basalte"
+    git -C "$root/../basalte" archive --format=tar "$own" | tar -x -C "$copy/target/basalte"
+    echo "quartz : son Basalte copié à $own"
+  fi
   printf '%s' "$rev" >"$copy/.revision"
   echo "$name : copié à $rev"
 done <"$pins"

@@ -8,28 +8,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use basalte_boot_info::{BOOT_IMAGE_PATH, KERNEL_PATH};
+use basalte_image::{KERNEL_RUSTFLAGS, TARGET, USER_RUSTFLAGS};
 
 use crate::image;
 
-/// Cible nue du noyau et des programmes.
-const BARE_TARGET: &str = "x86_64-unknown-none";
 /// Cible du chargeur.
 const UEFI_TARGET: &str = "x86_64-unknown-uefi";
-/// Chemin du chargeur que le micrologiciel lance sans configuration.
-const LOADER_PATH: &str = "EFI/BOOT/BOOTX64.EFI";
 /// Séparateur de `CARGO_ENCODED_RUSTFLAGS`.
 const SEPARATOR: &str = "\x1f";
-/// Drapeaux du noyau : lié à une adresse fixe.
-const KERNEL_FLAGS: [&str; 2] = ["-C", "relocation-model=static"];
-/// Drapeaux des programmes : exécutables indépendants de la position,
-/// chaque segment au début d'une page (ce qu'exige `basalte_elf::pie`).
-const USER_FLAGS: [&str; 4] = [
-    "-C",
-    "relocation-model=pie",
-    "-C",
-    "link-arg=-zseparate-loadable-segments",
-];
 
 /// Racine de ce dépôt.
 pub fn root() -> PathBuf {
@@ -140,10 +126,17 @@ pub struct Parts {
     pub boot_image: Vec<u8>,
 }
 
+/// Fonctionnalité du pilote PS/2 de Quartz qui le fait mourir une fois, à
+/// la première touche F12 : pour le scénario de relance seulement.
+const DEATH_FEATURE: &str = "essai-mort";
+
 /// Construit tout. Le noyau est celui de développement (`debug-syscalls`) :
-/// les lignes d'état du bureau passent par `debug_write`.
-pub fn build_all() -> io::Result<Parts> {
+/// les lignes d'état du bureau passent par `debug_write`. Avec `death`,
+/// le pilote PS/2 est celui qui meurt sur commande : image d'essai, jamais
+/// celle de la clé.
+pub fn build_all(death: bool) -> io::Result<Parts> {
     let (basalte, galet) = (sibling("basalte")?, sibling("galet")?);
+    let services = sibling("quartz")?.join("services");
     let root = root();
     let loader = build(&Job {
         workspace: &galet,
@@ -158,30 +151,39 @@ pub fn build_all() -> io::Result<Parts> {
         workspace: &basalte,
         package: "basalte-kernel",
         artifact: "basalte-kernel",
-        target: BARE_TARGET,
+        target: TARGET,
         features: &["debug-syscalls"],
-        flags: &KERNEL_FLAGS,
+        flags: KERNEL_RUSTFLAGS,
         target_name: "basalte",
     })?;
     let init = build(&Job {
         workspace: &basalte,
         package: "basalte-init",
         artifact: "init",
-        target: BARE_TARGET,
+        target: TARGET,
         features: &[],
-        flags: &USER_FLAGS,
+        flags: USER_RUSTFLAGS,
         target_name: "basalte-user",
+    })?;
+    let ps2 = build(&Job {
+        workspace: &services,
+        package: "quartz-ps2d",
+        artifact: "quartz-ps2d",
+        target: TARGET,
+        features: if death { &[DEATH_FEATURE] } else { &[] },
+        flags: USER_RUSTFLAGS,
+        target_name: if death { "quartz-mort" } else { "quartz" },
     })?;
     let bureau = build(&Job {
         workspace: &root,
         package: "silex-bureau",
         artifact: "bureau",
-        target: BARE_TARGET,
+        target: TARGET,
         features: &[],
-        flags: &USER_FLAGS,
+        flags: USER_RUSTFLAGS,
         target_name: "user",
     })?;
-    let programs = [("init", init), ("bureau", bureau)];
+    let programs = [("init", init), ("quartz-ps2d", ps2), ("bureau", bureau)];
     let boot_image =
         image::boot_image(&programs, image::BUREAU_MANIFEST).map_err(io::Error::other)?;
     Ok(Parts {
@@ -191,19 +193,10 @@ pub fn build_all() -> io::Result<Parts> {
     })
 }
 
-/// Chemin relatif (séparateur `/`) d'un chemin UEFI absolu.
-fn esp_path(uefi_path: &str) -> String {
-    uefi_path.trim_start_matches('\\').replace('\\', "/")
-}
-
 /// Les fichiers de l'ESP : (chemin relatif, contenu) du chargeur, du noyau
 /// et de l'image de démarrage.
 pub fn esp_files(parts: &Parts) -> Vec<(String, &[u8])> {
-    vec![
-        (LOADER_PATH.to_string(), parts.loader.as_slice()),
-        (esp_path(KERNEL_PATH), parts.kernel.as_slice()),
-        (esp_path(BOOT_IMAGE_PATH), parts.boot_image.as_slice()),
-    ]
+    basalte_image::esp_files(&parts.loader, &parts.kernel, &parts.boot_image).to_vec()
 }
 
 /// Vide `dir` puis y pose l'ESP : chargeur, noyau, image de démarrage.
@@ -234,11 +227,6 @@ mod tests {
         );
         let args = cargo_args("p", "t", &["a", "b"], Path::new("/x")).join(" ");
         assert!(args.ends_with("--features a,b"), "{args}");
-    }
-
-    #[test]
-    fn uefi_paths_become_relative_paths() {
-        assert_eq!(esp_path("\\silex\\kernel.elf"), "silex/kernel.elf");
     }
 
     #[test]

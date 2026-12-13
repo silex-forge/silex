@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.14.0 — 2026-12-13 · « Un pilote, un processus »
+
+- **Pilote PS/2 sorti du bureau** (écart daté du 2026-12-13 fermé) :
+  `init` lance `quartz-ps2d` (Quartz 0.11.0, `5e6d3f1`), seul à tenir les
+  ports 0x60 et 0x64 et les lignes 1 et 12 ; le processus `bureau` n'a
+  plus que `caps = [framebuffer, endpoint:ps2]`. Il lit les événements
+  par le protocole des entrées (`quartz_wire::input::Client`, lien
+  recopié de `quartz_rt::InputLink`), réveillé par notification et au
+  moins toutes les 200 ms. `silex-pilotes::input` traduit les événements
+  du protocole (« perdu » relâche touches et boutons).
+- **Mort du pilote** : scénario `mort` — le pilote d'une image d'essai
+  (`essai-mort`, `target/silex/esp-mort`, jamais dans la clé) meurt à
+  F12, `init` le relance, le bureau reste affiché, se réabonne seul,
+  la frappe et la souris répondent de nouveau.
+- **Sans contrôleur PS/2** : le pilote échoue cinq fois, `init`
+  l'abandonne, l'appel du bureau échoue : bandeau « Le pilote PS/2 ne
+  répond pas » et clavier et souris annoncés absents à Jaspe (scénario
+  `sans-ps2`). Régression assumée : le protocole ne dit pas ce que le
+  pilote a trouvé, donc « pas de souris » n'est plus dit à l'écran
+  (demande Q-5 faite à Quartz).
+- **Écran** (décision du coordinateur, 2026-12-13) : le compositeur tient
+  lui-même la capacité `framebuffer` du tampon hérité du micrologiciel ;
+  ce n'est plus un écart. Écrit dans le manifeste et le README.
+- **Basalte 0.7.9** (`559e0bc`) : image de démarrage composée par
+  `basalte-image` (le code recopié dans `xtask` est retiré) ; tas du
+  processus par `basalte_sys::heap::ProcessHeap` (128 Mio au plus,
+  `heap.rs` et son `unsafe` retirés). Le bureau couvre maintenant un écran
+  de 2880 × 1800 (scénario `grand-ecran`) ; il n'est réduit qu'au-delà de
+  3840 × 2160. Contrepartie : le manifeste réserve 164 Mio, il faut
+  256 Mio de mémoire (éprouvé ; 160 Mio : `init` refuse de lancer le
+  bureau).
+- **Jaspe 0.52.0** (`d329ff0`) : « À propos » ouverte au démarrage
+  (`Setup::autostart`), attente à échéance, `Presence`, bouton d'arrêt du
+  panneau — sans effet, Basalte n'offrant pas l'arrêt à un service.
+- Copies épinglées : `outils/freres.sh` pose aussi, pour les services de
+  Quartz, le Basalte que Quartz épingle (`basalte.rev`).
+- Joué sur cette version : les six scénarios en 1280 × 800 ; `bureau`,
+  `clavier`, `souris` et `sans-ps2` en 800 × 600, avec KVM puis en
+  émulation pure ; `bureau` avec 256 Mio. Les modes 1024 × 768,
+  1920 × 1080 et 2560 × 1600 n'ont pas été rejoués depuis la 0.13.0.
+- Non prouvé : matériel réel ; pilote muet puis revenu (bandeau « répond
+  de nouveau ») ; `mort` en émulation pure.
+
 ## 0.13.0 — 2026-12-13 · « Un bureau qui tient hors de sa machine d'essai »
 
 - **Copies épinglées des dépôts frères** : `outils/freres.sh` tire de
