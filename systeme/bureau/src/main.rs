@@ -14,10 +14,12 @@
 //! (capacité `log`) : elles s'écrivent aussi sous un noyau livré. Le bouton
 //! d'arrêt du panneau éteint la machine par la capacité `power`.
 //!
-//! Le bureau s'affiche toujours : si le pilote ne répond pas (contrôleur
-//! absent, pilote abandonné par son superviseur), un bandeau le dit sur les
-//! dernières lignes de l'écran (`silex_pilotes::notice`). Un pilote relancé
-//! est retrouvé seul : le bureau lit au moins toutes les 200 ms.
+//! Le bureau s'affiche toujours. Le pilote dit ce qu'il a trouvé
+//! (protocole des entrées, version 2) : le bureau l'annonce à Jaspe, et
+//! sans clavier ni souris un bandeau le dit sur les dernières lignes de
+//! l'écran (`silex_pilotes::notice`) ; de même si le pilote ne répond pas.
+//! Un pilote relancé est retrouvé seul : le bureau lit au moins toutes les
+//! 200 ms.
 #![no_std]
 #![no_main]
 
@@ -42,7 +44,7 @@ use jaspe_geom::{Rect, Size};
 use jaspe_raster::Pixels;
 use quartz_fb::Geometry;
 use quartz_wire::Words;
-use quartz_wire::input::{Client, Link};
+use quartz_wire::input::{Client, Event, Link, Presence};
 use silex_pilotes::input::Translator;
 use silex_pilotes::notice;
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
@@ -299,6 +301,8 @@ struct Desk {
     answering: bool,
     /// Le bandeau du pilote muet a été posé.
     noticed: bool,
+    /// Ce que le pilote a dit avoir trouvé, s'il l'a dit.
+    present: Option<Presence>,
     /// Poignée de l'arrêt de la machine (capacité `power`), si le
     /// manifeste la donne.
     power: Option<u64>,
@@ -311,6 +315,9 @@ impl Desk {
             match self.client.next(&mut self.wire) {
                 Ok(Some(event)) => {
                     self.answered();
+                    if let Event::Present(found) = event {
+                        self.found(found);
+                    }
                     let Self {
                         translator, events, ..
                     } = self;
@@ -329,6 +336,7 @@ impl Desk {
             return;
         }
         self.answering = false;
+        self.present = None;
         say(b"input driver silent");
         let Self {
             translator, events, ..
@@ -339,16 +347,34 @@ impl Desk {
         self.display.notice(notice::SILENT);
     }
 
-    /// Le pilote répond : s'il était muet, clavier et souris reviennent et
-    /// le bandeau le dit.
+    /// Le pilote répond : s'il était muet, le bandeau le dit. Ce qu'il a
+    /// trouvé arrive par le protocole, après son « perdu ».
     fn answered(&mut self) {
         if self.answering {
             return;
         }
         self.answering = true;
         say(b"input driver answering");
-        self.announce(true);
         self.display.notice(notice::BACK);
+    }
+
+    /// Le pilote dit ce qu'il a trouvé : écrit au journal quand cela
+    /// change ; sans clavier ni souris, un bandeau le dit.
+    fn found(&mut self, found: Presence) {
+        if self.present == Some(found) {
+            return;
+        }
+        self.present = Some(found);
+        say(match (found.keyboard, found.pointer) {
+            (true, true) => b"keyboard and pointer present",
+            (true, false) => b"keyboard present, no pointer",
+            (false, true) => b"pointer present, no keyboard",
+            (false, false) => b"no keyboard, no pointer",
+        });
+        if found == Presence::NONE {
+            self.noticed = true;
+            self.display.notice(notice::NO_INPUT);
+        }
     }
 
     /// Annonce au bureau la présence du clavier et du pointeur.
@@ -447,6 +473,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         events: VecDeque::new(),
         answering: true,
         noticed: false,
+        present: None,
         power: block.handle(Cap::Power).map(u64::from),
     };
     // Premier échange avec le pilote : abonnement, ou bandeau s'il est muet.
@@ -456,10 +483,15 @@ extern "C" fn basalte_main(word: u64) -> ! {
     } else {
         b"notice shown"
     });
-    // Un seul bandeau : le pilote muet d'abord, sinon l'écran réduit.
+    // Un seul bandeau : le pilote muet ou sans périphérique d'abord, sinon
+    // l'écran réduit.
     let reduced = desk.display.settle(desk.noticed);
     if desk.noticed {
-        desk.display.notice(notice::SILENT);
+        desk.display.notice(if desk.answering {
+            notice::NO_INPUT
+        } else {
+            notice::SILENT
+        });
     } else if reduced {
         say(b"desktop reduced");
         desk.display.settle(true);

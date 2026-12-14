@@ -20,7 +20,8 @@
 reserve = 164M
 
 # Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
-# secondes (contrôleur absent) : le bureau le dit alors par un bandeau.
+# secondes : le bureau le dit alors par un bandeau. Sans contrôleur, le
+# pilote reste en vie et annonce n'avoir rien trouvé.
 [ps2]
 source = boot:quartz-ps2d
 caps = [receive, ports:0x60+1, ports:0x64+1, irq:1, irq:12]

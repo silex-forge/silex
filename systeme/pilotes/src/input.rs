@@ -2,7 +2,7 @@
 //! protocole que sert `quartz-ps2d`) traduits pour le bureau de Jaspe
 //! (`docs/interface-bureau.md` de Jaspe, 2.2).
 
-use jaspe_desktop::DeviceEvent;
+use jaspe_desktop::{Device, DeviceEvent};
 use jaspe_ui::Button;
 use quartz_hid::Transition;
 use quartz_wire::input::Event;
@@ -33,7 +33,8 @@ impl Translator {
     /// sens vertical du protocole est retourné : l'écran compte vers le
     /// bas), un événement par bouton qui a changé, puis la molette. Les
     /// boutons 4 et 5 ne sont pas transmis. « Perdu » relâche tout
-    /// ([`Translator::lost`]).
+    /// ([`Translator::lost`]). Ce que le pilote a trouvé est annoncé
+    /// périphérique par périphérique, clavier d'abord.
     pub fn translate(&mut self, event: Event, sink: &mut impl FnMut(DeviceEvent)) {
         match event {
             Event::Key { usage, transition } => sink(DeviceEvent::Key {
@@ -41,6 +42,14 @@ impl Translator {
                 pressed: transition != Transition::Released,
             }),
             Event::Lost => self.lost(sink),
+            Event::Present(found) => {
+                for (device, present) in [
+                    (Device::Keyboard, found.keyboard),
+                    (Device::Pointer, found.pointer),
+                ] {
+                    sink(DeviceEvent::Presence { device, present });
+                }
+            }
             Event::Pointer {
                 dx,
                 dy,
@@ -119,6 +128,31 @@ mod tests {
 
     fn button(button: Button, pressed: bool) -> DeviceEvent {
         DeviceEvent::Button { button, pressed }
+    }
+
+    #[test]
+    fn what_the_driver_found_is_announced_device_by_device() {
+        use quartz_wire::input::Presence;
+        let mut t = Translator::new();
+        let found = Presence {
+            keyboard: true,
+            pointer: false,
+        };
+        // Passé par son mot, comme le client le reçoit.
+        let event = Event::decode(Event::Present(found).encode()).expect("événement du protocole");
+        assert_eq!(
+            all(&mut t, event),
+            [
+                DeviceEvent::Presence {
+                    device: Device::Keyboard,
+                    present: true
+                },
+                DeviceEvent::Presence {
+                    device: Device::Pointer,
+                    present: false
+                },
+            ]
+        );
     }
 
     #[test]

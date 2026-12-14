@@ -198,19 +198,21 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          après un de ces accords n'ouvre pas le lanceur. Les touches mortes « ^ »\n\
          et « ¨ » composent leur lettre dans Notes.\n\n\
          ## Si un bandeau ambre reste en bas de l'écran\n\n\
-         - « Le pilote PS/2 ne répond pas : ni clavier ni souris » : la machine n'a\n\
-         \x20 pas de contrôleur PS/2, ou il ne répond pas. Le bureau est affiché mais ne\n\
+         - « Ni clavier ni souris PS/2 » : le pilote répond mais n'a rien trouvé\n\
+         \x20 (pas de contrôleur PS/2, ou rien derrière). Le bureau est affiché mais ne\n\
          \x20 peut pas être piloté (claviers et souris USB ne sont pas encore pris en\n\
-         \x20 charge).\n\
+         \x20 charge) ; le panneau dit « Sans clavier » et « Sans souris ».\n\
+         - « Le pilote PS/2 ne répond pas : ni clavier ni souris » : le pilote\n\
+         \x20 lui-même est arrêté.\n\
          - « Le pilote PS/2 répond de nouveau » : il avait cessé de répondre, puis\n\
          \x20 est revenu.\n\
          - « Écran de … : le bureau n'en occupe que … » : écran plus grand que\n\
          \x20 3840 × 2160.\n\n\
          Dans tous les cas, noter le texte exact du bandeau.\n\n\
-         Sans bandeau, si le pointeur ne bouge pas : pas de souris PS/2 (le pavé\n\
-         tactile de beaucoup de portables n'est pas encore pris en charge, et rien\n\
-         ne le dit encore à l'écran). Le bureau se pilote au clavier : voir « Sans\n\
-         souris » plus haut.\n\n\
+         Sans souris PS/2 (le pavé tactile de beaucoup de portables n'est pas encore\n\
+         pris en charge), le panneau dit « Sans souris » au-dessus du bouton d'arrêt\n\
+         et le pointeur n'est pas dessiné. Le bureau se pilote au clavier : voir\n\
+         « Sans souris » plus haut. Noter ce que dit le panneau.\n\n\
          ## Si les lignes du noyau restent à l'écran sans bureau\n\n\
          Vu sur un portable avec la clé 0.14.2 : le noyau écrit ses lignes\n\
          jusqu'à `bureau: FAILED no screen` puis `kernel: init exited`, parce que\n\

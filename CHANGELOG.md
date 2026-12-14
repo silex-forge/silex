@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.0 — 2026-12-14 · « Sans souris, et le bureau le dit »
+
+- **Quartz 0.12.0 adopté** (`196109d`) : protocole des entrées en version 2 (demande Q-5). Le pilote dit ce qu'il a trouvé (`Event::Present`), après le « perdu » de tout abonnement et à chaque changement ; il reste en vie sans contrôleur et annonce « rien ». Client et pilote viennent de la même révision (un client de la version 1 est refusé).
+- **Le bureau transmet la présence à Jaspe** (`silex_pilotes::input::Translator` : `DeviceEvent::Presence`, clavier puis pointeur ; essai écrit d'abord, rouge à la compilation) : sans souris — le cas du portable essayé —, le panneau écrit « Sans souris » et le pointeur n'est plus dessiné ; ce n'est plus le bureau qui suppose clavier et souris présents quand le pilote répond.
+- **Au journal** : `bureau: keyboard and pointer present`, `keyboard present, no pointer`, `pointer present, no keyboard` ou `no keyboard, no pointer`, à chaque changement — la seule trace de ce que le pilote a trouvé sous un noyau livré, où ses propres lignes ne paraissent pas (Q-6).
+- **Sans clavier ni souris** : bandeau « Ni clavier ni souris PS/2 (USB pas encore pris en charge). Pour éteindre : bouton d'alimentation maintenu. », le bureau au-dessus. Le bandeau « Le pilote PS/2 ne répond pas » ne sert plus qu'au pilote arrêté.
+- **Scénarios** : `bureau` exige `keyboard and pointer present` ; `sans-ps2` exige `no keyboard, no pointer` et le bandeau (le pilote n'est plus abandonné par `init`).
+- **Clé d'essai, README, manuel** : ce que dit le panneau sans souris, les deux bandeaux.
+- **Non vérifié** : rien sur matériel réel. « Clavier présent, pas de souris » n'est joué nulle part : QEMU ne retire pas la souris de son contrôleur (les deux cas joués sont « tout » et « rien ») ; la traduction est couverte par l'essai de l'hôte.
+
 ## 0.17.0 — 2026-12-14 · « La résolution de la dalle, et un bureau à sa taille »
 
 - **Galet 0.5.0 adopté** (`2d45f48`) : avant son menu, le chargeur prend la résolution native de la dalle (EDID), sinon le plus grand mode direct de 32 bits offert, 2880 × 1800 au plus ; Échap dans le menu graphique est le **mode sûr** (mode du micrologiciel remis, menu texte, Silex démarre dans ce mode). Sur le portable essayé, les clés précédentes restaient en 800 × 600, le mode du micrologiciel.

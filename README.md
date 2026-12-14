@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.17.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran et à l'échelle des écrans denses (Basalte 0.7.14, Galet 0.5.0, Jaspe 0.54.0, Quartz 0.11.0 ; mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau écrit par le journal de service et éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; neuf scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.18.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, et qui dit quand il n'a pas de souris (Basalte 0.7.14, Galet 0.5.0, Jaspe 0.54.0, Quartz 0.12.0 ; mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau écrit par le journal de service et éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; neuf scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -92,10 +92,12 @@ par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut 256 
 du bureau, qui grandit à la demande). **Un pilote = un processus** : le
 pilote PS/2 tient seul les ports et les lignes de l'i8042 ; s'il meurt,
 `init` le relance et le bureau le retrouve seul (scénario `mort`). Le
-bureau s'affiche toujours : sans contrôleur PS/2, le pilote est abandonné
-et un bandeau ambre le dit en bas de l'écran. Limite connue : le
-protocole ne dit pas encore ce que le pilote a trouvé, donc « pas de
-souris » (pavé tactile non pris en charge) n'est pas dit à l'écran.
+bureau s'affiche toujours, et **dit ce que le pilote a trouvé** (protocole
+des entrées en version 2, Quartz 0.12.0) : sans souris, le panneau écrit
+« Sans souris » et le pointeur n'est pas dessiné ; sans clavier ni souris
+(machine sans contrôleur PS/2, où le pilote reste en vie), le panneau le
+dit et un bandeau ambre en bas de l'écran rappelle comment éteindre ; si le
+pilote lui-même ne répond plus, un autre bandeau le dit.
 
 **Écran** (décision du 2026-12-13) : le tampon d'écran hérité du
 micrologiciel est tenu par le compositeur lui-même, par la capacité
@@ -239,8 +241,8 @@ Le scénario `arret` demande l'arrêt par Silex + Maj + Q et attend que la
 machine s'éteigne.
 Le scénario `mode-sur` fait Échap puis Entrée dans le menu du chargeur, sur
 une machine qui offre jusqu'à 2560 × 1600, et attend le bureau en 800 × 600.
-Le scénario `sans-ps2` démarre sans contrôleur et attend l'abandon du
-pilote, le bureau et son bandeau ; `grand-ecran` démarre en 2880 × 1800
+Le scénario `sans-ps2` démarre sans contrôleur et attend le bureau, « ni
+clavier ni souris » au journal et le bandeau ; `grand-ecran` démarre en 2880 × 1800
 et attend le bureau sur tout l'écran ; `mort` tue le pilote PS/2 (image
 d'essai à part, `target/silex/esp-mort`, jamais celle de la clé) et
 attend que clavier et souris répondent de nouveau.

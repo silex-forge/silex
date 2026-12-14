@@ -223,10 +223,14 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     // Le noyau est le noyau livré : les lignes du pilote PS/2, écrites par
     // l'appel de développement, n'y paraissent pas ; l'abonnement du bureau
     // dit que le pilote répond.
-    let line = "bureau: input driver subscribed";
-    check(log.contains(line), || {
-        format!("« {line} » absent du journal")
-    })?;
+    for line in [
+        "bureau: input driver subscribed",
+        "bureau: keyboard and pointer present",
+    ] {
+        check(log.contains(line), || {
+            format!("« {line} » absent du journal")
+        })?;
+    }
     check(!log.contains("ps2: "), || {
         "une ligne du pilote par l'appel de développement : ce noyau n'est pas le noyau livré"
             .to_string()
@@ -348,10 +352,10 @@ fn no_controller(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
     let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau-sans-ps2", &shown)?;
     let log = machine.log();
+    // Le pilote reste en vie sans contrôleur et dit n'avoir rien trouvé.
     for line in [
-        "init: ps2 failed, giving up",
-        "bureau: input driver silent",
-        "bureau: notice shown",
+        "bureau: input driver subscribed",
+        "bureau: no keyboard, no pointer",
     ] {
         check(log.contains(line), || {
             format!("« {line} » absent du journal")
