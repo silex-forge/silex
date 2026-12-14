@@ -34,7 +34,7 @@ struct Scenario {
 }
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 11] = [
+const SCENARIOS: [Scenario; 14] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -106,6 +106,33 @@ const SCENARIOS: [Scenario; 11] = [
         safe: false,
         usb: true,
         play: usb_keyboard,
+    },
+    Scenario {
+        name: "fichiers",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        play: files,
+    },
+    Scenario {
+        name: "materiel",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        play: hardware,
+    },
+    Scenario {
+        name: "fichiers-mort",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: true,
+        safe: false,
+        usb: false,
+        play: files_death,
     },
     Scenario {
         name: "grand-ecran",
@@ -506,6 +533,183 @@ fn keyboard(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(!log.contains("FAILED") && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
+}
+
+/// Touches qui ouvrent « Fichiers », troisième application du lanceur.
+const OPEN_FILES: [&str; 4] = ["meta_l", "right", "right", "ret"];
+/// Touches qui ouvrent « Matériel », quatrième application du lanceur.
+const OPEN_HARDWARE: [&str; 5] = ["meta_l", "right", "right", "right", "ret"];
+
+/// L'explorateur au clavier, sur le service de fichiers d'Ardoise : un
+/// dossier créé, un fichier créé dedans, le dossier personnel relu auprès
+/// du service, un fichier d'accueil lu.
+fn files(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let total = u64::from(base.width) * u64::from(base.height);
+    let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
+    check(machine.log().contains("fs: serving home"), || {
+        "« fs: serving home » absent du journal".to_string()
+    })?;
+
+    let explorer = after_keys(machine, dir, &OPEN_FILES, "2-fichiers")?;
+    let n = changed(&explorer, &base);
+    check(n > 10_000 && n < total / 2, || {
+        format!("le lanceur a changé {n} points : pas la fenêtre de l'explorateur")
+    })?;
+
+    // Ctrl + Maj + N, « essai » (clavier lu en AZERTY : la touche Q donne
+    // « a »), Entrée : le dossier paraît dans la liste, choisi.
+    let folder = ["ctrl-shift-n", "e", "s", "s", "q", "i", "ret"];
+    let created = after_keys(machine, dir, &folder, "3-dossier-cree")?;
+    let n = changed(&created, &explorer);
+    check(n > 100 && n < total / 4, || {
+        format!("créer un dossier a changé {n} points : pas une ligne de plus")
+    })?;
+
+    let inside = after_keys(machine, dir, &["ret"], "4-dans-le-dossier")?;
+    let n = changed(&inside, &created);
+    check(n > 100, || {
+        format!("ouvrir le dossier créé a changé {n} points : la liste n'a pas changé")
+    })?;
+
+    let file = after_keys(
+        machine,
+        dir,
+        &["ctrl-n", "n", "o", "t", "e", "ret"],
+        "5-fichier-cree",
+    )?;
+    let n = changed(&file, &inside);
+    check(n > 100, || {
+        format!("créer un fichier a changé {n} points : pas une ligne de plus")
+    })?;
+
+    // Retour au dossier personnel, première entrée choisie ; puis un aller
+    // et retour dans « Documents » : le dossier personnel est redemandé au
+    // service, et il porte toujours le dossier créé.
+    let up = after_keys(machine, dir, &["backspace", "home"], "6-remonte")?;
+    let n = changed(&up, &explorer);
+    check(n > 100, || {
+        format!("le dossier personnel n'a changé que de {n} points : le dossier créé n'y est pas")
+    })?;
+    let again = after_keys(machine, dir, &["ret", "backspace", "home"], "7-relu")?;
+    let n = changed(&again, &up);
+    check(n == 0, || {
+        format!("le dossier personnel relu diffère de {n} points")
+    })?;
+
+    let read = after_keys(machine, dir, &["end", "ret"], "8-fichier-lu")?;
+    let n = changed(&read, &again);
+    check(n > 1_000, || {
+        format!("lire le fichier d'accueil a changé {n} points : pas un texte")
+    })?;
+    let log = machine.log();
+    check(!log.contains("FAILED") && !log.contains("panic"), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
+/// « Matériel » au clavier : la fenêtre, sa liste qui défile, et le
+/// service d'inventaire de Quartz qui dit avoir des lignes.
+fn hardware(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let total = u64::from(base.width) * u64::from(base.height);
+    let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
+    let log = machine.log();
+    check(
+        log.contains("inventory: ") && log.contains(" lines"),
+        || format!("le service d'inventaire n'a pas dit ses lignes :\n{log}"),
+    )?;
+
+    let shown = after_keys(machine, dir, &OPEN_HARDWARE, "2-materiel")?;
+    let n = changed(&shown, &base);
+    check(n > 10_000 && n < total / 2, || {
+        format!("le lanceur a changé {n} points : pas la fenêtre de l'inventaire")
+    })?;
+    let end = after_keys(machine, dir, &["end"], "3-fin-de-liste")?;
+    let n = changed(&end, &shown);
+    check(n > 1_000, || {
+        format!("Fin a changé {n} points : la liste ne tient pas plus que la fenêtre")
+    })?;
+    let log = machine.log();
+    check(!log.contains("FAILED") && !log.contains("panic"), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
+/// Mort du service de fichiers (image d'essai) : il meurt quand
+/// l'explorateur lit le fichier `essai-mort`, `init` le relance avec un
+/// volume neuf, le bureau reste et l'explorateur retrouve le dossier
+/// personnel d'origine.
+fn files_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
+    for key in OPEN_FILES {
+        machine.key(key)?;
+    }
+    // Référence : le dossier personnel relu après un aller et retour.
+    let home = after_keys(machine, dir, &["ret", "backspace", "home"], "1-fichiers")?;
+    let n = changed(&home, &base);
+    check(n > 10_000, || {
+        format!("le lanceur a changé {n} points : pas la fenêtre de l'explorateur")
+    })?;
+
+    // « essai-mort » sur un clavier lu en AZERTY : Q pour « a », 6 pour
+    // « - », la touche à droite de L pour « m ».
+    let name = [
+        "ctrl-n",
+        "e",
+        "s",
+        "s",
+        "q",
+        "i",
+        "6",
+        "semicolon",
+        "o",
+        "r",
+        "t",
+        "ret",
+    ];
+    let created = after_keys(machine, dir, &name, "2-fichier-cree")?;
+    let n = changed(&created, &home);
+    check(n > 100, || {
+        format!("créer le fichier a changé {n} points : pas une ligne de plus")
+    })?;
+
+    // Le lire demande ses métadonnées : le service meurt, `init` le relance.
+    machine.key("ret")?;
+    machine.wait_for("init: fs exited", Duration::from_secs(20))?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while machine.log().matches("fs: serving home").count() < 2 {
+        check(std::time::Instant::now() < deadline, || {
+            "le service de fichiers relancé ne sert pas".to_string()
+        })?;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let after = still(machine, dir, "3-service-relance")?;
+    check(after.colors(64) >= 64, || {
+        "après la mort du service, l'écran n'est plus un bureau".to_string()
+    })?;
+
+    // Le volume est neuf : le dossier personnel relu est celui du début.
+    let again = after_keys(
+        machine,
+        dir,
+        &["backspace", "home", "ret", "backspace", "home"],
+        "4-relu",
+    )?;
+    let n = changed(&again, &home);
+    check(n == 0, || {
+        format!("après la relance, le dossier personnel diffère de {n} points de celui du début")
+    })?;
+    let log = machine.log();
+    let killed = "fs: FAILED killed by the scenario";
+    check(
+        log.matches("FAILED").count() == 1 && log.contains(killed),
+        || format!("un autre échec que celui du service tué :\n{log}"),
+    )?;
+    check(!log.contains("panic"), || format!("panique :\n{log}"))
 }
 
 /// Pas d'un déplacement au clavier (`jaspe_desktop::KEY_STEP`), en points.

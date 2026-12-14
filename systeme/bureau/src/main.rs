@@ -4,8 +4,9 @@
 //! processus chacun — par le protocole des entrées (`quartz_wire::input`).
 //!
 //! Le manifeste ne confie à ce processus que le tampon d'écran, les points
-//! d'appel vers les deux pilotes (poignées 2, 3 et 4, dans l'ordre de
-//! `caps`), son journal et l'arrêt de la machine. Aucun port, aucune ligne
+//! d'appel vers les deux pilotes, vers le service de fichiers d'Ardoise
+//! (`ardoised`) et vers le service d'inventaire de Quartz (poignées 2 à 6,
+//! dans l'ordre de `caps`), son journal et l'arrêt de la machine. Aucun port, aucune ligne
 //! d'interruption, aucun périphérique. Le tampon d'écran hérité du
 //! micrologiciel est tenu par le compositeur lui-même (décision du
 //! 2026-12-13 : un processus relais n'ajouterait aucune isolation).
@@ -26,10 +27,13 @@
 
 extern crate alloc;
 
+use alloc::boxed::Box;
 use alloc::collections::VecDeque;
+use alloc::rc::Rc;
+use core::cell::{Cell, RefCell};
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use basalte_abi::{BUFFER_HANDLES, BUFFER_RIGHTS};
+use basalte_abi::{BUFFER_DATA, BUFFER_HANDLES, BUFFER_RIGHTS};
 use basalte_manifest::start::{START_BYTES, StartBlock, start_block_address};
 use basalte_manifest::{Cap, StartWord};
 use basalte_sys::heap::{ProcessHeap, heap_words};
@@ -38,13 +42,18 @@ use basalte_sys::{
     call, clock_now, debug_write, handle_close, handle_duplicate, handle_info, log_write,
     memory_map, message_info, notification_create, process_exit, system_power, wait,
 };
-use jaspe_bureau::{ABOUT, DeviceEvent, Layout, Look, Platform, Request, Screen, Setup, Time};
+use jaspe_bureau::{
+    ABOUT, DeviceEvent, Files, Layout, Look, Platform, Request, Screen, Services, Setup, Time,
+    scale_for,
+};
 use jaspe_geom::{Rect, Size};
 use jaspe_raster::Pixels;
 use quartz_fb::Geometry;
 use quartz_wire::Words;
 use quartz_wire::input::{Client, Event, Link, Presence};
+use silex_pilotes::files::ArdoiseFiles;
 use silex_pilotes::input::{Found, Translator};
+use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts};
 use silex_pilotes::notice;
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
 
@@ -61,6 +70,11 @@ const SOURCES: usize = 2;
 /// Les pilotes d'entrées : nom au journal, point d'appel (poignées 3 et 4,
 /// dans l'ordre de `caps`), bit levé dans la notification du bureau.
 const INPUTS: [(&[u8], u64, u64); SOURCES] = [(b"ps2", 3, 1), (b"usb", 4, 2)];
+/// Point d'appel vers le service de fichiers d'Ardoise (`endpoint:fs`),
+/// puis vers le service d'inventaire de Quartz (`endpoint:inventory`) : les
+/// poignées qui suivent celles des pilotes d'entrées.
+const FILES_SERVICE: u64 = 5;
+const INVENTORY_SERVICE: u64 = 6;
 /// Délai laissé aux pilotes, au démarrage, pour trouver un clavier ou une
 /// souris avant que le bureau ne se dise sans rien : l'énumération USB
 /// prend une à deux secondes par périphérique (mesuré sous QEMU), et le
@@ -128,6 +142,55 @@ fn fail(why: &[u8], code: u64) -> ! {
     say_parts(&[b"FAILED ", why]);
     process_exit(code)
 }
+/// Le point d'appel vers le service de fichiers (modèle : `FsLink`
+/// d'`ardoise-rt`) : les données d'une demande, 256 octets au plus, passent
+/// par le tampon de messages du fil.
+struct FilesWire {
+    /// Page du tampon de messages du fil.
+    messages: u64,
+}
+
+impl ardoise_proto::Link for FilesWire {
+    type Error = Error;
+
+    fn call(
+        &mut self,
+        words: Words,
+        data: &[u8],
+        reply: &mut [u8; ardoise_proto::DATA_MAX],
+    ) -> Result<(Words, usize), Error> {
+        let data = data.get(..ardoise_proto::DATA_MAX).unwrap_or(data);
+        for (offset, byte) in (BUFFER_DATA..).zip(data) {
+            // SAFETY: au plus 256 octets à partir de `BUFFER_DATA`, dans la
+            // page du tampon de messages qu'`init` a projetée en lecture
+            // et écriture pour la vie du processus ; ce seul fil y écrit,
+            // hors de tout appel.
+            unsafe { ((self.messages + offset) as *mut u8).write_volatile(*byte) };
+        }
+        let info = message_info(data.len() as u64, 0, ardoise_proto::LABEL, false);
+        let answer = call(FILES_SERVICE, info, words)?;
+        // Longueur des données de la réponse : bits 0 à 8 du mot `info`.
+        let len = ((answer.info & 0x1FF) as usize).min(ardoise_proto::DATA_MAX);
+        for (offset, byte) in (BUFFER_DATA..).zip(reply.iter_mut().take(len)) {
+            // SAFETY: même page, lue hors de tout appel.
+            *byte = unsafe { ((self.messages + offset) as *const u8).read_volatile() };
+        }
+        Ok((answer.words, len))
+    }
+}
+
+/// Le point d'appel vers le service d'inventaire (modèle :
+/// `quartz_rt::InventoryLink`).
+struct InventoryWire;
+
+impl quartz_wire::inventory::Link for InventoryWire {
+    type Error = Error;
+
+    fn call(&mut self, label: u32, words: Words) -> Result<Words, Error> {
+        call(INVENTORY_SERVICE, message_info(0, 0, label, false), words).map(|reply| reply.words)
+    }
+}
+
 /// Le point d'appel vers un pilote d'entrées : les deux appels au noyau
 /// du protocole (modèle : `quartz_rt::InputLink`).
 struct Wire {
@@ -325,6 +388,8 @@ struct Desk {
     sources: [Source; SOURCES],
     /// Ce qu'ils disent avoir trouvé, combiné.
     found: Found<SOURCES>,
+    /// Ce que chacun dit, pour l'inventaire de « Matériel ».
+    inputs: Rc<Cell<Inputs>>,
     events: VecDeque<DeviceEvent>,
     /// Un bandeau a été posé : les dernières lignes ne sont plus au bureau.
     noticed: bool,
@@ -382,6 +447,11 @@ impl Desk {
     /// écrit au journal et annoncé au bureau ; sans clavier ni souris un
     /// bandeau le dit, et un autre quand l'un des deux revient.
     fn said(&mut self, rank: usize, said: Option<Presence>) {
+        let mut inputs = self.inputs.get();
+        if let Some(slot) = inputs.get_mut(rank) {
+            *slot = said;
+        }
+        self.inputs.set(inputs);
         let Some(all) = self.found.set(rank, said) else {
             return;
         };
@@ -511,11 +581,13 @@ extern "C" fn basalte_main(word: u64) -> ! {
 
     let notification =
         notification_create().unwrap_or_else(|_| fail(b"notification", FAILED_NOTIFICATION));
+    let inputs = Rc::new(Cell::new([None; SOURCES]));
     let mut desk = Desk {
         display,
         sources: INPUTS
             .map(|(name, endpoint, bit)| Source::new(name, endpoint, bit, notification, messages)),
         found: Found::new(),
+        inputs: Rc::clone(&inputs),
         events: VecDeque::new(),
         noticed: false,
         started: false,
@@ -561,7 +633,26 @@ extern "C" fn basalte_main(word: u64) -> ! {
         // montre quand même plus qu'un fond.
         autostart: &[ABOUT],
     };
-    match jaspe_bureau::run(&mut desk, setup) {
+    // Les services du bureau : les fichiers par `ardoised`, l'inventaire
+    // par `quartz-inventory` et par ce que le bureau sait de l'écran et
+    // des entrées. Un service absent se dit dans son application.
+    let geometry = desk.display.geometry;
+    let facts = ScreenFacts {
+        width: geometry.width(),
+        height: geometry.height(),
+        scale: u32::from(scale_for(screen).factor()),
+    };
+    let files: Rc<RefCell<dyn Files>> =
+        Rc::new(RefCell::new(ArdoiseFiles::new(FilesWire { messages })));
+    let services = Services {
+        files: Some(files),
+        inventory: Some(Box::new(MachineInventory::new(
+            InventoryWire,
+            facts,
+            inputs,
+        ))),
+    };
+    match jaspe_bureau::run_with(&mut desk, setup, services) {
         Ok(()) => fail(b"desktop stopped", FAILED_STOPPED),
         Err(_) => fail(b"desktop", FAILED_DESKTOP),
     }

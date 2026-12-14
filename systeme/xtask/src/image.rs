@@ -20,9 +20,20 @@ mod tests {
     #[test]
     fn the_driver_alone_holds_the_i8042_and_the_desktop_can_only_call_it() {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
-        let [ps2, usb, bureau] = manifest.services() else {
-            panic!("trois services attendus");
+        let [ps2, usb, inventory, files, bureau] = manifest.services() else {
+            panic!("cinq services attendus");
         };
+        // Le service de fichiers ne tient aucun matériel.
+        assert_eq!((files.name(), files.source()), ("fs", "ardoised"));
+        assert_eq!(files.caps(), [Cap::Receive, Cap::Log]);
+        assert_eq!(
+            (inventory.name(), inventory.source()),
+            ("inventory", "quartz-inventory")
+        );
+        assert_eq!(
+            inventory.caps(),
+            [Cap::Receive, Cap::Acpi, Cap::DeviceRoot, Cap::Log]
+        );
         // L'ordre fixe les poignées de chaque processus, à partir de 2.
         assert_eq!((ps2.name(), ps2.source()), ("ps2", "quartz-ps2d"));
         assert_eq!(
@@ -59,6 +70,8 @@ mod tests {
             bureau.caps(),
             [
                 Cap::Framebuffer,
+                Cap::Endpoint(_),
+                Cap::Endpoint(_),
                 Cap::Endpoint(_),
                 Cap::Endpoint(_),
                 Cap::Log,

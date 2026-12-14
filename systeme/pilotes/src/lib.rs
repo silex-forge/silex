@@ -1,6 +1,10 @@
 //! Jonction entre les pilotes de Quartz et le bureau de Jaspe, sans
 //! matériel : tout se teste sur l'hôte.
 //!
+//! - [`files`] : le service de fichiers d'Ardoise (`ardoise-proto`) vu par
+//!   l'explorateur de Jaspe (`jaspe_bureau::Files`) ;
+//! - [`inventory`] : l'inventaire servi par Quartz, et ce que le bureau sait
+//!   lui-même, pour l'application « Matériel » de Jaspe ;
 //! - [`input`] : ce que sert le pilote des entrées de Quartz, traduit en
 //!   événements du bureau (`jaspe_desktop::DeviceEvent`) ;
 //! - [`notice`] : le bandeau qui dit à l'écran que le pilote des entrées ne répond pas ;
@@ -12,6 +16,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod files;
 pub mod input;
+pub mod inventory;
 pub mod notice;
 pub mod screen;

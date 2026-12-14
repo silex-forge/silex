@@ -12,6 +12,8 @@ publish = false
 workspace = true
 
 [dependencies]
+ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
+jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
 jaspe-desktop = { path = "../../freres/jaspe/crates/jaspe-desktop" }
 jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
 jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
@@ -20,3 +22,7 @@ jaspe-ui = { path = "../../freres/jaspe/crates/jaspe-ui" }
 quartz-fb = { path = "../../freres/quartz/crates/quartz-fb" }
 quartz-hid = { path = "../../freres/quartz/crates/quartz-hid" }
 quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }
+
+[dev-dependencies]
+ardoise-core = { path = "../../freres/ardoise/crates/ardoise-core" }
+ardoise-serve = { path = "../../freres/ardoise/crates/ardoise-serve" }

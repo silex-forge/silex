@@ -184,6 +184,26 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
     })?;
+    let inventory = build(&Job {
+        workspace: &services,
+        package: "quartz-inventory",
+        artifact: "quartz-inventory",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "quartz",
+    })?;
+    // Dans l'image de relance, le service de fichiers meurt aussi sur
+    // commande : à la première demande des métadonnées de `essai-mort`.
+    let files = build(&Job {
+        workspace: &sibling("ardoise")?.join("services"),
+        package: "ardoised",
+        artifact: "ardoised",
+        target: TARGET,
+        features: if death { &["essai-mort"] } else { &[] },
+        flags: USER_RUSTFLAGS,
+        target_name: if death { "ardoise-mort" } else { "ardoise" },
+    })?;
     let bureau = build(&Job {
         workspace: &root,
         package: "silex-bureau",
@@ -197,6 +217,8 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("init", init),
         ("quartz-ps2d", ps2),
         ("quartz-xhcid", usb),
+        ("quartz-inventory", inventory),
+        ("ardoised", files),
         ("bureau", bureau),
     ];
     let boot_image =

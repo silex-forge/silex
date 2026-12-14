@@ -3,6 +3,39 @@
 version = 4
 
 [[package]]
+name = "ardoise-core"
+version = "0.10.1"
+dependencies = [
+ "ardoise-format",
+]
+
+[[package]]
+name = "ardoise-ext4"
+version = "0.10.1"
+dependencies = [
+ "ardoise-core",
+ "ardoise-format",
+]
+
+[[package]]
+name = "ardoise-format"
+version = "0.10.1"
+
+[[package]]
+name = "ardoise-proto"
+version = "0.10.1"
+
+[[package]]
+name = "ardoise-serve"
+version = "0.10.1"
+dependencies = [
+ "ardoise-core",
+ "ardoise-ext4",
+ "ardoise-format",
+ "ardoise-proto",
+]
+
+[[package]]
 name = "basalte-abi"
 version = "0.7.15"
 
@@ -59,7 +92,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-bureau"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-desktop",
  "jaspe-geom",
@@ -75,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-desktop"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -87,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-display"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -97,11 +130,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-geom"
-version = "0.54.0"
+version = "0.56.0"
 
 [[package]]
 name = "jaspe-iconpark"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-icons",
  "jaspe-svg-subset",
@@ -109,7 +142,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-icons"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -119,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-layout"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-theme",
@@ -127,14 +160,14 @@ dependencies = [
 
 [[package]]
 name = "jaspe-raster"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-geom",
 ]
 
 [[package]]
 name = "jaspe-svg-subset"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -142,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-text"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -150,11 +183,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-theme"
-version = "0.54.0"
+version = "0.56.0"
 
 [[package]]
 name = "jaspe-ui"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-display",
  "jaspe-geom",
@@ -167,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-widgets"
-version = "0.54.0"
+version = "0.56.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -194,8 +227,9 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
+ "ardoise-proto",
  "basalte-abi",
  "basalte-manifest",
  "basalte-sys",
@@ -209,8 +243,12 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
+ "ardoise-core",
+ "ardoise-proto",
+ "ardoise-serve",
+ "jaspe-bureau",
  "jaspe-desktop",
  "jaspe-geom",
  "jaspe-raster",
@@ -223,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.20.0"
+version = "0.21.0"
 dependencies = [
  "basalte-image",
  "basalte-manifest",

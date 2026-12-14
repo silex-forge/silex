@@ -182,9 +182,20 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          \x20  ouverte, pointeur au milieu de l'écran. Le bandeau a disparu si le\n\
          \x20  pilote du clavier et de la souris répond.\n\n\
          À essayer : la touche Silex (Super, ou « Windows ») ouvre le lanceur, les\n\
-         flèches choisissent, Entrée lance (Notes, À propos), Échap referme ; on peut\n\
+         flèches choisissent, Entrée lance (Notes, À propos, Fichiers, Matériel), Échap\n\
+         referme ; on peut\n\
          écrire dans Notes ; Alt-Tab change de fenêtre ; la souris déplace une\n\
          fenêtre par sa barre de titre et la ferme par sa croix.\n\n\
+         **Fichiers** : flèches et Entrée pour ouvrir un dossier ou lire un fichier,\n\
+         Retour arrière pour remonter, Ctrl + Maj + N puis un nom et Entrée pour créer\n\
+         un dossier, Ctrl + N pour un fichier, Suppr deux fois pour supprimer. Le\n\
+         dossier personnel vit **en mémoire** : rien de ce qu'on y crée ne survit à\n\
+         l'arrêt, et aucun disque de la machine n'est lu ni écrit.\n\n\
+         **Matériel** : ce que Silex a reconnu de la machine (processeur, écran,\n\
+         clavier et pointeur avec leur pilote, périphériques PCI, tables ACPI).\n\
+         Sur une machine réelle, **photographier cette fenêtre** (Fin fait défiler\n\
+         la liste) : c'est le relevé le plus utile. Mémoire, disques, USB et\n\
+         micrologiciel n'y sont pas encore renseignés.\n\n\
          ## Sans souris : tout au clavier\n\n\
          La touche Silex **tenue**, sur la fenêtre qui a le clavier :\n\n\
          - flèches : la déplacer, de 32 points par appui ;\n\

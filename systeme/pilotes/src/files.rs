@@ -1,0 +1,355 @@
+//! Le service de fichiers d'Ardoise (`ardoise_proto`, protocole SFS1) vu
+//! par l'explorateur de Jaspe (`jaspe_bureau::Files`).
+//!
+//! Aucune poignée n'est gardée d'un appel à l'autre : un service relancé
+//! (volume neuf) est retrouvé sans rien faire. Un nom qui n'est pas de
+//! l'UTF-8 valide est sauté (jamais essayé : le volume d'Ardoise refuse
+//! d'en porter un) ; un lien symbolique est montré comme un
+//! fichier et n'est pas lu ; un objet d'un autre genre est sauté.
+
+use ardoise_proto::{Client, Error, Kind, Link, Metadata, NAME_MAX, OpenFlags, Status};
+use jaspe_bureau::{FileKind, Files, FilesError, Meta};
+
+/// L'explorateur de Jaspe servi par un service de fichiers d'Ardoise.
+#[derive(Debug)]
+pub struct ArdoiseFiles<L> {
+    client: Client<L>,
+}
+
+impl<L: Link> ArdoiseFiles<L> {
+    /// Sur ce lien vers le service.
+    #[must_use]
+    pub const fn new(link: L) -> Self {
+        Self {
+            client: Client::new(link),
+        }
+    }
+}
+
+/// Ce que l'explorateur entend d'un échec du client.
+fn refusal<E>(error: Error<E>) -> FilesError {
+    match error {
+        Error::Refused(status) => match status {
+            Status::NotFound => FilesError::NotFound,
+            Status::Exists => FilesError::Exists,
+            Status::NotADirectory => FilesError::NotDir,
+            Status::NotAFile => FilesError::IsDir,
+            Status::NotEmpty => FilesError::NotEmpty,
+            Status::InvalidName => FilesError::BadName,
+            Status::NoSpace | Status::QuotaExceeded => FilesError::Full,
+            Status::ReadOnly | Status::Denied => FilesError::Denied,
+            _ => FilesError::Unavailable,
+        },
+        // Le chemin ne s'écrit pas dans un message : il n'est pas parti.
+        Error::Unsendable => FilesError::BadName,
+        // Lien coupé ou réponse hors protocole : le service n'est pas là.
+        Error::Link(_) | Error::Malformed => FilesError::Unavailable,
+    }
+}
+
+/// Les métadonnées qu'on montre d'un objet ; `None` : il n'est pas montré.
+/// Un lien symbolique est montré comme un fichier.
+const fn shown(meta: Metadata) -> Option<Meta> {
+    let kind = match meta.kind {
+        Kind::File | Kind::Link => FileKind::File,
+        Kind::Directory => FileKind::Dir,
+        Kind::Other => return None,
+    };
+    Some(Meta {
+        kind,
+        size: meta.size,
+    })
+}
+
+impl<L: Link> Files for ArdoiseFiles<L> {
+    fn list(
+        &mut self,
+        dir: &str,
+        entry: &mut dyn FnMut(&str, Meta) -> bool,
+    ) -> Result<(), FilesError> {
+        let opened = self
+            .client
+            .open(dir.as_bytes(), OpenFlags::DIRECTORY)
+            .map_err(refusal)?;
+        // Le parcours reprend après le dernier nom reçu.
+        let (mut after, mut len) = ([0u8; NAME_MAX], 0usize);
+        let mut name = [0u8; NAME_MAX];
+        let outcome = loop {
+            let last = after.get(..len).unwrap_or_default();
+            let found = match self.client.next_entry(opened.handle, last, &mut name) {
+                Ok(Some(found)) => found,
+                Ok(None) => break Ok(()),
+                Err(error) => break Err(refusal(error)),
+            };
+            len = found.len.min(NAME_MAX);
+            after = name;
+            let text = name.get(..len).and_then(|n| core::str::from_utf8(n).ok());
+            if let (Some(text), Some(meta)) = (text, shown(found.meta))
+                && !entry(text, meta)
+            {
+                break Ok(());
+            }
+        };
+        // La poignée est rendue quoi qu'il arrive ; un service mort l'a
+        // déjà perdue.
+        let _ = self.client.close(opened.handle);
+        outcome
+    }
+
+    fn stat(&mut self, path: &str) -> Result<Meta, FilesError> {
+        let meta = self.client.stat_path(path.as_bytes()).map_err(refusal)?;
+        shown(meta).ok_or(FilesError::Unavailable)
+    }
+
+    /// Les métadonnées d'abord : un dossier est refusé par son nom, un lien
+    /// ou un objet d'un autre genre n'est pas ouvert.
+    fn read(&mut self, path: &str, offset: u64, out: &mut [u8]) -> Result<usize, FilesError> {
+        match self
+            .client
+            .stat_path(path.as_bytes())
+            .map_err(refusal)?
+            .kind
+        {
+            Kind::File => {}
+            Kind::Directory => return Err(FilesError::IsDir),
+            Kind::Link | Kind::Other => return Err(FilesError::Unavailable),
+        }
+        let opened = self
+            .client
+            .open(path.as_bytes(), OpenFlags::READ)
+            .map_err(refusal)?;
+        let read = self
+            .client
+            .read(opened.handle, offset, out)
+            .map_err(refusal);
+        let _ = self.client.close(opened.handle);
+        read
+    }
+
+    fn create_file(&mut self, path: &str) -> Result<(), FilesError> {
+        let flags = OpenFlags::CREATE
+            .union(OpenFlags::EXCLUSIVE)
+            .union(OpenFlags::WRITE);
+        let opened = self.client.open(path.as_bytes(), flags).map_err(refusal)?;
+        let _ = self.client.close(opened.handle);
+        Ok(())
+    }
+
+    fn create_dir(&mut self, path: &str) -> Result<(), FilesError> {
+        self.client.make_dir(path.as_bytes()).map_err(refusal)
+    }
+
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), FilesError> {
+        self.client
+            .rename(from.as_bytes(), to.as_bytes(), false)
+            .map_err(refusal)
+    }
+
+    fn remove(&mut self, path: &str) -> Result<(), FilesError> {
+        self.client.remove(path.as_bytes()).map_err(refusal)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate alloc;
+    extern crate std;
+    use alloc::rc::Rc;
+    use alloc::string::String;
+    use alloc::vec::Vec;
+    use core::cell::{Cell, RefCell};
+
+    use ardoise_core::{BuildOptions, Dir, Entry, FsWriter, MemDevice, WriteOptions, build};
+    use ardoise_proto::{DATA_MAX, Words};
+    use ardoise_serve::{ArdoiseVolume, Server};
+
+    use super::*;
+
+    type Shared = Rc<RefCell<Server<ArdoiseVolume<MemDevice>>>>;
+
+    /// Le vrai serveur d'Ardoise, dans le processus de l'essai ; `down`
+    /// coupe le lien, comme un service mort.
+    struct Loop {
+        server: Shared,
+        down: Rc<Cell<bool>>,
+    }
+
+    impl Link for Loop {
+        type Error = ();
+
+        fn call(
+            &mut self,
+            words: Words,
+            data: &[u8],
+            reply: &mut [u8; DATA_MAX],
+        ) -> Result<(Words, usize), ()> {
+            if self.down.get() {
+                return Err(());
+            }
+            Ok(self.server.borrow_mut().serve(1, words, data, 1_000, reply))
+        }
+    }
+
+    fn file(content: &[u8]) -> Entry {
+        Entry::File(content.to_vec())
+    }
+
+    /// Un volume en mémoire : `home` donné en écriture (ou en lecture
+    /// seule), avec `Bienvenue.txt`, `Documents/Ardoise.txt` et `Images/`.
+    fn world(write: bool) -> (ArdoiseFiles<Loop>, Rc<Cell<bool>>) {
+        let mut documents = Dir::new();
+        documents
+            .entries
+            .insert(b"Ardoise.txt".to_vec(), file(&[b'a'; 600]));
+        let mut home = Dir::new();
+        home.entries
+            .insert(b"Bienvenue.txt".to_vec(), file(b"bonjour"));
+        home.entries
+            .insert(b"Documents".to_vec(), Entry::Dir(documents));
+        home.entries
+            .insert(b"Images".to_vec(), Entry::Dir(Dir::new()));
+        let mut root = Dir::new();
+        root.entries.insert(b"home".to_vec(), Entry::Dir(home));
+        let mut device = MemDevice::new(1024);
+        let options = BuildOptions {
+            total_blocks: 1024,
+            uuid: [7; 16],
+            time: 1,
+            reserved_blocks: None,
+        };
+        build(&mut device, &root, &options).unwrap();
+        let writer = FsWriter::mount(device, WriteOptions::default()).unwrap();
+        let mut server = Server::new(ArdoiseVolume::new(writer));
+        server.grant_others(b"home", write).unwrap();
+        let down = Rc::new(Cell::new(false));
+        let link = Loop {
+            server: Rc::new(RefCell::new(server)),
+            down: Rc::clone(&down),
+        };
+        (ArdoiseFiles::new(link), down)
+    }
+
+    fn names(files: &mut impl Files, dir: &str) -> Vec<(String, FileKind, u64)> {
+        let mut out = Vec::new();
+        files
+            .list(dir, &mut |name, meta| {
+                out.push((String::from(name), meta.kind, meta.size));
+                true
+            })
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn a_directory_is_listed_with_kinds_and_sizes() {
+        let (mut files, _) = world(true);
+        let listed = names(&mut files, "");
+        let kinds: Vec<(&str, FileKind)> = listed.iter().map(|e| (e.0.as_str(), e.1)).collect();
+        assert_eq!(
+            kinds,
+            [
+                ("Bienvenue.txt", FileKind::File),
+                ("Documents", FileKind::Dir),
+                ("Images", FileKind::Dir),
+            ]
+        );
+        assert_eq!(listed[0].2, 7);
+        assert_eq!(
+            names(&mut files, "Documents"),
+            [(String::from("Ardoise.txt"), FileKind::File, 600)]
+        );
+        assert_eq!(names(&mut files, "Images"), []);
+    }
+
+    #[test]
+    fn a_listing_stops_when_asked_and_refuses_what_is_not_a_directory() {
+        let (mut files, _) = world(true);
+        let mut seen = 0;
+        files
+            .list("", &mut |_, _| {
+                seen += 1;
+                false
+            })
+            .unwrap();
+        assert_eq!(seen, 1);
+        let mut none = |_: &str, _: Meta| true;
+        assert_eq!(files.list("absent", &mut none), Err(FilesError::NotFound));
+        assert_eq!(
+            files.list("Bienvenue.txt", &mut none),
+            Err(FilesError::NotDir)
+        );
+        assert_eq!(files.list("../home", &mut none), Err(FilesError::BadName));
+    }
+
+    #[test]
+    fn metadata_and_content_are_read_past_one_message() {
+        let (mut files, _) = world(true);
+        assert_eq!(
+            files.stat("Documents/Ardoise.txt"),
+            Ok(Meta {
+                kind: FileKind::File,
+                size: 600
+            })
+        );
+        assert_eq!(files.stat("Documents").map(|m| m.kind), Ok(FileKind::Dir));
+        assert_eq!(files.stat("absent"), Err(FilesError::NotFound));
+        let mut out = [0u8; 1024];
+        assert_eq!(files.read("Documents/Ardoise.txt", 0, &mut out), Ok(600));
+        assert!(out[..600].iter().all(|b| *b == b'a'));
+        assert_eq!(files.read("Documents/Ardoise.txt", 590, &mut out), Ok(10));
+        assert_eq!(files.read("Documents/Ardoise.txt", 600, &mut out), Ok(0));
+        assert_eq!(files.read("Bienvenue.txt", 3, &mut out[..2]), Ok(2));
+        assert_eq!(&out[..2], b"jo");
+        assert_eq!(files.read("Documents", 0, &mut out), Err(FilesError::IsDir));
+        assert_eq!(files.read("absent", 0, &mut out), Err(FilesError::NotFound));
+    }
+
+    #[test]
+    fn files_and_directories_are_created_renamed_and_removed() {
+        let (mut files, _) = world(true);
+        assert_eq!(files.create_dir("Essai"), Ok(()));
+        assert_eq!(files.create_dir("Essai"), Err(FilesError::Exists));
+        assert_eq!(files.create_file("Essai/note.txt"), Ok(()));
+        assert_eq!(files.create_file("Essai/note.txt"), Err(FilesError::Exists));
+        assert_eq!(
+            names(&mut files, "Essai"),
+            [(String::from("note.txt"), FileKind::File, 0)]
+        );
+        assert_eq!(files.remove("Essai"), Err(FilesError::NotEmpty));
+        // Renommer ne remplace jamais.
+        assert_eq!(
+            files.rename("Essai/note.txt", "Bienvenue.txt"),
+            Err(FilesError::Exists)
+        );
+        assert_eq!(files.rename("Essai/note.txt", "Essai/autre.txt"), Ok(()));
+        assert_eq!(files.remove("Essai/autre.txt"), Ok(()));
+        assert_eq!(files.remove("Essai"), Ok(()));
+        assert_eq!(files.remove("Essai"), Err(FilesError::NotFound));
+        assert_eq!(files.create_dir("a/../b"), Err(FilesError::BadName));
+        // Aucune poignée ne reste prise : bien plus d'appels que le service
+        // n'en tient ouvertes.
+        for _ in 0..64 {
+            names(&mut files, "");
+            let _ = files.read("Bienvenue.txt", 0, &mut [0u8; 4]);
+        }
+        assert_eq!(names(&mut files, "").len(), 3);
+    }
+
+    #[test]
+    fn a_read_only_volume_denies_and_a_dead_service_is_unavailable_then_found_again() {
+        let (mut files, _) = world(false);
+        assert_eq!(files.create_dir("Essai"), Err(FilesError::Denied));
+        assert_eq!(files.create_file("x"), Err(FilesError::Denied));
+        assert_eq!(files.remove("Bienvenue.txt"), Err(FilesError::Denied));
+        assert_eq!(names(&mut files, "").len(), 3);
+
+        let (mut files, down) = world(true);
+        down.set(true);
+        let mut none = |_: &str, _: Meta| true;
+        assert_eq!(files.list("", &mut none), Err(FilesError::Unavailable));
+        assert_eq!(files.stat("Bienvenue.txt"), Err(FilesError::Unavailable));
+        assert_eq!(files.create_dir("Essai"), Err(FilesError::Unavailable));
+        down.set(false);
+        assert_eq!(names(&mut files, "").len(), 3);
+    }
+}

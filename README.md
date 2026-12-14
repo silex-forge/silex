@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.20.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, et qui lit clavier et souris USB (Basalte 0.7.15, Galet 0.5.0, Jaspe 0.54.0, Quartz 0.15.0 ; USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; onze scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.21.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, qui lit clavier et souris USB, avec un explorateur de fichiers et un inventaire du matériel (Basalte 0.7.15, Galet 0.5.0, Jaspe 0.56.0, Quartz 0.15.0, Ardoise 0.10.1 ; fichiers sur un volume en mémoire qui ne survit pas à l'arrêt ; USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; quatorze scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -80,16 +80,17 @@ Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj +
 flèches la redimensionnent, Entrée l'agrandit, R la réduit, Q la ferme ;
 une touche tenue se répète. **Le bouton d'arrêt du panneau et Silex + Maj + Q
 éteignent la machine** (capacité `power` de Basalte 0.7.14, arrêt ACPI) ; si
-elle ne s'éteint pas, un bandeau le dit. Onze scénarios (`cargo xtask test`) le vérifient sur des captures
+elle ne s'éteint pas, un bandeau le dit. Quatorze scénarios (`cargo xtask test`) le vérifient sur des captures
 d'écran. **Résolution native** (Galet 0.5.0) : le chargeur prend avant son
 menu le mode natif de la dalle (EDID), sinon le plus grand mode offert,
 2880 × 1800 au plus ; Échap dans son menu est le **mode sûr**, qui garde le
 mode du micrologiciel. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
 bureau est dessiné deux fois plus grand, trois fois à partir de 2160, net au
-point. Joués sur cette version, sous KVM : 832 × 624, 1360 × 768, 1920 × 1080,
+point. Joués en 0.17.0, sous KVM (depuis, chaque version est jouée en 1360 × 768 et 2560 × 1600) : 832 × 624, 1360 × 768, 1920 × 1080,
 2560 × 1600 et 2880 × 1800 (ces deux derniers à l'échelle 2), et 800 × 600
-par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut 256 Mio de mémoire (le manifeste en réserve 164 pour le tas
-du bureau, qui grandit à la demande). **Un pilote = un processus** : le
+par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut 256 Mio de mémoire (le manifeste en réserve 189 : le tas du bureau,
+qui grandit à la demande, et 24 pour le service de fichiers et son volume ;
+`bureau` et `fichiers` joués avec 256 Mio). **Un pilote = un processus** : le
 pilote PS/2 tient seul les ports et les lignes de l'i8042 ; s'il meurt,
 `init` le relance et le bureau le retrouve seul (scénario `mort`). Le
 bureau s'affiche toujours, et **dit ce que les pilotes ont trouvé** (protocole
@@ -97,6 +98,25 @@ des entrées en version 2) : un clavier est là dès qu'un pilote en a un, de
 même pour la souris ; sans souris, le panneau écrit « Sans souris » et le
 pointeur n'est pas dessiné ; sans clavier ni souris, le panneau le dit et un
 bandeau ambre en bas de l'écran rappelle comment éteindre.
+
+**Fichiers** (Jaspe 0.56.0, Ardoise 0.10.1) : l'explorateur du bureau parle à
+`ardoised`, le service de fichiers d'Ardoise, un processus de plus, sans
+aucune capacité matérielle. Son volume est **en mémoire** (8 Mio, formaté à
+chaque démarrage du service) : **rien de ce qu'on y écrit ne survit à l'arrêt**,
+ni à une relance du service ; aucun disque n'est lu ni écrit. Au clavier :
+flèches et Entrée pour ouvrir un dossier ou lire un fichier texte, Retour
+arrière pour remonter, Ctrl + N et Ctrl + Maj + N pour créer un fichier ou un
+dossier, Ctrl + R pour renommer, Suppr deux fois pour supprimer. On ne peut
+pas encore écrire dans un fichier depuis le bureau (Notes n'enregistre pas).
+Si le service meurt, `init` le relance avec un volume neuf et l'explorateur
+le retrouve (scénario `fichiers-mort`).
+
+**Matériel** : l'inventaire de la machine. Processeur, périphériques PCI et
+tables ACPI viennent de `quartz-inventory` (Quartz, un processus de plus, aux
+mêmes capacités larges que le pilote xHCI) ; le mode de l'écran, l'échelle,
+et quel pilote a trouvé le clavier et la souris viennent du bureau lui-même.
+Mémoire, disques, périphériques USB et micrologiciel restent vides (« — ») :
+personne ne les sert encore.
 
 **Clavier et souris USB** (depuis Quartz 0.14.0, `quartz-xhcid`, un processus de
 plus, qui trouve seul ses contrôleurs xHCI) : ports du contrôleur seulement (pas de concentrateur), claviers et souris ordinaires, pas de tablette ni de pavé tactile. Le bureau attend
@@ -159,14 +179,15 @@ n'en alloue plus, et la machine passe — cause tenue pour la plus probable,
 non isolée) ; le noyau refusait de confier au bureau un écran rangé dans une
 plage que le micrologiciel déclare réservée (Basalte 0.7.12).
 
-**Ne marche pas encore** : dans le premier bureau, les deux applications
-(Notes, À propos) sont intégrées au bureau, l'arrêt part sans confirmation
+**Ne marche pas encore** : dans le premier bureau, les quatre applications
+(Notes, À propos, Fichiers, Matériel) sont intégrées au bureau, les fichiers
+ne survivent pas à l'arrêt et Notes n'enregistre rien, l'arrêt part sans confirmation
 et le bureau ne sait pas demander un redémarrage, l'heure
 n'est pas affichée, et l'USB se limite aux claviers et souris branchés sur
 les ports du contrôleur (pas de concentrateur, de pavé tactile ni de
 tablette), sans essai sur matériel réel ; aucun
 disque n'est lu sur Silex ; l'ordonnancement reste sur un seul cœur ; il
-n'y a ni service de fichiers, ni shell, ni bibliothèque standard, ni
+n'y a ni shell, ni bibliothèque standard, ni
 compilateur, ni réseau. Le chargeur n'est pas
 signé (Secure Boot doit être désactivé).
 
@@ -258,7 +279,12 @@ machine s'éteigne.
 Le scénario `mode-sur` fait Échap puis Entrée dans le menu du chargeur, sur
 une machine qui offre jusqu'à 2560 × 1600, et attend le bureau en 800 × 600.
 Le scénario `sans-ps2` démarre sans contrôleur et attend le bureau, « ni
-clavier ni souris » au journal et le bandeau ; `usb` et `usb-clavier`
+clavier ni souris » au journal et le bandeau ; `fichiers` ouvre l'explorateur au
+clavier, crée un dossier puis un fichier dedans, relit le dossier personnel
+auprès du service et lit le fichier d'accueil ; `materiel` ouvre
+l'inventaire et fait défiler sa liste ; `fichiers-mort` (image d'essai) tue
+le service de fichiers et attend le dossier personnel d'origine, bureau
+intact ; `usb` et `usb-clavier`
 rejouent la souris et le clavier seul sur une machine sans contrôleur PS/2,
 à clavier et souris USB ; `grand-ecran` démarre en 2880 × 1800
 et attend le bureau sur tout l'écran ; `mort` tue le pilote PS/2 (image

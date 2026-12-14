@@ -1,5 +1,6 @@
 # Premier bureau de Silex : `init` lance les pilotes PS/2 et USB de Quartz,
-# puis le bureau.
+# son service d'inventaire, le service de fichiers d'Ardoise, puis le
+# bureau.
 #
 # Un pilote = un processus isolé : le pilote PS/2 (`quartz-ps2d`) reçoit
 # seul les deux ports de l'i8042 et les lignes du clavier (1) et de la
@@ -20,7 +21,7 @@
 # le garder en accord avec `systeme/bureau/src/main.rs` et avec
 # `services/ps2/src/main.rs` de Quartz.
 [system]
-reserve = 164M
+reserve = 189M
 
 # Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
 # secondes : le bureau le dit alors par un bandeau. Sans contrôleur, le
@@ -45,12 +46,32 @@ quota = 2M
 priority = service
 restart = 5/30s
 
+# Inventaire du matériel par Quartz (processeur, mémoire, périphériques
+# PCI, tables ACPI), lu par l'application « Matériel ». Mêmes capacités
+# larges que le pilote xHCI, en lecture.
+[inventory]
+source = boot:quartz-inventory
+caps = [receive, acpi, device-root, log]
+quota = 1M
+priority = service
+restart = 5/30s
+
+# Service de fichiers d'Ardoise : un volume EN MÉMOIRE de 8 Mio, formaté à
+# chaque démarrage du service — rien ne survit à l'arrêt, ni à sa relance.
+# Aucune capacité matérielle : il ne fait que répondre.
+[fs]
+source = boot:ardoised
+caps = [receive, log]
+quota = 24M
+priority = service
+restart = 5/30s
+
 [bureau]
 source = boot:bureau
-after = [ps2, xhci]
+after = [ps2, xhci, inventory, fs]
 # `log` : ses lignes d'état au journal du noyau, noyau livré compris ;
 # `power` : le bouton d'arrêt du panneau éteint la machine.
-caps = [framebuffer, endpoint:ps2, endpoint:xhci, log, power]
+caps = [framebuffer, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:inventory, log, power]
 # Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
 # débité de ce quota ; plus le binaire (polices et icônes) et la marge.
 quota = 152M

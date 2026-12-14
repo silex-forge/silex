@@ -18,6 +18,7 @@ test = false
 bench = false
 
 [dependencies]
+ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
 basalte-abi = { path = "../../freres/basalte/lib/abi" }
 basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
 basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
