@@ -21,7 +21,7 @@
 # le garder en accord avec `systeme/bureau/src/main.rs` et avec
 # `services/ps2/src/main.rs` de Quartz.
 [system]
-reserve = 189M
+reserve = 190M
 
 # Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
 # secondes : le bureau le dit alors par un bandeau. Sans contrôleur, le
@@ -33,22 +33,32 @@ quota = 1M
 priority = service
 restart = 5/30s
 
+# Gestionnaire de périphériques de Quartz : il tient SEUL les racines du
+# matériel (tables ACPI, racine des périphériques, mémoire de transfert,
+# racine des interruptions) et ne confie à un pilote que les contrôleurs de
+# sa classe (`registry:<classes>`). Limites dites par Quartz : pas d'IOMMU,
+# masque par classe de base, BAR 0 entier.
+[devmgr]
+source = boot:quartz-devmgr
+caps = [receive, acpi, device-root, dma, irq-root, log]
+quota = 1M
+priority = service
+restart = 5/30s
+
 # Pilote xHCI de Quartz : claviers et souris USB (ports racine, protocole
-# de démarrage). Il trouve seul ses contrôleurs : tables ACPI, racine des
-# périphériques, mémoire pour ses transferts, racine des interruptions. Ce
-# sont des capacités larges — la racine des périphériques n'est pas bornée
-# aux contrôleurs USB — ; les réduire attend un gestionnaire de
-# périphériques (demande Q-9).
+# de démarrage). Plus aucune racine : il reçoit ses contrôleurs USB du
+# gestionnaire de périphériques (classe 0x0c, masque 0x1000).
 [xhci]
 source = boot:quartz-xhcid
-caps = [receive, acpi, device-root, dma, irq-root, log]
+after = [devmgr]
+caps = [receive, registry:0x1000, log]
 quota = 2M
 priority = service
 restart = 5/30s
 
 # Inventaire du matériel par Quartz (processeur, mémoire, périphériques
-# PCI, tables ACPI), lu par l'application « Matériel ». Mêmes capacités
-# larges que le pilote xHCI, en lecture.
+# PCI, tables ACPI), lu par l'application « Matériel ». Il lit encore
+# les tables ACPI et la racine des périphériques lui-même.
 [inventory]
 source = boot:quartz-inventory
 caps = [receive, acpi, device-root, log]

@@ -20,9 +20,26 @@ mod tests {
     #[test]
     fn the_driver_alone_holds_the_i8042_and_the_desktop_can_only_call_it() {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
-        let [ps2, usb, inventory, files, bureau] = manifest.services() else {
-            panic!("cinq services attendus");
+        let [ps2, devmgr, usb, inventory, files, bureau] = manifest.services() else {
+            panic!("six services attendus");
         };
+        // Le gestionnaire de périphériques tient seul les racines du
+        // matériel ; le pilote xHCI n'en tient plus aucune.
+        assert_eq!(
+            (devmgr.name(), devmgr.source()),
+            ("devmgr", "quartz-devmgr")
+        );
+        assert_eq!(
+            devmgr.caps(),
+            [
+                Cap::Receive,
+                Cap::Acpi,
+                Cap::DeviceRoot,
+                Cap::Dma,
+                Cap::IrqRoot,
+                Cap::Log
+            ]
+        );
         // Le service de fichiers ne tient aucun matériel.
         assert_eq!((files.name(), files.source()), ("fs", "ardoised"));
         assert_eq!(files.caps(), [Cap::Receive, Cap::Log]);
@@ -48,20 +65,11 @@ mod tests {
             ]
         );
         assert_eq!(ps2.band, Band::Service);
-        // Le pilote xHCI trouve seul ses contrôleurs : tables ACPI, racine
-        // des périphériques, mémoire de transfert, racine des interruptions.
         assert_eq!((usb.name(), usb.source()), ("xhci", "quartz-xhcid"));
-        assert_eq!(
+        assert!(matches!(
             usb.caps(),
-            [
-                Cap::Receive,
-                Cap::Acpi,
-                Cap::DeviceRoot,
-                Cap::Dma,
-                Cap::IrqRoot,
-                Cap::Log
-            ]
-        );
+            [Cap::Receive, Cap::Registry(_, 0x1000), Cap::Log]
+        ));
         assert_eq!(usb.band, Band::Service);
         assert_eq!((bureau.name(), bureau.source()), ("bureau", "bureau"));
         // L'écran, les deux pilotes, son journal, l'arrêt : ni port ni

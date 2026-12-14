@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.21.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, qui lit clavier et souris USB, avec un explorateur de fichiers et un inventaire du matériel (Basalte 0.7.15, Galet 0.5.0, Jaspe 0.56.0, Quartz 0.15.0, Ardoise 0.10.1 ; fichiers sur un volume en mémoire qui ne survit pas à l'arrêt ; USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; quatorze scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.22.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, qui lit clavier et souris USB, avec un explorateur de fichiers et un inventaire du matériel (Basalte 0.7.16, Galet 0.5.0, Jaspe 0.56.1, Quartz 0.16.0, Ardoise 0.10.2 ; fichiers sur un volume en mémoire qui ne survit pas à l'arrêt ; USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; quatorze scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -113,22 +113,25 @@ le retrouve (scénario `fichiers-mort`).
 
 **Matériel** : l'inventaire de la machine. Processeur, périphériques PCI et
 tables ACPI viennent de `quartz-inventory` (Quartz, un processus de plus, aux
-mêmes capacités larges que le pilote xHCI) ; le mode de l'écran, l'échelle,
+tables ACPI et à la racine des périphériques, en lecture) ; le mode de l'écran, l'échelle,
 et quel pilote a trouvé le clavier et la souris viennent du bureau lui-même.
 Mémoire, disques, périphériques USB et micrologiciel restent vides (« — ») :
 personne ne les sert encore.
 
 **Clavier et souris USB** (depuis Quartz 0.14.0, `quartz-xhcid`, un processus de
-plus, qui trouve seul ses contrôleurs xHCI) : ports du contrôleur seulement (pas de concentrateur), claviers et souris ordinaires, pas de tablette ni de pavé tactile. Le bureau attend
-au démarrage qu'un pilote ait trouvé quelque chose, huit secondes au plus
-(sous QEMU l'énumération USB prend une à deux secondes par périphérique) ;
-une machine à clavier PS/2 n'attend pas. Un périphérique branché après un
+plus, qui reçoit ses contrôleurs xHCI du gestionnaire de périphériques) : ports du contrôleur seulement (pas de concentrateur), claviers et souris ordinaires, pas de tablette ni de pavé tactile. Le bureau attend
+au démarrage qu'un pilote ait trouvé quelque chose ou que tous aient dit
+n'avoir rien (depuis Quartz 0.16.0 le pilote USB ne parle qu'après sa
+première passe, moins d'une seconde sous QEMU) ; huit secondes seulement si
+un pilote reste muet ; une machine à clavier PS/2 n'attend pas. Un périphérique branché après un
 démarrage sans rien est servi, mais le bandeau reste (il dit alors « de
 nouveau en service »). Vu sous QEMU seulement (contrôleur `qemu-xhci`) :
-**rien sur matériel réel**. Ce pilote reçoit des capacités larges (tables
-ACPI, racine des périphériques, mémoire de transfert, racine des
-interruptions) : il reste un processus isolé, mais n'est pas borné aux seuls
-contrôleurs USB.
+**rien sur matériel réel**. Depuis Quartz 0.16.0 le pilote xHCI ne tient plus aucune racine du
+matériel : `quartz-devmgr`, gestionnaire de périphériques, les tient seul
+(tables ACPI, racine des périphériques, mémoire de transfert, racine des
+interruptions) et ne lui confie que les contrôleurs USB. Limites dites par
+Quartz : pas d'IOMMU, masque par classe de base, `quartz-inventory` lit
+encore les tables et la racine des périphériques.
 
 **Écran** (décision du 2026-12-13) : le tampon d'écran hérité du
 micrologiciel est tenu par le compositeur lui-même, par la capacité

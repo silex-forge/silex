@@ -75,11 +75,10 @@ const INPUTS: [(&[u8], u64, u64); SOURCES] = [(b"ps2", 3, 1), (b"usb", 4, 2)];
 /// poignées qui suivent celles des pilotes d'entrées.
 const FILES_SERVICE: u64 = 5;
 const INVENTORY_SERVICE: u64 = 6;
-/// Délai laissé aux pilotes, au démarrage, pour trouver un clavier ou une
-/// souris avant que le bureau ne se dise sans rien : l'énumération USB
-/// prend une à deux secondes par périphérique (mesuré sous QEMU), et le
-/// protocole ne dit pas quand elle est finie. L'attente cesse dès qu'un
-/// pilote a quelque chose : une machine à clavier PS/2 n'attend pas.
+/// Délai de sûreté laissé aux pilotes, au démarrage, pour dire ce qu'ils
+/// ont trouvé : l'attente cesse dès qu'un pilote a quelque chose ou que
+/// tous ont parlé (le pilote USB ne parle qu'après sa première passe) ; ce
+/// délai ne s'écoule en entier que si un pilote reste muet.
 const SETTLE_NS: u64 = 8_000 * NS_PER_MS;
 /// Pas de cette attente.
 const SETTLE_STEP_NS: u64 = 100 * NS_PER_MS;
@@ -598,7 +597,10 @@ extern "C" fn basalte_main(word: u64) -> ! {
     // pour qu'un clavier ou une souris se présente.
     desk.pump();
     let start = clock_now(0).unwrap_or(0);
-    while desk.found.all() == Presence::NONE {
+    // Chaque pilote ne dit ce qu'il a trouvé qu'après sa première passe
+    // (Quartz 0.16.0) : dès que tous ont parlé, l'attente cesse ; le délai
+    // ne sert plus qu'à un pilote muet.
+    while desk.found.all() == Presence::NONE && desk.inputs.get().contains(&None) {
         let now = clock_now(0).unwrap_or(u64::MAX);
         if now.saturating_sub(start) >= SETTLE_NS {
             break;

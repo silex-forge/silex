@@ -210,7 +210,7 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          et « ¨ » composent leur lettre dans Notes.\n\n\
          ## Si un bandeau ambre reste en bas de l'écran\n\n\
          - « Ni clavier ni souris reconnus (PS/2, USB) » : aucun des deux pilotes\n\
-         \x20 n'a rien trouvé, huit secondes après le démarrage. Le bureau est affiché\n\
+         \x20 n'a rien trouvé. Le bureau est affiché\n\
          \x20 mais ne peut pas être piloté ; le panneau dit « Sans clavier » et « Sans\n\
          \x20 souris ». Brancher un clavier ou une souris USB directement sur la\n\
          \x20 machine (pas derrière un concentrateur) peut suffire.\n\

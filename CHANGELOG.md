@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0 — 2026-12-14 · « Les têtes des frères, et un pilote USB sans racine »
+
+- **Réépinglage sur les têtes commitées** : Basalte 0.7.16 (`aecc9a2` : la minuterie ne panique plus quand des battements sont perdus), Jaspe 0.56.1 (`0917e6c`), Ardoise 0.10.2 (`6152f24`), Quartz 0.16.0 (`67b31a1`) ; Galet 0.5.0 inchangé.
+- **Quartz 0.16.0** : `quartz-devmgr`, gestionnaire de périphériques, tient seul les racines du matériel (`caps = [receive, acpi, device-root, dma, irq-root, log]`) ; le pilote xHCI n'en tient plus aucune (`after = [devmgr]`, `caps = [receive, registry:0x1000, log]`) — demande Q-9 servie, avec les limites que Quartz dit (pas d'IOMMU, masque par classe de base, BAR 0 entier, `quartz-inventory` lit encore ACPI et la racine). Réserve du manifeste : 190 Mio.
+- **Attente au démarrage** (Q-7, Q-8 servies) : le pilote USB ne dit ce qu'il a trouvé qu'après sa première passe ; le bureau attend qu'un pilote ait quelque chose ou que tous aient parlé. Les huit secondes ne s'écoulent plus que si un pilote reste muet.
+- **Joué avant la clé** : porte verte, les quatorze scénarios en 1360 × 768 sous KVM. **Pas encore joué sur cette version** : le passage à deux modes et le passage sans KVM.
+- **Non vérifié** : rien sur matériel réel ; mort du gestionnaire de périphériques non jouée.
+
 ## 0.21.0 — 2026-12-14 · « Des fichiers et un inventaire »
 
 - **Jaspe 0.56.0 adopté** (`61ded77`) : deux applications de plus au lanceur, Fichiers et Matériel, pilotables au clavier. Chez Jaspe seule sa porte rapide est verte sur cette révision (pas de porte complète : son journal le dit).

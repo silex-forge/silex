@@ -184,6 +184,15 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
     })?;
+    let devmgr = build(&Job {
+        workspace: &services,
+        package: "quartz-devmgr",
+        artifact: "quartz-devmgr",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "quartz",
+    })?;
     let inventory = build(&Job {
         workspace: &services,
         package: "quartz-inventory",
@@ -216,6 +225,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
     let programs = [
         ("init", init),
         ("quartz-ps2d", ps2),
+        ("quartz-devmgr", devmgr),
         ("quartz-xhcid", usb),
         ("quartz-inventory", inventory),
         ("ardoised", files),
