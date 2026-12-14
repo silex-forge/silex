@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.22.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, qui lit clavier et souris USB, avec un explorateur de fichiers et un inventaire du matériel (Basalte 0.7.16, Galet 0.5.0, Jaspe 0.56.1, Quartz 0.16.0, Ardoise 0.10.2 ; fichiers sur un volume en mémoire qui ne survit pas à l'arrêt ; USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; quatorze scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.22.1 — premier bureau assemblé, vu sur une machine réelle (un portable : bureau, Fichiers, Matériel, souris USB et arrêt vus avec la clé 0.22.0, écran resté en 800 × 600 sans que la cause soit connue), pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, qui lit clavier et souris USB, avec un explorateur de fichiers et un inventaire du matériel (Basalte 0.7.16, Galet 0.5.0, Jaspe 0.56.1, Quartz 0.16.0, Ardoise 0.10.2 ; fichiers sur un volume en mémoire qui ne survit pas à l'arrêt ; clavier USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 ; avec la clé 0.22.0, Fichiers, Matériel, une souris USB et l'arrêt y fonctionnent (détail et limites : « Sur matériel réel ») ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; quatorze scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -125,8 +125,9 @@ n'avoir rien (depuis Quartz 0.16.0 le pilote USB ne parle qu'après sa
 première passe, moins d'une seconde sous QEMU) ; huit secondes seulement si
 un pilote reste muet ; une machine à clavier PS/2 n'attend pas. Un périphérique branché après un
 démarrage sans rien est servi, mais le bandeau reste (il dit alors « de
-nouveau en service »). Vu sous QEMU seulement (contrôleur `qemu-xhci`) :
-**rien sur matériel réel**. Depuis Quartz 0.16.0 le pilote xHCI ne tient plus aucune racine du
+nouveau en service »). Sur matériel réel (un portable, clé 0.22.0) : une souris USB donne un
+pointeur, et le pilote a reçu deux contrôleurs xHCI ; le reste (clavier
+USB seul, branchement à chaud, mort du pilote) n'est vu que sous QEMU. Depuis Quartz 0.16.0 le pilote xHCI ne tient plus aucune racine du
 matériel : `quartz-devmgr`, gestionnaire de périphériques, les tient seul
 (tables ACPI, racine des périphériques, mémoire de transfert, racine des
 interruptions) et ne lui confie que les contrôleurs USB. Limites dites par
@@ -162,18 +163,31 @@ la 0.20.0 (Quartz 0.15.0) les pilotes font de même : leurs lignes
 du diagnostic) — ce sont elles qu'il faut lire sur une machine où
 clavier ou souris ne répondent pas.
 
-**Sur matériel réel** (une seule machine, un portable, clé d'essai 0.14.3 à
-noyau de débogage, le 2026-12-13). **Vu** : le menu de Galet, la main
-passée au noyau, le noyau démarré en entier (x2APIC, seize processeurs,
-clavier PS/2), l'écran que le micrologiciel range en mémoire réservée
-confié au bureau, le bureau affiché en 800 × 600 (le mode que le
-micrologiciel donne), le lanceur ouvert par la touche Silex, Notes lancé,
-la frappe reçue. **Pas vu, ou pas essayé** : une souris ou un pavé tactile
-(la machine n'a pas de souris PS/2) ; les raccourcis du bureau sans souris
-(joués dans une machine virtuelle seulement) ; le mode
-natif de l'écran, l'échelle et le mode sûr ; l'arrêt ; un noyau livré ; la relance d'un pilote mort ;
-la tenue dans la durée ; une seconde machine. Tout le reste
-de ce fichier est prouvé sous QEMU, pas ailleurs.
+**Sur matériel réel** : une seule machine, un portable du commerce, démarré
+sur la clé d'essai, deux fois. Aucune autre machine n'a été essayée.
+
+*Clé 0.14.3 (noyau de débogage), le 2026-12-13.* Vu : le menu de Galet, la
+main passée au noyau, le noyau démarré en entier (x2APIC, seize processeurs,
+clavier PS/2), l'écran que le micrologiciel range en mémoire réservée confié
+au bureau, le bureau en 800 × 600, le lanceur, Notes, la frappe.
+
+*Clé 0.22.0 (noyau livré), le 2026-12-14, rapporté par l'utilisateur avec
+quatre photographies.* **Vu** : le bureau s'affiche ; Matériel s'ouvre et sa
+liste défile ; Fichiers crée un dossier et un fichier ; une souris USB donne
+un pointeur ; le bouton d'arrêt éteint la machine. Ce que Matériel y montre :
+seize processeurs logiques ; clavier trouvé par les pilotes PS/2 et USB,
+pointeur par le pilote USB ; deux contrôleurs xHCI confiés au pilote USB ;
+un contrôleur NVMe et une carte réseau, sans pilote ; mémoire, disques,
+périphériques USB et micrologiciel vides, comme sous QEMU. **Écran : 800 × 600,
+échelle 1 — le mode natif n'a pas été pris sur cette machine ; la cause n'est
+pas connue**, l'enquête est en cours chez Galet.
+
+**Pas essayé sur matériel réel** : le redémarrage ; le bureau au clavier seul,
+sans souris ; le mode sûr (Échap dans le menu) ; un périphérique USB branché
+après le démarrage ; un concentrateur USB ; le pavé tactile ; la relance d'un
+pilote ou du service de fichiers mort ; un écran à l'échelle 2 ; la tenue dans
+la durée ; une seconde machine. Ce qui n'est pas dans la liste « Vu »
+ci-dessus n'est prouvé que sous QEMU.
 
 Cette machine (seize cœurs, 32 Gio) a fait trouver deux défauts que QEMU ne
 montrait pas : le chargeur allouait de la mémoire de types propres à lui, et

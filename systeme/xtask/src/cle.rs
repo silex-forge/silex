@@ -149,14 +149,14 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
         "# Silex {version} — clé d'essai du bureau\n\n\
          Image d'essai. Elle porte le **noyau livré** : aucun appel de développement\n\
          n'y est ouvert (les clés jusqu'à la 0.15.0 portaient un noyau de débogage).\n\
-         Elle n'est pas faite pour autre chose qu'un essai. Sur matériel réel, une seule machine a été essayée\n\
-         (un portable, écran pris en 800 × 600, le mode de son micrologiciel, clavier\n\
-         PS/2, pas de souris PS/2) :\n\
-         avec la clé 0.14.3 le bureau s'y affiche, le lanceur s'ouvre, Notes se\n\
-         lance et reçoit la frappe. Les raccourcis du bureau sans souris, plus bas,\n\
-         n'ont été joués que dans une machine virtuelle, comme la résolution native\n\
-         et le mode sûr de cette clé. Aucune autre machine n'a\n\
-         été essayée.\n\n\
+         Elle n'est pas faite pour autre chose qu'un essai. Sur matériel réel, une seule machine a été essayée,\n\
+         un portable du commerce. Avec la clé 0.22.0 : le bureau s'affiche, Matériel\n\
+         s'ouvre et défile, Fichiers crée un dossier et un fichier, une souris USB\n\
+         donne un pointeur, le bouton d'arrêt éteint la machine. L'écran y est resté\n\
+         en 800 × 600 : la résolution native n'a pas été prise, cause inconnue.\n\
+         Pas essayés sur matériel réel : le redémarrage, le bureau au clavier seul,\n\
+         le mode sûr, un périphérique USB branché après le démarrage. Aucune autre\n\
+         machine n'a été essayée.\n\n\
          ## Préparer la clé\n\n\
          Copier le contenu de ce dossier à la racine d'une partition FAT32 (table GPT\n\
          ou MBR) : les dossiers `EFI` et `silex` doivent être à la racine. Démarrer la\n\
@@ -220,8 +220,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          \x20 3840 × 2160.\n\n\
          Dans tous les cas, noter le texte exact du bandeau.\n\n\
          Sans souris (le pavé tactile de beaucoup de portables n'est pas encore pris\n\
-         en charge ; une souris USB branchée directement sur la machine devrait\n\
-         l'être, ce qui n'a été vu que dans une machine virtuelle), le panneau dit « Sans souris » au-dessus du bouton d'arrêt\n\
+         en charge ; une souris USB branchée directement sur la machine l'est, vu\n\
+         sur un portable), le panneau dit « Sans souris » au-dessus du bouton d'arrêt\n\
          et le pointeur n'est pas dessiné. Le bureau se pilote au clavier : voir\n\
          « Sans souris » plus haut. Noter ce que dit le panneau.\n\n\
          Si un clavier ou une souris USB ne répond pas, les lignes `xhci:` disent ce\n\

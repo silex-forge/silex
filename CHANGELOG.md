@@ -1,11 +1,23 @@
 # Changelog
 
+## 0.22.1 — 2026-12-14 · « La clé 0.22.0 sur une vraie machine »
+
+Version documentaire : aucun code de l'image ne change (seul le texte du `LISEZMOI.md` de la clé).
+
+- **Essai sur matériel réel de la clé 0.22.0** (une seule machine, un portable du commerce, la même que le 13 décembre ; rapporté par l'utilisateur avec quatre photographies). **Vu** : le bureau s'affiche ; Matériel s'ouvre et défile ; Fichiers crée un dossier et un fichier ; une souris USB donne un pointeur ; le bouton d'arrêt éteint la machine.
+- **Ce que Matériel y montre** : seize processeurs logiques ; clavier par les pilotes PS/2 et USB, pointeur par le pilote USB ; deux contrôleurs xHCI confiés au pilote USB ; un contrôleur NVMe et une carte réseau sans pilote ; mémoire, disques, périphériques USB et micrologiciel vides.
+- **Écran : 800 × 600, échelle 1.** Le mode natif n'a pas été pris sur cette machine. La cause n'est pas connue ; l'enquête est chez Galet.
+- **Pas essayé sur matériel réel** : redémarrage, bureau au clavier seul, mode sûr, branchement à chaud, concentrateur, relance d'un service mort, seconde machine.
+- **README, manuel (utilisateur, administrateur, développeur), `LISEZMOI.md` de la clé** : disent ce qui est vu et ce qui ne l'est pas ; les phrases « vu dans une machine virtuelle seulement » sont retirées pour la souris USB, le bouton d'arrêt, Fichiers et Matériel, gardées pour le reste.
+- **CHANGELOG 0.22.0 redressé** : le passage en 2560 × 1600 et le passage sans KVM ont été joués sur `2037309` et sont verts.
+- **Joué pour cette version** : porte rapide (aucun scénario rejoué : l'image ne change pas hors du texte de la notice).
+
 ## 0.22.0 — 2026-12-14 · « Les têtes des frères, et un pilote USB sans racine »
 
 - **Réépinglage sur les têtes commitées** : Basalte 0.7.16 (`aecc9a2` : la minuterie ne panique plus quand des battements sont perdus), Jaspe 0.56.1 (`0917e6c`), Ardoise 0.10.2 (`6152f24`), Quartz 0.16.0 (`67b31a1`) ; Galet 0.5.0 inchangé.
 - **Quartz 0.16.0** : `quartz-devmgr`, gestionnaire de périphériques, tient seul les racines du matériel (`caps = [receive, acpi, device-root, dma, irq-root, log]`) ; le pilote xHCI n'en tient plus aucune (`after = [devmgr]`, `caps = [receive, registry:0x1000, log]`) — demande Q-9 servie, avec les limites que Quartz dit (pas d'IOMMU, masque par classe de base, BAR 0 entier, `quartz-inventory` lit encore ACPI et la racine). Réserve du manifeste : 190 Mio.
 - **Attente au démarrage** (Q-7, Q-8 servies) : le pilote USB ne dit ce qu'il a trouvé qu'après sa première passe ; le bureau attend qu'un pilote ait quelque chose ou que tous aient parlé. Les huit secondes ne s'écoulent plus que si un pilote reste muet.
-- **Joué avant la clé** : porte verte, les quatorze scénarios en 1360 × 768 sous KVM. **Pas encore joué sur cette version** : le passage à deux modes et le passage sans KVM.
+- **Joué** : porte verte, les quatorze scénarios en 1360 × 768 sous KVM avant la clé ; puis, sur le même commit, 14 machines en 2560 × 1600 sous KVM et les quatorze scénarios sans KVM, verts (ligne redressée en 0.22.1 : au moment du commit ces deux passages n'avaient pas tourné).
 - **Non vérifié** : rien sur matériel réel ; mort du gestionnaire de périphériques non jouée.
 
 ## 0.21.0 — 2026-12-14 · « Des fichiers et un inventaire »
