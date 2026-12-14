@@ -47,6 +47,8 @@ pub const NO_INPUT: &str =
 /// Dit que la machine ne s'est pas éteinte à la demande.
 pub const NO_POWER_OFF: &str =
     "Cette machine ne s'éteint pas à la demande : maintenir le bouton d'alimentation.";
+/// Ce que l'explorateur dit du volume que sert `ardoised` dans cette image.
+pub const MEMORY_VOLUME: &str = "Volume en mémoire : rien ne survit à l'arrêt.";
 /// Dit quand un clavier ou une souris revient après un bandeau [`NO_INPUT`].
 pub const BACK: &str = "Clavier ou souris de nouveau en service.";
 

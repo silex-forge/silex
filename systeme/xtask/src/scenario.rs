@@ -34,7 +34,7 @@ struct Scenario {
 }
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 16] = [
+const SCENARIOS: [Scenario; 17] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -115,6 +115,15 @@ const SCENARIOS: [Scenario; 16] = [
         safe: false,
         usb: false,
         play: files,
+    },
+    Scenario {
+        name: "notes",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        play: notes,
     },
     Scenario {
         name: "materiel",
@@ -671,6 +680,74 @@ fn keyboard(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let n = changed(&about, &typed);
     check(n > 10_000 && n < total / 2, || {
         format!("la seconde application a changé {n} points : pas une fenêtre de plus")
+    })?;
+    let log = machine.log();
+    check(!log.contains("FAILED") && !log.contains("panic"), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
+/// Notes enregistre dans un fichier : une ligne écrite, Ctrl + S, un nom ;
+/// la fenêtre fermée, le fichier est rouvert depuis l'explorateur et la
+/// ligne relue est, point pour point, celle qui avait été écrite. Les
+/// fenêtres sont agrandies : leur contenu est au même endroit d'une
+/// ouverture à l'autre.
+fn notes(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    check(machine.log().contains("fs: serving home"), || {
+        "« fs: serving home » absent du journal".to_string()
+    })?;
+    let empty = after_keys(machine, dir, &["meta_l", "ret", "meta_l-ret"], "2-notes")?;
+    let written = after_keys(
+        machine,
+        dir,
+        &["b", "o", "n", "j", "o", "u", "r", "ret"],
+        "3-ligne-ecrite",
+    )?;
+    // Le nom du document (« Sans titre (modifié) ») et la ligne ajoutée.
+    let area = written
+        .changed_box(&empty)
+        .ok_or_else(|| refuse("écrire une ligne n'a rien changé".into()))?;
+    let inside = |a: &Picture, b: &Picture| a.changed_in(b, area).unwrap_or(u64::MAX);
+    // Ctrl + S, « essai.txt » (clavier lu en AZERTY : la touche Q donne
+    // « a », Maj + virgule le point), Entrée.
+    let name = [
+        "ctrl-s",
+        "e",
+        "s",
+        "s",
+        "q",
+        "i",
+        "shift-comma",
+        "t",
+        "x",
+        "t",
+        "ret",
+    ];
+    let saved = after_keys(machine, dir, &name, "4-enregistre")?;
+    let n = inside(&saved, &written);
+    check(n > 20, || {
+        format!("enregistrer n'a changé que {n} points du nom du document")
+    })?;
+    // Notes fermée ; l'explorateur, dernière entrée : le fichier (les
+    // dossiers d'abord, « Bienvenue.txt » avant « essai.txt »).
+    machine.key("meta_l-a")?;
+    let mut list = OPEN_FILES.to_vec();
+    list.push("end");
+    let listed = after_keys(machine, dir, &list, "5-explorateur")?;
+    let n = listed.changed(&base).unwrap_or(u64::MAX);
+    check(n > 10_000, || {
+        format!("le lanceur a changé {n} points : pas la fenêtre de l'explorateur")
+    })?;
+    let reopened = after_keys(machine, dir, &["ret", "meta_l-ret"], "6-rouvert")?;
+    let n = inside(&reopened, &saved);
+    check(n == 0, || {
+        format!("le document rouvert diffère de {n} points de celui qui a été enregistré")
+    })?;
+    let n = inside(&reopened, &empty);
+    check(n > 100, || {
+        format!("le document rouvert ne diffère que de {n} points d'un document vide")
     })?;
     let log = machine.log();
     check(!log.contains("FAILED") && !log.contains("panic"), || {

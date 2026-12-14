@@ -6,6 +6,9 @@
 //! l'UTF-8 valide est sauté (jamais essayé : le volume d'Ardoise refuse
 //! d'en porter un) ; un lien symbolique est montré comme un
 //! fichier et n'est pas lu ; un objet d'un autre genre est sauté.
+//! Écrire remplace le contenu entier d'un fichier ; rien n'est demandé au
+//! volume pour qu'il le garde (`sync`) : celui de l'assemblage est en
+//! mémoire.
 
 use ardoise_proto::{Client, Error, Kind, Link, Metadata, NAME_MAX, OpenFlags, Status};
 use jaspe_bureau::{FileKind, Files, FilesError, Meta};
@@ -124,6 +127,24 @@ impl<L: Link> Files for ArdoiseFiles<L> {
             .map_err(refusal);
         let _ = self.client.close(opened.handle);
         read
+    }
+
+    /// Le fichier est ouvert en écriture, créé s'il manque et vidé, puis
+    /// reçoit `data` par messages. Après un refus en cours de route, le
+    /// fichier est vidé de ce qui en était écrit (le trait promet un
+    /// fichier absent, vide ou inchangé, et un volume plein le resterait) ;
+    /// la poignée est rendue quoi qu'il arrive.
+    fn write(&mut self, path: &str, data: &[u8]) -> Result<(), FilesError> {
+        let flags = OpenFlags::CREATE
+            .union(OpenFlags::TRUNCATE)
+            .union(OpenFlags::WRITE);
+        let opened = self.client.open(path.as_bytes(), flags).map_err(refusal)?;
+        let written = self.client.write(opened.handle, 0, data).map_err(refusal);
+        if written.is_err() {
+            let _ = self.client.truncate(opened.handle, 0);
+        }
+        let closed = self.client.close(opened.handle).map_err(refusal);
+        written.and(closed)
     }
 
     fn create_file(&mut self, path: &str) -> Result<(), FilesError> {
@@ -333,6 +354,64 @@ mod tests {
             let _ = files.read("Bienvenue.txt", 0, &mut [0u8; 4]);
         }
         assert_eq!(names(&mut files, "").len(), 3);
+    }
+
+    fn content(files: &mut impl Files, path: &str) -> Vec<u8> {
+        let mut out = std::vec![0u8; 4096];
+        let read = files.read(path, 0, &mut out).unwrap();
+        out.truncate(read);
+        out
+    }
+
+    #[test]
+    fn a_whole_content_is_written_created_replaced_and_shortened() {
+        let (mut files, _) = world(true);
+        // Fichier absent : créé.
+        assert_eq!(files.write("note.txt", b"premier jet"), Ok(()));
+        assert_eq!(content(&mut files, "note.txt"), b"premier jet");
+        // Contenu de plus d'un message, dans un sous-dossier.
+        let long: Vec<u8> = (0..1000u32).map(|i| b'a' + (i % 26) as u8).collect();
+        assert_eq!(files.write("Documents/long.txt", &long), Ok(()));
+        assert_eq!(content(&mut files, "Documents/long.txt"), long);
+        // Un contenu plus court remplace tout : rien ne reste de l'ancien.
+        assert_eq!(files.write("Documents/long.txt", b"court"), Ok(()));
+        assert_eq!(content(&mut files, "Documents/long.txt"), b"court");
+        assert_eq!(files.stat("Documents/long.txt").map(|m| m.size), Ok(5));
+        // Un fichier existant est remplacé, un contenu vide le vide.
+        assert_eq!(files.write("Bienvenue.txt", b""), Ok(()));
+        assert_eq!(files.stat("Bienvenue.txt").map(|m| m.size), Ok(0));
+        // Aucune poignée ne reste prise.
+        for _ in 0..64 {
+            assert_eq!(files.write("note.txt", b"encore"), Ok(()));
+        }
+        assert_eq!(content(&mut files, "note.txt"), b"encore");
+    }
+
+    #[test]
+    fn a_write_is_refused_by_name_for_what_cannot_take_it() {
+        let (mut files, down) = world(true);
+        assert_eq!(files.write("Documents", b"x"), Err(FilesError::IsDir));
+        assert_eq!(
+            files.write("absent/note.txt", b"x"),
+            Err(FilesError::NotFound)
+        );
+        assert_eq!(files.write("a/../b", b"x"), Err(FilesError::BadName));
+        // Plus que le volume ne porte : plein, et la suite marche encore.
+        let huge = std::vec![b'z'; 8 << 20];
+        assert_eq!(files.write("gros.bin", &huge), Err(FilesError::Full));
+        // Rien ne reste de l'écriture refusée : le volume n'est pas plein.
+        assert_eq!(files.stat("gros.bin").map(|m| m.size), Ok(0));
+        assert_eq!(files.write("petit.txt", b"ok"), Ok(()));
+        assert_eq!(content(&mut files, "petit.txt"), b"ok");
+        down.set(true);
+        assert_eq!(files.write("petit.txt", b"x"), Err(FilesError::Unavailable));
+        down.set(false);
+        assert_eq!(content(&mut files, "petit.txt"), b"ok");
+
+        let (mut files, _) = world(false);
+        assert_eq!(files.write("Bienvenue.txt", b"x"), Err(FilesError::Denied));
+        assert_eq!(files.write("neuf.txt", b"x"), Err(FilesError::Denied));
+        assert_eq!(content(&mut files, "Bienvenue.txt"), b"bonjour");
     }
 
     #[test]

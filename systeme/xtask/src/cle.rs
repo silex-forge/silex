@@ -158,7 +158,7 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          le mode sûr, un périphérique USB branché après le démarrage. Aucune autre\n\
          machine n'a été essayée. Rien de ce que cette clé apporte (le rapport\n\
          d'écran, le choix du mode dans le menu) n'a encore tourné sur matériel\n\
-         réel.\n\n\
+         réel, pas plus que l'enregistrement d'un fichier depuis Notes.\n\n\
          ## Cette clé : pourquoi l'écran reste-t-il en 800 × 600 ?\n\n\
          Cette clé sert à le trouver. Deux démarrages, quelques photos.\n\n\
          **Premier démarrage : le rapport d'écran.**\n\n\
@@ -227,7 +227,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          À essayer : la touche Silex (Super, ou « Windows ») ouvre le lanceur, les\n\
          flèches choisissent, Entrée lance (Notes, À propos, Fichiers, Matériel), Échap\n\
          referme ; on peut\n\
-         écrire dans Notes ; Alt-Tab change de fenêtre ; la souris déplace une\n\
+         écrire dans Notes et y enregistrer (Ctrl + S, un nom comme `essai.txt`,\n\
+         Entrée ; le fichier paraît dans Fichiers, où Entrée le rouvre) ; Alt-Tab change de fenêtre ; la souris déplace une\n\
          fenêtre par sa barre de titre et la ferme par sa croix.\n\n\
          **Fichiers** : flèches et Entrée pour ouvrir un dossier ou lire un fichier,\n\
          Retour arrière pour remonter, Ctrl + Maj + N puis un nom et Entrée pour créer\n\
@@ -237,8 +238,9 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          **Matériel** : ce que Silex a reconnu de la machine (processeur, écran,\n\
          clavier et pointeur avec leur pilote, périphériques PCI, tables ACPI).\n\
          Sur une machine réelle, **photographier cette fenêtre** (Fin fait défiler\n\
-         la liste) : c'est le relevé le plus utile. Mémoire, disques, USB et\n\
-         micrologiciel n'y sont pas encore renseignés.\n\n\
+         la liste) : c'est le relevé le plus utile. Les périphériques PCI y sont\n\
+         nommés quand ils sont connus ; mémoire, disques, USB et micrologiciel\n\
+         disent « Non disponible ».\n\n\
          ## Sans souris : tout au clavier\n\n\
          La touche Silex **tenue**, sur la fenêtre qui a le clavier :\n\n\
          - flèches : la déplacer, de 32 points par appui ;\n\

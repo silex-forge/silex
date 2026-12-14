@@ -30,6 +30,7 @@ extern crate alloc;
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::rc::Rc;
+use alloc::string::String;
 use core::cell::{Cell, RefCell};
 use core::sync::atomic::{AtomicU64, Ordering};
 
@@ -653,6 +654,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             facts,
             inputs,
         ))),
+        files_note: Some(String::from(notice::MEMORY_VOLUME)),
     };
     match jaspe_bureau::run_with(&mut desk, setup, services) {
         Ok(()) => fail(b"desktop stopped", FAILED_STOPPED),

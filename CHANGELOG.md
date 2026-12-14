@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.24.0 — 2026-12-15 · « Notes enregistre »
+
+- **Jaspe 0.59.0 (`554eabb`) et Basalte 0.7.17 (`c32e1fd`) adoptés** ; Galet, Quartz et Ardoise inchangés. Jaspe 0.57.0 à 0.59.0 : le bureau suit un écran qui change de taille, l'explorateur dit ce qu'est son volume et relit après la mort du service, Notes ouvre et enregistre un fichier, Matériel nomme les fonctions PCI. Basalte 0.7.17 ne change pas le noyau (une sonde d'essai et un essai sous Miri).
+- **Écrire dans un fichier** : `silex_pilotes::files` sert la nouvelle écriture du trait `Files` de Jaspe sur le protocole d'Ardoise — ouverture avec création et troncature, écriture par messages de 256 octets, fermeture. Le trait promet qu'après un refus le fichier est absent, vide ou inchangé : une écriture refusée en route (volume plein) est suivie d'une troncature à zéro, sans quoi le morceau écrit garderait le volume plein. Aucun `sync` n'est demandé : le volume est en mémoire. Essais de l'hôte contre le vrai serveur d'Ardoise : création, remplacement par plus court, plus d'un message, dossier refusé, parent absent, volume plein puis de nouveau utilisable, volume en lecture seule, service mort, aucune poignée gardée.
+- **Notes** : Ctrl + S (nom demandé la première fois), Ctrl + Maj + S, Ctrl + O ; Entrée sur un `.txt` dans l'explorateur l'ouvre dans Notes. Ce n'est pas un éditeur : des lignes ajoutées à la fin ou retirées, jamais modifiées.
+- **L'explorateur dit son volume** : « Volume en mémoire : rien ne survit à l'arrêt. » en bas de sa fenêtre (`Services::files_note`, demande J-10 servie).
+- **Matériel** : fonctions PCI nommées (« Contrôleur SATA, Intel (8086:2922, classe 01.06.01) »), sections sans source « Non disponible ».
+- **Scénario `notes`** : une ligne écrite dans Notes agrandie, enregistrée sous `essai.txt`, fenêtre fermée, fichier rouvert depuis l'explorateur : le nom et la ligne sont ceux de l'enregistrement, au point près, et diffèrent d'un document vide. Dix-sept scénarios. `fichiers` passe inchangé (le fichier d'accueil s'ouvre désormais dans Notes).
+- **`LISEZMOI.md` de la clé** : comment enregistrer depuis Notes ; la section de l'écran de la 0.23.0 reste en tête.
+- **0.23.0 redressée** : le passage en 2560 × 1600 et le passage sans KVM ont été joués sur `e3d6eac` et sont verts.
+- **Joué** : porte rapide verte ; les dix-sept scénarios en 1360 × 768 et en 2560 × 1600 sous KVM, et sans KVM, verts. Porte complète de Jaspe verte sur `554eabb` (son journal de porte) ; « PRÊT À PUBLIER » de Basalte sur `c32e1fd`.
+- **Non prouvé** : rien de cette version n'a tourné sur matériel réel. Rien n'est écrit sur un disque : le volume reste en mémoire, ce qu'on enregistre est perdu à l'arrêt et à la relance du service. Renommer et supprimer ne sont toujours pas joués sous QEMU ; un volume plein n'est éprouvé que sur l'hôte.
+
 ## 0.23.0 — 2026-12-14 · « Une clé pour l'écran »
 
 - **Galet 0.6.0 (`d4b7bcc`) adopté, seul** ; Basalte, Jaspe, Quartz et Ardoise restent aux révisions de la 0.22.0. Le chargeur lit toutes les sorties graphiques que le micrologiciel publie (la 0.5.0 n'ouvrait que la première), écrit à chaque démarrage ce qu'il y voit et ce qu'il en fait (`boot: gop: …`, `boot: mode: asked …, SetMode ok|refused (status …), now …`, `boot: menu: graphical|text (…)`), et un menu graphique manqué faute de mémoire n'emporte plus le mode choisi.
@@ -8,7 +21,7 @@
 - **Choix manuel du mode** : flèches gauche et droite dans le menu graphique ; un bandeau dit le mode posé (`Écran 2/14 : 640 × 480 — gauche, droite : autre mode ; Entrée : démarrer`) ; Entrée démarre Silex dedans. Échap reste le mode sûr.
 - **Scénarios** : `diagnostic` (dernière entrée du menu ; le chargeur attend la touche sans lire le noyau, décrit les deux sorties d'OVMF ; la touche donnée, le bureau démarre et la machine ne redémarre pas dans les treize secondes qui suivent) et `mode-choisi` (flèche droite puis Entrée : menu et bureau en 640 × 480, mode annoncé par `mode chosen by hand in the menu`) ; `bureau` exige les lignes `boot: gop`, `boot: mode` et `boot: menu: graphical`. Seize scénarios. La phrase « at once after a panic » de l'annonce du diagnostic n'est plus prise pour une panique.
 - **`LISEZMOI.md` de la clé** : en tête, les deux démarrages à faire et ce qu'il faut photographier (le rapport d'écran ; le menu avec son bandeau au plus grand mode ; le bureau obtenu), et la sortie d'un écran noir (flèche gauche, sinon Échap puis Entrée).
-- **Joué** : porte rapide verte ; les seize scénarios en 1360 × 768 sous KVM. **Pas encore joué sur cette version** : le passage en 2560 × 1600 et le passage sans KVM.
+- **Joué** : porte rapide verte ; les seize scénarios en 1360 × 768 sous KVM. Le passage en 2560 × 1600 et le passage sans KVM, pas encore joués au moment du commit, l'ont été ensuite sur `e3d6eac` : verts.
 - **Non prouvé** : rien de cette version n'a tourné sur matériel réel. OVMF ne donne pas d'EDID et ses deux sorties offrent les mêmes modes : le choix entre plusieurs sorties, la lecture de la dalle et un refus de `SetMode` ne sont pas éprouvés par l'assemblage (Galet les éprouve sur son banc). Le bandeau du choix manuel n'est écrit que dans le tampon d'image.
 
 ## 0.22.1 — 2026-12-14 · « La clé 0.22.0 sur une vraie machine »
