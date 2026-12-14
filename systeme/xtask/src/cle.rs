@@ -150,10 +150,12 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          Image d'essai. Elle porte le **noyau livré** : aucun appel de développement\n\
          n'y est ouvert (les clés jusqu'à la 0.15.0 portaient un noyau de débogage).\n\
          Elle n'est pas faite pour autre chose qu'un essai. Sur matériel réel, une seule machine a été essayée\n\
-         (un portable, écran pris en 800 × 600, clavier PS/2, pas de souris PS/2) :\n\
+         (un portable, écran pris en 800 × 600, le mode de son micrologiciel, clavier\n\
+         PS/2, pas de souris PS/2) :\n\
          avec la clé 0.14.3 le bureau s'y affiche, le lanceur s'ouvre, Notes se\n\
          lance et reçoit la frappe. Les raccourcis du bureau sans souris, plus bas,\n\
-         n'ont été joués que dans une machine virtuelle. Aucune autre machine n'a\n\
+         n'ont été joués que dans une machine virtuelle, comme la résolution native\n\
+         et le mode sûr de cette clé. Aucune autre machine n'a\n\
          été essayée.\n\n\
          ## Préparer la clé\n\n\
          Copier le contenu de ce dossier à la racine d'une partition FAT32 (table GPT\n\
@@ -163,7 +165,16 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          `silex/dmesg.log` peut être écrit sur la clé.\n\n\
          ## Ce qu'on doit voir\n\n\
          1. Le menu « Silex — démarrage » (Galet) : Entrée, ou attendre la fin du\n\
-         \x20  compte à rebours.\n\
+         \x20  compte à rebours. Depuis cette clé, le chargeur prend avant son menu\n\
+         \x20  la résolution native de l'écran (lue dans son EDID ; sinon le plus\n\
+         \x20  grand mode offert, 2880 × 1800 au plus) : l'écran peut clignoter, et\n\
+         \x20  le menu comme le bureau sont alors dessinés agrandis deux ou trois\n\
+         \x20  fois sur un écran dense. La ligne `boot: screen: …` dit le mode pris\n\
+         \x20  et pourquoi : la noter.\n\
+         \x20  **Mode sûr : si l'écran devient noir ou illisible à ce moment,\n\
+         \x20  appuyer sur Échap, puis Entrée** (faisable à l'aveugle) : le\n\
+         \x20  chargeur remet le mode du micrologiciel, affiche son menu texte, et\n\
+         \x20  Silex démarre dans ce mode — celui des clés précédentes.\n\
          2. Un fond sombre avec un bandeau ambre en bas : « Silex démarre : recherche\n\
          \x20  du clavier et de la souris… » (quelques secondes au plus).\n\
          3. Le bureau : panneau à gauche (logo rouge en haut, bouton d'arrêt en bas),\n\
@@ -358,6 +369,7 @@ mod tests {
             "Dernière case jaune",
             "boot: path",
             "Ce qu'on doit voir",
+            "Mode sûr",
             "bouton\nd'alimentation",
             "silex/dmesg.log",
             "`silex/boot.img` : 20 octets",

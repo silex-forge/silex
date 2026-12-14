@@ -28,19 +28,15 @@ use qemu::Rig;
 
 const USAGE: &str = "usage : cargo xtask <build | run | capture [fichier.png] | test [scénario…] | cle --out <dossier>>
 options de run, capture et test :
-  --mode <L>x<H>   mode d'écran (répétable pour test ; « tous » : les modes éprouvés)
+  --mode <L>x<H>   mode d'écran, le plus grand de sa mémoire vidéo (répétable pour test ; « tous » : 832x624, 1360x768, 1920x1080, 2560x1600)
   --tcg            sans KVM
   --memoire <Mio>  mémoire de la machine (512 par défaut)
   --sans-ps2       machine sans contrôleur i8042";
 
-/// Modes d'écran éprouvés par `--mode tous`.
-const MODES: [(u32, u32); 5] = [
-    (800, 600),
-    (1024, 768),
-    (1280, 800),
-    (1920, 1080),
-    (2560, 1600),
-];
+/// Modes d'écran éprouvés par `--mode tous` : chacun est le plus grand
+/// mode que le micrologiciel offre pour une taille de mémoire vidéo (2, 4,
+/// 8 et 16 Mio), donc celui que le chargeur prend.
+const MODES: [(u32, u32); 4] = [(832, 624), (1360, 768), (1920, 1080), (2560, 1600)];
 
 /// Ce que la ligne de commande demande après le nom de la commande.
 #[derive(Debug, PartialEq, Eq)]
@@ -231,7 +227,7 @@ mod tests {
         assert_eq!(parsed(&["--mode", "tous"]).unwrap().rigs.len(), MODES.len());
         assert_eq!(
             parsed(&["--sans-ps2"]).unwrap().rigs[0].label(),
-            "1280x800-sans-ps2"
+            "1360x768-sans-ps2"
         );
     }
 

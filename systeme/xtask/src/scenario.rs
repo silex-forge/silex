@@ -26,16 +26,19 @@ struct Scenario {
     mode: Option<(u32, u32)>,
     /// Image d'essai dont le pilote PS/2 meurt à la première touche F12.
     death: bool,
+    /// Machine du mode sûr (voir [`Rig::safe`]).
+    safe: bool,
     play: fn(&mut Machine, &Path, &Rig) -> io::Result<()>,
 }
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 8] = [
+const SCENARIOS: [Scenario; 9] = [
     Scenario {
         name: "bureau",
         i8042: true,
         mode: None,
         death: false,
+        safe: false,
         play: desktop,
     },
     Scenario {
@@ -43,6 +46,7 @@ const SCENARIOS: [Scenario; 8] = [
         i8042: true,
         mode: None,
         death: false,
+        safe: false,
         play: keyboard,
     },
     Scenario {
@@ -50,6 +54,7 @@ const SCENARIOS: [Scenario; 8] = [
         i8042: true,
         mode: None,
         death: false,
+        safe: false,
         play: keyboard_only,
     },
     Scenario {
@@ -57,6 +62,7 @@ const SCENARIOS: [Scenario; 8] = [
         i8042: true,
         mode: None,
         death: false,
+        safe: false,
         play: mouse,
     },
     Scenario {
@@ -64,6 +70,7 @@ const SCENARIOS: [Scenario; 8] = [
         i8042: true,
         mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
         death: false,
+        safe: false,
         play: power_off,
     },
     Scenario {
@@ -71,6 +78,7 @@ const SCENARIOS: [Scenario; 8] = [
         i8042: false,
         mode: None,
         death: false,
+        safe: false,
         play: no_controller,
     },
     Scenario {
@@ -78,16 +86,59 @@ const SCENARIOS: [Scenario; 8] = [
         i8042: true,
         mode: Some(LARGE_SCREEN),
         death: false,
+        safe: false,
         play: large_screen,
+    },
+    Scenario {
+        name: "mode-sur",
+        i8042: true,
+        mode: Some(FIRMWARE_MODE),
+        death: false,
+        safe: true,
+        play: safe_mode,
     },
     Scenario {
         name: "mort",
         i8042: true,
         mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
         death: true,
+        safe: false,
         play: driver_death,
     },
 ];
+
+/// Mode que le micrologiciel prend sur la machine du mode sûr : celui du
+/// seul portable essayé.
+const FIRMWARE_MODE: (u32, u32) = (800, 600);
+
+/// Échelle entière que le bureau de Jaspe déduit de la hauteur de l'écran
+/// (`jaspe_bureau::scale_for` : un cran par 720 lignes, de 1 à 3).
+fn scale(rig: &Rig) -> u32 {
+    (rig.height / 720).clamp(1, 3)
+}
+
+/// Mode sûr : Échap dans le menu graphique du chargeur remet le mode du
+/// micrologiciel ; Silex démarre dans ce mode, alors que la carte en offre
+/// de plus grands.
+fn safe_mode(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    // La dernière ligne du chargeur avant son menu.
+    machine.wait_for("dmesg:", boot_timeout(rig))?;
+    std::thread::sleep(Duration::from_secs(1));
+    machine.key("esc")?;
+    std::thread::sleep(Duration::from_secs(1));
+    machine.key("ret")?;
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau-mode-sur", &shown)?;
+    let log = machine.log();
+    let line = "firmware mode kept (text menu, safe mode)";
+    check(log.contains(line), || {
+        format!("« {line} » absent du journal")
+    })?;
+    let colors = shown.colors(64);
+    check(colors >= 64, || {
+        format!("l'écran n'a que {colors} couleurs : pas un bureau")
+    })
+}
 
 /// Un écran dont l'image dépasse 16 Mio.
 const LARGE_SCREEN: (u32, u32) = (2880, 1800);
@@ -359,7 +410,8 @@ fn keyboard(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         "5-frappe",
     )?;
     let n = changed(&typed, &notes);
-    check(n > 100 && n < 20_000, || {
+    let k = u64::from(scale(rig));
+    check(n > 100 && n < 20_000 * k * k, || {
         format!("la frappe a changé {n} points : pas un mot dans un champ")
     })?;
 
@@ -384,7 +436,8 @@ const KEY_MOVES: (u32, u32) = (3, 2);
 /// l'écran tant qu'aucune souris n'a bougé.
 fn under_cursor(rig: &Rig, x: u32, y: u32) -> bool {
     let (cx, cy) = (rig.width / 2, rig.height / 2);
-    (cx..cx + CURSOR.0).contains(&x) && (cy..cy + CURSOR.1).contains(&y)
+    let k = scale(rig);
+    (cx..cx + CURSOR.0 * k).contains(&x) && (cy..cy + CURSOR.1 * k).contains(&y)
 }
 
 /// Le bureau sans souris : la touche Silex tenue, les flèches déplacent la
@@ -403,8 +456,9 @@ fn keyboard_only(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
     let mut keys = vec!["meta_l-right"; KEY_MOVES.0 as usize];
     keys.extend(vec!["meta_l-down"; KEY_MOVES.1 as usize]);
     let moved = after_keys(machine, dir, &keys, "2-fenetre-deplacee")?;
-    let (dx, dy) = (KEY_MOVES.0 * KEY_STEP, KEY_MOVES.1 * KEY_STEP);
-    let (x0, y0, x1, y1) = WINDOW_INSIDE;
+    let k = scale(rig);
+    let (dx, dy) = (KEY_MOVES.0 * KEY_STEP * k, KEY_MOVES.1 * KEY_STEP * k);
+    let (x0, y0, x1, y1) = window_inside(rig);
     let mut wrong = 0u32;
     for y in y0..y1 {
         for x in x0..x1 {
@@ -433,14 +487,21 @@ fn keyboard_only(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
     })
 }
 
-/// Glisser de la fenêtre, en points, et nombre de déplacements qui le font.
+/// Glisser de la fenêtre, en unités de l'interface, et nombre de déplacements qui le font.
 const DRAG: (i32, i32) = (200, 160);
 const DRAG_STEPS: i32 = 4;
 /// Intérieur de la fenêtre de Notes à son ouverture, hors du curseur
 /// avant comme après le glisser : `(x0, y0, x1, y1)`.
 const WINDOW_INSIDE: (u32, u32, u32, u32) = (132, 132, 512, 432);
 
-/// Premier déplacement de la souris, en points (droite, bas).
+/// [`WINDOW_INSIDE`] en points de l'écran, à l'échelle du bureau.
+fn window_inside(rig: &Rig) -> (u32, u32, u32, u32) {
+    let k = scale(rig);
+    let (x0, y0, x1, y1) = WINDOW_INSIDE;
+    (x0 * k, y0 * k, x1 * k, y1 * k)
+}
+
+/// Premier déplacement de la souris, en unités de l'interface (droite, bas).
 const NUDGE: (i32, i32) = (50, 30);
 /// Largeur et hauteur du dessin du pointeur.
 const CURSOR: (u32, u32) = (12, 19);
@@ -464,18 +525,21 @@ fn mouse(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let window = after_keys(machine, dir, &["meta_l", "ret"], "1-fenetre")?;
 
     // Le pointeur part du milieu de l'écran.
+    // La souris compte en unités de l'interface : un pas vaut `k` points.
+    let k = scale(rig);
+    let (ki, kk) = (k.cast_signed(), u64::from(k * k));
     let (cx, cy) = (rig.width / 2, rig.height / 2);
     machine.mouse_move(NUDGE.0, NUDGE.1)?;
     let moved = still(machine, dir, "2-curseur")?;
     let n = changed(&moved, &window);
-    check(n > 0 && n < 2_000, || {
+    check(n > 0 && n < 2_000 * kk, || {
         format!("le déplacement de la souris a changé {n} points : pas un curseur")
     })?;
     let expected = (
         cx,
         cy,
-        cx + NUDGE.0.unsigned_abs() + CURSOR.0,
-        cy + NUDGE.1.unsigned_abs() + CURSOR.1,
+        cx + (NUDGE.0.unsigned_abs() + CURSOR.0) * k,
+        cy + (NUDGE.1.unsigned_abs() + CURSOR.1) * k,
     );
     check(moved.changed_box(&window) == Some(expected), || {
         format!(
@@ -485,7 +549,10 @@ fn mouse(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     })?;
 
     // De là à la barre de titre de la fenêtre, puis glisser.
-    let here = (cx.cast_signed() + NUDGE.0, cy.cast_signed() + NUDGE.1);
+    let here = (
+        cx.cast_signed() / ki + NUDGE.0,
+        cy.cast_signed() / ki + NUDGE.1,
+    );
     machine.mouse_move(TITLE_BAR.0 - here.0, TITLE_BAR.1 - here.1)?;
     let before = still(machine, dir, "3-sur-la-barre")?;
     machine.mouse_left(true)?;
@@ -494,18 +561,18 @@ fn mouse(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     }
     machine.mouse_left(false)?;
     let dragged = still(machine, dir, "4-fenetre-deplacee")?;
-    let (x0, y0, x1, y1) = WINDOW_INSIDE;
+    let (x0, y0, x1, y1) = window_inside(rig);
     let mut wrong = 0u32;
     for y in y0..y1 {
         for x in x0..x1 {
-            let there = dragged.pixel(x + DRAG.0.unsigned_abs(), y + DRAG.1.unsigned_abs());
+            let there = dragged.pixel(x + DRAG.0.unsigned_abs() * k, y + DRAG.1.unsigned_abs() * k);
             wrong += u32::from(there != before.pixel(x, y));
         }
     }
     check(wrong == 0, || {
         format!("{wrong} points de la fenêtre ne sont pas {DRAG:?} plus loin après le glisser")
     })?;
-    let left = dragged.changed_in(&base, (x0, y0, x0 + 100, y0 + 100));
+    let left = dragged.changed_in(&base, (x0, y0, x0 + 100 * k, y0 + 100 * k));
     check(left == Some(0), || {
         format!("l'ancienne place de la fenêtre n'est pas rendue au fond : {left:?} points")
     })?;
@@ -516,7 +583,7 @@ fn mouse(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     machine.mouse_left(false)?;
     let closed = still(machine, dir, "5-fenetre-fermee")?;
     let n = changed(&closed, &base);
-    check(n < 2_000, || {
+    check(n < 2_000 * kk, || {
         format!("après le clic de fermeture, {n} points diffèrent du bureau vide")
     })?;
     let log = machine.log();
@@ -555,6 +622,7 @@ pub fn run(
             };
             let rig = &Rig {
                 i8042: scenario.i8042,
+                safe: scenario.safe,
                 width,
                 height,
                 ..*rig

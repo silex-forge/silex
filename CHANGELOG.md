@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.17.0 — 2026-12-14 · « La résolution de la dalle, et un bureau à sa taille »
+
+- **Galet 0.5.0 adopté** (`2d45f48`) : avant son menu, le chargeur prend la résolution native de la dalle (EDID), sinon le plus grand mode direct de 32 bits offert, 2880 × 1800 au plus ; Échap dans le menu graphique est le **mode sûr** (mode du micrologiciel remis, menu texte, Silex démarre dans ce mode). Sur le portable essayé, les clés précédentes restaient en 800 × 600, le mode du micrologiciel.
+- **Jaspe 0.54.0 adopté** (`c4b549b`) : échelle entière déduite de la hauteur de l'écran (×1 jusqu'à 1439 lignes, ×2 jusqu'à 2159, ×3 au-delà) ; police, icônes, panneau, fenêtres, lanceur et curseur rendus à la taille multipliée. Rien à changer dans `systeme/bureau` (`Look::default()`).
+- **Banc : la liste des modes est bornée par la mémoire vidéo.** OVMF ne donne pas d'EDID ; Galet prend donc le plus grand mode de la liste, quel que soit `xres`/`yres` (mesuré : 16 Mio de mémoire vidéo → 2560 × 1600 dans tous les cas). La carte du banc reçoit la plus petite mémoire vidéo qui porte le mode demandé ; les modes obtenus sont 832 × 624 (2 Mio), 1360 × 768 (4, nouveau mode ordinaire à la place de 1280 × 800), 1920 × 1080 (8), 2560 × 1600 (16) et 2880 × 1800 (32). `--mode tous` joue les quatre premiers. 800 × 600, 1024 × 768 et 1280 × 800 ne s'obtiennent plus que par le mode sûr.
+- **Scénario `mode-sur`** (le neuvième) : machine à 16 Mio de mémoire vidéo dont le micrologiciel prend 800 × 600 ; Échap puis Entrée dans le menu du chargeur ; le bureau s'affiche en 800 × 600 et le chargeur écrit `firmware mode kept (text menu, safe mode)`. C'est le chemin du portable essayé.
+- **Scénarios à l'échelle** : `clavier-seul` et `souris` multiplient distances, zones et bornes par l'échelle ; la souris compte en unités de l'interface. Verts à l'échelle 2 (2560 × 1600).
+- **Joué** : porte verte ; `--mode tous` sous KVM, 24 machines (832 × 624, 1360 × 768, 1920 × 1080, 2560 × 1600, plus 2880 × 1800, l'arrêt, le mode sûr et la mort du pilote) ; en émulation pure, six scénarios en 832 × 624 et le mode sûr.
+- **Clé d'essai** : `LISEZMOI.md` annonce le changement de résolution, l'agrandissement, la ligne `boot: screen: …` à noter et le mode sûr (Échap, puis Entrée, faisable à l'aveugle).
+- **Limite connue** : le bandeau ambre de l'assemblage reste haut de 28 lignes à toute échelle (petit sur un écran dense).
+- **Non vérifié** : rien sur matériel réel — ni la lecture de l'EDID d'un vrai micrologiciel, ni le changement de mode sur une vraie dalle, ni le retour par Échap, ni le bureau à l'échelle 2 ou 3 sur un écran dense ; l'échelle 3 n'est jouée nulle part ici (2160 lignes dépassent la limite du chargeur).
+
 ## 0.16.0 — 2026-12-13 · « Un noyau livré, et un bouton d'arrêt qui éteint »
 
 - **Basalte 0.7.14 adopté** (`93f9ecf`, avec la 0.7.13 `c017969`) : journal de service dans tout noyau (capacité `log`, demande B-3) et arrêt de la machine par un service (capacité `power`, demande B-5).

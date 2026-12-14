@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.16.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré et qui éteint la machine (Basalte 0.7.14, Galet 0.4.4, Jaspe 0.53.1, Quartz 0.11.0 ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau écrit par le journal de service et éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; huit scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.17.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran et à l'échelle des écrans denses (Basalte 0.7.14, Galet 0.5.0, Jaspe 0.54.0, Quartz 0.11.0 ; mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau écrit par le journal de service et éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; neuf scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -80,10 +80,15 @@ Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj +
 flèches la redimensionnent, Entrée l'agrandit, R la réduit, Q la ferme ;
 une touche tenue se répète. **Le bouton d'arrêt du panneau et Silex + Maj + Q
 éteignent la machine** (capacité `power` de Basalte 0.7.14, arrêt ACPI) ; si
-elle ne s'éteint pas, un bandeau le dit. Huit scénarios (`cargo xtask test`) le vérifient sur des captures
-d'écran : en 800 × 600 et 1280 × 800 sur cette version, avec KVM comme en
-émulation pure, et en 2880 × 1800 ; les modes 1024 × 768, 1920 × 1080 et
-2560 × 1600 ont été joués en 0.13.0 et pas rejoués depuis. Il faut 256 Mio de mémoire (le manifeste en réserve 164 pour le tas
+elle ne s'éteint pas, un bandeau le dit. Neuf scénarios (`cargo xtask test`) le vérifient sur des captures
+d'écran. **Résolution native** (Galet 0.5.0) : le chargeur prend avant son
+menu le mode natif de la dalle (EDID), sinon le plus grand mode offert,
+2880 × 1800 au plus ; Échap dans son menu est le **mode sûr**, qui garde le
+mode du micrologiciel. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
+bureau est dessiné deux fois plus grand, trois fois à partir de 2160, net au
+point. Joués sur cette version, sous KVM : 832 × 624, 1360 × 768, 1920 × 1080,
+2560 × 1600 et 2880 × 1800 (ces deux derniers à l'échelle 2), et 800 × 600
+par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut 256 Mio de mémoire (le manifeste en réserve 164 pour le tas
 du bureau, qui grandit à la demande). **Un pilote = un processus** : le
 pilote PS/2 tient seul les ports et les lignes de l'i8042 ; s'il meurt,
 `init` le relance et le bureau le retrouve seul (scénario `mort`). Le
@@ -126,8 +131,8 @@ confié au bureau, le bureau affiché en 800 × 600 (le mode que le
 micrologiciel donne), le lanceur ouvert par la touche Silex, Notes lancé,
 la frappe reçue. **Pas vu, ou pas essayé** : une souris ou un pavé tactile
 (la machine n'a pas de souris PS/2) ; les raccourcis du bureau sans souris
-de cette version (joués dans une machine virtuelle seulement) ; le mode
-natif de l'écran ; l'arrêt ; un noyau livré ; la relance d'un pilote mort ;
+(joués dans une machine virtuelle seulement) ; le mode
+natif de l'écran, l'échelle et le mode sûr ; l'arrêt ; un noyau livré ; la relance d'un pilote mort ;
 la tenue dans la durée ; une seconde machine. Tout le reste
 de ce fichier est prouvé sous QEMU, pas ailleurs.
 
@@ -218,19 +223,22 @@ outils/freres.sh                  # copies épinglées des dépôts frères (une
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
-cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, grand-ecran, mort
+cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, grand-ecran, mode-sur, mort
 cargo xtask cle --out <dossier>   # clé d'essai : ESP, SHA256SUMS, LISEZMOI.md
 cargo test                        # tests de l'hôte (xtask, silex-pilotes)
 ```
 
 Options de `run`, `capture` et `test` : `--mode <L>x<H>` choisit le mode
-d'écran (répétable pour `test` ; `--mode tous` joue les cinq modes
-éprouvés), `--tcg` se passe de KVM, `--memoire <Mio>` change la mémoire
+d'écran (répétable pour `test` ; `--mode tous` joue 832 × 624, 1360 × 768,
+1920 × 1080 et 2560 × 1600 ; le chargeur prenant le plus grand mode offert,
+un mode n'est obtenu que s'il est le plus grand de sa mémoire vidéo), `--tcg` se passe de KVM, `--memoire <Mio>` change la mémoire
 (512 par défaut), `--sans-ps2` retire le contrôleur i8042 de la machine.
 Le scénario `clavier-seul` n'envoie aucun événement de souris : il déplace
 une fenêtre par la touche Silex et les flèches, puis la ferme par Silex + Q.
 Le scénario `arret` demande l'arrêt par Silex + Maj + Q et attend que la
 machine s'éteigne.
+Le scénario `mode-sur` fait Échap puis Entrée dans le menu du chargeur, sur
+une machine qui offre jusqu'à 2560 × 1600, et attend le bureau en 800 × 600.
 Le scénario `sans-ps2` démarre sans contrôleur et attend l'abandon du
 pilote, le bureau et son bandeau ; `grand-ecran` démarre en 2880 × 1800
 et attend le bureau sur tout l'écran ; `mort` tue le pilote PS/2 (image

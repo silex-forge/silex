@@ -66,6 +66,9 @@ fn locate_ovmf() -> io::Result<(PathBuf, PathBuf)> {
         })
 }
 
+/// Mémoire vidéo de la machine du mode sûr, en Mio.
+const SAFE_VIDEO_MIB: u64 = 16;
+
 /// La machine d'essai : écran, mémoire, accélération, contrôleur PS/2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rig {
@@ -78,16 +81,21 @@ pub struct Rig {
     pub kvm: bool,
     /// Contrôleur i8042 présent.
     pub i8042: bool,
+    /// Machine du mode sûr : la carte offre des modes plus grands que
+    /// `width` × `height`, qui est le mode que le micrologiciel prend et
+    /// que le chargeur garde quand on fait Échap dans son menu.
+    pub safe: bool,
 }
 
 impl Rig {
     /// La machine ordinaire des scénarios.
     pub const DEFAULT: Self = Self {
-        width: 1280,
-        height: 800,
+        width: 1360,
+        height: 768,
         memory_mib: 512,
         kvm: true,
         i8042: true,
+        safe: false,
     };
 
     /// Nom court, pour les dossiers et les verdicts : `1280x800`, suivi de
@@ -103,14 +111,26 @@ impl Rig {
         if !self.i8042 {
             label.push_str("-sans-ps2");
         }
+        if self.safe {
+            label.push_str("-sur");
+        }
         label
     }
 
-    /// Mémoire vidéo de la carte, en Mio : une puissance de deux qui porte
-    /// le mode en 32 bits par point, 16 au moins.
+    /// Mémoire vidéo de la carte, en Mio : la plus petite puissance de
+    /// deux qui porte le mode en 32 bits par point. Le chargeur prend le
+    /// plus grand mode que le micrologiciel offre, et le micrologiciel
+    /// offre tous ceux de sa liste que cette mémoire porte : la borner
+    /// borne la liste. Le mode demandé n'est donc pris que s'il est le plus
+    /// grand de sa taille de mémoire (832 × 624, 1360 × 768, 1920 × 1080,
+    /// 2560 × 1600 ; 2880 × 1800 hors liste, offert parce que demandé). La
+    /// machine du mode sûr a 16 Mio : des modes plus grands existent.
     fn video_mib(&self) -> u64 {
+        if self.safe {
+            return SAFE_VIDEO_MIB;
+        }
         let bytes = u64::from(self.width) * u64::from(self.height) * 4;
-        bytes.div_ceil(1 << 20).next_power_of_two().max(16)
+        bytes.div_ceil(1 << 20).next_power_of_two()
     }
 }
 
@@ -413,7 +433,7 @@ mod tests {
             "-machine q35 ",
             "-cpu max,la57=off",
             "-m 512M",
-            "-vga none -device VGA,xres=1280,yres=800,vgamem_mb=16",
+            "-vga none -device VGA,xres=1360,yres=768,vgamem_mb=4",
             "if=pflash,format=raw,readonly=on,file=/c.fd",
             "if=pflash,format=raw,file=/v.fd",
             "format=raw,file=fat:rw:/esp",
@@ -461,6 +481,7 @@ mod tests {
             memory_mib: 256,
             kvm: false,
             i8042: false,
+            safe: false,
         };
         let a = joined(&rig, Mode::Driven);
         for part in [
@@ -471,7 +492,23 @@ mod tests {
             assert!(a.contains(part), "{part} absent de {a}");
         }
         assert_eq!(rig.label(), "2560x1600-tcg-256M-sans-ps2");
-        assert_eq!(Rig::DEFAULT.label(), "1280x800");
+        assert_eq!(Rig::DEFAULT.label(), "1360x768");
+        let safe = Rig {
+            width: 800,
+            height: 600,
+            safe: true,
+            ..Rig::DEFAULT
+        };
+        assert_eq!(
+            (safe.video_mib(), safe.label()),
+            (16, "800x600-sur".to_string())
+        );
+        let small = Rig {
+            width: 832,
+            height: 624,
+            ..Rig::DEFAULT
+        };
+        assert_eq!(small.video_mib(), 2);
         let wide = Rig {
             width: 3840,
             height: 2160,
