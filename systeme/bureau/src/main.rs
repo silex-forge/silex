@@ -1,12 +1,12 @@
 //! Le premier bureau de Silex : le bureau de Jaspe (`jaspe-bureau`) dessiné
-//! dans le tampon d'écran reçu de Basalte, clavier et souris lus auprès du
-//! pilote PS/2 de Quartz (`quartz-ps2d`, un autre processus) par le
-//! protocole des entrées (`quartz_wire::input`).
+//! dans le tampon d'écran reçu de Basalte, clavier et souris lus auprès des
+//! pilotes de Quartz — PS/2 (`quartz-ps2d`) et USB (`quartz-xhcid`), un
+//! processus chacun — par le protocole des entrées (`quartz_wire::input`).
 //!
-//! Le manifeste ne confie à ce processus que le tampon d'écran, le point
-//! d'appel vers le pilote (poignées 2 et 3, dans l'ordre de `caps`), son
-//! journal et l'arrêt de la machine. Aucun port, aucune ligne
-//! d'interruption. Le tampon d'écran hérité du
+//! Le manifeste ne confie à ce processus que le tampon d'écran, les points
+//! d'appel vers les deux pilotes (poignées 2, 3 et 4, dans l'ordre de
+//! `caps`), son journal et l'arrêt de la machine. Aucun port, aucune ligne
+//! d'interruption, aucun périphérique. Le tampon d'écran hérité du
 //! micrologiciel est tenu par le compositeur lui-même (décision du
 //! 2026-12-13 : un processus relais n'ajouterait aucune isolation).
 //!
@@ -14,11 +14,12 @@
 //! (capacité `log`) : elles s'écrivent aussi sous un noyau livré. Le bouton
 //! d'arrêt du panneau éteint la machine par la capacité `power`.
 //!
-//! Le bureau s'affiche toujours. Le pilote dit ce qu'il a trouvé
-//! (protocole des entrées, version 2) : le bureau l'annonce à Jaspe, et
-//! sans clavier ni souris un bandeau le dit sur les dernières lignes de
-//! l'écran (`silex_pilotes::notice`) ; de même si le pilote ne répond pas.
-//! Un pilote relancé est retrouvé seul : le bureau lit au moins toutes les
+//! Le bureau s'affiche toujours. Chaque pilote dit ce qu'il a trouvé
+//! (protocole des entrées, version 2) ; le bureau annonce l'ensemble à
+//! Jaspe — un clavier est là dès qu'un pilote en a un —, et sans clavier
+//! ni souris un bandeau le dit sur les dernières lignes de l'écran
+//! (`silex_pilotes::notice`). Un pilote qui ne répond pas ne compte plus ;
+//! relancé, il est retrouvé seul : le bureau lit au moins toutes les
 //! 200 ms.
 #![no_std]
 #![no_main]
@@ -37,15 +38,13 @@ use basalte_sys::{
     call, clock_now, debug_write, handle_close, handle_duplicate, handle_info, log_write,
     memory_map, message_info, notification_create, process_exit, system_power, wait,
 };
-use jaspe_bureau::{
-    ABOUT, Device, DeviceEvent, Layout, Look, Platform, Request, Screen, Setup, Time,
-};
+use jaspe_bureau::{ABOUT, DeviceEvent, Layout, Look, Platform, Request, Screen, Setup, Time};
 use jaspe_geom::{Rect, Size};
 use jaspe_raster::Pixels;
 use quartz_fb::Geometry;
 use quartz_wire::Words;
 use quartz_wire::input::{Client, Event, Link, Presence};
-use silex_pilotes::input::Translator;
+use silex_pilotes::input::{Found, Translator};
 use silex_pilotes::notice;
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
 
@@ -57,10 +56,19 @@ const HEAP_BYTES: usize = 128 << 20;
 static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
 /// Capacités du manifeste, dans l'ordre de `caps`.
 const FRAMEBUFFER: u64 = 2;
-const INPUT_DRIVER: u64 = 3;
-
-/// Bit que le pilote des entrées lève dans la notification du bureau.
-const INPUT_BIT: u64 = 1;
+/// Nombre de pilotes d'entrées.
+const SOURCES: usize = 2;
+/// Les pilotes d'entrées : nom au journal, point d'appel (poignées 3 et 4,
+/// dans l'ordre de `caps`), bit levé dans la notification du bureau.
+const INPUTS: [(&[u8], u64, u64); SOURCES] = [(b"ps2", 3, 1), (b"usb", 4, 2)];
+/// Délai laissé aux pilotes, au démarrage, pour trouver un clavier ou une
+/// souris avant que le bureau ne se dise sans rien : l'énumération USB
+/// prend une à deux secondes par périphérique (mesuré sous QEMU), et le
+/// protocole ne dit pas quand elle est finie. L'attente cesse dès qu'un
+/// pilote a quelque chose : une machine à clavier PS/2 n'attend pas.
+const SETTLE_NS: u64 = 8_000 * NS_PER_MS;
+/// Pas de cette attente.
+const SETTLE_STEP_NS: u64 = 100 * NS_PER_MS;
 
 /// Adresse où le tampon d'écran est projeté.
 const SCREEN_VA: u64 = 344 << 30;
@@ -102,25 +110,33 @@ fn say(text: &[u8]) {
     }
 }
 
-fn fail(why: &[u8], code: u64) -> ! {
+/// Écrit une ligne faite de `parts` mis bout à bout (une ligne du journal
+/// par appel : elle se compose avant).
+fn say_parts(parts: &[&[u8]]) {
     let mut line = [0u8; LOG_LINE_MAX as usize];
     let mut len = 0;
-    for byte in b"FAILED ".iter().chain(why) {
+    for byte in parts.iter().copied().flatten() {
         if let Some(slot) = line.get_mut(len) {
             *slot = *byte;
             len += 1;
         }
     }
     say(line.get(..len).unwrap_or_default());
+}
+
+fn fail(why: &[u8], code: u64) -> ! {
+    say_parts(&[b"FAILED ", why]);
     process_exit(code)
 }
-/// Le point d'appel vers le pilote des entrées : les deux appels au noyau
+/// Le point d'appel vers un pilote d'entrées : les deux appels au noyau
 /// du protocole (modèle : `quartz_rt::InputLink`).
 struct Wire {
     /// Notification du bureau, que le pilote lève.
     notification: u64,
     /// Page du tampon de messages du fil.
     messages: u64,
+    /// Point d'appel du pilote.
+    endpoint: u64,
 }
 
 impl Wire {
@@ -140,7 +156,7 @@ impl Link for Wire {
     type Error = Error;
 
     fn call(&mut self, label: u32, words: Words) -> Result<Words, Error> {
-        call(INPUT_DRIVER, message_info(0, 0, label, false), words).map(|reply| reply.words)
+        call(self.endpoint, message_info(0, 0, label, false), words).map(|reply| reply.words)
     }
 
     fn call_with_notification(&mut self, label: u32, words: Words) -> Result<Words, Error> {
@@ -152,7 +168,7 @@ impl Link for Wire {
         let handle = u32::try_from(double).unwrap_or(0);
         self.write(BUFFER_HANDLES, &handle.to_le_bytes());
         self.write(BUFFER_RIGHTS, &Rights::SEND.bits().to_le_bytes());
-        let reply = call(INPUT_DRIVER, message_info(0, 1, label, false), words);
+        let reply = call(self.endpoint, message_info(0, 1, label, false), words);
         if reply.is_err() {
             // Tout ou rien : le double n'est pas parti.
             let _ = handle_close(double);
@@ -290,99 +306,132 @@ fn map_screen(block: &StartBlock) -> Display {
         shown: false,
     }
 }
-/// Ce que le bureau de Jaspe attend du système.
-struct Desk {
-    display: Display,
+/// Un pilote d'entrées : son point d'appel, son client du protocole et son
+/// traducteur (les boutons tenus sont ceux de sa souris).
+struct Source {
+    /// Nom du pilote dans le journal.
+    name: &'static [u8],
     wire: Wire,
     client: Client,
     translator: Translator,
-    events: VecDeque<DeviceEvent>,
     /// Le pilote a répondu à la dernière lecture.
     answering: bool,
-    /// Le bandeau du pilote muet a été posé.
+}
+
+/// Ce que le bureau de Jaspe attend du système.
+struct Desk {
+    display: Display,
+    /// Les pilotes d'entrées, dans l'ordre des capacités du manifeste.
+    sources: [Source; SOURCES],
+    /// Ce qu'ils disent avoir trouvé, combiné.
+    found: Found<SOURCES>,
+    events: VecDeque<DeviceEvent>,
+    /// Un bandeau a été posé : les dernières lignes ne sont plus au bureau.
     noticed: bool,
-    /// Ce que le pilote a dit avoir trouvé, s'il l'a dit.
-    present: Option<Presence>,
+    /// Le délai laissé aux pilotes au démarrage est passé.
+    started: bool,
     /// Poignée de l'arrêt de la machine (capacité `power`), si le
     /// manifeste la donne.
     power: Option<u64>,
+    /// Notification du bureau, que les pilotes lèvent.
+    notification: u64,
 }
 
 impl Desk {
-    /// Prend au pilote les événements qu'il a, [`PUMP_MAX`] au plus.
+    /// Prend à chaque pilote les événements qu'il a, [`PUMP_MAX`] au plus.
     fn pump(&mut self) {
+        for rank in 0..SOURCES {
+            self.pump_source(rank);
+        }
+    }
+
+    fn pump_source(&mut self, rank: usize) {
         for _ in 0..PUMP_MAX {
-            match self.client.next(&mut self.wire) {
+            let Some(source) = self.sources.get_mut(rank) else {
+                return;
+            };
+            match source.client.next(&mut source.wire) {
                 Ok(Some(event)) => {
-                    self.answered();
+                    source.answer();
+                    let events = &mut self.events;
+                    source
+                        .translator
+                        .translate(event, &mut |e| events.push_back(e));
                     if let Event::Present(found) = event {
-                        self.found(found);
+                        say_parts(&[source.name, b" driver: ", presence_text(found)]);
+                        self.said(rank, Some(found));
                     }
-                    let Self {
-                        translator, events, ..
-                    } = self;
-                    translator.translate(event, &mut |e| events.push_back(e));
                 }
-                Ok(None) => return self.answered(),
-                Err(_) => return self.silent(),
+                Ok(None) => return source.answer(),
+                Err(_) => {
+                    // Le pilote ne répond pas : ce qu'il tenait est relâché,
+                    // ce qu'il avait trouvé ne compte plus.
+                    if source.answering {
+                        source.answering = false;
+                        say_parts(&[source.name, b" driver silent"]);
+                        let events = &mut self.events;
+                        source.translator.lost(&mut |e| events.push_back(e));
+                    }
+                    return self.said(rank, None);
+                }
             }
         }
     }
 
-    /// Le pilote ne répond pas : le bureau reste, tout est relâché, clavier
-    /// et souris sont annoncés absents, le bandeau le dit.
-    fn silent(&mut self) {
-        if !self.answering {
+    /// Note ce que dit le pilote `rank`. Si l'ensemble change : il est
+    /// écrit au journal et annoncé au bureau ; sans clavier ni souris un
+    /// bandeau le dit, et un autre quand l'un des deux revient.
+    fn said(&mut self, rank: usize, said: Option<Presence>) {
+        let Some(all) = self.found.set(rank, said) else {
+            return;
+        };
+        say(presence_text(all));
+        self.events.extend(Found::<SOURCES>::events(all));
+        // Au démarrage, « rien » n'est dit qu'une fois le délai des pilotes
+        // passé (`SETTLE_NS`) : pas de bandeau pour un pilote plus lent.
+        if !self.started {
             return;
         }
-        self.answering = false;
-        self.present = None;
-        say(b"input driver silent");
-        let Self {
-            translator, events, ..
-        } = self;
-        translator.lost(&mut |e| events.push_back(e));
-        self.announce(false);
-        self.noticed = true;
-        self.display.notice(notice::SILENT);
-    }
-
-    /// Le pilote répond : s'il était muet, le bandeau le dit. Ce qu'il a
-    /// trouvé arrive par le protocole, après son « perdu ».
-    fn answered(&mut self) {
-        if self.answering {
-            return;
-        }
-        self.answering = true;
-        say(b"input driver answering");
-        self.display.notice(notice::BACK);
-    }
-
-    /// Le pilote dit ce qu'il a trouvé : écrit au journal quand cela
-    /// change ; sans clavier ni souris, un bandeau le dit.
-    fn found(&mut self, found: Presence) {
-        if self.present == Some(found) {
-            return;
-        }
-        self.present = Some(found);
-        say(match (found.keyboard, found.pointer) {
-            (true, true) => b"keyboard and pointer present",
-            (true, false) => b"keyboard present, no pointer",
-            (false, true) => b"pointer present, no keyboard",
-            (false, false) => b"no keyboard, no pointer",
-        });
-        if found == Presence::NONE {
+        if all == Presence::NONE {
             self.noticed = true;
             self.display.notice(notice::NO_INPUT);
+        } else if self.noticed {
+            self.display.notice(notice::BACK);
+        }
+    }
+}
+
+impl Source {
+    fn new(name: &'static [u8], endpoint: u64, bit: u64, notification: u64, messages: u64) -> Self {
+        Self {
+            name,
+            wire: Wire {
+                notification,
+                messages,
+                endpoint,
+            },
+            client: Client::new(bit),
+            translator: Translator::new(),
+            answering: true,
         }
     }
 
-    /// Annonce au bureau la présence du clavier et du pointeur.
-    fn announce(&mut self, present: bool) {
-        for device in [Device::Keyboard, Device::Pointer] {
-            self.events
-                .push_back(DeviceEvent::Presence { device, present });
+    /// Le pilote répond ; s'il était muet, le journal le dit.
+    fn answer(&mut self) {
+        if !self.answering {
+            self.answering = true;
+            say_parts(&[self.name, b" driver answering"]);
         }
+    }
+}
+
+/// Ce qu'un pilote, ou l'ensemble, a trouvé, pour le journal.
+const fn presence_text(found: Presence) -> &'static [u8] {
+    match (found.keyboard, found.pointer) {
+        (true, true) => b"keyboard and pointer present",
+        (true, false) => b"keyboard present, no pointer",
+        (false, true) => b"pointer present, no keyboard",
+        (false, false) => b"no keyboard, no pointer",
     }
 }
 
@@ -412,7 +461,7 @@ impl Platform for Desk {
             let poll = clock_now(0).map_or(0, |now| now.saturating_add(POLL_NS));
             let until = deadline.map_or(poll, |ms| ms.saturating_mul(NS_PER_MS).min(poll));
             // Réveil, échéance ou refus : dans tous les cas, lire.
-            let _ = wait(self.wire.notification, until);
+            let _ = wait(self.notification, until);
             self.pump();
         }
         true
@@ -464,34 +513,34 @@ extern "C" fn basalte_main(word: u64) -> ! {
         notification_create().unwrap_or_else(|_| fail(b"notification", FAILED_NOTIFICATION));
     let mut desk = Desk {
         display,
-        wire: Wire {
-            notification,
-            messages,
-        },
-        client: Client::new(INPUT_BIT),
-        translator: Translator::new(),
+        sources: INPUTS
+            .map(|(name, endpoint, bit)| Source::new(name, endpoint, bit, notification, messages)),
+        found: Found::new(),
         events: VecDeque::new(),
-        answering: true,
         noticed: false,
-        present: None,
+        started: false,
         power: block.handle(Cap::Power).map(u64::from),
+        notification,
     };
-    // Premier échange avec le pilote : abonnement, ou bandeau s'il est muet.
+    // Premier échange avec les pilotes : abonnement, puis un délai borné
+    // pour qu'un clavier ou une souris se présente.
     desk.pump();
-    say(if desk.answering {
-        b"input driver subscribed"
-    } else {
-        b"notice shown"
-    });
-    // Un seul bandeau : le pilote muet ou sans périphérique d'abord, sinon
-    // l'écran réduit.
+    let start = clock_now(0).unwrap_or(0);
+    while desk.found.all() == Presence::NONE {
+        let now = clock_now(0).unwrap_or(u64::MAX);
+        if now.saturating_sub(start) >= SETTLE_NS {
+            break;
+        }
+        let _ = wait(notification, now.saturating_add(SETTLE_STEP_NS));
+        desk.pump();
+    }
+    say(b"input drivers read");
+    desk.started = true;
+    desk.noticed = desk.found.all() == Presence::NONE;
+    // Un seul bandeau : ni clavier ni souris d'abord, sinon l'écran réduit.
     let reduced = desk.display.settle(desk.noticed);
     if desk.noticed {
-        desk.display.notice(if desk.answering {
-            notice::NO_INPUT
-        } else {
-            notice::SILENT
-        });
+        desk.display.notice(notice::NO_INPUT);
     } else if reduced {
         say(b"desktop reduced");
         desk.display.settle(true);

@@ -20,8 +20,8 @@ mod tests {
     #[test]
     fn the_driver_alone_holds_the_i8042_and_the_desktop_can_only_call_it() {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
-        let [ps2, bureau] = manifest.services() else {
-            panic!("deux services attendus");
+        let [ps2, usb, bureau] = manifest.services() else {
+            panic!("trois services attendus");
         };
         // L'ordre fixe les poignées de chaque processus, à partir de 2.
         assert_eq!((ps2.name(), ps2.source()), ("ps2", "quartz-ps2d"));
@@ -36,11 +36,32 @@ mod tests {
             ]
         );
         assert_eq!(ps2.band, Band::Service);
+        // Le pilote xHCI trouve seul ses contrôleurs : tables ACPI, racine
+        // des périphériques, mémoire de transfert, racine des interruptions.
+        assert_eq!((usb.name(), usb.source()), ("usb", "quartz-xhcid"));
+        assert_eq!(
+            usb.caps(),
+            [
+                Cap::Receive,
+                Cap::Acpi,
+                Cap::DeviceRoot,
+                Cap::Dma,
+                Cap::IrqRoot
+            ]
+        );
+        assert_eq!(usb.band, Band::Service);
         assert_eq!((bureau.name(), bureau.source()), ("bureau", "bureau"));
-        // L'écran, le pilote, son journal, l'arrêt : ni port ni interruption.
+        // L'écran, les deux pilotes, son journal, l'arrêt : ni port ni
+        // interruption, ni périphérique.
         assert!(matches!(
             bureau.caps(),
-            [Cap::Framebuffer, Cap::Endpoint(_), Cap::Log, Cap::Power]
+            [
+                Cap::Framebuffer,
+                Cap::Endpoint(_),
+                Cap::Endpoint(_),
+                Cap::Log,
+                Cap::Power
+            ]
         ));
         assert_eq!(bureau.band, Band::Session);
     }

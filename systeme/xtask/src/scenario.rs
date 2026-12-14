@@ -28,17 +28,20 @@ struct Scenario {
     death: bool,
     /// Machine du mode sûr (voir [`Rig::safe`]).
     safe: bool,
+    /// Machine à contrôleur xHCI, clavier et souris USB.
+    usb: bool,
     play: fn(&mut Machine, &Path, &Rig) -> io::Result<()>,
 }
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 9] = [
+const SCENARIOS: [Scenario; 11] = [
     Scenario {
         name: "bureau",
         i8042: true,
         mode: None,
         death: false,
         safe: false,
+        usb: false,
         play: desktop,
     },
     Scenario {
@@ -47,6 +50,7 @@ const SCENARIOS: [Scenario; 9] = [
         mode: None,
         death: false,
         safe: false,
+        usb: false,
         play: keyboard,
     },
     Scenario {
@@ -55,6 +59,7 @@ const SCENARIOS: [Scenario; 9] = [
         mode: None,
         death: false,
         safe: false,
+        usb: false,
         play: keyboard_only,
     },
     Scenario {
@@ -63,6 +68,7 @@ const SCENARIOS: [Scenario; 9] = [
         mode: None,
         death: false,
         safe: false,
+        usb: false,
         play: mouse,
     },
     Scenario {
@@ -71,6 +77,7 @@ const SCENARIOS: [Scenario; 9] = [
         mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
         death: false,
         safe: false,
+        usb: false,
         play: power_off,
     },
     Scenario {
@@ -79,7 +86,26 @@ const SCENARIOS: [Scenario; 9] = [
         mode: None,
         death: false,
         safe: false,
+        usb: false,
         play: no_controller,
+    },
+    Scenario {
+        name: "usb",
+        i8042: false,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: true,
+        play: usb_mouse,
+    },
+    Scenario {
+        name: "usb-clavier",
+        i8042: false,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: true,
+        play: usb_keyboard,
     },
     Scenario {
         name: "grand-ecran",
@@ -87,6 +113,7 @@ const SCENARIOS: [Scenario; 9] = [
         mode: Some(LARGE_SCREEN),
         death: false,
         safe: false,
+        usb: false,
         play: large_screen,
     },
     Scenario {
@@ -95,6 +122,7 @@ const SCENARIOS: [Scenario; 9] = [
         mode: Some(FIRMWARE_MODE),
         death: false,
         safe: true,
+        usb: false,
         play: safe_mode,
     },
     Scenario {
@@ -103,6 +131,7 @@ const SCENARIOS: [Scenario; 9] = [
         mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
         death: true,
         safe: false,
+        usb: false,
         play: driver_death,
     },
 ];
@@ -150,7 +179,7 @@ const BAND_HEIGHT: u32 = 28;
 const BAND_BACKGROUND: u32 = 0x00F2_C14E;
 /// Délai accordé au bureau, de l'écran projeté à sa première image, quand
 /// le contrôleur PS/2 ne répond pas.
-const SILENT_CONTROLLER_TIMEOUT: Duration = Duration::from_secs(15);
+const SILENT_CONTROLLER_TIMEOUT: Duration = Duration::from_secs(25);
 
 /// Part, en millièmes, des points des dernières lignes de l'écran qui ont
 /// la couleur de fond du bandeau.
@@ -224,7 +253,9 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     // l'appel de développement, n'y paraissent pas ; l'abonnement du bureau
     // dit que le pilote répond.
     for line in [
-        "bureau: input driver subscribed",
+        "bureau: input drivers read",
+        "bureau: ps2 driver: keyboard and pointer present",
+        "bureau: usb driver: no keyboard, no pointer",
         "bureau: keyboard and pointer present",
     ] {
         check(log.contains(line), || {
@@ -307,7 +338,7 @@ fn driver_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
         format!("échec annoncé dans le journal :\n{log}")
     })?;
     check(
-        !log.contains("bureau: input driver silent") && !log.contains("panic"),
+        !log.contains("driver silent") && !log.contains("panic"),
         || format!("le bureau a perdu son pilote ou paniqué :\n{log}"),
     )
 }
@@ -354,7 +385,9 @@ fn no_controller(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
     let log = machine.log();
     // Le pilote reste en vie sans contrôleur et dit n'avoir rien trouvé.
     for line in [
-        "bureau: input driver subscribed",
+        "bureau: input drivers read",
+        "bureau: ps2 driver: no keyboard, no pointer",
+        "bureau: usb driver: no keyboard, no pointer",
         "bureau: no keyboard, no pointer",
     ] {
         check(log.contains(line), || {
@@ -369,6 +402,34 @@ fn no_controller(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
     check(colors >= 64, || {
         format!("l'écran n'a que {colors} couleurs : pas un bureau au-dessus du bandeau")
     })
+}
+
+/// Attend que le bureau ait trouvé clavier et souris par le pilote USB,
+/// seul pilote à en avoir sur cette machine sans contrôleur i8042.
+fn usb_found(machine: &mut Machine, rig: &Rig) -> io::Result<()> {
+    machine.wait_for(
+        "bureau: usb driver: keyboard and pointer present",
+        boot_timeout(rig),
+    )?;
+    machine.wait_for("bureau: first frame", SILENT_CONTROLLER_TIMEOUT)?;
+    let log = machine.log();
+    check(
+        log.contains("bureau: ps2 driver: no keyboard, no pointer"),
+        || format!("le pilote PS/2 n'a pas dit n'avoir rien trouvé :\n{log}"),
+    )
+}
+
+/// Souris USB, sans contrôleur PS/2 : le scénario de la souris, tel quel.
+fn usb_mouse(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    usb_found(machine, rig)?;
+    mouse(machine, dir, rig)
+}
+
+/// Clavier USB, sans contrôleur PS/2 : le scénario du clavier seul, tel
+/// quel.
+fn usb_keyboard(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    usb_found(machine, rig)?;
+    keyboard_only(machine, dir, rig)
 }
 
 /// Capture l'écran au repos après les touches `keys`, et la garde sous
@@ -627,6 +688,7 @@ pub fn run(
             let rig = &Rig {
                 i8042: scenario.i8042,
                 safe: scenario.safe,
+                usb: scenario.usb,
                 width,
                 height,
                 ..*rig

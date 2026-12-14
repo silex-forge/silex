@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.19.0 — 2026-12-14 · « Clavier et souris USB »
+
+- **Quartz 0.14.0 adopté** (`63d1e4d`, avec la 0.13.0) : `quartz-xhcid`, pilote xHCI en processus isolé, sert claviers et souris USB par le même protocole des entrées que le pilote PS/2. Limites de Quartz : ports du contrôleur seulement (pas de concentrateur), protocole de démarrage (ni tablette ni pavé tactile). Quartz n'a pas encore passé sa porte complète sur cette révision (Miri, mutants, fuzzing long : son journal le dit).
+- **Manifeste** : service `usb` (`quartz-xhcid`, `caps = [receive, acpi, device-root, dma, irq-root]`, 2 Mio, relancé 5/30 s) ; le bureau reçoit `endpoint:usb` après `endpoint:ps2`. Ces capacités sont larges : la racine des périphériques n'est pas bornée aux contrôleurs USB (demande Q-9).
+- **Bureau à deux pilotes** : un client du protocole et un traducteur par pilote, un bit de notification chacun. Ce qu'ils disent avoir trouvé est combiné par `silex_pilotes::input::Found` (essais écrits d'abord) : un clavier est là dès qu'un pilote en a un ; un pilote muet ne compte plus. Au journal : `bureau: ps2 driver: …`, `bureau: usb driver: …`, puis l'ensemble.
+- **Attente au démarrage** : l'énumération USB prend une à deux secondes par périphérique sous QEMU (mesuré : 2,2 s et 4,0 s pour un clavier et une souris) et le protocole ne dit pas quand elle est finie (demande Q-7). Le bureau attend donc qu'un pilote ait quelque chose, huit secondes au plus, bandeau « Silex démarre… » à l'écran ; une machine à clavier PS/2 n'attend pas. Sans rien après ce délai : bandeau « Ni clavier ni souris reconnus (PS/2, USB) ». Un périphérique branché ensuite est servi, mais le bandeau reste (« Clavier ou souris de nouveau en service ») : le bureau de Jaspe ne sait pas reprendre ces lignes (demande J-9).
+- **Défaut trouvé en chemin** : la première écriture posait le bandeau dès le « rien » du pilote PS/2, avant que le pilote USB n'ait fini — bureau réduit pour toujours sur une machine à souris USB ; vu par le scénario `usb` (curseur 14 lignes trop haut), corrigé par l'attente ci-dessus.
+- **Bandeaux** : « Le pilote PS/2 ne répond pas » et « répond de nouveau » disparaissent ; un pilote muet est écrit au journal (`bureau: ps2 driver silent`) et ne donne un bandeau que s'il ne reste ni clavier ni souris.
+- **Scénarios** : `usb` (souris) et `usb-clavier` (clavier seul) sur une machine sans i8042, `qemu-xhci`, clavier et souris USB ; `bureau` et `sans-ps2` jugés sur ce que dit chaque pilote. Onze scénarios.
+- **Clé d'essai, README, manuel** : USB et ses limites, les bandeaux, l'attente.
+- **Joué** : porte verte ; 18 machines sous KVM en 1360 × 768 et 2560 × 1600 (les onze scénarios, `usb` et `usb-clavier` dans les deux modes).
+- **Non vérifié** : rien sur matériel réel (ni contrôleur xHCI réel, ni clavier ou souris USB réels, ni la durée de l'énumération) ; branchement à chaud, débranchement et mort du pilote xHCI ne sont pas joués par l'assemblage (ils le sont dans le banc de Quartz) ; « clavier PS/2 et souris USB ensemble » n'est pas joué.
+
 ## 0.18.0 — 2026-12-14 · « Sans souris, et le bureau le dit »
 
 - **Quartz 0.12.0 adopté** (`196109d`) : protocole des entrées en version 2 (demande Q-5). Le pilote dit ce qu'il a trouvé (`Event::Present`), après le « perdu » de tout abonnement et à chaque changement ; il reste en vie sans contrôleur et annonce « rien ». Client et pilote viennent de la même révision (un client de la version 1 est refusé).

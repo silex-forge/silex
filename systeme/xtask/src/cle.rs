@@ -198,19 +198,19 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          après un de ces accords n'ouvre pas le lanceur. Les touches mortes « ^ »\n\
          et « ¨ » composent leur lettre dans Notes.\n\n\
          ## Si un bandeau ambre reste en bas de l'écran\n\n\
-         - « Ni clavier ni souris PS/2 » : le pilote répond mais n'a rien trouvé\n\
-         \x20 (pas de contrôleur PS/2, ou rien derrière). Le bureau est affiché mais ne\n\
-         \x20 peut pas être piloté (claviers et souris USB ne sont pas encore pris en\n\
-         \x20 charge) ; le panneau dit « Sans clavier » et « Sans souris ».\n\
-         - « Le pilote PS/2 ne répond pas : ni clavier ni souris » : le pilote\n\
-         \x20 lui-même est arrêté.\n\
-         - « Le pilote PS/2 répond de nouveau » : il avait cessé de répondre, puis\n\
-         \x20 est revenu.\n\
+         - « Ni clavier ni souris reconnus (PS/2, USB) » : aucun des deux pilotes\n\
+         \x20 n'a rien trouvé, huit secondes après le démarrage. Le bureau est affiché\n\
+         \x20 mais ne peut pas être piloté ; le panneau dit « Sans clavier » et « Sans\n\
+         \x20 souris ». Brancher un clavier ou une souris USB directement sur la\n\
+         \x20 machine (pas derrière un concentrateur) peut suffire.\n\
+         - « Clavier ou souris de nouveau en service » : il n'y en avait plus, l'un\n\
+         \x20 est revenu (branché après coup, ou pilote relancé).\n\
          - « Écran de … : le bureau n'en occupe que … » : écran plus grand que\n\
          \x20 3840 × 2160.\n\n\
          Dans tous les cas, noter le texte exact du bandeau.\n\n\
-         Sans souris PS/2 (le pavé tactile de beaucoup de portables n'est pas encore\n\
-         pris en charge), le panneau dit « Sans souris » au-dessus du bouton d'arrêt\n\
+         Sans souris (le pavé tactile de beaucoup de portables n'est pas encore pris\n\
+         en charge ; une souris USB branchée directement sur la machine devrait\n\
+         l'être, ce qui n'a été vu que dans une machine virtuelle), le panneau dit « Sans souris » au-dessus du bouton d'arrêt\n\
          et le pointeur n'est pas dessiné. Le bureau se pilote au clavier : voir\n\
          « Sans souris » plus haut. Noter ce que dit le panneau.\n\n\
          ## Si les lignes du noyau restent à l'écran sans bureau\n\n\

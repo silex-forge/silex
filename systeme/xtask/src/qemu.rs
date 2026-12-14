@@ -85,6 +85,8 @@ pub struct Rig {
     /// `width` × `height`, qui est le mode que le micrologiciel prend et
     /// que le chargeur garde quand on fait Échap dans son menu.
     pub safe: bool,
+    /// Contrôleur xHCI avec un clavier et une souris USB.
+    pub usb: bool,
 }
 
 impl Rig {
@@ -96,6 +98,7 @@ impl Rig {
         kvm: true,
         i8042: true,
         safe: false,
+        usb: false,
     };
 
     /// Nom court, pour les dossiers et les verdicts : `1280x800`, suivi de
@@ -113,6 +116,9 @@ impl Rig {
         }
         if self.safe {
             label.push_str("-sur");
+        }
+        if self.usb {
+            label.push_str("-usb");
         }
         label
     }
@@ -153,6 +159,14 @@ pub enum Mode {
 const KVM_IRQCHIP: &str = ",kernel-irqchip=split";
 
 /// Arguments de QEMU.
+/// Contrôleur xHCI, clavier et souris USB (protocole de démarrage) sur ses
+/// ports racine.
+const USB_DEVICES: [&str; 3] = [
+    "qemu-xhci,id=xhci",
+    "usb-kbd,bus=xhci.0",
+    "usb-mouse,bus=xhci.0",
+];
+
 fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, serial: &Path) -> Vec<String> {
     let mut machine = String::from("q35");
     if !rig.i8042 {
@@ -192,6 +206,11 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, serial: &Pa
         "-nic".to_string(),
         "none".to_string(),
     ]);
+    if rig.usb {
+        for device in USB_DEVICES {
+            args.extend(["-device".to_string(), device.to_string()]);
+        }
+    }
     match mode {
         Mode::Window => args.extend(["-serial", "stdio"].map(String::from)),
         Mode::Driven => args.extend([
@@ -482,16 +501,19 @@ mod tests {
             kvm: false,
             i8042: false,
             safe: false,
+            usb: true,
         };
         let a = joined(&rig, Mode::Driven);
+        assert!(!joined(&Rig::DEFAULT, Mode::Driven).contains("xhci"));
         for part in [
             "-machine q35,i8042=off",
+            "-device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0",
             "-m 256M",
             "VGA,xres=2560,yres=1600,vgamem_mb=16",
         ] {
             assert!(a.contains(part), "{part} absent de {a}");
         }
-        assert_eq!(rig.label(), "2560x1600-tcg-256M-sans-ps2");
+        assert_eq!(rig.label(), "2560x1600-tcg-256M-sans-ps2-usb");
         assert_eq!(Rig::DEFAULT.label(), "1360x768");
         let safe = Rig {
             width: 800,

@@ -5,7 +5,7 @@
 use jaspe_desktop::{Device, DeviceEvent};
 use jaspe_ui::Button;
 use quartz_hid::Transition;
-use quartz_wire::input::Event;
+use quartz_wire::input::{Event, Presence};
 
 /// Traducteur : garde les boutons tenus, pour n'annoncer que ceux qui
 /// changent.
@@ -13,6 +13,73 @@ use quartz_wire::input::Event;
 pub struct Translator {
     /// Boutons tenus au dernier paquet : principal, secondaire, milieu.
     held: [bool; 3],
+}
+
+/// Ce que `N` pilotes d'entrées disent avoir trouvé, combiné : un clavier
+/// est présent dès qu'un pilote en a un, de même pour le pointeur. Un
+/// pilote qui n'a rien dit, ou qui ne répond plus, ne compte pas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found<const N: usize> {
+    /// Dernière annonce de chaque pilote.
+    said: [Option<Presence>; N],
+    /// Dernier ensemble rendu par [`Found::set`].
+    all: Option<Presence>,
+}
+
+impl<const N: usize> Default for Found<N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<const N: usize> Found<N> {
+    /// Aucun pilote n'a rien dit.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            said: [None; N],
+            all: None,
+        }
+    }
+
+    /// L'ensemble : ce qu'au moins un pilote a.
+    #[must_use]
+    pub fn all(&self) -> Presence {
+        let any = |has: fn(&Presence) -> bool| self.said.iter().flatten().any(has);
+        Presence {
+            keyboard: any(|p| p.keyboard),
+            pointer: any(|p| p.pointer),
+        }
+    }
+
+    /// Note ce que dit le pilote `source` (`None` : il ne répond plus) et
+    /// rend l'ensemble s'il a changé depuis le dernier rendu. Un rang hors
+    /// de `N` est ignoré.
+    pub fn set(&mut self, source: usize, said: Option<Presence>) -> Option<Presence> {
+        *self.said.get_mut(source)? = said;
+        let all = self.all();
+        if self.all == Some(all) {
+            return None;
+        }
+        self.all = Some(all);
+        Some(all)
+    }
+
+    /// Les événements du bureau qui annoncent l'ensemble `all` : clavier,
+    /// puis pointeur.
+    #[must_use]
+    pub const fn events(all: Presence) -> [DeviceEvent; 2] {
+        [
+            DeviceEvent::Presence {
+                device: Device::Keyboard,
+                present: all.keyboard,
+            },
+            DeviceEvent::Presence {
+                device: Device::Pointer,
+                present: all.pointer,
+            },
+        ]
+    }
 }
 
 /// Boutons du bureau, dans l'ordre de [`Translator::held`] et des bits du
@@ -33,8 +100,8 @@ impl Translator {
     /// sens vertical du protocole est retourné : l'écran compte vers le
     /// bas), un événement par bouton qui a changé, puis la molette. Les
     /// boutons 4 et 5 ne sont pas transmis. « Perdu » relâche tout
-    /// ([`Translator::lost`]). Ce que le pilote a trouvé est annoncé
-    /// périphérique par périphérique, clavier d'abord.
+    /// ([`Translator::lost`]). Ce que le pilote a trouvé ne passe pas par
+    /// ici : [`Found`] le combine entre pilotes.
     pub fn translate(&mut self, event: Event, sink: &mut impl FnMut(DeviceEvent)) {
         match event {
             Event::Key { usage, transition } => sink(DeviceEvent::Key {
@@ -42,14 +109,8 @@ impl Translator {
                 pressed: transition != Transition::Released,
             }),
             Event::Lost => self.lost(sink),
-            Event::Present(found) => {
-                for (device, present) in [
-                    (Device::Keyboard, found.keyboard),
-                    (Device::Pointer, found.pointer),
-                ] {
-                    sink(DeviceEvent::Presence { device, present });
-                }
-            }
+            // Ce que le pilote a trouvé se combine entre pilotes : [`Found`].
+            Event::Present(_) => {}
             Event::Pointer {
                 dx,
                 dy,
@@ -130,18 +191,47 @@ mod tests {
         DeviceEvent::Button { button, pressed }
     }
 
+    const fn found(keyboard: bool, pointer: bool) -> Presence {
+        Presence { keyboard, pointer }
+    }
+
     #[test]
-    fn what_the_driver_found_is_announced_device_by_device() {
-        use quartz_wire::input::Presence;
+    fn the_translator_leaves_presence_to_the_combiner() {
         let mut t = Translator::new();
-        let found = Presence {
-            keyboard: true,
-            pointer: false,
-        };
-        // Passé par son mot, comme le client le reçoit.
-        let event = Event::decode(Event::Present(found).encode()).expect("événement du protocole");
+        let event = Event::decode(Event::Present(found(true, false)).encode())
+            .expect("événement du protocole");
+        assert_eq!(all(&mut t, event), []);
+    }
+
+    #[test]
+    fn a_device_is_present_as_soon_as_one_driver_has_it() {
+        let mut f = Found::<2>::new();
+        assert_eq!(f.all(), Presence::NONE);
+        // Le clavier PS/2 seul : le cas du portable essayé.
+        assert_eq!(f.set(0, Some(found(true, false))), Some(found(true, false)));
+        // Le pilote USB n'a rien : l'ensemble ne change pas, rien à dire.
+        assert_eq!(f.set(1, Some(Presence::NONE)), None);
+        // Une souris USB arrive.
+        assert_eq!(f.set(1, Some(found(false, true))), Some(found(true, true)));
+        // Le pilote PS/2 ne répond plus : son clavier ne compte plus.
+        assert_eq!(f.set(0, None), Some(found(false, true)));
+        assert_eq!(f.set(1, None), Some(Presence::NONE));
+        assert_eq!(f.set(1, None), None);
+    }
+
+    #[test]
+    fn nothing_found_anywhere_is_said_once_and_a_foreign_rank_is_ignored() {
+        let mut f = Found::<2>::new();
+        assert_eq!(f.set(0, Some(Presence::NONE)), Some(Presence::NONE));
+        assert_eq!(f.set(1, Some(Presence::NONE)), None);
+        assert_eq!(f.set(2, Some(found(true, true))), None);
+        assert_eq!(f.all(), Presence::NONE);
+    }
+
+    #[test]
+    fn the_whole_is_announced_keyboard_first() {
         assert_eq!(
-            all(&mut t, event),
+            Found::<2>::events(found(true, false)),
             [
                 DeviceEvent::Presence {
                     device: Device::Keyboard,

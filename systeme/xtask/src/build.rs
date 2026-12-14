@@ -175,6 +175,15 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: USER_RUSTFLAGS,
         target_name: if death { "quartz-mort" } else { "quartz" },
     })?;
+    let usb = build(&Job {
+        workspace: &services,
+        package: "quartz-xhcid",
+        artifact: "quartz-xhcid",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "quartz",
+    })?;
     let bureau = build(&Job {
         workspace: &root,
         package: "silex-bureau",
@@ -184,7 +193,12 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: USER_RUSTFLAGS,
         target_name: "user",
     })?;
-    let programs = [("init", init), ("quartz-ps2d", ps2), ("bureau", bureau)];
+    let programs = [
+        ("init", init),
+        ("quartz-ps2d", ps2),
+        ("quartz-xhcid", usb),
+        ("bureau", bureau),
+    ];
     let boot_image =
         image::boot_image(&programs, image::BUREAU_MANIFEST).map_err(io::Error::other)?;
     Ok(Parts {

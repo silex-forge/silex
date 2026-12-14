@@ -41,15 +41,14 @@ static FONT: &[u8] =
 /// Dit dès que l'écran est projeté, avant la première image.
 pub const STARTING: &str = "Silex démarre : recherche du clavier et de la souris…";
 /// Dit quand le pilote des entrées ne répond pas (abandonné par son
-/// superviseur, ou appel refusé).
-pub const SILENT: &str = "Le pilote PS/2 ne répond pas : ni clavier ni souris. Pour éteindre : bouton d'alimentation maintenu.";
-/// Dit que le pilote répond mais n'a trouvé ni clavier ni souris.
-pub const NO_INPUT: &str = "Ni clavier ni souris PS/2 (USB pas encore pris en charge). Pour éteindre : bouton d'alimentation maintenu.";
+/// Dit qu'aucun pilote n'a trouvé ni clavier ni souris.
+pub const NO_INPUT: &str =
+    "Ni clavier ni souris reconnus (PS/2, USB). Pour éteindre : bouton d'alimentation maintenu.";
 /// Dit que la machine ne s'est pas éteinte à la demande.
 pub const NO_POWER_OFF: &str =
     "Cette machine ne s'éteint pas à la demande : maintenir le bouton d'alimentation.";
-/// Dit quand le pilote répond de nouveau après un bandeau [`SILENT`].
-pub const BACK: &str = "Le pilote PS/2 répond de nouveau : clavier et souris en service.";
+/// Dit quand un clavier ou une souris revient après un bandeau [`NO_INPUT`].
+pub const BACK: &str = "Clavier ou souris de nouveau en service.";
 
 /// Dit quand l'écran dépasse ce que le bureau sait couvrir : il n'en occupe
 /// que `shown` (largeur, hauteur), au milieu.
@@ -127,9 +126,9 @@ mod tests {
 
     #[test]
     fn a_silent_driver_is_named_with_the_way_out() {
-        assert!(SILENT.contains("pilote PS/2") && SILENT.contains("bouton d'alimentation"));
+        assert!(NO_INPUT.contains("clavier") && NO_INPUT.contains("bouton d'alimentation"));
         assert!(BACK.contains("de nouveau"));
-        assert_ne!(SILENT, BACK);
+        assert_ne!(NO_INPUT, BACK);
     }
 
     #[test]
@@ -155,7 +154,7 @@ mod tests {
 
     #[test]
     fn every_notice_fits_an_800_point_screen_without_being_cut() {
-        let texts = [STARTING, SILENT, BACK, NO_POWER_OFF, NO_INPUT];
+        let texts = [STARTING, NO_INPUT, BACK, NO_POWER_OFF];
         for text in texts {
             let wide = render(4000, text).unwrap();
             let (_, last) = ink_columns(&wide, 4000).unwrap();
@@ -177,7 +176,7 @@ mod tests {
 
     #[test]
     fn a_text_too_long_is_cut_inside_the_margins() {
-        let px = render(200, SILENT).unwrap();
+        let px = render(200, NO_INPUT).unwrap();
         let (first, last) = ink_columns(&px, 200).unwrap();
         assert!(first >= PADDING && last < 200 - PADDING, "{first}..{last}");
     }
