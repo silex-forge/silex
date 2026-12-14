@@ -34,7 +34,7 @@ struct Scenario {
 }
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 14] = [
+const SCENARIOS: [Scenario; 16] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -153,6 +153,24 @@ const SCENARIOS: [Scenario; 14] = [
         play: safe_mode,
     },
     Scenario {
+        name: "diagnostic",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        play: diagnostic,
+    },
+    Scenario {
+        name: "mode-choisi",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        play: chosen_mode,
+    },
+    Scenario {
         name: "mort",
         i8042: true,
         mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
@@ -177,11 +195,10 @@ fn scale(rig: &Rig) -> u32 {
 /// micrologiciel ; Silex démarre dans ce mode, alors que la carte en offre
 /// de plus grands.
 fn safe_mode(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
-    // La dernière ligne du chargeur avant son menu.
-    machine.wait_for("dmesg:", boot_timeout(rig))?;
-    std::thread::sleep(Duration::from_secs(1));
+    machine.wait_for(BEFORE_MENU, boot_timeout(rig))?;
+    std::thread::sleep(MENU_PAUSE);
     machine.key("esc")?;
-    std::thread::sleep(Duration::from_secs(1));
+    std::thread::sleep(MENU_PAUSE);
     machine.key("ret")?;
     let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau-mode-sur", &shown)?;
@@ -190,6 +207,118 @@ fn safe_mode(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(log.contains(line), || {
         format!("« {line} » absent du journal")
     })?;
+    let colors = shown.colors(64);
+    check(colors >= 64, || {
+        format!("l'écran n'a que {colors} couleurs : pas un bureau")
+    })
+}
+
+/// Dernière ligne du chargeur avant son menu.
+const BEFORE_MENU: &str = "dmesg:";
+/// Invite de la pause du démarrage de diagnostic, après le rapport d'écran.
+const SCREEN_REPORT: &str = "boot: screen report above; press a key to go on";
+/// Délai accordé au chargeur entre deux touches de son menu.
+const MENU_PAUSE: Duration = Duration::from_secs(1);
+
+/// Entrée « Silex — diagnostic », la dernière du menu : le chargeur écrit ce
+/// qu'il a vu de chaque sortie graphique et attend une touche, trente
+/// secondes au plus ; la touche donnée, le bureau démarre comme d'ordinaire.
+/// La capture de la pause est l'écran que la notice demande de photographier.
+fn diagnostic(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    machine.wait_for(BEFORE_MENU, boot_timeout(rig))?;
+    std::thread::sleep(MENU_PAUSE);
+    machine.key("down")?;
+    std::thread::sleep(MENU_PAUSE);
+    machine.key("ret")?;
+    machine.wait_for(SCREEN_REPORT, boot_timeout(rig))?;
+    let report = machine.settled()?;
+    save(dir, "1-rapport-ecran", &report)?;
+    let log = machine.log();
+    // Tant que la touche n'est pas donnée, le chargeur ne lit pas le noyau.
+    check(!log.contains("boot: reading "), || {
+        "le chargeur n'a pas attendu de touche après le rapport d'écran".into()
+    })?;
+    // En diagnostic, le rapport porte sur toutes les sorties graphiques.
+    for line in [
+        "boot: diagnostic boot: ",
+        "boot: gop: 2 handles, using #0",
+        "boot: gop #0: ",
+        "boot: gop #1: ",
+        "boot: mode: asked ",
+        "boot: menu: graphical",
+    ] {
+        check(log.contains(line), || {
+            format!("« {line} » absent du journal")
+        })?;
+    }
+    machine.key("spc")?;
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "2-bureau", &shown)?;
+    let colors = shown.colors(64);
+    check(colors >= 64, || {
+        format!("l'écran n'a que {colors} couleurs : pas un bureau")
+    })?;
+    // Le noyau de diagnostic redémarre la machine dix secondes après le
+    // repos : avec un bureau qui attend ses entrées, ce repos ne vient pas.
+    std::thread::sleep(DIAGNOSTIC_REST);
+    let later = machine.settled()?;
+    let starts = machine.log().matches("init: started").count();
+    check(starts == 1, || {
+        format!("la machine a redémarré : {starts} démarrages au journal")
+    })?;
+    let colors = later.colors(64);
+    check(colors >= 64, || {
+        format!("après l'attente, l'écran n'a que {colors} couleurs : plus de bureau")
+    })
+}
+
+/// Attente après le bureau du démarrage de diagnostic : plus que les dix
+/// secondes au bout desquelles le noyau redémarrerait une machine au repos.
+const DIAGNOSTIC_REST: Duration = Duration::from_secs(13);
+
+/// Taille que la ligne `boot: screen:` du chargeur annonce.
+fn announced_screen(log: &str) -> Option<(u32, u32)> {
+    let line = log.lines().find_map(|l| l.strip_prefix("boot: screen: "))?;
+    let (width, rest) = line.split_once('x')?;
+    let (height, _) = rest.split_once(' ')?;
+    Some((width.parse().ok()?, height.parse().ok()?))
+}
+
+/// Choix manuel du mode : flèche droite dans le menu graphique du chargeur
+/// pose un autre mode d'écran, Entrée démarre Silex dedans ; le bureau
+/// couvre ce mode, qui n'est pas celui que le chargeur avait retenu.
+fn chosen_mode(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    machine.wait_for(BEFORE_MENU, boot_timeout(rig))?;
+    std::thread::sleep(MENU_PAUSE);
+    machine.key("right")?;
+    std::thread::sleep(MENU_PAUSE);
+    let menu = machine.settled()?;
+    save(dir, "1-menu-autre-mode", &menu)?;
+    machine.key("ret")?;
+    machine.wait_for("bureau: first frame", boot_timeout(rig))?;
+    let log = machine.log();
+    let line = "mode chosen by hand in the menu";
+    check(log.contains(line), || {
+        format!("« {line} » absent du journal")
+    })?;
+    let chosen =
+        announced_screen(&log).ok_or_else(|| refuse("ligne « boot: screen: » illisible".into()))?;
+    check(chosen != (rig.width, rig.height), || {
+        format!("le mode est resté {} × {}", rig.width, rig.height)
+    })?;
+    check((menu.width, menu.height) == chosen, || {
+        format!(
+            "menu de {} × {} alors que le mode choisi est {} × {}",
+            menu.width, menu.height, chosen.0, chosen.1
+        )
+    })?;
+    let rig = &Rig {
+        width: chosen.0,
+        height: chosen.1,
+        ..*rig
+    };
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "2-bureau", &shown)?;
     let colors = shown.colors(64);
     check(colors >= 64, || {
         format!("l'écran n'a que {colors} couleurs : pas un bureau")
@@ -234,6 +363,13 @@ fn save(dir: &Path, name: &str, picture: &Picture) -> io::Result<()> {
     fs::write(dir.join(format!("{name}.png")), picture.to_png())
 }
 
+/// Une panique est-elle dite dans le journal ? Le démarrage de diagnostic
+/// annonce ce qu'il ferait « after a panic » : ces lignes n'en sont pas une.
+fn panicked(log: &str) -> bool {
+    log.lines()
+        .any(|line| line.contains("panic") && !line.contains("at once after a panic"))
+}
+
 /// Attend la première image du bureau, puis l'écran au repos. Refuse si le
 /// bureau a annoncé un échec.
 pub fn desktop_shown(machine: &mut Machine, rig: &Rig) -> io::Result<Picture> {
@@ -256,7 +392,7 @@ pub fn desktop_shown(machine: &mut Machine, rig: &Rig) -> io::Result<Picture> {
         "bureau: FAILED"
     };
     let log = machine.log();
-    check(!log.contains(failure) && !log.contains("panic"), || {
+    check(!log.contains(failure) && !panicked(&log), || {
         format!("échec annoncé dans le journal :\n{log}")
     })?;
     Ok(picture)
@@ -267,7 +403,14 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau", &shown)?;
     let log = machine.log();
-    for line in ["screen: handed to a service", "bureau: screen mapped"] {
+    // Le chargeur dit ce qu'il a vu de l'écran et ce qu'il en a fait.
+    for line in [
+        "boot: gop: ",
+        "boot: mode: asked ",
+        "boot: menu: graphical",
+        "screen: handed to a service",
+        "bureau: screen mapped",
+    ] {
         check(log.contains(line), || {
             format!("« {line} » absent du journal")
         })?;
@@ -934,4 +1077,29 @@ pub fn run(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{announced_screen, panicked};
+
+    #[test]
+    fn the_diagnostic_announcement_is_not_a_panic() {
+        let said = "boot: diagnostic boot: the kernel reboots the machine 10 s after rest, at once after a panic\r\ndiagnostic: on, warm reboot 10 s after rest, at once after a panic\r\n";
+        assert!(!panicked(said));
+        assert!(panicked("boot: panic: selftest\r\n"));
+        assert!(panicked(&format!("{said}kernel panic at main.rs\r\n")));
+    }
+
+    #[test]
+    fn the_loader_line_gives_the_screen_size() {
+        let log = "dmesg: none\r\nboot: screen: 640x480 BGR at 0x80000000, mode chosen by hand in the menu, firmware had 1280x800\r\nboot: gop: 2 handles, using #0\r\n";
+        assert_eq!(announced_screen(log), Some((640, 480)));
+    }
+
+    #[test]
+    fn a_log_without_the_loader_line_gives_no_size() {
+        assert_eq!(announced_screen("boot: gop: 2 handles, using #0\r\n"), None);
+        assert_eq!(announced_screen("boot: screen: none\r\n"), None);
+    }
 }

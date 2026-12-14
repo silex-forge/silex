@@ -156,7 +156,48 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          en 800 × 600 : la résolution native n'a pas été prise, cause inconnue.\n\
          Pas essayés sur matériel réel : le redémarrage, le bureau au clavier seul,\n\
          le mode sûr, un périphérique USB branché après le démarrage. Aucune autre\n\
-         machine n'a été essayée.\n\n\
+         machine n'a été essayée. Rien de ce que cette clé apporte (le rapport\n\
+         d'écran, le choix du mode dans le menu) n'a encore tourné sur matériel\n\
+         réel.\n\n\
+         ## Cette clé : pourquoi l'écran reste-t-il en 800 × 600 ?\n\n\
+         Cette clé sert à le trouver. Deux démarrages, quelques photos.\n\n\
+         **Premier démarrage : le rapport d'écran.**\n\n\
+         1. Au menu « Silex — démarrage », **ne pas appuyer sur Échap**. Flèche bas\n\
+         \x20  jusqu'à la dernière entrée, « Silex — diagnostic », puis Entrée.\n\
+         2. Des lignes `boot: gop …`, `boot: mode: …`, `boot: menu: …` s'écrivent,\n\
+         \x20  et le chargeur s'arrête sur `boot: screen report above; press a key to\n\
+         \x20  go on (goes on alone after 30 s)`. **Photographier l'écran entier**,\n\
+         \x20  net, toutes les lignes lisibles, de `boot: screen:` à cette dernière\n\
+         \x20  (deux photos plutôt qu'une floue). Il repart seul après trente\n\
+         \x20  secondes : si la photo est manquée, redémarrer et recommencer.\n\
+         3. Une touche (Espace) : Silex démarre jusqu'au bureau. Ouvrir Matériel\n\
+         \x20  (touche Silex, trois fois flèche droite, Entrée) et noter la ligne de\n\
+         \x20  l'écran. Éteindre par le bouton d'arrêt.\n\n\
+         Ces lignes disent combien de sorties graphiques le micrologiciel publie\n\
+         (`gop: N handles, using #k`), pour chacune ses modes, le plus grand, celui\n\
+         que le chargeur retient et ceux qu'il écarte avec la raison (`skipped`,\n\
+         `larger modes skipped: … over 2880x1800`), ce que dit l'écran de sa\n\
+         taille (`edid active …, discovered …`), le mode demandé et la réponse du\n\
+         micrologiciel (`mode: asked …, SetMode ok|refused (status …), now …`).\n\n\
+         **Second démarrage : choisir le mode à la main.**\n\n\
+         1. Au menu, appuyer sur **flèche droite**. L'écran change de mode, le\n\
+         \x20  menu est redessiné et un bandeau en haut dit lequel : `Écran 2/14 :\n\
+         \x20  640 × 480 — gauche, droite : autre mode ; Entrée : démarrer`. Chaque\n\
+         \x20  appui passe au mode suivant, flèche gauche revient au précédent.\n\
+         2. Faire défiler tous les modes en notant les tailles annoncées (le\n\
+         \x20  second nombre du bandeau dit combien il y en a). S'arrêter sur la plus\n\
+         \x20  grande, ou sur celle de la dalle si elle y est. **Photographier le\n\
+         \x20  menu avec son bandeau.**\n\
+         3. Entrée sur la première entrée : Silex démarre dans ce mode.\n\
+         \x20  Photographier le bureau, puis éteindre par le bouton d'arrêt.\n\n\
+         À noter aussi : si la flèche droite ne change rien, si le bandeau\n\
+         n'apparaît pas, ou si le bandeau dit qu'un mode est refusé. Les tailles\n\
+         offertes vont de 640 × 400 à 2880 × 1800 : une dalle plus grande n'y est\n\
+         pas, et le rapport d'écran le dit (`over 2880x1800`).\n\n\
+         **Si l'écran devient noir ou illisible** après une flèche : flèche gauche\n\
+         revient au mode d'avant ; sinon **Échap puis Entrée**, à l'aveugle : c'est\n\
+         le mode sûr, Silex démarre dans le mode du micrologiciel (800 × 600 sur\n\
+         le portable essayé).\n\n\
          ## Préparer la clé\n\n\
          Copier le contenu de ce dossier à la racine d'une partition FAT32 (table GPT\n\
          ou MBR) : les dossiers `EFI` et `silex` doivent être à la racine. Démarrer la\n\
@@ -165,16 +206,18 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          `silex/dmesg.log` peut être écrit sur la clé.\n\n\
          ## Ce qu'on doit voir\n\n\
          1. Le menu « Silex — démarrage » (Galet) : Entrée, ou attendre la fin du\n\
-         \x20  compte à rebours. Depuis cette clé, le chargeur prend avant son menu\n\
+         \x20  compte à rebours. Le chargeur cherche avant son menu\n\
          \x20  la résolution native de l'écran (lue dans son EDID ; sinon le plus\n\
-         \x20  grand mode offert, 2880 × 1800 au plus) : l'écran peut clignoter, et\n\
+         \x20  grand mode offert, 2880 × 1800 au plus), sur toutes les sorties\n\
+         \x20  graphiques que le micrologiciel publie : l'écran peut clignoter, et\n\
          \x20  le menu comme le bureau sont alors dessinés agrandis deux ou trois\n\
          \x20  fois sur un écran dense. La ligne `boot: screen: …` dit le mode pris\n\
-         \x20  et pourquoi : la noter.\n\
+         \x20  et pourquoi : la noter. Flèches gauche et droite : un autre mode (voir\n\
+         \x20  plus haut).\n\
          \x20  **Mode sûr : si l'écran devient noir ou illisible à ce moment,\n\
          \x20  appuyer sur Échap, puis Entrée** (faisable à l'aveugle) : le\n\
          \x20  chargeur remet le mode du micrologiciel, affiche son menu texte, et\n\
-         \x20  Silex démarre dans ce mode — celui des clés précédentes.\n\
+         \x20  Silex démarre dans ce mode.\n\
          2. Un fond sombre avec un bandeau ambre en bas : « Silex démarre : recherche\n\
          \x20  du clavier et de la souris… » (quelques secondes au plus).\n\
          3. Le bureau : panneau à gauche (logo rouge en haut, bouton d'arrêt en bas),\n\
@@ -244,7 +287,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          lignes, sans redémarrer d'elle-même.\n\n\
          ## Si l'écran reste noir ou figé\n\n\
          Choisir de préférence la dernière entrée du menu, « Silex — diagnostic » :\n\
-         le chargeur y écrit une ligne `boot: cpu: …` de plus. **Photographier\n\
+         le chargeur y écrit son rapport d'écran, attend une touche (trente\n\
+         secondes au plus), puis écrit une ligne `boot: cpu: …`. **Photographier\n\
          l'écran entier**, lignes et coin bas droit compris.\n\n\
          Après la ligne `boot: leaving the firmware, starting the kernel`, chaque\n\
          étape franchie laisse un **pavé de couleur en bas à droite de l'écran**,\n\
@@ -290,8 +334,9 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          dans `silex/dmesg.log` sur la clé. Rapporter ce fichier.\n\n\
          ## Sortir\n\n\
          Le bouton d'arrêt, en bas du panneau, ou Silex + Maj + Q (la touche Q d'un\n\
-         clavier AZERTY) éteint la machine, sans demander confirmation. Cela n'a\n\
-         été vu que dans une machine virtuelle. Si un bandeau ambre répond « Cette\n\
+         clavier AZERTY) éteint la machine, sans demander confirmation. Le bouton\n\
+         a éteint le seul portable essayé ; l'accord au clavier n'a été vu que\n\
+         dans une machine virtuelle. Si un bandeau ambre répond « Cette\n\
          machine ne s'éteint pas à la demande », ou si rien ne se passe :\n\
          maintenir le bouton\n\
          d'alimentation jusqu'à l'extinction, et noter ce qui s'est passé. Retirer la clé pour retrouver le système\n\
@@ -387,6 +432,10 @@ mod tests {
             "boot: path",
             "Ce qu'on doit voir",
             "Mode sûr",
+            "Silex — diagnostic",
+            "boot: screen report above",
+            "flèche droite",
+            "Échap puis Entrée",
             "bouton\nd'alimentation",
             "silex/dmesg.log",
             "`silex/boot.img` : 20 octets",

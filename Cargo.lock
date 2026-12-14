@@ -227,7 +227,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.22.1"
+version = "0.23.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -243,7 +243,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.22.1"
+version = "0.23.0"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.22.1"
+version = "0.23.0"
 dependencies = [
  "basalte-image",
  "basalte-manifest",

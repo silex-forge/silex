@@ -5,6 +5,6 @@
 # notée ici. Mettre ce fichier à jour après avoir rejoué `cargo xtask test`.
 ardoise = "6152f244d39b566c160fac18e8b3d94f71f6a6b3" # 0.10.2
 basalte = "aecc9a2f8eba18835e34e55623bb749411a7223e" # 0.7.16
-galet = "2d45f48ecbf2f338e4fa90c5d912f17987620b00" # 0.5.0
+galet = "d4b7bcc5a49d11d1cdaf434a227685c0a3798b87" # 0.6.0
 jaspe = "0917e6c2e8e4e9810e820174a57812b71feb1150" # 0.56.1
 quartz = "67b31a10f0e521dbb625237bbdb698c0dab610d5" # 0.16.0

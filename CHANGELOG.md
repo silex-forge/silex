@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.23.0 — 2026-12-14 · « Une clé pour l'écran »
+
+- **Galet 0.6.0 (`d4b7bcc`) adopté, seul** ; Basalte, Jaspe, Quartz et Ardoise restent aux révisions de la 0.22.0. Le chargeur lit toutes les sorties graphiques que le micrologiciel publie (la 0.5.0 n'ouvrait que la première), écrit à chaque démarrage ce qu'il y voit et ce qu'il en fait (`boot: gop: …`, `boot: mode: asked …, SetMode ok|refused (status …), now …`, `boot: menu: graphical|text (…)`), et un menu graphique manqué faute de mémoire n'emporte plus le mode choisi.
+- **Pourquoi cette version** : sur le seul portable essayé, l'écran est resté en 800 × 600 avec la clé 0.22.0, Échap n'ayant pas été pressé. La cause n'est pas connue. Cette clé ne la corrige pas à coup sûr : elle la rend lisible sur une photographie, et donne un moyen de poser le mode à la main.
+- **Rapport d'écran** : l'entrée « Silex — diagnostic » décrit toutes les sorties graphiques puis attend une touche, trente secondes au plus (`boot: screen report above; press a key to go on`).
+- **Choix manuel du mode** : flèches gauche et droite dans le menu graphique ; un bandeau dit le mode posé (`Écran 2/14 : 640 × 480 — gauche, droite : autre mode ; Entrée : démarrer`) ; Entrée démarre Silex dedans. Échap reste le mode sûr.
+- **Scénarios** : `diagnostic` (dernière entrée du menu ; le chargeur attend la touche sans lire le noyau, décrit les deux sorties d'OVMF ; la touche donnée, le bureau démarre et la machine ne redémarre pas dans les treize secondes qui suivent) et `mode-choisi` (flèche droite puis Entrée : menu et bureau en 640 × 480, mode annoncé par `mode chosen by hand in the menu`) ; `bureau` exige les lignes `boot: gop`, `boot: mode` et `boot: menu: graphical`. Seize scénarios. La phrase « at once after a panic » de l'annonce du diagnostic n'est plus prise pour une panique.
+- **`LISEZMOI.md` de la clé** : en tête, les deux démarrages à faire et ce qu'il faut photographier (le rapport d'écran ; le menu avec son bandeau au plus grand mode ; le bureau obtenu), et la sortie d'un écran noir (flèche gauche, sinon Échap puis Entrée).
+- **Joué** : porte rapide verte ; les seize scénarios en 1360 × 768 sous KVM. **Pas encore joué sur cette version** : le passage en 2560 × 1600 et le passage sans KVM.
+- **Non prouvé** : rien de cette version n'a tourné sur matériel réel. OVMF ne donne pas d'EDID et ses deux sorties offrent les mêmes modes : le choix entre plusieurs sorties, la lecture de la dalle et un refus de `SetMode` ne sont pas éprouvés par l'assemblage (Galet les éprouve sur son banc). Le bandeau du choix manuel n'est écrit que dans le tampon d'image.
+
 ## 0.22.1 — 2026-12-14 · « La clé 0.22.0 sur une vraie machine »
 
 Version documentaire : aucun code de l'image ne change (seul le texte du `LISEZMOI.md` de la clé).

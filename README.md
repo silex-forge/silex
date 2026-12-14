@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.22.1 — premier bureau assemblé, vu sur une machine réelle (un portable : bureau, Fichiers, Matériel, souris USB et arrêt vus avec la clé 0.22.0, écran resté en 800 × 600 sans que la cause soit connue), pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, qui lit clavier et souris USB, avec un explorateur de fichiers et un inventaire du matériel (Basalte 0.7.16, Galet 0.5.0, Jaspe 0.56.1, Quartz 0.16.0, Ardoise 0.10.2 ; fichiers sur un volume en mémoire qui ne survit pas à l'arrêt ; clavier USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 ; avec la clé 0.22.0, Fichiers, Matériel, une souris USB et l'arrêt y fonctionnent (détail et limites : « Sur matériel réel ») ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; quatorze scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.23.0 — premier bureau assemblé, vu sur une machine réelle (un portable : bureau, Fichiers, Matériel, souris USB et arrêt vus avec la clé 0.22.0, écran resté en 800 × 600 sans que la cause soit connue), pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, qui lit clavier et souris USB, avec un explorateur de fichiers et un inventaire du matériel (Basalte 0.7.16, Galet 0.6.0, Jaspe 0.56.1, Quartz 0.16.0, Ardoise 0.10.2 ; le chargeur dit ce qu'il voit des écrans et laisse choisir le mode à la main, sous QEMU seulement ; fichiers sur un volume en mémoire qui ne survit pas à l'arrêt ; clavier USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 ; avec la clé 0.22.0, Fichiers, Matériel, une souris USB et l'arrêt y fonctionnent (détail et limites : « Sur matériel réel ») ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; seize scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr, le démarrage de diagnostic, le mode choisi à la main et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -84,7 +84,13 @@ elle ne s'éteint pas, un bandeau le dit. Quatorze scénarios (`cargo xtask test
 d'écran. **Résolution native** (Galet 0.5.0) : le chargeur prend avant son
 menu le mode natif de la dalle (EDID), sinon le plus grand mode offert,
 2880 × 1800 au plus ; Échap dans son menu est le **mode sûr**, qui garde le
-mode du micrologiciel. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
+mode du micrologiciel. **L'écran s'explique** (Galet 0.6.0) : le chargeur lit
+toutes les sorties graphiques du micrologiciel (la 0.5.0 n'ouvrait que la
+première), écrit à chaque démarrage ce qu'il y voit et ce qu'il en fait
+(`boot: gop`, `boot: mode`, `boot: menu`) ; l'entrée « Silex — diagnostic »
+garde ce rapport à l'écran jusqu'à une touche, trente secondes au plus ; les
+flèches gauche et droite du menu posent un autre mode, qu'un bandeau annonce,
+et Entrée démarre Silex dedans. Vu sous QEMU seulement. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
 bureau est dessiné deux fois plus grand, trois fois à partir de 2160, net au
 point. Joués en 0.17.0, sous KVM (depuis, chaque version est jouée en 1360 × 768 et 2560 × 1600) : 832 × 624, 1360 × 768, 1920 × 1080,
 2560 × 1600 et 2880 × 1800 (ces deux derniers à l'échelle 2), et 800 × 600
@@ -180,7 +186,9 @@ pointeur par le pilote USB ; deux contrôleurs xHCI confiés au pilote USB ;
 un contrôleur NVMe et une carte réseau, sans pilote ; mémoire, disques,
 périphériques USB et micrologiciel vides, comme sous QEMU. **Écran : 800 × 600,
 échelle 1 — le mode natif n'a pas été pris sur cette machine ; la cause n'est
-pas connue**, l'enquête est en cours chez Galet.
+pas connue**. La clé 0.23.0 (Galet 0.6.0) est faite pour la trouver : rapport
+d'écran à photographier et choix manuel du mode ; elle n'a pas encore été
+essayée sur cette machine.
 
 **Pas essayé sur matériel réel** : le redémarrage ; le bureau au clavier seul,
 sans souris ; le mode sûr (Échap dans le menu) ; un périphérique USB branché
@@ -279,7 +287,7 @@ outils/freres.sh                  # copies épinglées des dépôts frères (une
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
-cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, grand-ecran, mode-sur, mort
+cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, materiel, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort
 cargo xtask cle --out <dossier>   # clé d'essai : ESP, SHA256SUMS, LISEZMOI.md
 cargo test                        # tests de l'hôte (xtask, silex-pilotes)
 ```
@@ -295,6 +303,14 @@ Le scénario `arret` demande l'arrêt par Silex + Maj + Q et attend que la
 machine s'éteigne.
 Le scénario `mode-sur` fait Échap puis Entrée dans le menu du chargeur, sur
 une machine qui offre jusqu'à 2560 × 1600, et attend le bureau en 800 × 600.
+Le scénario `diagnostic` prend la dernière entrée du menu, attend l'invite du
+rapport d'écran, vérifie que le chargeur n'a pas continué seul et qu'il a
+décrit les deux sorties graphiques d'OVMF, donne une touche, attend le
+bureau, puis treize secondes de plus : la machine ne redémarre pas.
+Le scénario `mode-choisi` appuie sur flèche droite dans le menu, puis
+Entrée : le menu et le bureau sont dans le mode annoncé par la ligne
+`boot: screen: … mode chosen by hand in the menu` (640 × 480 sous OVMF), qui
+n'est pas celui que le chargeur avait retenu.
 Le scénario `sans-ps2` démarre sans contrôleur et attend le bureau, « ni
 clavier ni souris » au journal et le bandeau ; `fichiers` ouvre l'explorateur au
 clavier, crée un dossier puis un fichier dedans, relit le dossier personnel
