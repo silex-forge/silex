@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.19.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, et qui lit clavier et souris USB (Basalte 0.7.14, Galet 0.5.0, Jaspe 0.54.0, Quartz 0.14.0 ; USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau écrit par le journal de service et éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; onze scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.20.0 — premier bureau assemblé, vu sur une machine réelle, pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, et qui lit clavier et souris USB (Basalte 0.7.15, Galet 0.5.0, Jaspe 0.54.0, Quartz 0.15.0 ; USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 — une seule machine, sans souris, rien d'autre n'y a été vu ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; onze scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -80,7 +80,7 @@ Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj +
 flèches la redimensionnent, Entrée l'agrandit, R la réduit, Q la ferme ;
 une touche tenue se répète. **Le bouton d'arrêt du panneau et Silex + Maj + Q
 éteignent la machine** (capacité `power` de Basalte 0.7.14, arrêt ACPI) ; si
-elle ne s'éteint pas, un bandeau le dit. Neuf scénarios (`cargo xtask test`) le vérifient sur des captures
+elle ne s'éteint pas, un bandeau le dit. Onze scénarios (`cargo xtask test`) le vérifient sur des captures
 d'écran. **Résolution native** (Galet 0.5.0) : le chargeur prend avant son
 menu le mode natif de la dalle (EDID), sinon le plus grand mode offert,
 2880 × 1800 au plus ; Échap dans son menu est le **mode sûr**, qui garde le
@@ -98,7 +98,7 @@ même pour la souris ; sans souris, le panneau écrit « Sans souris » et le
 pointeur n'est pas dessiné ; sans clavier ni souris, le panneau le dit et un
 bandeau ambre en bas de l'écran rappelle comment éteindre.
 
-**Clavier et souris USB** (Quartz 0.14.0, `quartz-xhcid`, un processus de
+**Clavier et souris USB** (depuis Quartz 0.14.0, `quartz-xhcid`, un processus de
 plus, qui trouve seul ses contrôleurs xHCI) : ports du contrôleur seulement (pas de concentrateur), claviers et souris ordinaires, pas de tablette ni de pavé tactile. Le bureau attend
 au démarrage qu'un pilote ait trouvé quelque chose, huit secondes au plus
 (sous QEMU l'énumération USB prend une à deux secondes par périphérique) ;
@@ -132,9 +132,12 @@ menu laisse à l'écran le code UEFI et le chemin essayé. Depuis la 0.14.3
 réservée est confié au bureau (vu sur un portable), et un refus nomme le
 genre de mémoire en cause. **Depuis la 0.16.0 cette image porte le noyau livré** (sans
 `debug-syscalls` : aucun appel de développement) : le bureau écrit ses
-lignes d'état par le journal de service de Basalte (capacité `log`). Le
-pilote PS/2 de Quartz écrit encore les siennes par l'appel de développement :
-elles ne paraissent plus.
+lignes d'état par le journal de service de Basalte (capacité `log`). Depuis
+la 0.20.0 (Quartz 0.15.0) les pilotes font de même : leurs lignes
+(`ps2: keyboard ready (set 2)`, `ps2: no mouse`, `xhci: controller at …`,
+`xhci: port 5: keyboard`) paraissent de nouveau, là où paraissent celles du noyau (port série, écran
+du diagnostic) — ce sont elles qu'il faut lire sur une machine où
+clavier ou souris ne répondent pas.
 
 **Sur matériel réel** (une seule machine, un portable, clé d'essai 0.14.3 à
 noyau de débogage, le 2026-12-13). **Vu** : le menu de Galet, la main

@@ -5,7 +5,9 @@
 # seul les deux ports de l'i8042 et les lignes du clavier (1) et de la
 # souris (12) ; le bureau ne peut que l'appeler (`endpoint:ps2`, protocole
 # des entrées de `quartz-wire`), comme il appelle le pilote xHCI
-# (`endpoint:usb`). L'écart daté du 2026-12-13 (pilote lié
+# (`endpoint:xhci`). Chaque pilote écrit ses lignes par son journal
+# (`log`, en dernier) : le noyau les signe du nom de sa section, `ps2: …`,
+# `xhci: …`. L'écart daté du 2026-12-13 (pilote lié
 # dans le processus du bureau) est fermé.
 #
 # Écran, décision du 2026-12-13 : le tampon d'écran hérité du micrologiciel
@@ -25,7 +27,7 @@ reserve = 164M
 # pilote reste en vie et annonce n'avoir rien trouvé.
 [ps2]
 source = boot:quartz-ps2d
-caps = [receive, ports:0x60+1, ports:0x64+1, irq:1, irq:12]
+caps = [receive, ports:0x60+1, ports:0x64+1, irq:1, irq:12, log]
 quota = 1M
 priority = service
 restart = 5/30s
@@ -36,19 +38,19 @@ restart = 5/30s
 # sont des capacités larges — la racine des périphériques n'est pas bornée
 # aux contrôleurs USB — ; les réduire attend un gestionnaire de
 # périphériques (demande Q-9).
-[usb]
+[xhci]
 source = boot:quartz-xhcid
-caps = [receive, acpi, device-root, dma, irq-root]
+caps = [receive, acpi, device-root, dma, irq-root, log]
 quota = 2M
 priority = service
 restart = 5/30s
 
 [bureau]
 source = boot:bureau
-after = [ps2, usb]
+after = [ps2, xhci]
 # `log` : ses lignes d'état au journal du noyau, noyau livré compris ;
 # `power` : le bouton d'arrêt du panneau éteint la machine.
-caps = [framebuffer, endpoint:ps2, endpoint:usb, log, power]
+caps = [framebuffer, endpoint:ps2, endpoint:xhci, log, power]
 # Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
 # débité de ce quota ; plus le binaire (polices et icônes) et la marge.
 quota = 152M

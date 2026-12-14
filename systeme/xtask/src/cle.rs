@@ -213,6 +213,10 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          l'être, ce qui n'a été vu que dans une machine virtuelle), le panneau dit « Sans souris » au-dessus du bouton d'arrêt\n\
          et le pointeur n'est pas dessiné. Le bureau se pilote au clavier : voir\n\
          « Sans souris » plus haut. Noter ce que dit le panneau.\n\n\
+         Si un clavier ou une souris USB ne répond pas, les lignes `xhci:` disent ce\n\
+         que le pilote a trouvé : `xhci: controller at …`, `xhci: port N: keyboard`,\n\
+         `xhci: no controller, serving no device`, `xhci: interrupt silent, polling\n\
+         instead`, `xhci: … refused`. Les photographier (entrée « diagnostic »).\n\n\
          ## Si les lignes du noyau restent à l'écran sans bureau\n\n\
          Vu sur un portable avec la clé 0.14.2 : le noyau écrit ses lignes\n\
          jusqu'à `bureau: FAILED no screen` puis `kernel: init exited`, parce que\n\
@@ -223,7 +227,7 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          le bureau n'apparaît pas sur une autre machine,\n\
          **photographier l'écran entier** ; les lignes utiles commencent par\n\
          `framebuffer:`, `devices:` (dont `devices: screen …` et `devices: MCFG\n\
-         ECAM …`), `ps2:` et `bureau:`. Une ligne `framebuffer: none (not\n\
+         ECAM …`), `ps2:`, `xhci:` et `bureau:`. Une ligne `framebuffer: none (not\n\
          derivable, inside a … region)` dit dans quel genre de mémoire le\n\
          micrologiciel a rangé l'écran. La machine reste alors arrêtée sur ces\n\
          lignes, sans redémarrer d'elle-même.\n\n\

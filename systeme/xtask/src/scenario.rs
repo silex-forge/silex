@@ -249,10 +249,13 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(colors >= 64, || {
         format!("l'écran n'a que {colors} couleurs : pas un bureau")
     })?;
-    // Le noyau est le noyau livré : les lignes du pilote PS/2, écrites par
-    // l'appel de développement, n'y paraissent pas ; l'abonnement du bureau
-    // dit que le pilote répond.
+    // Le noyau est le noyau livré (`build.rs` ne lui donne aucune
+    // fonctionnalité) : les pilotes y écrivent par leur journal de service,
+    // le noyau signe leurs lignes du nom de leur section.
     for line in [
+        "ps2: keyboard ready",
+        "ps2: mouse ready",
+        "xhci: no controller, serving no device",
         "bureau: input drivers read",
         "bureau: ps2 driver: keyboard and pointer present",
         "bureau: usb driver: no keyboard, no pointer",
@@ -262,10 +265,6 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
             format!("« {line} » absent du journal")
         })?;
     }
-    check(!log.contains("ps2: "), || {
-        "une ligne du pilote par l'appel de développement : ce noyau n'est pas le noyau livré"
-            .to_string()
-    })?;
     let share = band_share(&shown);
     check(share == 0, || {
         format!(
@@ -314,9 +313,15 @@ fn driver_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
 
     machine.key("f12")?;
     machine.wait_for("init: ps2 exited", Duration::from_secs(20))?;
-    // Le pilote relancé remet le contrôleur en service ; le bureau le
-    // relit au plus 200 ms plus tard. Sous un noyau livré le pilote n'écrit
-    // rien au journal : la frappe, plus bas, dit s'il est revenu.
+    // Le pilote relancé remet le contrôleur en service et le dit une
+    // seconde fois ; le bureau le relit au plus 200 ms plus tard.
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while machine.log().matches("ps2: mouse ready").count() < 2 {
+        check(std::time::Instant::now() < deadline, || {
+            "le pilote relancé n'a pas remis la souris en service".to_string()
+        })?;
+        std::thread::sleep(Duration::from_millis(100));
+    }
     std::thread::sleep(RESTART_PAUSE);
     let after = still(machine, dir, "2-pilote-relance")?;
 
@@ -331,21 +336,22 @@ fn driver_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
     check(n > 0 && n < 2_000, || {
         format!("après la relance du pilote, la souris a changé {n} points : pas un curseur")
     })?;
-    // Aucun échec annoncé (celui du pilote tué ne s'écrit pas sous un
-    // noyau livré) ; le bureau ne l'a jamais tenu pour muet.
+    // Un seul échec annoncé, celui du pilote tué ; le bureau ne l'a jamais
+    // tenu pour muet.
     let log = machine.log();
-    check(!log.contains("FAILED"), || {
-        format!("échec annoncé dans le journal :\n{log}")
-    })?;
+    let killed = "ps2: FAILED killed by the scenario";
+    check(
+        log.matches("FAILED").count() == 1 && log.contains(killed),
+        || format!("échec annoncé dans le journal :\n{log}"),
+    )?;
     check(
         !log.contains("driver silent") && !log.contains("panic"),
         || format!("le bureau a perdu son pilote ou paniqué :\n{log}"),
     )
 }
 
-/// Délai laissé au pilote PS/2 relancé pour remettre le contrôleur en
-/// service.
-const RESTART_PAUSE: Duration = Duration::from_secs(4);
+/// Délai laissé au bureau pour relire le pilote PS/2 relancé.
+const RESTART_PAUSE: Duration = Duration::from_secs(1);
 /// Délai accordé à la machine pour s'éteindre après la demande.
 const POWER_OFF_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -385,6 +391,8 @@ fn no_controller(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
     let log = machine.log();
     // Le pilote reste en vie sans contrôleur et dit n'avoir rien trouvé.
     for line in [
+        "ps2: no controller (",
+        "xhci: no controller, serving no device",
         "bureau: input drivers read",
         "bureau: ps2 driver: no keyboard, no pointer",
         "bureau: usb driver: no keyboard, no pointer",
@@ -413,10 +421,19 @@ fn usb_found(machine: &mut Machine, rig: &Rig) -> io::Result<()> {
     )?;
     machine.wait_for("bureau: first frame", SILENT_CONTROLLER_TIMEOUT)?;
     let log = machine.log();
-    check(
-        log.contains("bureau: ps2 driver: no keyboard, no pointer"),
-        || format!("le pilote PS/2 n'a pas dit n'avoir rien trouvé :\n{log}"),
-    )
+    for line in [
+        "xhci: controller at ",
+        "xhci: port ",
+        ": keyboard",
+        ": mouse",
+        "ps2: no controller (",
+        "bureau: ps2 driver: no keyboard, no pointer",
+    ] {
+        check(log.contains(line), || {
+            format!("« {line} » absent du journal :\n{log}")
+        })?;
+    }
+    Ok(())
 }
 
 /// Souris USB, sans contrôleur PS/2 : le scénario de la souris, tel quel.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.0 — 2026-12-14 · « Des pilotes qu'on lit sous le noyau livré »
+
+- **Quartz 0.15.0 adopté** (`fe84819`) : demande Q-6 servie. Les pilotes écrivent par leur journal de service (capacité `log`, en dernier dans leurs `caps`) ; le noyau signe chaque ligne du nom de la section du manifeste. La section du pilote xHCI s'appelle donc `[xhci]` (point d'appel `endpoint:xhci`).
+- **Basalte 0.7.15 adopté** (`8577566`) : révision qu'épingle Quartz 0.15.0 ; la poignée du tampon d'écran y gagne le droit de transfert, sans effet sur le bureau.
+- **Ce qu'on lit de nouveau** sous le noyau livré : `ps2: keyboard ready (set 2)`, `ps2: mouse ready (wheel, 5 buttons)`, `ps2: no controller (…), serving no device`, `xhci: controller at 00:02.0, 8 ports, msi-x`, `xhci: port 5: keyboard`, `xhci: no controller, serving no device`. Depuis la 0.16.0 ces lignes manquaient : sur matériel réel, rien ne disait pourquoi un clavier ne répondait pas.
+- **Scénarios** : `bureau`, `sans-ps2`, `usb` exigent les lignes des pilotes ; `mort` attend la seconde `ps2: mouse ready` au lieu d'une pause de quatre secondes, et n'admet qu'un échec au journal, celui du pilote tué.
+- **Clé d'essai, README, manuel** : les lignes `xhci:` à photographier.
+- **Joué** : porte verte ; 18 machines sous KVM en 1360 × 768 et 2560 × 1600.
+- **Non vérifié** : rien sur matériel réel. Le scénario `bureau` ne prouve plus par lui-même que le noyau est le noyau livré (il le prouvait par l'absence des lignes du pilote) : c'est `build.rs` qui ne donne aucune fonctionnalité au noyau. Quartz n'a pas fini sa porte complète sur `fe84819` (relancée chez lui après le redémarrage).
+
 ## 0.19.0 — 2026-12-14 · « Clavier et souris USB »
 
 - **Quartz 0.14.0 adopté** (`63d1e4d`, avec la 0.13.0) : `quartz-xhcid`, pilote xHCI en processus isolé, sert claviers et souris USB par le même protocole des entrées que le pilote PS/2. Limites de Quartz : ports du contrôleur seulement (pas de concentrateur), protocole de démarrage (ni tablette ni pavé tactile). Quartz n'a pas encore passé sa porte complète sur cette révision (Miri, mutants, fuzzing long : son journal le dit).

@@ -33,12 +33,13 @@ mod tests {
                 Cap::Ports(0x64, 1),
                 Cap::Irq(1),
                 Cap::Irq(12),
+                Cap::Log,
             ]
         );
         assert_eq!(ps2.band, Band::Service);
         // Le pilote xHCI trouve seul ses contrôleurs : tables ACPI, racine
         // des périphériques, mémoire de transfert, racine des interruptions.
-        assert_eq!((usb.name(), usb.source()), ("usb", "quartz-xhcid"));
+        assert_eq!((usb.name(), usb.source()), ("xhci", "quartz-xhcid"));
         assert_eq!(
             usb.caps(),
             [
@@ -46,7 +47,8 @@ mod tests {
                 Cap::Acpi,
                 Cap::DeviceRoot,
                 Cap::Dma,
-                Cap::IrqRoot
+                Cap::IrqRoot,
+                Cap::Log
             ]
         );
         assert_eq!(usb.band, Band::Service);
