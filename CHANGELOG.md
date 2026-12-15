@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.1 — 2026-12-15 · « Une clé avec les dernières briques »
+
+- **`outils/cle-recente.sh`** : fabrique une clé avec la dernière version publiée de chaque brique (dernier tag de `origin/main`, après `git fetch`), ou avec `--local` la tête de la branche `main` locale de chacune (l'arbre de travail n'est jamais lu). Le travail se fait dans un arbre git détaché sous `target/cle-recente/silex`, dont seuls `systeme/epinglage.toml` et `Cargo.lock` sont récrits (jamais commités) : l'épinglage officiel de l'assemblage ne change pas.
+- **Essai avant livraison** : la clé est démarrée sous QEMU par le scénario `bureau` ; si elle n'atteint pas le bureau, rien n'est écrit sur la clé USB (`--sans-essai` saute l'essai).
+- **`--usb`** : écrit la clé sur la clé USB d'étiquette `SILEX` si elle est branchée (montage par `udisksctl`), vérifie les sommes SHA-256 sur la clé, puis la démonte.
+- **Essayé** : versions publiées (Ardoise 0.11.1, Basalte 0.10.1, Galet 0.8.1, Jaspe 0.60.1, Quartz 0.16.1) et têtes locales (Ardoise 0.12.1, Basalte 0.10.1, Galet 0.8.1, Jaspe 0.62.1, Quartz 0.18.1) : les deux clés atteignent le bureau sous QEMU en 1360 × 768 (scénario `bureau` seul). `--usb` n'a pas encore été joué par le script.
+- **Limite** : une combinaison récente n'a passé ni la porte ni les dix-neuf scénarios de l'assemblage ; l'épinglage officiel reste la référence éprouvée.
+- README et manuel du développeur à jour.
+
 ## 0.26.0 — 2026-12-15 · « Un chargeur qui dit son écran »
 
 - **Galet 0.8.1 (`fe285e5`, étiquette v0.8.1) adopté**, seul changement de révision (Galet 0.6.0 avant) ; Basalte reste à 0.7.17, Jaspe à 0.60.1, Quartz à 0.16.0, Ardoise à 0.11.1.

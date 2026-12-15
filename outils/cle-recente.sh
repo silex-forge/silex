@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Fabrique une clé de démarrage de Silex avec la version la plus récente de
+# chaque brique (Ardoise, Basalte, Galet, Jaspe, Quartz), sans toucher à
+# l'épinglage officiel de `systeme/epinglage.toml`.
+#
+# Usage : outils/cle-recente.sh [--local] [--sans-essai] [--usb]
+#   (défaut)      dernière version PUBLIÉE de chaque brique (dernier tag de
+#                 origin/main, après git fetch)
+#   --local       tête de la branche main LOCALE de chaque brique (même non
+#                 publiée ; l'arbre de travail n'est jamais lu)
+#   --sans-essai  ne démarre pas la clé sous QEMU avant de la livrer
+#   --usb         écrit la clé sur la clé USB d'étiquette SILEX si elle est
+#                 branchée, vérifie les sommes, puis la démonte
+#
+# Le travail se fait dans un arbre git détaché sous target/cle-recente/ (la
+# compilation y reste en cache d'une fois sur l'autre) ; la clé est posée dans
+# target/cle-recente/cle/. Les dépôts des briques sont attendus à côté de
+# celui-ci (../ardoise, ../basalte…), comme pour outils/freres.sh.
+#
+# Une combinaison de versions récentes n'a jamais été éprouvée ensemble :
+# l'essai sous QEMU (scénario « bureau ») vérifie seulement qu'elle démarre
+# jusqu'au bureau. Ce n'est pas la porte de l'assemblage.
+set -euo pipefail
+
+mode=publie
+essai=1
+usb=0
+for arg in "$@"; do
+  case $arg in
+    --local) mode=local ;;
+    --sans-essai) essai=0 ;;
+    --usb) usb=1 ;;
+    -h | --help)
+      sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      echo "option inconnue : $arg (voir --help)" >&2
+      exit 2
+      ;;
+  esac
+done
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+work="$root/target/cle-recente"
+tree="$work/silex"
+out="$work/cle"
+briques=(ardoise basalte galet jaspe quartz)
+mkdir -p "$work"
+
+# 1. Révision retenue pour chaque brique.
+pins=""
+resume=""
+for name in "${briques[@]}"; do
+  repo="$root/../$name"
+  [[ -d $repo/.git ]] || { echo "$name : dépôt absent ($repo)" >&2; exit 1; }
+  if [[ $mode == publie ]]; then
+    git -C "$repo" fetch -q --tags origin
+    tag=$(git -C "$repo" describe --tags --abbrev=0 origin/main 2>/dev/null) || {
+      echo "$name : aucun tag publié sur origin/main" >&2
+      exit 1
+    }
+    rev=$(git -C "$repo" rev-parse "$tag^{commit}")
+    label=$tag
+  else
+    rev=$(git -C "$repo" rev-parse main)
+    label="main $(git -C "$repo" log -1 --format=%h main)"
+  fi
+  version=$(git -C "$repo" show "$rev:Cargo.toml" | grep -m1 '^version' | cut -d'"' -f2 || true)
+  pins+="$name = \"$rev\" # ${version:-?}"$'\n'
+  resume+="  $name ${version:-?} ($label)"$'\n'
+done
+echo "Briques retenues ($mode) :"
+printf '%s' "$resume"
+
+# 2. Arbre de Silex détaché, à jour de la branche courante, avec ces révisions.
+silex_rev=$(git -C "$root" rev-parse HEAD)
+if [[ -d $tree ]]; then
+  git -C "$tree" checkout -q -- systeme/epinglage.toml Cargo.lock
+  git -C "$tree" checkout -q --detach "$silex_rev"
+else
+  git -C "$root" worktree add -q --detach "$tree" "$silex_rev"
+fi
+{
+  grep '^#' "$tree/systeme/epinglage.toml" || true
+  echo "# Révisions posées par outils/cle-recente.sh ($mode), jamais commitées."
+  printf '%s' "$pins"
+} >"$tree/systeme/epinglage.toml.new"
+mv "$tree/systeme/epinglage.toml.new" "$tree/systeme/epinglage.toml"
+
+# outils/freres.sh cherche les briques à côté de l'arbre de Silex.
+for name in "${briques[@]}"; do
+  ln -sfn "$(cd "$root/../$name" && pwd)" "$work/$name"
+done
+
+cd "$tree"
+outils/freres.sh
+# Galet prend des crates de Basalte et de Jaspe par git : la construction de
+# l'assemblage est hors ligne, on les cherche avant.
+cargo fetch -q --locked --manifest-path freres/galet/Cargo.toml
+# Le Cargo.lock de Silex note la version de chaque brique : il est recalculé
+# ici, hors ligne, dans l'arbre d'essai seulement (jamais commité).
+cargo metadata -q --offline --format-version 1 >/dev/null
+
+# 3. Construction de la clé.
+rm -rf "$out"
+nice cargo xtask cle --out "$out"
+(cd "$out" && sha256sum -c --quiet SHA256SUMS)
+
+# 4. Essai : la clé démarre-t-elle jusqu'au bureau ?
+if ((essai)); then
+  echo "Essai sous QEMU (scénario bureau)…"
+  if ! timeout 900 nice cargo xtask test bureau; then
+    echo "ÉCHEC : cette combinaison ne démarre pas jusqu'au bureau ; clé gardée dans $out, mais rien n'est écrit sur la clé USB." >&2
+    exit 1
+  fi
+fi
+
+# 5. Clé USB.
+if ((usb)); then
+  dev=$(lsblk -nrpo NAME,LABEL | awk '$2=="SILEX"{print $1; exit}')
+  [[ -n $dev ]] || { echo "aucune clé USB d'étiquette SILEX branchée" >&2; exit 1; }
+  mnt=$(lsblk -nro MOUNTPOINTS "$dev" | head -1)
+  if [[ -z $mnt ]]; then
+    udisksctl mount -b "$dev" >/dev/null
+    mnt=$(lsblk -nro MOUNTPOINTS "$dev" | head -1)
+  fi
+  [[ -n $mnt && -d $mnt ]] || { echo "clé $dev non montée" >&2; exit 1; }
+  rm -rf "$mnt/EFI" "$mnt/silex" "$mnt/LISEZMOI.md" "$mnt/SHA256SUMS"
+  cp -r "$out"/. "$mnt"/
+  sync
+  (cd "$mnt" && sha256sum -c --quiet SHA256SUMS)
+  cmp -s "$mnt/SHA256SUMS" "$out/SHA256SUMS"
+  udisksctl unmount -b "$dev" >/dev/null
+  echo "Clé USB $dev écrite, sommes vérifiées, démontée."
+fi
+
+echo "Clé prête : $out"
+printf '%s' "$resume"
