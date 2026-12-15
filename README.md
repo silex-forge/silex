@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.24.0 — premier bureau assemblé, vu sur une machine réelle (un portable : bureau, Fichiers, Matériel, souris USB et arrêt vus avec la clé 0.22.0, écran resté en 800 × 600 sans que la cause soit connue), pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, qui lit clavier et souris USB, avec un explorateur de fichiers et un inventaire du matériel (Basalte 0.7.17, Galet 0.6.0, Jaspe 0.59.0, Quartz 0.16.0, Ardoise 0.10.2 ; Notes enregistre dans un fichier du volume en mémoire, sous QEMU seulement ; le chargeur dit ce qu'il voit des écrans et laisse choisir le mode à la main, sous QEMU seulement ; fichiers sur un volume en mémoire qui ne survit pas à l'arrêt ; clavier USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 ; avec la clé 0.22.0, Fichiers, Matériel, une souris USB et l'arrêt y fonctionnent (détail et limites : « Sur matériel réel ») ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; dix-sept scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr, le démarrage de diagnostic, le mode choisi à la main et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
+**État : 0.25.0 — premier bureau assemblé, vu sur une machine réelle (un portable : bureau, Fichiers, Matériel, souris USB et arrêt vus avec la clé 0.22.0, écran resté en 800 × 600 sans que la cause soit connue), pilotable au clavier seul, sur un noyau livré, qui éteint la machine, à la résolution native de l'écran, à l'échelle des écrans denses, qui dit quand il n'a pas de souris, qui lit clavier et souris USB, avec un explorateur de fichiers et un inventaire du matériel (Basalte 0.7.17, Galet 0.6.0, Jaspe 0.60.0, Quartz 0.16.0, Ardoise 0.11.1 ; un enregistrement refusé laisse l'ancien texte, Notes demande avant de perdre un texte et l'arrêt attend la réponse, sous QEMU seulement ; Notes enregistre dans un fichier du volume en mémoire, sous QEMU seulement ; le chargeur dit ce qu'il voit des écrans et laisse choisir le mode à la main, sous QEMU seulement ; fichiers sur un volume en mémoire qui ne survit pas à l'arrêt ; clavier USB, mode natif, échelle et mode sûr par Échap vus sous QEMU seulement ; le noyau de l'image n'ouvre plus aucun appel de développement, le bureau et les pilotes écrivent par le journal de service, le bureau éteint par la capacité d'arrêt — sous QEMU seulement ; sur un portable, avec la clé d'essai 0.14.3, le bureau s'affiche en 800 × 600, le lanceur s'ouvre, Notes se lance et reçoit la frappe du clavier PS/2 ; avec la clé 0.22.0, Fichiers, Matériel, une souris USB et l'arrêt y fonctionnent (détail et limites : « Sur matériel réel ») ; Jaspe 0.53.1 adopté : la touche Silex tenue, les flèches déplacent la fenêtre qui a le clavier, Maj + flèches la redimensionnent, Q la ferme, les touches tenues se répètent — joué sous QEMU seulement) (Galet → Basalte → `init` → pilote PS/2 de Quartz dans son processus, puis processus `bureau` : le bureau de Jaspe dessiné dans le tampon d'écran, clavier et souris lus auprès du pilote par le protocole des entrées ; dix-neuf scénarios automatiques jugés sur captures d'écran, dont le bureau sans souris, l'arrêt, le mode sûr, le démarrage de diagnostic, le mode choisi à la main et la mort du pilote relancé par `init`) ; états relus à la tête committée de chaque dépôt (Basalte 0.7.3 avec les jalons 1.7 et 1.9 clos et le 1.8 commencé, Galet 0.4.0, Jaspe 0.45.0, Géode 0.5.6, Ardoise 0.4.1 avec A.2 clos, Obsidienne 0.2.12, Onyx 0.13.0, Pyrite 0.1.1, et Quartz 0.6.0 créé et publié) ; logo validé de Silex repris dans le manuel HTML ; incohérences 20, 23 et 24 fermées, 25 allégée, 26 ouverte.** Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
 **assemble** : conception d'ensemble, feuille de route, étapes qui n'ont
@@ -115,10 +115,18 @@ arrière pour remonter, Ctrl + N et Ctrl + Maj + N pour créer un fichier ou un
 dossier, Ctrl + R pour renommer, Suppr deux fois pour supprimer ; Entrée sur
 un `.txt` l'ouvre dans Notes. **Notes enregistre** (Jaspe 0.58.0) : Ctrl + S
 (le nom est demandé la première fois), Ctrl + Maj + S sous un autre nom,
-Ctrl + O pour ouvrir ; le contenu entier du fichier est remplacé, et une
-écriture refusée en route (volume plein) laisse un fichier vide plutôt
-qu'un morceau. Notes n'est pas un éditeur : on ajoute des lignes à la fin,
-on en retire, on n'en modifie pas ; fermer la fenêtre ne demande rien.
+Ctrl + O pour ouvrir. Le contenu est **remplacé d'un coup** (Ardoise 0.11.0,
+`Client::replace` : un brouillon écrit à côté, `nom.~sfs`, puis renommé
+par-dessus) : un enregistrement refusé en route (volume plein) laisse
+l'**ancien texte**, et Notes le dit (« Pas enregistré. Plus de place. ») en
+gardant le document « modifié » (scénario `notes-plein`). Il faut la place
+de l'ancien et du nouveau contenu ; si le service meurt en route, le
+brouillon reste visible jusqu'au prochain enregistrement du même fichier.
+**Notes demande avant de perdre un texte** (Jaspe 0.60.0) : fermer la
+fenêtre, ou demander l'arrêt, devant un texte modifié pose la question
+« Enregistrer », « Ne pas enregistrer », « Annuler » ; l'arrêt est retenu et
+se redemande après la réponse (scénario `notes-question`). Une ligne se
+corrige (Entrée sur la ligne) ; ce n'est pas un éditeur à plusieurs lignes.
 L'explorateur dit en bas de sa fenêtre que le volume est en mémoire.
 Si le service meurt, `init` le relance avec un volume neuf et l'explorateur
 le retrouve (scénario `fichiers-mort`).
@@ -296,10 +304,17 @@ outils/freres.sh                  # copies épinglées des dépôts frères (une
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
-cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, notes, materiel, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort
+cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, notes, notes-question, notes-plein, materiel, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort
 cargo xtask cle --out <dossier>   # clé d'essai : ESP, SHA256SUMS, LISEZMOI.md
 cargo test                        # tests de l'hôte (xtask, silex-pilotes)
 ```
+
+**En ligne**, le travail `assemblage` de la CI clone les projets frères aux
+révisions épinglées, passe la porte du code de l'assemblage (fmt, clippy,
+essais de l'hôte), construit l'image, joue tous les scénarios sous QEMU
+sans KVM et fabrique la clé d'essai ; il échoue tant qu'une révision
+épinglée n'est pas publiée chez son projet. `cargo xtask cle` refuse une
+image qui porte un programme d'essai (marque `TEST-BUILD`).
 
 Options de `run`, `capture` et `test` : `--mode <L>x<H>` choisit le mode
 d'écran (répétable pour `test` ; `--mode tous` joue 832 × 624, 1360 × 768,
@@ -326,6 +341,12 @@ clavier, crée un dossier puis un fichier dedans, relit le dossier personnel
 auprès du service et ouvre le fichier d'accueil (dans Notes) ; `notes` écrit
 une ligne dans Notes, l'enregistre sous `essai.txt`, ferme la fenêtre,
 rouvre le fichier depuis l'explorateur et retrouve la ligne au point près ;
+`notes-question` demande l'arrêt devant un texte modifié : la question
+paraît, la machine reste allumée, puis s'éteint à l'arrêt redemandé après
+« Ne pas enregistrer » ; `notes-plein` (image d'essai : créer le dossier
+`essai-plein` remplit le volume) enregistre un texte, remplit le volume,
+tente d'enregistrer une ligne de plus, puis rouvre le fichier : l'ancien
+texte, au point près ;
 `materiel` ouvre
 l'inventaire et fait défiler sa liste ; `fichiers-mort` (image d'essai) tue
 le service de fichiers et attend le dossier personnel d'origine, bureau

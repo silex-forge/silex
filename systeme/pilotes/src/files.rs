@@ -6,9 +6,9 @@
 //! l'UTF-8 valide est sauté (jamais essayé : le volume d'Ardoise refuse
 //! d'en porter un) ; un lien symbolique est montré comme un
 //! fichier et n'est pas lu ; un objet d'un autre genre est sauté.
-//! Écrire remplace le contenu entier d'un fichier ; rien n'est demandé au
-//! volume pour qu'il le garde (`sync`) : celui de l'assemblage est en
-//! mémoire.
+//! Écrire remplace d'un coup le contenu entier d'un fichier, puis demande
+//! au volume de le garder (`sync`) — sans effet durable tant que le volume
+//! de l'assemblage est en mémoire.
 
 use ardoise_proto::{Client, Error, Kind, Link, Metadata, NAME_MAX, OpenFlags, Status};
 use jaspe_bureau::{FileKind, Files, FilesError, Meta};
@@ -26,6 +26,113 @@ impl<L: Link> ArdoiseFiles<L> {
         Self {
             client: Client::new(link),
         }
+    }
+}
+
+/// Nom de dossier qui, créé dans une image d'essai, fait remplir le volume
+/// (voir [`FillOnDemand`]).
+pub const FILL_TRIGGER: &str = "essai-plein";
+
+/// Pour les images d'essai seulement : un service de fichiers dont le
+/// volume est rempli quand on y crée un dossier nommé [`FILL_TRIGGER`].
+/// Tout le reste passe tel quel.
+#[derive(Debug)]
+pub struct FillOnDemand<F> {
+    inner: F,
+}
+
+impl<F: Files> FillOnDemand<F> {
+    /// Autour de ce service.
+    #[must_use]
+    pub const fn new(inner: F) -> Self {
+        Self { inner }
+    }
+
+    /// Remplit le volume : des fichiers de zéros dans [`FILL_DIR`], de plus
+    /// en plus petits, jusqu'au refus à chaque taille.
+    fn fill(&mut self) {
+        static ZEROS: [u8; 65_536] = [0; 65_536];
+        let _ = self.inner.create_dir(FILL_DIR);
+        let mut name = FillName::new();
+        for size in [65_536usize, 4096, 512, 1] {
+            let data = ZEROS.get(..size).unwrap_or_default();
+            for _ in 0..FILL_FILES {
+                if self.inner.write(name.next(), data).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// Dossier des fichiers de remplissage (premier de la liste des dossiers).
+const FILL_DIR: &str = "0-plein";
+/// Fichiers de remplissage au plus par taille.
+const FILL_FILES: u32 = 1024;
+
+/// Noms successifs des fichiers de remplissage : `0-plein/0000`, `0001`…
+struct FillName {
+    text: [u8; 12],
+    rank: u32,
+}
+
+impl FillName {
+    const fn new() -> Self {
+        Self {
+            text: *b"0-plein/0000",
+            rank: 0,
+        }
+    }
+
+    fn next(&mut self) -> &str {
+        let mut rank = self.rank;
+        self.rank = self.rank.wrapping_add(1);
+        for digit in self.text.iter_mut().rev().take(4) {
+            *digit = b'0'.saturating_add(u8::try_from(rank % 10).unwrap_or(0));
+            rank /= 10;
+        }
+        core::str::from_utf8(&self.text).unwrap_or("0-plein/0000")
+    }
+}
+
+impl<F: Files> Files for FillOnDemand<F> {
+    fn list(
+        &mut self,
+        dir: &str,
+        entry: &mut dyn FnMut(&str, Meta) -> bool,
+    ) -> Result<(), FilesError> {
+        self.inner.list(dir, entry)
+    }
+
+    fn stat(&mut self, path: &str) -> Result<Meta, FilesError> {
+        self.inner.stat(path)
+    }
+
+    fn read(&mut self, path: &str, offset: u64, out: &mut [u8]) -> Result<usize, FilesError> {
+        self.inner.read(path, offset, out)
+    }
+
+    fn write(&mut self, path: &str, data: &[u8]) -> Result<(), FilesError> {
+        self.inner.write(path, data)
+    }
+
+    fn create_file(&mut self, path: &str) -> Result<(), FilesError> {
+        self.inner.create_file(path)
+    }
+
+    fn create_dir(&mut self, path: &str) -> Result<(), FilesError> {
+        if path.rsplit('/').next() == Some(FILL_TRIGGER) {
+            self.fill();
+        }
+        self.inner.create_dir(path)
+    }
+
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), FilesError> {
+        self.inner.rename(from, to)
+    }
+
+    fn remove(&mut self, path: &str) -> Result<(), FilesError> {
+        self.inner.remove(path)
     }
 }
 
@@ -129,22 +236,21 @@ impl<L: Link> Files for ArdoiseFiles<L> {
         read
     }
 
-    /// Le fichier est ouvert en écriture, créé s'il manque et vidé, puis
-    /// reçoit `data` par messages. Après un refus en cours de route, le
-    /// fichier est vidé de ce qui en était écrit (le trait promet un
-    /// fichier absent, vide ou inchangé, et un volume plein le resterait) ;
-    /// la poignée est rendue quoi qu'il arrive.
+    /// Le contenu est remplacé d'un coup (`Client::replace` : un brouillon
+    /// à côté, renommé par-dessus) : après un refus en route, le nom désigne
+    /// encore l'ancien contenu, ou rien s'il n'y en avait pas. Le volume est
+    /// ensuite prié de garder ce qu'il a reçu ; un dossier est refusé par
+    /// son nom avant toute écriture.
     fn write(&mut self, path: &str, data: &[u8]) -> Result<(), FilesError> {
-        let flags = OpenFlags::CREATE
-            .union(OpenFlags::TRUNCATE)
-            .union(OpenFlags::WRITE);
-        let opened = self.client.open(path.as_bytes(), flags).map_err(refusal)?;
-        let written = self.client.write(opened.handle, 0, data).map_err(refusal);
-        if written.is_err() {
-            let _ = self.client.truncate(opened.handle, 0);
+        if let Ok(meta) = self.client.stat_path(path.as_bytes())
+            && meta.kind == Kind::Directory
+        {
+            return Err(FilesError::IsDir);
         }
-        let closed = self.client.close(opened.handle).map_err(refusal);
-        written.and(closed)
+        self.client
+            .replace(path.as_bytes(), data)
+            .map_err(refusal)?;
+        self.client.sync().map(|_| ()).map_err(refusal)
     }
 
     fn create_file(&mut self, path: &str) -> Result<(), FilesError> {
@@ -399,8 +505,13 @@ mod tests {
         // Plus que le volume ne porte : plein, et la suite marche encore.
         let huge = std::vec![b'z'; 8 << 20];
         assert_eq!(files.write("gros.bin", &huge), Err(FilesError::Full));
-        // Rien ne reste de l'écriture refusée : le volume n'est pas plein.
-        assert_eq!(files.stat("gros.bin").map(|m| m.size), Ok(0));
+        // Rien ne reste de l'écriture refusée, ni fichier ni brouillon : le
+        // volume n'est pas plein.
+        assert_eq!(files.stat("gros.bin"), Err(FilesError::NotFound));
+        assert_eq!(names(&mut files, "").len(), 3);
+        // Un chemin trop long pour qu'un brouillon tienne à côté.
+        let long = "x".repeat(200);
+        assert_eq!(files.write(&long, b"x"), Err(FilesError::BadName));
         assert_eq!(files.write("petit.txt", b"ok"), Ok(()));
         assert_eq!(content(&mut files, "petit.txt"), b"ok");
         down.set(true);
@@ -412,6 +523,34 @@ mod tests {
         assert_eq!(files.write("Bienvenue.txt", b"x"), Err(FilesError::Denied));
         assert_eq!(files.write("neuf.txt", b"x"), Err(FilesError::Denied));
         assert_eq!(content(&mut files, "Bienvenue.txt"), b"bonjour");
+    }
+
+    #[test]
+    fn a_write_refused_on_the_way_leaves_the_old_content() {
+        let (mut files, down) = world(true);
+        assert_eq!(files.write("note.txt", b"ancien texte"), Ok(()));
+        // Le volume est rempli à la demande de l'essai, par le nom convenu.
+        let mut files = FillOnDemand::new(files);
+        assert_eq!(files.create_dir("Images/autre"), Ok(()));
+        assert_eq!(files.write("note.txt", b"encore de la place"), Ok(()));
+        assert_eq!(files.write("note.txt", b"ancien texte"), Ok(()));
+        assert_eq!(files.create_dir(FILL_TRIGGER), Err(FilesError::Full));
+        // Même un texte court ne passe plus, et l'ancien est intact.
+        assert_eq!(
+            files.write("note.txt", b"nouveau texte, deux lignes\nau moins"),
+            Err(FilesError::Full)
+        );
+        assert_eq!(content(&mut files, "note.txt"), b"ancien texte");
+        assert_eq!(files.write("neuf.txt", b"x"), Err(FilesError::Full));
+        assert_eq!(files.stat("neuf.txt"), Err(FilesError::NotFound));
+        // Aucun brouillon ne traîne à côté du fichier.
+        let listed = names(&mut files, "");
+        assert!(listed.iter().all(|e| !e.0.ends_with("sfs")), "{listed:?}");
+        // Un service mort en route : l'ancien contenu est encore là au retour.
+        down.set(true);
+        assert_eq!(files.write("note.txt", b"x"), Err(FilesError::Unavailable));
+        down.set(false);
+        assert_eq!(content(&mut files, "note.txt"), b"ancien texte");
     }
 
     #[test]

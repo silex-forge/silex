@@ -228,7 +228,11 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          flèches choisissent, Entrée lance (Notes, À propos, Fichiers, Matériel), Échap\n\
          referme ; on peut\n\
          écrire dans Notes et y enregistrer (Ctrl + S, un nom comme `essai.txt`,\n\
-         Entrée ; le fichier paraît dans Fichiers, où Entrée le rouvre) ; Alt-Tab change de fenêtre ; la souris déplace une\n\
+         Entrée ; le fichier paraît dans Fichiers, où Entrée le rouvre). Notes\n\
+         demande avant de perdre un texte modifié, à la fermeture comme à\n\
+         l'arrêt (Tab et Entrée pour répondre ; l'arrêt se redemande ensuite) ;\n\
+         « Pas enregistré. Plus de place. » : le fichier garde son ancien\n\
+         contenu ; Alt-Tab change de fenêtre ; la souris déplace une\n\
          fenêtre par sa barre de titre et la ferme par sa croix.\n\n\
          **Fichiers** : flèches et Entrée pour ouvrir un dossier ou lire un fichier,\n\
          Retour arrière pour remonter, Ctrl + Maj + N puis un nom et Entrée pour créer\n\
@@ -336,7 +340,9 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          dans `silex/dmesg.log` sur la clé. Rapporter ce fichier.\n\n\
          ## Sortir\n\n\
          Le bouton d'arrêt, en bas du panneau, ou Silex + Maj + Q (la touche Q d'un\n\
-         clavier AZERTY) éteint la machine, sans demander confirmation. Le bouton\n\
+         clavier AZERTY) éteint la machine, sans demander confirmation — sauf si\n\
+         Notes porte un texte modifié : elle pose alors sa question, et l'arrêt\n\
+         se redemande après la réponse. Le bouton\n\
          a éteint le seul portable essayé ; l'accord au clavier n'a été vu que\n\
          dans une machine virtuelle. Si un bandeau ambre répond « Cette\n\
          machine ne s'éteint pas à la demande », ou si rien ne se passe :\n\
@@ -357,10 +363,24 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
     text
 }
 
+/// Marque que porte dans son binaire tout programme construit pour un essai
+/// (`ARDOISE-TEST-BUILD: …`, `SILEX-TEST-BUILD: …`).
+const TEST_MARK: &[u8] = b"-TEST-BUILD: ";
+
+/// L'image porte-t-elle un programme d'essai ?
+fn holds_test_build(image: &[u8]) -> bool {
+    image.windows(TEST_MARK.len()).any(|w| w == TEST_MARK)
+}
+
 /// Écrit la clé dans `dir` : les fichiers de l'ESP, leurs sommes et le mode
 /// d'emploi. Rien d'autre n'est touché dans `dir` (ce peut être la racine
 /// d'une clé déjà montée) ; les fichiers de même nom sont remplacés.
 pub fn write(dir: &Path, parts: &Parts, version: &str) -> io::Result<()> {
+    if holds_test_build(&parts.boot_image) {
+        return Err(io::Error::other(
+            "l'image de démarrage porte un programme d'essai (marque TEST-BUILD) : pas de clé",
+        ));
+    }
     let files = build::esp_files(parts);
     for (path, content) in &files {
         let path = dir.join(path);
@@ -446,5 +466,21 @@ mod tests {
             assert!(guide.contains(part), "{part} absent du mode d'emploi");
         }
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn an_image_with_a_test_program_makes_no_key() {
+        let dir = build::work_dir().join("test-cle-essai");
+        let _ = fs::remove_dir_all(&dir);
+        let mut boot_image = vec![3; 20];
+        boot_image.extend_from_slice(b"SILEX-TEST-BUILD: bureau essai-plein");
+        let parts = Parts {
+            loader: b"abc".to_vec(),
+            kernel: vec![2; 10],
+            boot_image,
+        };
+        assert!(write(&dir, &parts, "9.8.7").is_err());
+        assert!(!dir.join("silex/boot.img").exists());
+        assert!(!holds_test_build(b"un essai sans la marque TEST-BUILD"));
     }
 }

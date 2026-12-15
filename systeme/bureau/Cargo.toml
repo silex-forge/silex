@@ -17,6 +17,11 @@ path = "src/main.rs"
 test = false
 bench = false
 
+[features]
+# Image d'essai seulement : créer un dossier « essai-plein » dans
+# l'explorateur remplit le volume du service de fichiers.
+essai-plein = []
+
 [dependencies]
 ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
 basalte-abi = { path = "../../freres/basalte/lib/abi" }

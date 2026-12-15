@@ -130,6 +130,10 @@ pub struct Parts {
 /// la première touche F12 : pour le scénario de relance seulement.
 const DEATH_FEATURE: &str = "essai-mort";
 
+/// Fonctionnalité du bureau qui remplit le volume de fichiers à la demande :
+/// pour le scénario du volume plein seulement.
+const FULL_FEATURE: &str = "essai-plein";
+
 /// Construit tout. Le noyau est le noyau livré, sans appel de
 /// développement : les lignes d'état du bureau passent par sa capacité
 /// `log`. Avec `death`,
@@ -218,9 +222,11 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         package: "silex-bureau",
         artifact: "bureau",
         target: TARGET,
-        features: &[],
+        // Image d'essai : un dossier « essai-plein » créé dans l'explorateur
+        // remplit le volume du service de fichiers.
+        features: if death { &[FULL_FEATURE] } else { &[] },
         flags: USER_RUSTFLAGS,
-        target_name: "user",
+        target_name: if death { "user-plein" } else { "user" },
     })?;
     let programs = [
         ("init", init),

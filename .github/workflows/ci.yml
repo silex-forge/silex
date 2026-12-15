@@ -1,7 +1,11 @@
-# Intégration continue de Silex, l'assemblage.
-# Il n'y a plus de code ici (noyau : Basalte ; chargeur : Galet) : seul le
-# contrôle léger des documents tourne (liens relatifs, chemins de machine,
-# cohérence des versions).
+# Intégration continue de Silex, l'assemblage. Deux travaux :
+# - documents : liens relatifs, chemins de machine, cohérence des versions ;
+# - assemblage : les projets frères clonés aux révisions épinglées
+#   (`systeme/epinglage.toml`), la porte du code de l'assemblage (fmt,
+#   clippy, essais de l'hôte), l'image construite et tous les scénarios
+#   joués sous QEMU sans KVM, puis la clé d'essai.
+# Une révision épinglée qui n'est pas en ligne chez son projet fait échouer
+# le travail : c'est voulu, l'assemblage ne se publie qu'après ses frères.
 name: ci
 
 on:
@@ -24,3 +28,77 @@ jobs:
           python-version: "3.12"
       - name: Contrôle des documents
         run: python3 -I outils/verifier.py
+
+  assemblage:
+    name: porte, image, scénarios sans KVM, clé
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+
+      # `outils/freres.sh` lit les dépôts frères à côté de celui-ci. Clones
+      # sans les contenus : `git archive` ne va chercher que ceux des
+      # révisions épinglées (et du Basalte propre à Quartz et à Ardoise).
+      - name: Projets frères, à côté du dépôt
+        run: |
+          for name in ardoise basalte galet jaspe quartz; do
+            git clone --quiet --filter=blob:none --no-checkout \
+              "https://github.com/silex-forge/$name.git" "../$name"
+          done
+          outils/freres.sh
+
+      # Seules les sources d'Ubuntu restent : une source tierce de l'image
+      # hébergée a déjà fait échouer `apt-get update` chez un projet frère.
+      - name: QEMU et OVMF
+        run: |
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -print -delete
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf
+          ls -l /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd
+
+      - name: Chaîne Rust de rust-toolchain.toml
+        run: |
+          rustup toolchain install
+          rustup show
+
+      # Aucune dépendance tierce : seul `target` vaut d'être gardé. La clé
+      # change avec les révisions épinglées.
+      - uses: actions/cache@v4
+        with:
+          path: target
+          key: ${{ runner.os }}-assemblage-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'systeme/epinglage.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-assemblage-
+
+      - name: fmt
+        run: cargo fmt -p xtask -p silex-pilotes -p silex-bureau -- --check
+      - name: clippy (hôte)
+        run: cargo clippy --locked --offline -p xtask -p silex-pilotes --all-targets -- -D warnings
+      - name: clippy (cible nue)
+        run: cargo clippy --locked --offline -p silex-bureau --target x86_64-unknown-none -- -D warnings
+      - name: clippy (cible nue, bureau de l'image d'essai)
+        run: cargo clippy --locked --offline -p silex-bureau --features essai-plein --target x86_64-unknown-none -- -D warnings
+      - name: essais de l'hôte
+        run: cargo test --locked --offline -p xtask -p silex-pilotes
+
+      # Sans KVM : chaque attente du banc a son délai d'émulation pure
+      # (300 s) ; le travail entier est borné par `timeout-minutes`.
+      - name: scénarios sans KVM
+        run: cargo xtask test --tcg </dev/null
+
+      - name: Journaux et captures des scénarios, en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scenarios
+          path: |
+            target/silex/scenarios/**/serial.log
+            target/silex/scenarios/**/*.png
+          retention-days: 7
+
+      - name: clé d'essai
+        run: |
+          cargo xtask cle --out target/silex/cle </dev/null
+          (cd target/silex/cle && sha256sum -c SHA256SUMS)

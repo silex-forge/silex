@@ -34,7 +34,7 @@ struct Scenario {
 }
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 17] = [
+const SCENARIOS: [Scenario; 19] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -124,6 +124,24 @@ const SCENARIOS: [Scenario; 17] = [
         safe: false,
         usb: false,
         play: notes,
+    },
+    Scenario {
+        name: "notes-question",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        play: notes_question,
+    },
+    Scenario {
+        name: "notes-plein",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: true,
+        safe: false,
+        usb: false,
+        play: notes_full,
     },
     Scenario {
         name: "materiel",
@@ -710,22 +728,9 @@ fn notes(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         .changed_box(&empty)
         .ok_or_else(|| refuse("écrire une ligne n'a rien changé".into()))?;
     let inside = |a: &Picture, b: &Picture| a.changed_in(b, area).unwrap_or(u64::MAX);
-    // Ctrl + S, « essai.txt » (clavier lu en AZERTY : la touche Q donne
-    // « a », Maj + virgule le point), Entrée.
-    let name = [
-        "ctrl-s",
-        "e",
-        "s",
-        "s",
-        "q",
-        "i",
-        "shift-comma",
-        "t",
-        "x",
-        "t",
-        "ret",
-    ];
-    let saved = after_keys(machine, dir, &name, "4-enregistre")?;
+    // Ctrl + S, « essai.txt », Entrée.
+    machine.key("ctrl-s")?;
+    let saved = after_keys(machine, dir, &ESSAI_TXT, "4-enregistre")?;
     let n = inside(&saved, &written);
     check(n > 20, || {
         format!("enregistrer n'a changé que {n} points du nom du document")
@@ -748,6 +753,173 @@ fn notes(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let n = inside(&reopened, &empty);
     check(n > 100, || {
         format!("le document rouvert ne diffère que de {n} points d'un document vide")
+    })?;
+    let log = machine.log();
+    check(!log.contains("FAILED") && !log.contains("panic"), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
+/// « essai.txt » sur un clavier lu en AZERTY (la touche Q donne « a », Maj +
+/// virgule le point), puis Entrée.
+const ESSAI_TXT: [&str; 10] = ["e", "s", "s", "q", "i", "shift-comma", "t", "x", "t", "ret"];
+
+/// Notes ne perd pas un texte sans le demander, et l'arrêt attend la
+/// réponse : Silex + Maj + Q devant un texte modifié pose la question, la
+/// machine reste allumée et le bureau ne demande pas l'arrêt ; « Ne pas
+/// enregistrer » (Tab, Entrée) ferme Notes, et l'arrêt redemandé éteint.
+fn notes_question(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
+    let written = after_keys(
+        machine,
+        dir,
+        &["meta_l", "ret", "b", "o", "n", "j", "o", "u", "r", "ret"],
+        "2-texte-modifie",
+    )?;
+    let asked = after_keys(machine, dir, &["meta_l-shift-a"], "3-question")?;
+    let n = changed(&asked, &written);
+    check(n > 100, || {
+        format!("demander l'arrêt n'a changé que {n} points : pas de question")
+    })?;
+    check(machine.wait_exit(QUESTION_HOLD).is_err(), || {
+        "la machine s'est éteinte devant un texte modifié".to_string()
+    })?;
+    let log = machine.log();
+    check(!log.contains("bureau: power off "), || {
+        format!("le bureau a demandé l'arrêt malgré la question :\n{log}")
+    })?;
+    // « Ne pas enregistrer » : la fenêtre se ferme, rien ne s'éteint seul.
+    let closed = after_keys(machine, dir, &["tab", "ret"], "4-notes-fermee")?;
+    let n = changed(&closed, &asked);
+    check(n > 10_000, || {
+        format!("répondre n'a changé que {n} points : la fenêtre est restée")
+    })?;
+    check(machine.wait_exit(QUESTION_HOLD).is_err(), || {
+        "l'arrêt a repris seul après la réponse".to_string()
+    })?;
+    machine.key("meta_l-shift-a")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    let log = machine.log();
+    let lines = log.matches("bureau: power off ").count();
+    check(
+        lines == 1 && log.contains("bureau: power off asked"),
+        || format!("l'arrêt redemandé n'a pas été demandé une fois au noyau :\n{log}"),
+    )?;
+    check(!log.contains("FAILED") && !log.contains("panic"), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
+/// Temps laissé à une machine pour s'éteindre à tort.
+const QUESTION_HOLD: Duration = Duration::from_secs(3);
+/// Délai accordé au bureau d'essai pour remplir le volume de fichiers.
+const FILL_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Volume plein pendant un enregistrement (image d'essai : créer le dossier
+/// « essai-plein » remplit le volume) : Notes dit que rien n'est enregistré,
+/// le texte reste « modifié », et le fichier rouvert depuis l'explorateur
+/// porte l'ancien texte, au point près.
+fn notes_full(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
+    let line = "bureau: TEST BUILD: bureau essai-plein";
+    check(machine.log().contains(line), || {
+        format!("« {line} » absent du journal : pas l'image d'essai")
+    })?;
+    let empty = after_keys(machine, dir, &["meta_l", "ret", "meta_l-ret"], "2-notes")?;
+    let written = after_keys(
+        machine,
+        dir,
+        &["b", "o", "n", "j", "o", "u", "r", "ret"],
+        "3-ligne-ecrite",
+    )?;
+    let area = written
+        .changed_box(&empty)
+        .ok_or_else(|| refuse("écrire une ligne n'a rien changé".into()))?;
+    let inside = |a: &Picture, b: &Picture| a.changed_in(b, area).unwrap_or(u64::MAX);
+    machine.key("ctrl-s")?;
+    let saved = after_keys(machine, dir, &ESSAI_TXT, "4-enregistre")?;
+    let n = inside(&saved, &written);
+    check(n > 20, || {
+        format!("enregistrer n'a changé que {n} points du nom du document")
+    })?;
+
+    // L'explorateur, Ctrl + Maj + N, « essai-plein » (6 donne « - ») : le
+    // bureau d'essai remplit le volume, puis le dossier est refusé.
+    for key in OPEN_FILES {
+        machine.key(key)?;
+    }
+    let name = [
+        "ctrl-shift-n",
+        "e",
+        "s",
+        "s",
+        "q",
+        "i",
+        "6",
+        "p",
+        "l",
+        "e",
+        "i",
+        "n",
+    ];
+    let named = after_keys(machine, dir, &name, "5-nom-du-dossier")?;
+    machine.key("ret")?;
+    let end = std::time::Instant::now() + FILL_TIMEOUT;
+    let full = loop {
+        let now = machine.settled()?;
+        if changed(&now, &named) > 20 {
+            break now;
+        }
+        check(std::time::Instant::now() < end, || {
+            "le volume n'est pas plein après deux minutes : rien n'a changé à l'écran".to_string()
+        })?;
+        std::thread::sleep(Duration::from_secs(1));
+    };
+    save(dir, "6-volume-plein", &full)?;
+
+    // L'explorateur fermé, Notes a le clavier : une ligne de plus, Ctrl + S.
+    let modified = after_keys(
+        machine,
+        dir,
+        &["meta_l-a", "p", "l", "u", "s", "ret"],
+        "7-ligne-de-plus",
+    )?;
+    let n = inside(&modified, &saved);
+    check(n > 20, || {
+        format!("une ligne de plus n'a changé que {n} points du nom du document")
+    })?;
+    let refused = after_keys(machine, dir, &["ctrl-s"], "8-pas-enregistre")?;
+    let n = inside(&refused, &modified);
+    check(n == 0, || {
+        format!("après l'enregistrement refusé, le document n'est plus dit modifié ({n} points)")
+    })?;
+    let n = changed(&refused, &modified);
+    check(n > 20, || {
+        format!("l'enregistrement refusé n'a changé que {n} points : rien n'est dit")
+    })?;
+    // Fermer : la question ; « Ne pas enregistrer » (Tab, Entrée).
+    let asked = after_keys(machine, dir, &["meta_l-a"], "9-question")?;
+    let n = changed(&asked, &refused);
+    check(n > 100, || {
+        format!("fermer un texte modifié n'a changé que {n} points : pas de question")
+    })?;
+    machine.key("tab")?;
+    machine.key("ret")?;
+    // Le fichier rouvert depuis l'explorateur : l'ancien texte.
+    let mut list = OPEN_FILES.to_vec();
+    list.extend(["end", "ret", "meta_l-ret"]);
+    let reopened = after_keys(machine, dir, &list, "10-rouvert")?;
+    let n = inside(&reopened, &saved);
+    check(n == 0, || {
+        format!("le fichier rouvert diffère de {n} points du premier enregistrement")
+    })?;
+    let n = changed(&reopened, &refused);
+    check(n > 100, || {
+        format!("le fichier rouvert ne diffère que de {n} points du texte refusé")
     })?;
     let log = machine.log();
     check(!log.contains("FAILED") && !log.contains("panic"), || {

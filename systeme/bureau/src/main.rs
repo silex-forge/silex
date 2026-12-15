@@ -75,6 +75,12 @@ const INPUTS: [(&[u8], u64, u64); SOURCES] = [(b"ps2", 3, 1), (b"usb", 4, 2)];
 /// puis vers le service d'inventaire de Quartz (`endpoint:inventory`) : les
 /// poignées qui suivent celles des pilotes d'entrées.
 const FILES_SERVICE: u64 = 5;
+
+/// Marque d'une image d'essai, lisible dans le binaire et dite au journal :
+/// jamais dans l'image d'une clé.
+#[cfg(feature = "essai-plein")]
+#[used]
+static TEST_BUILD: [u8; 36] = *b"SILEX-TEST-BUILD: bureau essai-plein";
 const INVENTORY_SERVICE: u64 = 6;
 /// Délai de sûreté laissé aux pilotes, au démarrage, pour dire ce qu'ils
 /// ont trouvé : l'attente cesse dès qu'un pilote a quelque chose ou que
@@ -645,8 +651,13 @@ extern "C" fn basalte_main(word: u64) -> ! {
         height: geometry.height(),
         scale: u32::from(scale_for(screen).factor()),
     };
-    let files: Rc<RefCell<dyn Files>> =
-        Rc::new(RefCell::new(ArdoiseFiles::new(FilesWire { messages })));
+    let files = ArdoiseFiles::new(FilesWire { messages });
+    #[cfg(feature = "essai-plein")]
+    let files = {
+        say_parts(&[b"TEST BUILD: ", TEST_BUILD.get(18..).unwrap_or_default()]);
+        silex_pilotes::files::FillOnDemand::new(files)
+    };
+    let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));
     let services = Services {
         files: Some(files),
         inventory: Some(Box::new(MachineInventory::new(
