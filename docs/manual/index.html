@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.25.2</span>
+      <span class="version">0.26.0</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -98,7 +98,7 @@
             <caption>Les étapes de la feuille de route, au 13 décembre 2026</caption>
             <thead><tr><th scope="col">Étape</th><th scope="col">Sujet</th><th scope="col">Projet</th><th scope="col">État</th></tr></thead>
             <tbody>
-              <tr><td>1</td><td>Noyau et chargeur</td><td>Basalte, Galet</td><td><span class="state wip">en service dans l'assemblage (Basalte 0.7.17 : noyau livré, <code>init</code>, journal de service, arrêt ; Galet 0.6.0 : menu graphique, mode d'écran, diagnostic) ; un seul cœur ordonnancé</span></td></tr>
+              <tr><td>1</td><td>Noyau et chargeur</td><td>Basalte, Galet</td><td><span class="state wip">en service dans l'assemblage (Basalte 0.7.17 : noyau livré, <code>init</code>, journal de service, arrêt ; Galet 0.8.1 : menu graphique habillé, mode d'écran dit en clair, diagnostic) ; un seul cœur ordonnancé</span></td></tr>
               <tr><td>2</td><td>Pilotes : PCI, PS/2, USB, tampon d'écran, virtio (disque, écran, clavier, tablette), IOMMU</td><td>Silex (conception), Quartz (pilotes en espace utilisateur)</td><td><span class="state wip">en cours : PS/2, xHCI (clavier, souris), gestionnaire de périphériques et inventaire en processus (Quartz 0.16.0) ; aucun disque, pas d'IOMMU</span></td></tr>
               <tr><td>3</td><td>Fichiers, console, terminal, shell</td><td>Silex, Ardoise, rustty, Géode (mise à jour du système par clé USB, prévue)</td><td><span class="state wip">commencée par les fichiers : <code>ardoised</code> (Ardoise 0.11.1) sert un volume en mémoire au bureau ; ni disque, ni console, ni shell</span></td></tr>
               <tr><td>4</td><td>Bibliothèque standard de Rust</td><td>Pyrite</td><td><span class="state todo">conçue et planifiée, à faire</span></td></tr>
@@ -108,7 +108,7 @@
             </tbody>
           </table>
         </div>
-        <p>Aujourd'hui (0.25.x), Silex démarre sous QEMU ou depuis une clé USB : menu graphique du chargeur, noyau, puis <code>init</code> qui lance et supervise six services isolés (pilotes PS/2 et USB, gestionnaire de périphériques, inventaire, service de fichiers, bureau). Un premier bureau tourne : panneau, lanceur, quatre applications intégrées (Notes, À propos, Fichiers, Matériel), clavier et souris PS/2 ou USB, arrêt de la machine. Les fichiers vivent en mémoire : rien ne survit à l'arrêt. Sur matériel réel, une seule machine a été essayée, un portable : le bureau, Fichiers, Matériel, une souris USB et l'arrêt y ont été vus (clé 0.22.0), l'écran y est resté en 800 × 600. Il n'y a encore ni disque, ni comptes, ni applications à installer. L'état tenu à jour, avec ce qui est prouvé et où : <a href="../etat.md"><code>docs/etat.md</code></a>.</p>
+        <p>Aujourd'hui (0.26.x), Silex démarre sous QEMU ou depuis une clé USB : menu graphique du chargeur, noyau, puis <code>init</code> qui lance et supervise six services isolés (pilotes PS/2 et USB, gestionnaire de périphériques, inventaire, service de fichiers, bureau). Un premier bureau tourne : panneau, lanceur, quatre applications intégrées (Notes, À propos, Fichiers, Matériel), clavier et souris PS/2 ou USB, arrêt de la machine. Les fichiers vivent en mémoire : rien ne survit à l'arrêt. Sur matériel réel, une seule machine a été essayée, un portable : le bureau, Fichiers, Matériel, une souris USB et l'arrêt y ont été vus (clé 0.22.0), l'écran y est resté en 800 × 600. Il n'y a encore ni disque, ni comptes, ni applications à installer. L'état tenu à jour, avec ce qui est prouvé et où : <a href="../etat.md"><code>docs/etat.md</code></a>.</p>
       </section>
 
       <section id="guides" aria-labelledby="guides-titre">

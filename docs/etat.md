@@ -1,19 +1,20 @@
-# État de la version 0.25.x
+# État de la version 0.26.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
 [manuel](manual/index.html) et le [CHANGELOG](../CHANGELOG.md).
 
-Silex 0.25.x est la **version stable du premier bureau** : une image
-démarrable (clé USB ou QEMU) faite des projets frères aux révisions
-ci-dessous, toutes publiées.
+Silex 0.26.x est le **premier bureau** : une image démarrable (clé USB ou
+QEMU) faite des projets frères aux révisions ci-dessous, toutes publiées.
+La 0.26.0 ne change que le chargeur (Galet 0.6.0 → 0.8.1) par rapport à la
+0.25.x.
 
 ## Révisions assemblées
 
 | Projet | Version | Révision épinglée | Publication |
 |---|---|---|---|
 | Basalte (noyau, `init`) | 0.7.17 | `c32e1fd` | étiquette `v0.7.17` ; des versions plus récentes existent (v0.8.1), non adoptées |
-| Galet (chargeur) | 0.6.0 | `d4b7bcc` | étiquette `v0.6.0` |
+| Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
 | Jaspe (bureau, applications) | 0.60.1 | `4b8990a` | étiquette `v0.60.1` |
 | Quartz (pilotes, inventaire) | 0.16.0 | `67b31a1` | sur `main`, sans étiquette propre (ancêtre de `v0.16.1`) |
 | Ardoise (service de fichiers) | 0.11.1 | `4cb2ffb` | étiquette `v0.11.1` |
@@ -41,8 +42,9 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
   bandeau sans clavier ni souris). Clavier lu en AZERTY.
 - **Fichiers** : un dossier personnel servi par `ardoised` sur un volume
   **en mémoire** de 8 Mio. Un enregistrement refusé laisse l'ancien texte.
-- **Écran** : mode natif de la dalle quand le micrologiciel le donne (2880 ×
-  1800 au plus), choix manuel du mode dans le menu, mode sûr par Échap,
+- **Écran** : mode natif de la dalle quand le micrologiciel le donne (3840 ×
+  2400 au plus, jamais plus petit que le mode du micrologiciel), dit en clair
+  sous le menu (« Écran : L × H — raison »), choix manuel du mode dans le menu, mode sûr par Échap,
   rapport d'écran dans l'entrée de diagnostic.
 
 ## Ce qui est prouvé, et où
@@ -55,7 +57,8 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Matériel ouvert, liste qui défile | oui (`materiel`) | **vu** (clé 0.22.0) |
 | Souris USB | oui (`usb`) | **vu** (clé 0.22.0) |
 | Arrêt par le bouton du panneau | oui (`arret`, par le clavier) | **vu** (clé 0.22.0) |
-| Mode natif de l'écran, échelle 2 | oui (`grand-ecran`, passage en 2560 × 1600) | **non** : resté en 800 × 600, cause inconnue |
+| Mode natif de l'écran, échelles 2 et 3 | oui (passage en 2560 × 1600 ; `grand-ecran` en 3840 × 2160) | **non** : resté en 800 × 600 avec Galet 0.6.0 et avant, cause inconnue ; Galet 0.8.1 pas essayé |
+| Ligne « Écran : … » du menu, mode du micrologiciel jamais réduit, plafond de 3840 × 2400 (Galet 0.8) | en partie : la ligne et le plafond par les captures et `grand-ecran` ; le mode gardé parce que plus grand n'est prouvé que par les essais de Galet sur l'hôte | pas essayé |
 | Rapport d'écran, choix manuel du mode | oui (`diagnostic`, `mode-choisi`) | pas de résultat rapporté |
 | Mode sûr (Échap) | oui (`mode-sur`) | pas essayé |
 | Bureau au clavier seul | oui (`clavier-seul`, `usb-clavier`) | pas essayé |
@@ -70,7 +73,9 @@ ligne, la CI rejoue la porte du code, les scénarios sans KVM et la
 fabrication de la clé.
 
 Aucune clé postérieure à la 0.22.0 n'a de résultat rapporté sur matériel
-réel.
+réel. Galet transmet depuis sa 0.7.0 le point d'entrée SMBIOS au noyau ;
+Basalte 0.7.17, épinglé ici, n'en lit pas le drapeau (il faut Basalte 0.9.0
+ou plus) : la machine démarre comme avant et Matériel n'en montre rien.
 
 ## Limites connues
 
@@ -97,7 +102,7 @@ processus et son protocole de blocs (Quartz), puis `ardoised` sur une
 partition Ardoise au lieu du volume en mémoire (Ardoise), et l'écriture
 suivie de `sync` que l'assemblage demande déjà. Ces travaux existent chez
 les projets frères dans des versions postérieures à celles de ce tableau ;
-ils ne sont pas adoptés dans la 0.25.x.
+ils ne sont pas adoptés dans la 0.26.x.
 
 ## Construire sur une machine neuve
 

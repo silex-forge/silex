@@ -352,8 +352,9 @@ fn chosen_mode(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     })
 }
 
-/// Un écran dont l'image dépasse 16 Mio.
-const LARGE_SCREEN: (u32, u32) = (2880, 1800);
+/// Le plus grand écran que le bureau couvre en entier ; son image dépasse
+/// 16 Mio. Depuis Galet 0.8.0 le chargeur prend jusqu'à 3840 × 2400.
+const LARGE_SCREEN: (u32, u32) = (3840, 2160);
 /// Fond d'attente du processus `bureau`, avant la première image.
 const BACKDROP: u32 = 0x0016_181D;
 

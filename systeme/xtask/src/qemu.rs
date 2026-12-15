@@ -129,7 +129,7 @@ impl Rig {
     /// offre tous ceux de sa liste que cette mémoire porte : la borner
     /// borne la liste. Le mode demandé n'est donc pris que s'il est le plus
     /// grand de sa taille de mémoire (832 × 624, 1360 × 768, 1920 × 1080,
-    /// 2560 × 1600 ; 2880 × 1800 hors liste, offert parce que demandé). La
+    /// 2560 × 1600, 3840 × 2160). La
     /// machine du mode sûr a 16 Mio : des modes plus grands existent.
     fn video_mib(&self) -> u64 {
         if self.safe {

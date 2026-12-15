@@ -156,44 +156,60 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          en 800 × 600 : la résolution native n'a pas été prise, cause inconnue.\n\
          Pas essayés sur matériel réel : le redémarrage, le bureau au clavier seul,\n\
          le mode sûr, un périphérique USB branché après le démarrage. Aucune autre\n\
-         machine n'a été essayée. Rien de ce que cette clé apporte (le rapport\n\
-         d'écran, le choix du mode dans le menu) n'a encore tourné sur matériel\n\
-         réel, pas plus que l'enregistrement d'un fichier depuis Notes.\n\n\
+         machine n'a été essayée. Aucune clé postérieure à la 0.22.0 n'a de\n\
+         résultat rapporté sur matériel réel : ni le rapport d'écran, ni le choix\n\
+         du mode dans le menu, ni l'enregistrement d'un fichier depuis Notes, ni\n\
+         ce que cette clé apporte (Galet 0.8.1 : mode d'écran pris jusqu'à\n\
+         3840 × 2400, mode du micrologiciel jamais réduit, menu qui dit le mode\n\
+         d'écran et pourquoi) n'y ont tourné.\n\n\
          ## Cette clé : pourquoi l'écran reste-t-il en 800 × 600 ?\n\n\
          Cette clé sert à le trouver. Deux démarrages, quelques photos.\n\n\
          **Premier démarrage : le rapport d'écran.**\n\n\
-         1. Au menu « Silex — démarrage », **ne pas appuyer sur Échap**. Flèche bas\n\
-         \x20  jusqu'à la dernière entrée, « Silex — diagnostic », puis Entrée.\n\
-         2. Des lignes `boot: gop …`, `boot: mode: …`, `boot: menu: …` s'écrivent,\n\
-         \x20  et le chargeur s'arrête sur `boot: screen report above; press a key to\n\
-         \x20  go on (goes on alone after 30 s)`. **Photographier l'écran entier**,\n\
-         \x20  net, toutes les lignes lisibles, de `boot: screen:` à cette dernière\n\
-         \x20  (deux photos plutôt qu'une floue). Il repart seul après trente\n\
-         \x20  secondes : si la photo est manquée, redémarrer et recommencer.\n\
+         1. Au menu « Silex — démarrage », **ne pas appuyer sur Échap**. Flèche\n\
+         \x20  bas : le compte à rebours s'arrête et la dernière entrée, « Silex —\n\
+         \x20  diagnostic », est choisie. En bas de l'écran,\n\
+         \x20  une ligne commence par « Écran : » et dit le mode pris et pourquoi\n\
+         \x20  (par exemple `Écran : 800 × 600 — mode du micrologiciel, gardé : rien\n\
+         \x20  de plus grand n'est offert`). **Photographier le menu avec cette\n\
+         \x20  ligne « Écran : … »**, lisible.\n\
+         2. Entrée sur « Silex — diagnostic ». L'écran est vidé, des lignes `boot: screen: …`, `boot: gop …`,\n\
+         \x20  `boot: mode: …`, `boot: menu: …` s'écrivent, et le chargeur s'arrête\n\
+         \x20  sur `boot: screen report above; press a key to go on (goes on alone\n\
+         \x20  after 30 s)`. **Photographier l'écran entier de « Silex —\n\
+         \x20  diagnostic »**, net, toutes les lignes lisibles jusqu'au bord droit,\n\
+         \x20  de la première à cette dernière (deux photos plutôt qu'une floue).\n\
+         \x20  Il repart seul après trente secondes : si la photo est manquée,\n\
+         \x20  redémarrer et recommencer.\n\
          3. Une touche (Espace) : Silex démarre jusqu'au bureau. Ouvrir Matériel\n\
          \x20  (touche Silex, trois fois flèche droite, Entrée) et noter la ligne de\n\
          \x20  l'écran. Éteindre par le bouton d'arrêt.\n\n\
          Ces lignes disent combien de sorties graphiques le micrologiciel publie\n\
          (`gop: N handles, using #k`), pour chacune ses modes, le plus grand, celui\n\
-         que le chargeur retient et ceux qu'il écarte avec la raison (`skipped`,\n\
-         `larger modes skipped: … over 2880x1800`), ce que dit l'écran de sa\n\
-         taille (`edid active …, discovered …`), le mode demandé et la réponse du\n\
-         micrologiciel (`mode: asked …, SetMode ok|refused (status …), now …`).\n\n\
+         que le chargeur retient, **toutes les tailles offertes** (`gop #k: sizes:\n\
+         …`, avec la raison de celles qu'il n'emploie pas, comme `over\n\
+         3840x2400`), ce que dit l'écran de sa taille (`edid active …, discovered\n\
+         …`), le mode demandé, la réponse du micrologiciel et le mode où il avait\n\
+         mis l'écran (`mode: asked …, SetMode ok|refused (status …), now …,\n\
+         firmware started in …`). Une ligne `boot: gop: nothing above … is\n\
+         offered: look at the firmware setup` dit que le micrologiciel n'offre que\n\
+         de petits modes : le chargeur n'y peut rien, c'est un réglage de la\n\
+         machine (démarrage hérité, « CSM ») qu'il faut alors regarder.\n\n\
          **Second démarrage : choisir le mode à la main.**\n\n\
          1. Au menu, appuyer sur **flèche droite**. L'écran change de mode, le\n\
-         \x20  menu est redessiné et un bandeau en haut dit lequel : `Écran 2/14 :\n\
-         \x20  640 × 480 — gauche, droite : autre mode ; Entrée : démarrer`. Chaque\n\
-         \x20  appui passe au mode suivant, flèche gauche revient au précédent.\n\
+         \x20  menu est redessiné et la ligne du bas dit lequel : `Écran : 640 × 480\n\
+         \x20  — choisi à la main (2 sur 14)`. Chaque appui passe au mode suivant,\n\
+         \x20  flèche gauche revient au précédent.\n\
          2. Faire défiler tous les modes en notant les tailles annoncées (le\n\
-         \x20  second nombre du bandeau dit combien il y en a). S'arrêter sur la plus\n\
-         \x20  grande, ou sur celle de la dalle si elle y est. **Photographier le\n\
-         \x20  menu avec son bandeau.**\n\
+         \x20  second nombre dit combien il y en a). S'arrêter sur la plus grande,\n\
+         \x20  ou sur celle de la dalle si elle y est. **Photographier le menu avec\n\
+         \x20  sa ligne « Écran : … ».**\n\
          3. Entrée sur la première entrée : Silex démarre dans ce mode.\n\
          \x20  Photographier le bureau, puis éteindre par le bouton d'arrêt.\n\n\
-         À noter aussi : si la flèche droite ne change rien, si le bandeau\n\
-         n'apparaît pas, ou si le bandeau dit qu'un mode est refusé. Les tailles\n\
-         offertes vont de 640 × 400 à 2880 × 1800 : une dalle plus grande n'y est\n\
-         pas, et le rapport d'écran le dit (`over 2880x1800`).\n\n\
+         À noter aussi : si la flèche droite ne change rien, si la ligne\n\
+         « Écran : … » n'apparaît pas, si elle dit `aucun autre mode à proposer`\n\
+         ou qu'un mode est refusé (`le micrologiciel a refusé …`). Les tailles\n\
+         proposées vont de 640 × 400 à 3840 × 2400 : une dalle plus grande n'y\n\
+         est pas, et le rapport d'écran le dit (`over 3840x2400`).\n\n\
          **Si l'écran devient noir ou illisible** après une flèche : flèche gauche\n\
          revient au mode d'avant ; sinon **Échap puis Entrée**, à l'aveugle : c'est\n\
          le mode sûr, Silex démarre dans le mode du micrologiciel (800 × 600 sur\n\
@@ -208,12 +224,14 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          1. Le menu « Silex — démarrage » (Galet) : Entrée, ou attendre la fin du\n\
          \x20  compte à rebours. Le chargeur cherche avant son menu\n\
          \x20  la résolution native de l'écran (lue dans son EDID ; sinon le plus\n\
-         \x20  grand mode offert, 2880 × 1800 au plus), sur toutes les sorties\n\
+         \x20  grand mode offert, 3840 × 2400 au plus ; jamais un mode plus petit\n\
+         \x20  que celui où le micrologiciel a mis l'écran), sur toutes les sorties\n\
          \x20  graphiques que le micrologiciel publie : l'écran peut clignoter, et\n\
          \x20  le menu comme le bureau sont alors dessinés agrandis deux ou trois\n\
-         \x20  fois sur un écran dense. La ligne `boot: screen: …` dit le mode pris\n\
-         \x20  et pourquoi : la noter. Flèches gauche et droite : un autre mode (voir\n\
-         \x20  plus haut).\n\
+         \x20  fois sur un écran dense. Autour du menu : « Galet · Amorceur » et sa\n\
+         \x20  version en haut ; en bas la ligne « Écran : … », qui dit le mode pris\n\
+         \x20  et pourquoi (la noter), puis l'aide des touches. Flèches gauche et\n\
+         \x20  droite : un autre mode (voir plus haut).\n\
          \x20  **Mode sûr : si l'écran devient noir ou illisible à ce moment,\n\
          \x20  appuyer sur Échap, puis Entrée** (faisable à l'aveugle) : le\n\
          \x20  chargeur remet le mode du micrologiciel, affiche son menu texte, et\n\

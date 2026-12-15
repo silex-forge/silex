@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.25.2 — version stable du premier bureau : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.7.17, Galet 0.6.0, Jaspe 0.60.1, Quartz 0.16.0 et Ardoise 0.11.1, tous publiés ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par dix-neuf scénarios ; fichiers en mémoire seulement.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.26.0 — le premier bureau, avec Galet 0.8.1 : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.7.17, Galet 0.8.1, Jaspe 0.60.1, Quartz 0.16.0 et Ardoise 0.11.1, tous publiés ; le chargeur prend un mode d'écran jusqu'à 3840 × 2400, ne réduit jamais celui du micrologiciel, et son menu dit le mode pris et pourquoi — sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par dix-neuf scénarios ; fichiers en mémoire seulement.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -22,9 +22,9 @@ https://github.com/silex-forge).
 
 | Projet | Rôle | Dépôt | État (au 2026-12-15 pour Silex, Basalte, Galet, Jaspe, Quartz et Ardoise : dernière version publiée ; au 2026-12-13 pour les autres, inchangés depuis) |
 |---|---|---|---|
-| **Silex** (Système) | L'assemblage : conception d'ensemble, feuille de route, intégration (`systeme/` : processus du bureau, jonctions, manifeste, banc, clé d'essai), manuel du système | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | **0.25.x** : image démarrable du premier bureau, dix-neuf scénarios sous QEMU, clé d'essai jointe à chaque version publiée ; vue sur un portable (clé 0.22.0). Voir [`docs/etat.md`](docs/etat.md). |
+| **Silex** (Système) | L'assemblage : conception d'ensemble, feuille de route, intégration (`systeme/` : processus du bureau, jonctions, manifeste, banc, clé d'essai), manuel du système | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | **0.26.x** : image démarrable du premier bureau, dix-neuf scénarios sous QEMU, clé d'essai jointe à chaque version publiée ; vue sur un portable (clé 0.22.0). Voir [`docs/etat.md`](docs/etat.md). |
 | **Basalte** (Kernel) | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; `init` ; protocole de démarrage ; banc de test QEMU | [`silex-forge/basalte`](https://github.com/silex-forge/basalte) | v0.8.1 publiée ; **l'assemblage épingle v0.7.17** : noyau livré sans appel de développement, `init` qui lance et relance les services d'un manifeste, journal de service signé du nom du service, capacité d'arrêt (ACPI), écran rangé en mémoire réservée confié au bureau ; démarré en entier sur un portable ; un seul cœur ordonnancé. Jalons : voir son README. |
-| **Galet** (Amorceur) | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`silex-forge/galet`](https://github.com/silex-forge/galet) | **v0.6.0**, épinglée : menu graphique dessiné par Jaspe, repli en texte ; mode natif de la dalle sur toutes les sorties graphiques, rapport d'écran dans l'entrée « Silex — diagnostic », choix manuel du mode, mode sûr par Échap ; journal préservé dans `\silex\dmesg.log` ; sur matériel réel, affiche son menu, lance Silex et un autre système ; le mode natif n'y a pas été pris (cause inconnue). |
+| **Galet** (Amorceur) | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`silex-forge/galet`](https://github.com/silex-forge/galet) | **v0.8.1**, épinglée : menu graphique dessiné par Jaspe et habillé (« Galet · Amorceur », mode d'écran et sa raison, aide des touches), repli en texte ; mode natif de la dalle sur toutes les sorties graphiques, 3840 × 2400 au plus, mode du micrologiciel jamais réduit ; rapport d'écran complet dans l'entrée « Silex — diagnostic », choix manuel du mode, mode sûr par Échap ; point d'entrée SMBIOS transmis au noyau ; erreurs en français ; journal préservé dans `\silex\dmesg.log` ; sur matériel réel, la 0.6.0 et les précédentes ont affiché leur menu, lancé Silex et un autre système, sans prendre le mode natif (cause inconnue) ; rien depuis la 0.7.0 n'y a tourné. |
 | **Jaspe** (Interface) | La boîte à outils graphique, rendue sur le processeur, le bureau et ses applications intégrées, et le système de design (charte, jetons, polices, icônes, logos) | [`silex-forge/jaspe`](https://github.com/silex-forge/jaspe) | **v0.60.1**, épinglée : bureau (panneau, lanceur plein écran, Alt-Tab, fenêtres au clavier seul, échelle entière), applications Notes, À propos, Fichiers et Matériel derrière les traits `Files` et `Inventory` ; crates pures (`no_std` + `alloc`, sans `unsafe`) ; profil de démarrage pour Galet. Le bureau s'affiche sur Silex par le processus `bureau` de l'assemblage. |
 | **Quartz** (Pilotes) | Les **pilotes en espace utilisateur** (étape 2) : logique pure derrière un trait étroit, un processus confiné par pilote | [`silex-forge/quartz`](https://github.com/silex-forge/quartz) | v0.16.1 publiée ; **l'assemblage épingle 0.16.0** (`67b31a1`) : quatre processus sur Basalte — `quartz-ps2d` (clavier et souris PS/2), `quartz-devmgr` (gestionnaire de périphériques, seul à tenir les racines du matériel), `quartz-xhcid` (clavier et souris USB, ports du contrôleur), `quartz-inventory` (processeur, PCI, ACPI) ; protocole des entrées en version 2 ; pas d'IOMMU, pas de pilote de disque dans cette version. |
 | **Pyrite** (Compilateur) | La bibliothèque standard de Rust (étape 4) et le compilateur Rust sur Silex (étape 5) | [`silex-forge/pyrite`](https://github.com/silex-forge/pyrite) | 0.1.1 à la tête, non tagué (dernière étiquette v0.1.0) : conception, étude de faisabilité et plans ; aucun code. |
@@ -47,7 +47,7 @@ de sa clé d'essai.
 | 3 | Fichiers, console, terminal et shell, autorisations et quotas en forme texte ; comptes et connexion en console, chiffrement par utilisateur (jalons 3.8 et 3.9, prévus) | un shell lit et écrit des fichiers | Silex (intégration), Ardoise, rustty (cœur du terminal), Géode (mise à jour du système par clé USB, décidée le 2026-12-11) — **commencée par les fichiers** : `ardoised` sert un volume en mémoire au bureau ; ni disque, ni console, ni shell, ni comptes |
 | 4 | Bibliothèque standard de Rust | un programme Rust ordinaire tourne sur Silex | Pyrite — conçue, planifiée |
 | 5 | Compilateur Rust sur Silex | **Silex construit Silex** | Pyrite — conçue, planifiée |
-| 6 | Bureau : compositeur, session par utilisateur, connexion graphique (6.5, prévu), applications, autorisations graphiques | on démarre sur le bureau | Silex (système), Jaspe, Géode (installation des applications, magasin), Obsidienne (coffre de mots de passe, remplissage) — **un premier bureau démarre** (0.25.x), applications intégrées à son processus ; ni compositeur à processus séparés, ni session, ni installation |
+| 6 | Bureau : compositeur, session par utilisateur, connexion graphique (6.5, prévu), applications, autorisations graphiques | on démarre sur le bureau | Silex (système), Jaspe, Géode (installation des applications, magasin), Obsidienne (coffre de mots de passe, remplissage) — **un premier bureau démarre** (0.26.x), applications intégrées à son processus ; ni compositeur à processus séparés, ni session, ni installation |
 | 7 | Réseau, pare-feu, DNS, SSH ; TLS (obligatoire pour Géode, pile à choisir) | on se connecte en SSH depuis l'hôte | Silex — architecture seulement ; Obsidienne (agent SSH) |
 
 La bibliothèque standard et le compilateur passent avant le bureau : le
@@ -84,17 +84,28 @@ une touche tenue se répète. **Le bouton d'arrêt du panneau et Silex + Maj + Q
 elle ne s'éteint pas, un bandeau le dit. Dix-neuf scénarios (`cargo xtask test`) le vérifient sur des captures
 d'écran. **Résolution native** (Galet 0.5.0) : le chargeur prend avant son
 menu le mode natif de la dalle (EDID), sinon le plus grand mode offert,
-2880 × 1800 au plus ; Échap dans son menu est le **mode sûr**, qui garde le
+3840 × 2400 au plus depuis Galet 0.8.0 (2880 × 1800 avant), et jamais un mode
+plus petit que celui où le micrologiciel a mis l'écran ; Échap dans son menu est le **mode sûr**, qui garde le
 mode du micrologiciel. **L'écran s'explique** (Galet 0.6.0) : le chargeur lit
 toutes les sorties graphiques du micrologiciel (la 0.5.0 n'ouvrait que la
 première), écrit à chaque démarrage ce qu'il y voit et ce qu'il en fait
 (`boot: gop`, `boot: mode`, `boot: menu`) ; l'entrée « Silex — diagnostic »
 garde ce rapport à l'écran jusqu'à une touche, trente secondes au plus ; les
-flèches gauche et droite du menu posent un autre mode, qu'un bandeau annonce,
-et Entrée démarre Silex dedans. Vu sous QEMU seulement. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
+flèches gauche et droite du menu posent un autre mode et Entrée démarre Silex
+dedans. **Un menu qui parle** (Galet 0.8.0) : autour du menu, « Galet ·
+Amorceur » et la version en haut, en bas une ligne « Écran : L × H — raison »
+(mode natif de la dalle, plus grand mode offert, choisi à la main, mode du
+micrologiciel gardé…) et l'aide des touches ; le rapport de diagnostic, écrit
+sur un écran vidé, donne toutes les tailles de chaque sortie
+(`boot: gop #k: sizes:`) et le mode où le micrologiciel avait mis l'écran ;
+les erreurs du chargement sont suivies de deux phrases en français. Depuis
+Galet 0.7.0 le chargeur transmet aussi au noyau le point d'entrée SMBIOS
+(`boot: smbios: …`) : Basalte 0.7.17, épinglé ici, n'en lit pas le drapeau et
+démarre comme avant ; rien de SMBIOS n'arrive donc à Matériel dans cette
+version. Vu sous QEMU seulement. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
 bureau est dessiné deux fois plus grand, trois fois à partir de 2160, net au
 point. Joués en 0.17.0, sous KVM (depuis, chaque version est jouée en 1360 × 768 et 2560 × 1600) : 832 × 624, 1360 × 768, 1920 × 1080,
-2560 × 1600 et 2880 × 1800 (ces deux derniers à l'échelle 2), et 800 × 600
+2560 × 1600 et 2880 × 1800 (ces deux derniers à l'échelle 2 ; depuis la 0.26.0 le scénario `grand-ecran` joue 3840 × 2160, à l'échelle 3), et 800 × 600
 par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut 256 Mio de mémoire (le manifeste en réserve 190 : le tas du bureau,
 qui grandit à la demande, et 24 pour le service de fichiers et son volume ;
 `bureau` et `fichiers` joués avec 256 Mio). **Un pilote = un processus** : le
@@ -205,7 +216,10 @@ un contrôleur NVMe et une carte réseau, sans pilote ; mémoire, disques,
 périphériques USB et micrologiciel vides, comme sous QEMU. **Écran : 800 × 600,
 échelle 1 — le mode natif n'a pas été pris sur cette machine ; la cause n'est
 pas connue**. Depuis la clé 0.23.0 (Galet 0.6.0) l'image porte de quoi la
-trouver : rapport d'écran à photographier et choix manuel du mode. Aucune
+trouver : rapport d'écran à photographier et choix manuel du mode ; la clé
+0.26.0 (Galet 0.8.1) y ajoute les parades aux causes possibles (plafond
+relevé, mode du micrologiciel jamais réduit, second essai après un refus) et
+la ligne « Écran : … » du menu. Aucune
 clé postérieure à la 0.22.0 n'a de résultat rapporté sur cette machine.
 
 **Pas essayé sur matériel réel** : le redémarrage ; le bureau au clavier seul,
@@ -304,13 +318,13 @@ révision. Il faut Rust 1.96.0 (cibles `x86_64-unknown-none` et
 `x86_64-unknown-uefi`), QEMU et OVMF. Les commandes pour une machine neuve,
 des clones à la clé, sont dans [`docs/etat.md`](docs/etat.md).
 
-Révisions assemblées par la 0.25.x (source :
+Révisions assemblées par la 0.26.0 (source :
 [`systeme/epinglage.toml`](systeme/epinglage.toml)) :
 
 | Projet | Version | Révision | Publication |
 |---|---|---|---|
 | Basalte | 0.7.17 | `c32e1fd` | étiquette `v0.7.17` (v0.8.1 existe, non adoptée) |
-| Galet | 0.6.0 | `d4b7bcc` | étiquette `v0.6.0` |
+| Galet | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
 | Jaspe | 0.60.1 | `4b8990a` | étiquette `v0.60.1` |
 | Quartz | 0.16.0 | `67b31a1` | sur `main`, ancêtre de `v0.16.1` |
 | Ardoise | 0.11.1 | `4cb2ffb` | étiquette `v0.11.1` |
@@ -372,7 +386,8 @@ l'inventaire et fait défiler sa liste ; `fichiers-mort` (image d'essai) tue
 le service de fichiers et attend le dossier personnel d'origine, bureau
 intact ; `usb` et `usb-clavier`
 rejouent la souris et le clavier seul sur une machine sans contrôleur PS/2,
-à clavier et souris USB ; `grand-ecran` démarre en 2880 × 1800
+à clavier et souris USB ; `grand-ecran` démarre en 3840 × 2160, le plus
+grand écran que le bureau couvre en entier,
 et attend le bureau sur tout l'écran ; `mort` tue le pilote PS/2 (image
 d'essai à part, `target/silex/esp-mort`, jamais celle de la clé) et
 attend que clavier et souris répondent de nouveau.
