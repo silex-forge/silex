@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.25.2 — 2026-12-15 · « L'état de la version »
+
+- **Version documentaire** : aucun code changé, mêmes révisions des projets frères que la 0.25.1. Chargeur et noyau de la clé sont identiques, à l'octet, à ceux de la clé 0.25.0 ; l'image de démarrage a été reconstruite (elle porte Jaspe 0.60.1 depuis la 0.25.1).
+- **Page nouvelle, [`docs/etat.md`](docs/etat.md)** : ce qui marche, ce qui est prouvé sous QEMU et ce qui a été vu sur matériel réel (un portable, clés 0.14.3 et 0.22.0), limites connues, prochaine étape (le disque), révisions assemblées avec leur publication, commandes pour construire sur une machine neuve.
+- **README relu** : la phrase d'état, devenue un historique, est remplacée par un état court ; lignes de Silex, Basalte, Galet, Jaspe, Quartz et Ardoise du tableau des projets et étapes 1, 2, 3 et 6 remises à ce que la 0.25.x assemble ; le dépôt publie l'assemblage (il n'est plus « resté à la 0.1.0 ») ; dix-neuf scénarios (et non quatorze) ; réserve de 190 Mio ; « Ne marche pas encore » corrigé (Notes enregistre, question avant de perdre un texte, souris USB vue sur matériel réel) ; la CI joue le travail `assemblage` ; Ardoise parmi les dépôts à cloner ; tableau des révisions épinglées.
+- **Manuel relu** : accueil (état d'aujourd'hui, étapes, Quartz), guide de l'utilisateur (Silex se lance depuis ce dépôt, limites), guide de l'administrateur (services au-dessus du noyau, Ardoise, révisions assemblées), guide du développeur (ce qui existe, Ardoise dans l'assemblage, `cargo fetch`).
+- **`docs/README.md`** et **`docs/exigences-entre-projets.md`** : états de Galet, Quartz, Ardoise et du bureau redressés ; le relevé du 2026-12-13 est dit daté et renvoie à la page d'état.
+- **Notice de la clé relue**, inchangée : chaque affirmation y est vraie de la 0.25.x.
+- **Révisions** : Basalte reste à 0.7.17 et Quartz à 0.16.0 (`67b31a1`, ancêtre de v0.16.1) ; Basalte v0.8.1 et Quartz v0.16.1, publiés, ne sont pas adoptés dans cette version.
+- **Éprouvé**, sur l'arbre de ce commit : porte verte ; dix-neuf scénarios en 1360 × 768 sous KVM, en 2560 × 1600 sous KVM, et sans KVM, tous verts ; clé fabriquée, sommes vérifiées, démarrée une fois sous QEMU (menu dans un autre mode, rapport d'écran de l'entrée de diagnostic, bureau en 2560 × 1600, captures regardées). Rien de neuf sur matériel réel : aucune clé postérieure à la 0.22.0 n'y a de résultat rapporté.
+
 ## 0.25.1 — 2026-12-15 · « Une CI qui construit Galet »
 
 - **Le travail `assemblage` de la CI échouait en une minute** à son premier passage en ligne (sur `2607002`) : `cargo xtask` construit chaque projet frère hors ligne (`--offline`), et Galet prend des crates de Basalte et de Jaspe par `git` à des révisions figées ; le cache de cargo d'un exécuteur neuf ne les a pas (« can't checkout from … you are in the offline mode »). Sur la machine de développement, ce cache les avait déjà : l'échec n'y paraissait pas. Les révisions demandées sont en ligne (celle de Basalte, `d8e5432`, est un ancêtre de `main` et porte des étiquettes) : rien à réépingler chez Galet.

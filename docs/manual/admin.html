@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.25.1</span>
+      <span class="version">0.25.2</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -68,7 +68,7 @@
 
       <section id="securite" aria-labelledby="securite-titre">
         <h2 id="securite-titre">Sécurité : état réel</h2>
-        <p>Les protections déjà appliquées par le noyau (isolation des espaces d'adressage, droits décroissants des capacités, SMEP, SMAP, UMIP, parades aux attaques par exécution spéculative) et ce qui manque encore sont tenus à jour dans le manuel de Basalte, section « Sécurité : état réel » du guide de l'administrateur. Au-dessus du noyau, rien n'existe encore : pas de pilote, pas de service, pas d'utilisateur.</p>
+        <p>Les protections déjà appliquées par le noyau (isolation des espaces d'adressage, droits décroissants des capacités, SMEP, SMAP, UMIP, parades aux attaques par exécution spéculative) et ce qui manque encore sont tenus à jour dans le manuel de Basalte, section « Sécurité : état réel » du guide de l'administrateur. Au-dessus du noyau, la 0.25.x lance six services isolés (pilotes PS/2 et USB, gestionnaire de périphériques, inventaire, service de fichiers, bureau), chacun avec les seules capacités de son manifeste (<code>systeme/manifestes/bureau.silex</code>) ; il n'y a pas encore d'utilisateur, de compte ni de gardien des autorisations, et les applications du bureau partagent son processus.</p>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (étape 2)</p>
           <p>Les pilotes tournent en espace utilisateur — <strong>tous</strong>, décidé par le propriétaire le 11 décembre 2026 après examen du coût (environ 5,5 µs par petite lecture synchrone, rattrapés par des anneaux partagés et des lots exigés dès la conception des pilotes de disque et de réseau) ; six seuils mesurés (K-A1 à K-A6) sont suivis à chaque jalon. Un pilote qui meurt est arrêté côté matériel puis relancé sans que ses clients perdent une donnée engagée. Quand la machine a une unité IOMMU, chaque périphérique ne peut écrire en mémoire que dans la part qui lui est donnée (jalon 2.5, adopté le 11 décembre 2026) ; sans unité IOMMU, la limite est affichée.</p>
@@ -109,7 +109,7 @@
         <h2 id="chiffrement-titre">Chiffrement</h2>
         <aside class="callout planned" aria-label="Prévu">
           <p class="callout-title">Prévu (jalon 3.9, format v2 d'Ardoise)</p>
-          <p>Le format v2 d'Ardoise est écrit et Ardoise lit et écrit sur l'hôte (Ardoise 0.4.1, jalon A.2 clos ; service <code>fs</code> encore à faire) ; chaque morceau chiffré porte son propre nonce, tiré au hasard et rangé dans le pointeur (décision du 11 décembre 2026), pour qu'une panne ou une image copiée ne puisse jamais le répéter.</p>
+          <p>Le format v2 d'Ardoise est écrit et Ardoise lit et écrit sur l'hôte (Ardoise 0.11.1 ; le service de fichiers <code>ardoised</code> tourne dans l'assemblage sur un volume en mémoire, sans disque ni chiffrement encore) ; chaque morceau chiffré porte son propre nonce, tiré au hasard et rangé dans le pointeur (décision du 11 décembre 2026), pour qu'une panne ou une image copiée ne puisse jamais le répéter.</p>
           <p>Les fichiers de chaque personne (contenu et, dès que le format d'Ardoise les chiffre, noms : leur place est réservée dans son format v2, décidé le 11 décembre 2026 ; la longueur des noms à 32 octets près et la taille des fichiers restent visibles) sont chiffrés et authentifiés sous une clé qui lui est propre, ouverte par son mot de passe ; les clés dérivées ne sont jamais écrites sur le disque et sont retirées à la déconnexion. Un disque volé ne livre rien, et un bloc modifié hors ligne est refusé. Les fichiers du système ne sont pas chiffrés : leur intégrité viendra des empreintes de Géode et d'un démarrage vérifié. Tant que le démarrage n'est ni vérifié ni mesuré, une clé n'est jamais scellée au TPM et le risque d'une machine trafiquée en votre absence est affiché.</p>
         </aside>
       </section>
@@ -144,7 +144,7 @@
 
       <section id="versions" aria-labelledby="versions-titre">
         <h2 id="versions-titre">Versions des projets</h2>
-        <p>Chaque projet a sa propre version (SemVer) et son <code>CHANGELOG.md</code>. La version de ce manuel est celle du dépôt Silex ; celle du noyau s'affiche dans sa bannière sur le port série. Les numéros de jalons (par exemple 1.7, 2.3) sont le repère commun entre projets ; depuis le 11 décembre 2026, la version de Silex n'a plus de lien avec eux (la version 0.10.0 du manuel n'est pas le jalon 2.2). État des projets au 13 décembre 2026 (tête committée de chacun) : Basalte 0.7.3 non tagué (dernière étiquette v0.6.24 ; jalons 1.7 et 1.9 clos, 1.8 commencé), Galet 0.4.0 non tagué (dernière étiquette v0.3.0 ; contrat v11, <code>dmesg.log</code>, diagnostic), Jaspe 0.45.0 non tagué (dernière étiquette v0.42.0 ; lanceur, Alt-Tab, touche Silex, onglets, contrôle « aucun C »), Quartz 0.6.0 (v0.6.0 ; créé et publié, pilotes en espace utilisateur, PS/2 dans son périmètre, logique pure de Q.1, Q.2 et Q.5 sur l'hôte), Géode 0.5.6 non tagué (dernière étiquette v0.5.1 ; relecture G.3 close), Ardoise 0.4.1 (v0.4.1 ; jalon A.2 clos), Obsidienne 0.2.12 (v0.2.12 ; O.2 avancé, sur Onyx 0.13.0), Onyx 0.13.0 (v0.13.0 ; relecture 2 corrigée, aucun audit publié de ses primitives), Pyrite 0.1.1 non tagué (dernière étiquette v0.1.0) ; le détail est dans le README du dépôt Silex et dans les exigences entre projets.</p>
+        <p>Chaque projet a sa propre version (SemVer) et son <code>CHANGELOG.md</code>. La version de ce manuel est celle du dépôt Silex ; celle du noyau s'affiche dans sa bannière sur le port série. Les numéros de jalons (par exemple 1.7, 2.3) sont le repère commun entre projets ; depuis le 11 décembre 2026, la version de Silex n'a plus de lien avec eux (la version 0.10.0 du manuel n'est pas le jalon 2.2). Révisions assemblées par la 0.25.x, toutes publiées : Basalte 0.7.17 (<code>c32e1fd</code>, étiquette v0.7.17 ; v0.8.1 existe, non adoptée), Galet 0.6.0 (<code>d4b7bcc</code>, v0.6.0), Jaspe 0.60.1 (<code>4b8990a</code>, v0.60.1), Quartz 0.16.0 (<code>67b31a1</code>, sur <code>main</code>, ancêtre de v0.16.1), Ardoise 0.11.1 (<code>4cb2ffb</code>, v0.11.1). Hors de l'assemblage, inchangés depuis le 13 décembre 2026 : Géode 0.5.6 (dernière étiquette v0.5.1), Obsidienne 0.2.12, Onyx 0.13.0 (aucun audit publié de ses primitives), Pyrite 0.1.1 (dernière étiquette v0.1.0). Le détail est dans le README du dépôt Silex et dans <code>docs/etat.md</code>.</p>
       </section>
     </article>
   </main>

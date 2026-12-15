@@ -3,7 +3,8 @@
 Silex est découpé en dix projets, plus le terminal rustty (voir le
 [README du dépôt](../README.md)).
 Ce dossier garde ce qui traverse les projets et ce qui n'a pas encore de
-projet à soi.
+projet à soi. L'état de la version courante (ce qui marche, où c'est
+prouvé, limites, révisions assemblées) est dans [`etat.md`](etat.md).
 
 ## Quelle étape vit où
 
@@ -17,19 +18,19 @@ projet à soi.
 | 3 | Fichiers, console, terminal, shell, autorisations et quotas : intégration | ici : [`design/2026-12-07-silex-etape-3-fichiers-terminal.md`](design/2026-12-07-silex-etape-3-fichiers-terminal.md) ; écarts : [`design/etape-3-ecarts.md`](design/etape-3-ecarts.md) ; questions : [`design/etape-3-questions.md`](design/etape-3-questions.md) ; menace : [`design/etape-3-modele-de-menace.md`](design/etape-3-modele-de-menace.md) ; Ardoise : [`design/etape-3-ardoise.md`](design/etape-3-ardoise.md) ; rustty : [`design/etape-3-rustty.md`](design/etape-3-rustty.md) | ici, proposés : [`plans/etape-3/`](plans/etape-3/00-decoupage.md) (jalons 3.1 à 3.9) | pas encore |
 | 4 | Bibliothèque standard de Rust | Pyrite, `docs/design/etape-4-bibliotheque-standard.md` | Pyrite, `docs/plans/etape-4-*.md` | pas encore |
 | 5 | Compilateur Rust sur Silex | Pyrite, `docs/design/etape-5-compilateur.md` | Pyrite, `docs/plans/etape-5-*.md` | pas encore |
-| 6 | Bureau, côté système : compositeur, session, protocoles, autorisations graphiques, applications | ici : [`design/2026-12-07-silex-etape-6-bureau.md`](design/2026-12-07-silex-etape-6-bureau.md) | pas encore | pas encore |
-| 6 | Boîte à outils graphique, charte, jetons, polices, icônes | Jaspe, `docs/architecture.md` et `design/charte.md` | Jaspe, `docs/plans.md` | Jaspe (crates pures) |
+| 6 | Bureau, côté système : compositeur, session, protocoles, autorisations graphiques, applications | ici : [`design/2026-12-07-silex-etape-6-bureau.md`](design/2026-12-07-silex-etape-6-bureau.md) | pas encore | premier bureau : ici, `systeme/` (processus `bureau`, jonctions, manifeste) ; compositeur à processus séparés pas encore |
+| 6 | Boîte à outils graphique, charte, jetons, polices, icônes | Jaspe, `docs/architecture.md` et `design/charte.md` | Jaspe, `docs/plans.md` | Jaspe (crates pures ; 0.60.1 dans l'assemblage) |
 | 7 | Réseau, pare-feu, DNS, SSH | ici : [`design/2026-12-07-silex-etape-7-reseau-parefeu.md`](design/2026-12-07-silex-etape-7-reseau-parefeu.md) | pas encore | pas encore |
 | — | Répertoire d'applications : paquets, signatures, dépôt, client, magasin | Géode, `docs/design/conception.md` ; ce qui manque (proposé au dépôt Géode) : [`design/geode-mise-a-jour-et-magasin.md`](design/geode-mise-a-jour-et-magasin.md) | Géode, `docs/plans/` (G.1 à G.10 ; G.7, G.8, G.12, G.14 proposés) | Géode |
 | 3, 7 | Mise à jour du système (A/B sur l'ESP, essais, retour automatique, anti-retour) — par Géode, dès l'étape 3 par clé USB (décidé le 2026-12-11) | ici : [`design/geode-mise-a-jour-et-magasin.md`](design/geode-mise-a-jour-et-magasin.md) §3 ; intégration : É3 §19 | Géode (G.8, G.12 proposés) ; Galet (`galet-bootctl`) | pas encore |
 | 3, 6, 7 | Coffre de mots de passe (`vaultd`, remplissage, agent SSH) | ici : [`design/coffre-de-mots-de-passe.md`](design/coffre-de-mots-de-passe.md) ; décisions : [`design/exigences-2026-12-11b.md`](design/exigences-2026-12-11b.md) | Obsidienne (O.1 à O.7, sa conception fait foi) ; intégration : 3.8, 3.9, 6.6, 7.7 | **Obsidienne**, `silex-forge/obsidienne` (0.2.12 : O.1 clos, O.2 avancé sur l'hôte, basculé sur Onyx 0.13.0) |
 | 3, 6, 7 | Cryptographie commune : primitives épinglées derrière une interface sûre, pour Obsidienne, les comptes, Géode, Ardoise, TLS et SSH (décision de l'utilisateur du 2026-12-11 : « Les bibli crypto serviront pour tout le système ») | Onyx, `docs/design/conception.md` et `docs/design/feuille-de-route.md` ; écart CR-1 : CE §4.7 | Onyx (feuille de route) ; clients : 3.8, 3.9, G.3, O.1, 7.5, 7.7 | **Onyx**, `silex-forge/onyx` (0.13.0 : `onyx-crypto`, relectures adverses 1 et 2 corrigées, aucun audit publié) |
 | — | Logos : un SVG source par pierre, rendus dérivés mécaniquement (décisions de l'utilisateur du 2026-12-11) ; palette « piste B » ; rôle sous le nom de chaque pierre | ici : CE §8 ; Jaspe, charte § 5.7 (`design/logo/`) | — | **fait pour les dessins, Galet et le manuel de Silex** (troisième version validée, onze SVG dans Jaspe, logo de Silex dans Galet et dans `docs/manual/silex.svg`) ; sites et README à dériver |
-| 3 | Système de fichiers : format sur disque, cœur, outil hôte, service `fs` | Ardoise, `docs/design/conception.md` | Ardoise, `docs/plans/` (A.1 à A.6) | Ardoise (0.4.1 : A.1 et A.2 finis sur l'hôte) |
+| 3 | Système de fichiers : format sur disque, cœur, outil hôte, service `fs` | Ardoise, `docs/design/conception.md` | Ardoise, `docs/plans/` (A.1 à A.6) | Ardoise (0.11.1 dans l'assemblage : `ardoised` sert un volume en mémoire) |
 | 3, 6 | Comptes, connexion, sessions par utilisateur, chiffrement par utilisateur (prévus, jalons 3.8, 3.9, 6.5) | ici : [`design/comptes-et-connexion.md`](design/comptes-et-connexion.md) ; décisions : [`design/exigences-2026-12-11.md`](design/exigences-2026-12-11.md) | ici, proposés : [`plans/etape-3/jalon-3.8-connexion-console.md`](plans/etape-3/jalon-3.8-connexion-console.md), [`plans/etape-3/jalon-3.9-chiffrement-utilisateur.md`](plans/etape-3/jalon-3.9-chiffrement-utilisateur.md) ; 6.5 sans plan | pas encore |
 | — | Principe P1 : tout hors Basalte confiné en espace utilisateur | ici : conception d'ensemble §2 ; audit : [`design/tout-en-espace-utilisateur.md`](design/tout-en-espace-utilisateur.md) | travail inscrit dans les jalons cités | — |
-| 1 (Galet) | Galet sur Jaspe (menu graphique sous 320 Kio) | ici : [`design/galet-sur-jaspe.md`](design/galet-sur-jaspe.md) | Galet 0.2 (fait, 0.2.0) ; logo de Silex en 0.3.0 ; contrat v11 et diagnostic en 0.4.0 | Galet (0.4.0 à la tête) |
-| 2 | Pilotes en espace utilisateur (code), PS/2 dans son périmètre | conception ici et dans Quartz (`docs/design/`) | plans ici (2.1 à 2.7) et dans Quartz (Q.1 à Q.8) | **Quartz**, `silex-forge/quartz` (0.6.0 : Q.1, Q.2 et Q.5 sur l'hôte) |
+| 1 (Galet) | Galet sur Jaspe (menu graphique sous 320 Kio) | ici : [`design/galet-sur-jaspe.md`](design/galet-sur-jaspe.md) | Galet 0.2 (fait, 0.2.0) ; logo de Silex en 0.3.0 ; contrat v11 et diagnostic en 0.4.0 | Galet (0.6.0 dans l'assemblage) |
+| 2 | Pilotes en espace utilisateur (code), PS/2 dans son périmètre | conception ici et dans Quartz (`docs/design/`) | plans ici (2.1 à 2.7) et dans Quartz (Q.1 à Q.8) | **Quartz**, `silex-forge/quartz` (0.16.0 dans l'assemblage : PS/2, xHCI, gestionnaire de périphériques et inventaire en processus) |
 | 3, 6 | Émulateur de terminal (cœur portable réutilisé par la console et le terminal) | rustty, `README.md` et `docs/` | rustty | rustty (alpha, sur Linux, macOS et Windows) |
 
 Les dépôts frères, tous publics, dans l'organisation `silex-forge`
@@ -52,6 +53,7 @@ https://github.com/yrbane/rustty. Site : https://silex-forge.github.io/.
 | [`design/`](design/) | Conception d'ensemble, décisions transversales, étapes 2, 3, 6 et 7 ; renvois pour les étapes 4 et 5. |
 | [`design/exigences-2026-12-11.md`](design/exigences-2026-12-11.md) | Les quatre exigences du 2026-12-11 (Galet sur Jaspe, effets visuels, tout hors Basalte confiné, comptes et connexion) : décisions, et leurs documents de détail. |
 | [`design/exigences-2026-12-11b.md`](design/exigences-2026-12-11b.md) | Les trois demandes du 2026-12-11 après-midi (placement des pilotes, coffre de mots de passe, mise à jour et magasin dans Géode) : décisions, et leurs dossiers. |
+| [`etat.md`](etat.md) | État de la version : ce qui marche, où c'est prouvé (QEMU, matériel réel), limites connues, prochaine étape, révisions assemblées, construction sur une machine neuve. |
 | [`exigences-entre-projets.md`](exigences-entre-projets.md) | Ce que chaque projet attend des autres : qui demande, à qui, pour quel jalon, état réel vérifié dans chaque dépôt, incohérences ouvertes. |
 | [`plans/etape-2/`](plans/etape-2/00-decoupage.md) | Plans proposés des jalons de l'étape 2 (2.1 à 2.7, dont le jalon IOMMU 2.5, adopté le 2026-12-11). |
 | [`plans/etape-3/`](plans/etape-3/00-decoupage.md) | Plans proposés des jalons de l'étape 3 (3.1 à 3.9 : `rt` et lanceur, GPT et `blocksvc`, Ardoise en lecture puis en écriture, `console` et `vt`, `permd`, interpréteur, connexion en console, chiffrement par utilisateur). |

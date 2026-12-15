@@ -34,6 +34,11 @@ encore dans le code.
 
 ## État des dépôts, vérifié le 2026-12-13
 
+> **Relevé daté, non refait depuis.** Basalte, Galet, Jaspe, Quartz, Ardoise
+> et Silex ont avancé depuis le 2026-12-13 : pour eux, les révisions et
+> versions assemblées par Silex 0.25.x sont dans [`etat.md`](etat.md). Les
+> lignes ci-dessous disent l'état à cette date.
+
 Relu en 0.11.3 à la tête committée de chaque dépôt (`git log -1`, dernier tag, manifestes à `HEAD`, tête du `CHANGELOG.md`, README) ; ce qui n'est que dans un arbre de travail est dit comme tel et ne compte pas.
 
 | Dépôt | Tête committée | Version | Ce qui est fait |
