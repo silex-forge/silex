@@ -63,6 +63,14 @@ jobs:
           rustup toolchain install
           rustup show
 
+      # `cargo xtask` construit chaque projet frère hors ligne (`--offline`).
+      # Galet prend des crates de Basalte et de Jaspe par `git` à des
+      # révisions figées : sans elles dans le cache de cargo, sa construction
+      # échoue (« you are in the offline mode »). Elles sont donc cherchées
+      # ici, une fois, verrouillées par le `Cargo.lock` de Galet.
+      - name: Dépendances git de Galet
+        run: cargo fetch --locked --manifest-path freres/galet/Cargo.toml
+
       # Aucune dépendance tierce : seul `target` vaut d'être gardé. La clé
       # change avec les révisions épinglées.
       - uses: actions/cache@v4

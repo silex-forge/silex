@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.1 — 2026-12-15 · « Une CI qui construit Galet »
+
+- **Le travail `assemblage` de la CI échouait en une minute** à son premier passage en ligne (sur `2607002`) : `cargo xtask` construit chaque projet frère hors ligne (`--offline`), et Galet prend des crates de Basalte et de Jaspe par `git` à des révisions figées ; le cache de cargo d'un exécuteur neuf ne les a pas (« can't checkout from … you are in the offline mode »). Sur la machine de développement, ce cache les avait déjà : l'échec n'y paraissait pas. Les révisions demandées sont en ligne (celle de Basalte, `d8e5432`, est un ancêtre de `main` et porte des étiquettes) : rien à réépingler chez Galet.
+- **Correctif** : une étape `cargo fetch --locked --manifest-path freres/galet/Cargo.toml` avant les constructions ; la même commande est dite au README pour une machine neuve. Les constructions restent hors ligne.
+- **Rejoué hors de la machine habituelle** : les étapes du travail, à la main, dans un dossier neuf avec un `CARGO_HOME` vide (voir le journal de l'assemblage pour ce qui a tourné). Le travail n'est toujours pas vert en ligne au moment de ce commit.
+- **Jaspe 0.60.1 (`4b8990a`) adopté**, publié : même code livré que `98fad27` ; la réserve de la 0.25.0 sur Jaspe tombe.
+- **0.25.0 redressée** : le passage en 2560 × 1600 et le passage sans KVM ont été joués sur `2607002` et sont verts.
+
 ## 0.25.0 — 2026-12-15 · « L'ancien texte reste »
 
 - **Ardoise 0.11.1 (`4cb2ffb`) et Jaspe 0.60.0 (`98fad27`) adoptés** ; Basalte, Galet et Quartz inchangés. **Réserve** : Jaspe `98fad27` n'a que sa porte rapide au moment de ce commit (pas de « PRÊT À PUBLIER » à son journal, révision locale, non publiée).
@@ -10,7 +18,7 @@
 - **Image d'essai** : le bureau y est construit avec `essai-plein` (`silex_pilotes::files::FillOnDemand` : créer un dossier `essai-plein` remplit le volume de fichiers de zéros, dossier `0-plein`). Il l'écrit au journal (`bureau: TEST BUILD: bureau essai-plein`) et porte la marque `SILEX-TEST-BUILD` ; `cargo xtask cle` refuse désormais toute image qui porte une marque `TEST-BUILD`.
 - **CI** : travail `assemblage` ajouté — projets frères clonés aux révisions épinglées, fmt, clippy (hôte et cible nue), essais de l'hôte, image construite, tous les scénarios sous QEMU sans KVM, clé d'essai et ses sommes ; `target` en cache, 75 minutes au plus ; journaux et captures gardés en cas d'échec. Il échoue tant qu'une révision épinglée n'est pas en ligne. **Jamais joué en ligne au moment de ce commit** : seule l'étape des clones et de `outils/freres.sh` a été essayée, à la main, sur les révisions de la 0.24.0.
 - **`LISEZMOI.md` de la clé** : la question de Notes et l'enregistrement refusé.
-- **Joué** : porte rapide verte ; les dix-neuf scénarios en 1360 × 768 sous KVM. Le passage en 2560 × 1600 et le passage sans KVM suivent ce commit (voir le journal ; redressé à la version suivante).
+- **Joué** : porte rapide verte ; les dix-neuf scénarios en 1360 × 768 sous KVM. Le passage en 2560 × 1600 et le passage sans KVM, joués après le commit sur `2607002` : verts.
 - **Non prouvé** : rien de cette version n'a tourné sur matériel réel. Le volume reste en mémoire : `sync` n'y rend rien durable, et un service tué perd tout le volume, ancien texte compris ; la promesse ne vaudra pour l'utilisateur que sur un disque. Un brouillon laissé par un service mort en route n'est pas joué sous QEMU ; l'explorateur ne tait pas les noms en `.~sfs`.
 
 ## 0.24.0 — 2026-12-15 · « Notes enregistre »

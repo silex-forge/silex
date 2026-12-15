@@ -92,7 +92,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-bureau"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-desktop",
  "jaspe-geom",
@@ -108,7 +108,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-desktop"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -120,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-display"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -130,11 +130,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-geom"
-version = "0.60.0"
+version = "0.60.1"
 
 [[package]]
 name = "jaspe-iconpark"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-icons",
  "jaspe-svg-subset",
@@ -142,7 +142,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-icons"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -152,7 +152,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-layout"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-geom",
  "jaspe-theme",
@@ -160,14 +160,14 @@ dependencies = [
 
 [[package]]
 name = "jaspe-raster"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-geom",
 ]
 
 [[package]]
 name = "jaspe-svg-subset"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -175,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-text"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -183,11 +183,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-theme"
-version = "0.60.0"
+version = "0.60.1"
 
 [[package]]
 name = "jaspe-ui"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-display",
  "jaspe-geom",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-widgets"
-version = "0.60.0"
+version = "0.60.1"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -227,7 +227,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.25.0"
+version = "0.25.1"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -243,7 +243,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.25.0"
+version = "0.25.1"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.25.0"
+version = "0.25.1"
 dependencies = [
  "basalte-image",
  "basalte-manifest",
