@@ -170,7 +170,8 @@ for p in silex basalte galet jaspe quartz ardoise; do
 done
 cd silex
 outils/freres.sh                                              # copies aux révisions épinglées, dans freres/
-cargo fetch --locked --manifest-path freres/galet/Cargo.toml  # dépendances git (en ligne) : Galet,
+cargo fetch --locked --manifest-path freres/basalte/Cargo.toml  # dépendances (en ligne) : Basalte,
+cargo fetch --locked --manifest-path freres/galet/Cargo.toml  # Galet,
 cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # les services de Quartz,
 cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # ceux d'Ardoise,
 cargo fetch --locked                                          # et l'outil d'assemblage (Grès)

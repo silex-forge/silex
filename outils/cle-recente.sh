@@ -96,8 +96,10 @@ done
 cd "$tree"
 outils/freres.sh
 # Galet prend des crates de Basalte et de Jaspe par git, les services de
-# Quartz et d'Ardoise prennent Grès : la construction de l'assemblage est
-# hors ligne, on les cherche avant.
+# Quartz et d'Ardoise prennent Grès, le verrou de Basalte porte une crate de
+# crates.io (`rustc-std-workspace-core`, jamais construite ici) : la
+# construction de l'assemblage est hors ligne, on les cherche avant.
+cargo fetch -q --locked --manifest-path freres/basalte/Cargo.toml
 cargo fetch -q --locked --manifest-path freres/galet/Cargo.toml
 cargo fetch -q --locked --manifest-path freres/quartz/services/Cargo.toml
 cargo fetch -q --locked --manifest-path freres/ardoise/services/Cargo.toml

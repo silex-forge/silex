@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.28.1 — 2026-12-16 · « Basalte cherché avant de construire »
+
+- **CI rouge sur la 0.28.0** : le travail `assemblage` échouait à `cargo xtask test --tcg`, « construction : basalte-kernel … no matching package named `rustc-std-workspace-core` found ». Basalte 0.11.0 porte dans son `Cargo.lock` cette crate de crates.io (optionnelle, fonctionnalité `rustc-dep-of-std`, jamais construite ici), mais cargo l'exige dans son cache dès qu'il lit le verrou hors ligne ; la CI ne cherchait que Galet, les services de Quartz et d'Ardoise et l'assemblage. En local, le cache de cargo la masquait.
+- **Reproduit** avec un `CARGO_HOME` vide : les recherches lues dans `ci.yml` puis `cargo xtask build` échouent sur la même erreur.
+- **Corrigé** : `cargo fetch --locked --manifest-path freres/basalte/Cargo.toml` dans `.github/workflows/ci.yml` et dans `outils/cle-recente.sh` ; avec un `CARGO_HOME` vide de nouveau, `cargo xtask build` va jusqu'à l'ESP. YAML de la CI relu par un analyseur.
+- README (commandes, construction hors ligne), `docs/etat.md` et manuel du développeur à jour. Ni code ni révision épinglée changés.
+
 ## 0.28.0 — 2026-12-16 · « Des fichiers qui restent »
 
 - **Révisions**, toutes publiées : Basalte **0.11.0** (`f033be2`, v0.11.0 ; 0.8.1 avant : la fin d'un prêteur de mémoire est notifiée, `PeerClosed`, PT_TLS), Quartz **0.20.0** (`89c5507`, v0.20.0 ; 0.19.1 avant : relais d'écriture `quartz-partd`), Ardoise **0.15.0** (`3495d31`, v0.15.0 ; 0.13.0 avant : `ardoised --features partition`), Jaspe **0.62.2** (`08ffe05`, v0.62.2 ; 0.60.1 avant : protocole d'affichage `jaspe-wire`, rien de retiré, le bureau se construit sans retouche), Galet 0.8.1 inchangé. Quartz et Ardoise épinglent ce Basalte, et Ardoise ce Quartz. Quartz, Ardoise et l'outil d'assemblage prennent Grès (`gres-gpt`, `gres-crc32`, étiquette `v0.4.1`) par git : la CI et `outils/cle-recente.sh` les cherchent avant de construire hors ligne. `ardoise-gpt`, retirée par Ardoise 0.14.0, est remplacée dans `xtask` par `gres-gpt`.

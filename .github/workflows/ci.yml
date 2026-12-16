@@ -69,9 +69,13 @@ jobs:
       # échoue (« you are in the offline mode »). Elles sont donc cherchées
       # ici, une fois, verrouillées par le `Cargo.lock` de Galet. Les
       # services de Quartz et d'Ardoise, et l'outil d'assemblage, prennent de
-      # même Grès (`silex-forge/gres`, tag `v0.4.1`).
-      - name: Dépendances git de Galet, des services et de l'assemblage
+      # même Grès (`silex-forge/gres`, tag `v0.4.1`). Le `Cargo.lock` de
+      # Basalte (0.11.0) porte `rustc-std-workspace-core` (crates.io,
+      # fonctionnalité `rustc-dep-of-std`, jamais construite ici) : cargo
+      # l'exige hors ligne dès qu'il lit ce verrou, il est donc cherché aussi.
+      - name: Dépendances de Basalte, de Galet, des services et de l'assemblage
         run: |
+          cargo fetch --locked --manifest-path freres/basalte/Cargo.toml
           cargo fetch --locked --manifest-path freres/galet/Cargo.toml
           cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml
           cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml

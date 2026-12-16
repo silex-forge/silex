@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.28.0 — le premier bureau, dont les fichiers restent : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.11.0, Galet 0.8.1, Jaspe 0.62.2, Quartz 0.20.0 et Ardoise 0.15.0, tous publiés ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt-trois scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.28.1 — le premier bureau, dont les fichiers restent : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.11.0, Galet 0.8.1, Jaspe 0.62.2, Quartz 0.20.0 et Ardoise 0.15.0, tous publiés ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt-trois scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -402,6 +402,7 @@ Révisions assemblées par la 0.28.0 (source :
 
 ```sh
 outils/freres.sh                  # copies épinglées des dépôts frères (une fois, puis à chaque épinglage)
+cargo fetch --locked --manifest-path freres/basalte/Cargo.toml # crates.io, pour le verrou de Basalte
 cargo fetch --locked --manifest-path freres/galet/Cargo.toml   # dépendances git de Galet (en ligne, une fois par épinglage)
 cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # Grès, pour le relais d'écriture
 cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # Grès, pour ardoise-disk
@@ -421,8 +422,9 @@ essais de l'hôte), construit l'image, joue tous les scénarios sous QEMU
 sans KVM et fabrique la clé d'essai ; il échoue tant qu'une révision
 épinglée n'est pas publiée chez son projet. Les constructions de `cargo
 xtask` sont hors ligne : les crates que Galet prend par `git` (Basalte,
-Jaspe, à des révisions figées) doivent être dans le cache de cargo, d'où le
-`cargo fetch` ci-dessus. `cargo xtask cle` refuse une
+Jaspe, à des révisions figées), Grès et la crate de crates.io que porte le
+verrou de Basalte (`rustc-std-workspace-core`, jamais construite) doivent
+être dans le cache de cargo, d'où les `cargo fetch` ci-dessus. `cargo xtask cle` refuse une
 image qui porte un programme d'essai (marque `TEST-BUILD`).
 
 Options de `run`, `capture` et `test` : `--mode <L>x<H>` choisit le mode
