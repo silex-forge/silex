@@ -15,7 +15,17 @@ while IFS= read -r line; do
   rev=${BASH_REMATCH[2]}
   source="$root/../$name"
   copy="$root/freres/$name"
-  if [[ -f $copy/.revision && ! -L $copy/.revision && $(head -c 64 "$copy/.revision") == "$rev" ]]; then
+  # Une copie n'est gardée que complète : à sa révision, avec le Basalte
+  # (Quartz, Ardoise) et le Quartz (Ardoise) qu'elle épingle. Une copie
+  # posée par un `freres.sh` plus ancien, sans eux, est refaite.
+  complete=yes
+  if [[ ($name == quartz || $name == ardoise) && -f $copy/basalte.rev && ! -f $copy/target/basalte/Cargo.toml ]]; then
+    complete=no
+  fi
+  if [[ $name == ardoise && -f $copy/quartz.rev && ! -f $copy/target/quartz/crates/quartz-wire/Cargo.toml ]]; then
+    complete=no
+  fi
+  if [[ $complete == yes && -f $copy/.revision && ! -L $copy/.revision && $(head -c 64 "$copy/.revision") == "$rev" ]]; then
     echo "$name : déjà à $rev"
     continue
   fi

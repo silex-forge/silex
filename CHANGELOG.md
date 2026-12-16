@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.1 — 2026-12-16 · « Une copie complète ou refaite »
+
+- **Correctif de `outils/freres.sh`** : une copie d'un dépôt frère déjà à sa révision était gardée telle quelle, même posée par un `freres.sh` plus ancien qui ne mettait pas sous `freres/ardoise/target/quartz` le Quartz qu'Ardoise épingle. `outils/cle-recente.sh` réutilise son arbre `target/cle-recente` d'une fois sur l'autre : la construction d'`ext4d` y échouait (« failed to read …/target/quartz/crates/quartz-wire/Cargo.toml »). Une copie n'est maintenant gardée que complète — Basalte de Quartz et d'Ardoise, Quartz d'Ardoise présents — sinon elle est refaite.
+- Reproduit en retirant le Quartz d'une copie d'Ardoise à jour : la copie est refaite, puis gardée au passage suivant ; `outils/cle-recente.sh --local` rejoué jusqu'au bureau sous QEMU.
+- Aucun changement de l'image : mêmes révisions, même code.
+
 ## 0.27.0 — 2026-12-16 · « Le disque, en lecture seule »
 
 - **Révisions** : Quartz **0.19.1** (`6b163d1`, v0.19.1 ; 0.16.0 avant), Ardoise **0.13.0** (`3b2e652`, v0.13.0 ; 0.11.1 avant) et Basalte **0.8.1** (`7fc4266`, v0.8.1 ; 0.7.17 avant), le Basalte qu'épinglent Quartz et Ardoise : les services des deux et le noyau assemblé sont construits contre la même révision. Basalte 0.8.0 et 0.8.1 n'ajoutent qu'un appel (`system_info`) et corrigent deux sondes ; rien de retiré. Galet 0.8.1 et Jaspe 0.60.1 inchangés.
