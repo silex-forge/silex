@@ -1,7 +1,9 @@
 # Premier bureau de Silex : `init` lance les pilotes PS/2 et USB de Quartz,
-# son service d'inventaire, le service de fichiers d'Ardoise, le bureau,
-# puis le disque, en lecture seule : pilote NVMe et relais de Quartz,
-# `ext4d` d'Ardoise, et `racine`, qui en écrit la racine au journal.
+# son service d'inventaire, le pilote NVMe et ses deux relais (lecture seule
+# du disque entier, écriture bornée à la partition d'essai `silex-essai`),
+# le service de fichiers d'Ardoise sur cette partition et son remplaçant en
+# mémoire, le bureau, puis `ext4d` d'Ardoise, qui sert en lecture seule la
+# partition Linux, et `racine`, qui en écrit la racine au journal.
 #
 # Un pilote = un processus isolé : le pilote PS/2 (`quartz-ps2d`) reçoit
 # seul les deux ports de l'i8042 et les lignes du clavier (1) et de la
@@ -22,7 +24,7 @@
 # le garder en accord avec `systeme/bureau/src/main.rs` et avec
 # `services/ps2/src/main.rs` de Quartz.
 [system]
-reserve = 200M
+reserve = 224M
 
 # Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
 # secondes : le bureau le dit alors par un bandeau. Sans contrôleur, le
@@ -67,36 +69,14 @@ quota = 1M
 priority = service
 restart = 5/30s
 
-# Service de fichiers d'Ardoise : un volume EN MÉMOIRE de 8 Mio, formaté à
-# chaque démarrage du service — rien ne survit à l'arrêt, ni à sa relance.
-# Aucune capacité matérielle : il ne fait que répondre.
-[fs]
-source = boot:ardoised
-caps = [receive, log]
-quota = 24M
-priority = service
-restart = 5/30s
-
-[bureau]
-source = boot:bureau
-after = [ps2, xhci, inventory, fs]
-# `log` : ses lignes d'état au journal du noyau, noyau livré compris ;
-# `power` : le bouton d'arrêt du panneau éteint la machine.
-caps = [framebuffer, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:inventory, log, power]
-# Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
-# débité de ce quota ; plus le binaire (polices et icônes) et la marge.
-quota = 152M
-priority = session
-restart = never
-role = check
-
-# Le disque, EN LECTURE SEULE, de bout en bout. Le bureau n'en dépend pas :
-# sans disque NVMe il démarre de même, le pilote dit « no controller ».
+# Le disque. Le bureau démarre aussi sans lui : sans disque NVMe le pilote
+# dit « no controller », sans partition d'essai le relais d'écriture
+# n'accorde rien, et le bureau prend le volume en mémoire.
 #
-# Pilote NVMe de Quartz, livré sans sa fonctionnalité `ecriture` : le code
-# qui écrit n'est pas dans son binaire. Il reçoit son contrôleur du
-# gestionnaire (classe 0x01, stockage, masque 0x2). Son point de réception
-# est le droit d'écrire : seul le relais en reçoit le point d'appel.
+# Pilote NVMe de Quartz, construit avec sa fonctionnalité `ecriture`. Il
+# reçoit son contrôleur du gestionnaire (classe 0x01, stockage, masque
+# 0x2). Son point de réception est le droit d'écrire le disque : seuls les
+# deux relais en reçoivent le point d'appel.
 [nvme]
 source = boot:quartz-nvmed
 after = [devmgr]
@@ -106,7 +86,8 @@ priority = service
 restart = 5/30s
 
 # Le relais de lecture seule de Quartz : il ne sert à ses clients que
-# décrire et lire, et n'envoie au pilote que décrire, confier et lire.
+# décrire et lire, et n'envoie au pilote que décrire, confier et lire —
+# rien dans son binaire n'envoie une écriture.
 [disk]
 source = boot:quartz-diskd
 after = [nvme]
@@ -115,11 +96,62 @@ quota = 1M
 priority = service
 restart = 5/30s
 
+# Le relais d'écriture de Quartz, borné à UNE partition : il lit lui-même
+# la table GPT et n'accorde que la partition de type « Silex — essai »
+# (8E0FB31F-03CD-42C8-B7E6-420B8F9DD880) ET d'identifiant
+# 270F876C-8DDC-4754-B653-9728C30EC9F6, présente une fois exactement ; il
+# sert un disque qui EST cette partition et refuse tout ce qui en sort.
+[partition]
+source = boot:quartz-partd
+after = [nvme]
+caps = [receive, endpoint:nvme, log]
+quota = 1M
+priority = service
+restart = 5/30s
+
+# Service de fichiers d'Ardoise, construit avec `partition` : son volume
+# est sur la partition d'essai, et il n'appelle que le relais d'écriture
+# (`endpoint:partition`), jamais le pilote. Partition vierge : formatée ;
+# volume Ardoise : monté ; tout le reste : refusé sans une écriture, et le
+# service s'arrête sans être relancé.
+[fs]
+source = boot:ardoised
+after = [partition]
+caps = [receive, endpoint:partition, log]
+quota = 24M
+priority = service
+restart = 5/30s
+
+# Le même service, construit sans `partition` : un volume EN MÉMOIRE de
+# 8 Mio, formaté à chaque démarrage — rien ne survit à l'arrêt. Le bureau
+# ne s'en sert que si le service de la partition ne répond pas.
+[memoire]
+source = boot:ardoised-memoire
+caps = [receive, log]
+quota = 24M
+priority = service
+restart = 5/30s
+
+[bureau]
+source = boot:bureau
+after = [ps2, xhci, inventory, fs, memoire]
+# `log` : ses lignes d'état au journal du noyau, noyau livré compris ;
+# `power` : le bouton d'arrêt du panneau éteint la machine. Des fichiers,
+# il n'appelle que les deux services d'Ardoise : aucun droit sur le disque.
+caps = [framebuffer, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:inventory, log, power, endpoint:memoire]
+# Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
+# débité de ce quota ; plus le binaire (polices et icônes) et la marge.
+quota = 152M
+priority = session
+restart = never
+role = check
+
 # Le service ext4 d'Ardoise : la partition « système de fichiers Linux » de
 # la table GPT, servie en lecture seule ; il ne rejoue jamais le journal et
 # refuse un volume dont le journal est à rejouer. Il n'appelle que le relais
-# (`endpoint:disk`), JAMAIS le pilote : il ne peut pas écrire. Le compte
-# couvre son tas (2 Mio) et la fenêtre confiée au relais (64 Kio).
+# de lecture seule (`endpoint:disk`), JAMAIS le pilote : il ne peut pas
+# écrire. Le compte couvre son tas (2 Mio) et la fenêtre confiée au relais
+# (64 Kio).
 [ext4]
 source = boot:ext4d
 after = [disk]

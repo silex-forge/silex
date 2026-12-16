@@ -6,9 +6,11 @@
 //! l'UTF-8 valide est sauté (jamais essayé : le volume d'Ardoise refuse
 //! d'en porter un) ; un lien symbolique est montré comme un
 //! fichier et n'est pas lu ; un objet d'un autre genre est sauté.
-//! Écrire remplace d'un coup le contenu entier d'un fichier, puis demande
-//! au volume de le garder (`sync`) — sans effet durable tant que le volume
-//! de l'assemblage est en mémoire.
+//! Écrire remplace d'un coup le contenu entier d'un fichier. Chaque
+//! changement (écrire, créer, renommer, supprimer) est ensuite validé
+//! (`sync`) avant d'être rendu : sur la partition d'essai, ce que
+//! l'explorateur ou Notes ont vu réussir survit à l'arrêt, même brutal ;
+//! sur le volume en mémoire, la validation est sans effet durable.
 
 use ardoise_proto::{Client, Error, Kind, Link, Metadata, NAME_MAX, OpenFlags, Status};
 use jaspe_bureau::{FileKind, Files, FilesError, Meta};
@@ -26,6 +28,28 @@ impl<L: Link> ArdoiseFiles<L> {
         Self {
             client: Client::new(link),
         }
+    }
+
+    /// Le service répond-il ? Le dossier personnel est ouvert, sa première
+    /// entrée lue, rien n'est changé. Un service qui a refusé son volume
+    /// et s'est arrêté ne répond plus.
+    pub fn answers(&mut self) -> bool {
+        self.list("", &mut |_, _| false).is_ok()
+    }
+
+    /// Demande au volume de valider ce qu'il a reçu ; rend la génération
+    /// validée.
+    ///
+    /// # Errors
+    /// Le refus du service, ou [`FilesError::Unavailable`] s'il ne répond
+    /// pas.
+    pub fn sync(&mut self) -> Result<u64, FilesError> {
+        self.client.sync().map_err(refusal)
+    }
+
+    /// Valide un changement qui vient de réussir.
+    fn commit(&mut self) -> Result<(), FilesError> {
+        self.sync().map(|_| ())
     }
 }
 
@@ -250,7 +274,7 @@ impl<L: Link> Files for ArdoiseFiles<L> {
         self.client
             .replace(path.as_bytes(), data)
             .map_err(refusal)?;
-        self.client.sync().map(|_| ()).map_err(refusal)
+        self.commit()
     }
 
     fn create_file(&mut self, path: &str) -> Result<(), FilesError> {
@@ -259,21 +283,24 @@ impl<L: Link> Files for ArdoiseFiles<L> {
             .union(OpenFlags::WRITE);
         let opened = self.client.open(path.as_bytes(), flags).map_err(refusal)?;
         let _ = self.client.close(opened.handle);
-        Ok(())
+        self.commit()
     }
 
     fn create_dir(&mut self, path: &str) -> Result<(), FilesError> {
-        self.client.make_dir(path.as_bytes()).map_err(refusal)
+        self.client.make_dir(path.as_bytes()).map_err(refusal)?;
+        self.commit()
     }
 
     fn rename(&mut self, from: &str, to: &str) -> Result<(), FilesError> {
         self.client
             .rename(from.as_bytes(), to.as_bytes(), false)
-            .map_err(refusal)
+            .map_err(refusal)?;
+        self.commit()
     }
 
     fn remove(&mut self, path: &str) -> Result<(), FilesError> {
-        self.client.remove(path.as_bytes()).map_err(refusal)
+        self.client.remove(path.as_bytes()).map_err(refusal)?;
+        self.commit()
     }
 }
 
@@ -287,7 +314,7 @@ mod tests {
     use core::cell::{Cell, RefCell};
 
     use ardoise_core::{BuildOptions, Dir, Entry, FsWriter, MemDevice, WriteOptions, build};
-    use ardoise_proto::{DATA_MAX, Words};
+    use ardoise_proto::{DATA_MAX, Request, Words};
     use ardoise_serve::{ArdoiseVolume, Server};
 
     use super::*;
@@ -299,6 +326,8 @@ mod tests {
     struct Loop {
         server: Shared,
         down: Rc<Cell<bool>>,
+        /// Demandes de validation reçues par le service.
+        syncs: Rc<Cell<u32>>,
     }
 
     impl Link for Loop {
@@ -313,6 +342,9 @@ mod tests {
             if self.down.get() {
                 return Err(());
             }
+            if matches!(Request::decode(words, data), Ok(Request::Sync)) {
+                self.syncs.set(self.syncs.get() + 1);
+            }
             Ok(self.server.borrow_mut().serve(1, words, data, 1_000, reply))
         }
     }
@@ -324,6 +356,12 @@ mod tests {
     /// Un volume en mémoire : `home` donné en écriture (ou en lecture
     /// seule), avec `Bienvenue.txt`, `Documents/Ardoise.txt` et `Images/`.
     fn world(write: bool) -> (ArdoiseFiles<Loop>, Rc<Cell<bool>>) {
+        let (files, down, _) = counted(write);
+        (files, down)
+    }
+
+    /// [`world`], et le compte des validations demandées au service.
+    fn counted(write: bool) -> (ArdoiseFiles<Loop>, Rc<Cell<bool>>, Rc<Cell<u32>>) {
         let mut documents = Dir::new();
         documents
             .entries
@@ -349,11 +387,13 @@ mod tests {
         let mut server = Server::new(ArdoiseVolume::new(writer));
         server.grant_others(b"home", write).unwrap();
         let down = Rc::new(Cell::new(false));
+        let syncs = Rc::new(Cell::new(0));
         let link = Loop {
             server: Rc::new(RefCell::new(server)),
             down: Rc::clone(&down),
+            syncs: Rc::clone(&syncs),
         };
-        (ArdoiseFiles::new(link), down)
+        (ArdoiseFiles::new(link), down, syncs)
     }
 
     fn names(files: &mut impl Files, dir: &str) -> Vec<(String, FileKind, u64)> {
@@ -569,5 +609,43 @@ mod tests {
         assert_eq!(files.create_dir("Essai"), Err(FilesError::Unavailable));
         down.set(false);
         assert_eq!(names(&mut files, "").len(), 3);
+    }
+
+    /// Sur la partition d'essai, ce qu'un client a fait n'est gardé à
+    /// l'arrêt que validé : chaque changement l'est avant d'être rendu, un
+    /// refus ne demande rien, une lecture non plus.
+    #[test]
+    fn every_change_is_committed_before_it_is_acknowledged() {
+        let (mut files, _, syncs) = counted(true);
+        assert_eq!(files.create_dir("Essai"), Ok(()));
+        assert_eq!(syncs.get(), 1);
+        assert_eq!(files.create_file("Essai/note.txt"), Ok(()));
+        assert_eq!(syncs.get(), 2);
+        assert_eq!(files.rename("Essai/note.txt", "Essai/autre.txt"), Ok(()));
+        assert_eq!(syncs.get(), 3);
+        assert_eq!(files.write("Essai/autre.txt", b"bonjour"), Ok(()));
+        assert_eq!(syncs.get(), 4);
+        assert_eq!(files.remove("Essai/autre.txt"), Ok(()));
+        assert_eq!(syncs.get(), 5);
+        assert_eq!(files.create_dir("Essai"), Err(FilesError::Exists));
+        assert_eq!(files.create_file("Bienvenue.txt"), Err(FilesError::Exists));
+        assert_eq!(files.rename("absent", "x"), Err(FilesError::NotFound));
+        assert_eq!(files.remove("absent"), Err(FilesError::NotFound));
+        names(&mut files, "");
+        let _ = files.read("Bienvenue.txt", 0, &mut [0u8; 4]);
+        assert_eq!(syncs.get(), 5);
+    }
+
+    #[test]
+    fn a_sync_gives_the_generation_and_the_service_is_probed() {
+        let (mut files, down, syncs) = counted(true);
+        assert!(files.answers());
+        assert_eq!(syncs.get(), 0, "sonder ne valide rien");
+        let before = files.sync().unwrap();
+        assert_eq!(files.create_dir("Essai"), Ok(()));
+        assert!(files.sync().unwrap() > before);
+        down.set(true);
+        assert!(!files.answers());
+        assert_eq!(files.sync(), Err(FilesError::Unavailable));
     }
 }

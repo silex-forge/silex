@@ -95,12 +95,17 @@ done
 
 cd "$tree"
 outils/freres.sh
-# Galet prend des crates de Basalte et de Jaspe par git : la construction de
-# l'assemblage est hors ligne, on les cherche avant.
+# Galet prend des crates de Basalte et de Jaspe par git, les services de
+# Quartz et d'Ardoise prennent Grès : la construction de l'assemblage est
+# hors ligne, on les cherche avant.
 cargo fetch -q --locked --manifest-path freres/galet/Cargo.toml
+cargo fetch -q --locked --manifest-path freres/quartz/services/Cargo.toml
+cargo fetch -q --locked --manifest-path freres/ardoise/services/Cargo.toml
 # Le Cargo.lock de Silex note la version de chaque brique : il est recalculé
-# ici, hors ligne, dans l'arbre d'essai seulement (jamais commité).
-cargo metadata -q --offline --format-version 1 >/dev/null
+# ici dans l'arbre d'essai seulement (jamais commité), puis ses dépendances
+# git (Grès, pour l'outil d'assemblage) sont cherchées.
+cargo metadata -q --format-version 1 >/dev/null
+cargo fetch -q
 
 # 3. Construction de la clé.
 rm -rf "$out"

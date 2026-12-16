@@ -1,34 +1,41 @@
-# État de la version 0.27.x
+# État de la version 0.28.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
 [manuel](manual/index.html) et le [CHANGELOG](../CHANGELOG.md).
 
-Silex 0.27.x est le **premier bureau, qui lit le disque** : une image
-démarrable (clé USB ou QEMU) faite des projets frères aux révisions
-ci-dessous, toutes publiées. La 0.27.0 ajoute la lecture du disque NVMe,
-**en lecture seule** (Quartz 0.19.1, Ardoise 0.13.0, Basalte 0.8.1).
+Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
+image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
+ci-dessous, toutes publiées. La 0.28.0 pose le volume du service de
+fichiers sur la partition d'essai `silex-essai` du disque NVMe, seule
+partie du disque que Silex peut écrire (Quartz 0.20.0, Ardoise 0.15.0,
+Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
+0.27.
 
 ## Révisions assemblées
 
 | Projet | Version | Révision épinglée | Publication |
 |---|---|---|---|
-| Basalte (noyau, `init`) | 0.8.1 | `7fc4266` | étiquette `v0.8.1` (celle qu'épinglent Quartz et Ardoise) ; v0.10.1 existe, non adoptée |
+| Basalte (noyau, `init`) | 0.11.0 | `f033be2` | étiquette `v0.11.0` (celle qu'épinglent Quartz et Ardoise) |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe (bureau, applications) | 0.60.1 | `4b8990a` | étiquette `v0.60.1` ; v0.62.2 existe, non adoptée |
-| Quartz (pilotes, inventaire, disque) | 0.19.1 | `6b163d1` | étiquette `v0.19.1` |
-| Ardoise (fichiers, ext4) | 0.13.0 | `3b2e652` | étiquette `v0.13.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`aa07c5c`, 0.19.0, protocole identique à la 0.19.1) |
+| Jaspe (bureau, applications) | 0.62.2 | `08ffe05` | étiquette `v0.62.2` |
+| Quartz (pilotes, inventaire, disque) | 0.20.0 | `89c5507` | étiquette `v0.20.0` |
+| Ardoise (fichiers, ext4) | 0.15.0 | `3495d31` | étiquette `v0.15.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, le même) |
 
+Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
+`gres-crc32`), la bibliothèque commune de Silex, à l'étiquette `v0.4.1`.
 La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 `LISEZMOI.md` de chaque clé redit les révisions de son image.
 
 ## Ce qui marche
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
-  développement), `init` qui lance et relance dix services isolés (pilote
-  PS/2, gestionnaire de périphériques, pilote USB xHCI, inventaire, service
-  de fichiers, bureau, pilote NVMe, relais de lecture seule, `ext4d`,
-  `racine`), chacun avec les seules capacités de son manifeste.
+  développement), `init` qui lance et relance douze services isolés
+  (pilote PS/2, gestionnaire de périphériques, pilote USB xHCI, inventaire,
+  pilote NVMe, relais de lecture seule, relais d'écriture, service de
+  fichiers sur la partition d'essai, service de fichiers en mémoire,
+  bureau, `ext4d`, `racine`), chacun avec les seules capacités de son
+  manifeste.
 - **Bureau** : panneau, lanceur (touche Silex), Alt-Tab, fenêtres déplacées,
   redimensionnées, agrandies, réduites et fermées à la souris ou au clavier
   seul ; échelle entière sur les écrans denses ; arrêt de la machine par le
@@ -41,15 +48,25 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 - **Entrées** : clavier et souris PS/2 ; clavier et souris USB branchés sur
   les ports du contrôleur. Le bureau dit ce qui manque (« Sans souris »,
   bandeau sans clavier ni souris). Clavier lu en AZERTY.
-- **Fichiers** : un dossier personnel servi par `ardoised` sur un volume
-  **en mémoire** de 8 Mio. Un enregistrement refusé laisse l'ancien texte.
-- **Disque, en lecture seule** : le pilote NVMe de Quartz (livré sans le
-  code qui écrit) décrit le contrôleur, l'espace de noms 1 et sa taille, et
-  voit la table GPT ; seul le relais de lecture seule peut l'appeler ;
-  `ext4d` d'Ardoise n'appelle que ce relais, prend la seule partition
+- **Fichiers qui restent** : le dossier personnel est servi par `ardoised`
+  sur la partition d'essai — vierge, elle est formatée ; volume Ardoise,
+  monté ; tout le reste, refusé sans une écriture. Chaque changement est
+  validé avant d'être dit réussi, et l'arrêt valide encore avant
+  d'éteindre. Sans partition d'essai utilisable, un second `ardoised` sert
+  un volume **en mémoire** de 8 Mio ; l'explorateur dit lequel il montre.
+  Un enregistrement refusé laisse l'ancien texte.
+- **Qui peut écrire le disque** : le pilote NVMe est construit avec son
+  code d'écriture ; son point d'appel ne va qu'aux deux relais de Quartz.
+  Le relais d'écriture n'accorde que la partition de type « Silex — essai »
+  `8E0FB31F-…` et d'identifiant `270F876C-…` et refuse tout ce qui en sort ;
+  seul `ardoised` l'appelle. Le relais de lecture seule n'envoie aucune
+  écriture ; seul `ext4d` l'appelle. Le bureau n'appelle que les services
+  de fichiers. Un essai de l'outil d'assemblage le vérifie service par
+  service sur le manifeste.
+- **Disque, en lecture seule** : `ext4d` d'Ardoise prend la seule partition
   « système de fichiers Linux », la monte sans jamais rejouer son journal,
   et `racine` en écrit la racine au journal du noyau (douze noms au plus).
-  Aucune application ne montre encore ce disque.
+  Aucune application ne montre encore ce volume.
 - **Écran** : mode natif de la dalle quand le micrologiciel le donne (3840 ×
   2400 au plus, jamais plus petit que le mode du micrologiciel), dit en clair
   sous le menu (« Écran : L × H — raison »), choix manuel du mode dans le menu, mode sûr par Échap,
@@ -61,7 +78,7 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 |---|---|---|
 | Démarrage jusqu'au bureau | oui (`bureau`) | **vu** (clés 0.14.3 et 0.22.0), en 800 × 600 |
 | Lanceur, Notes, frappe au clavier PS/2 | oui (`clavier`) | **vu** (clé 0.14.3) |
-| Fichiers : dossier et fichier créés | oui (`fichiers`) | **vu** (clé 0.22.0) |
+| Fichiers : dossier et fichier créés | oui (`fichiers`) | **vu** (clé 0.22.0, volume en mémoire) |
 | Matériel ouvert, liste qui défile | oui (`materiel`) | **vu** (clé 0.22.0) |
 | Souris USB | oui (`usb`) | **vu** (clé 0.22.0) |
 | Arrêt par le bouton du panneau | oui (`arret`, par le clavier) | **vu** (clé 0.22.0) |
@@ -72,37 +89,52 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Bureau au clavier seul | oui (`clavier-seul`, `usb-clavier`) | pas essayé |
 | Notes enregistre, ancien texte gardé, question avant de perdre | oui (`notes`, `notes-plein`, `notes-question`) | pas essayé |
 | Pilote ou service de fichiers mort, relancé | oui (`mort`, `fichiers-mort`) | pas essayé |
-| Disque NVMe lu en lecture seule : contrôleur, taille, GPT, partition ext4 montée, racine listée ; image du disque identique à l'octet après coup | oui (`disque` : GPT avec une partition ext4 et une partition `silex-essai` vierge, comme le portable) | **non** : pas encore essayé (clé 0.27.0) |
-| Machine sans disque NVMe : le bureau démarre | oui (les dix-neuf autres scénarios, `bureau` exige `nvme: no controller`) | — |
+| Disque NVMe lu en lecture seule : contrôleur, taille, GPT, partition ext4 montée, racine listée | oui (`disque`) | **non** : pas de résultat rapporté (clés 0.27) |
+| Partition d'essai vidée par `wipefs` d'une ancienne zone d'échange prise pour vierge, formatée | oui (`disque` ; essai de l'hôte par `examine` d'Ardoise) | **non** : pas encore essayé (clé 0.28.0) |
+| Fichier enregistré, machine éteinte, retrouvé au redémarrage ; volume relu sain sur l'hôte | oui (`fichiers-gardes`) | **non** : pas encore essayé |
+| Coupure de courant (QEMU tué en plein enregistrement) : volume sain, fichier entier | oui (`coupure`) | **non** |
+| Partition d'essai étrangère (ext4) refusée sans une écriture, volume en mémoire | oui (`partition-etrangere` : image entière identique à l'octet) | — |
+| Hors de la partition d'essai, rien d'écrit | oui (chaque scénario à disque : image identique à l'octet hors de la partition) | **non** |
+| Machine sans disque NVMe : le bureau démarre, volume en mémoire | oui (les dix-neuf scénarios sans disque ; `bureau` l'exige) | — |
 | Sans contrôleur PS/2, sans clavier ni souris | oui (`sans-ps2`) | pas essayé |
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
-Chaque version est jouée trois fois avant d'être dite prête : vingt
+Chaque version est jouée trois fois avant d'être dite prête : vingt-trois
 scénarios en 1360 × 768 et en 2560 × 1600 sous KVM, puis sans KVM. En
 ligne, la CI rejoue la porte du code, les scénarios sans KVM et la
 fabrication de la clé.
 
 Aucune clé postérieure à la 0.22.0 n'a de résultat rapporté sur matériel
-réel. Galet transmet depuis sa 0.7.0 le point d'entrée SMBIOS au noyau ;
-Basalte 0.8.1, épinglé ici, n'en lit pas le drapeau (il faut Basalte 0.9.0
-ou plus) : la machine démarre comme avant et Matériel n'en montre rien.
+réel. Basalte 0.11.0 lit le point d'entrée SMBIOS que Galet transmet et
+en garde une copie pour `init` (lignes `smbios:`) ; aucun service n'en
+reçoit : Matériel n'en montre rien.
 
 Ce qui n'est pas prouvé du disque : un vrai contrôleur NVMe (QEMU n'en émule
-qu'un, qui ne ment pas), un vrai volume ext4 de système (fonctionnalités
-d'un `mke2fs` d'une autre version, grande taille, beaucoup de fichiers), des
-secteurs de 4 096 octets (refusés par `ext4d`), un volume mal démonté sur
-matériel réel (refusé sous QEMU par les essais d'Ardoise).
+qu'un, qui ne ment pas) ; qu'un vrai disque garde ce que le relais lui fait
+vider (`Flush`) — QEMU ne le laisse pas voir, et tuer QEMU n'imite pas ce
+qu'un cache de disque perd à une vraie coupure ; un vrai volume ext4 de
+système (fonctionnalités d'un `mke2fs` d'une autre version, grande taille,
+beaucoup de fichiers) ; une partition d'essai de 1 Gio (les scénarios en
+ont une de 16 Mio) ; des restes quelconques qui ressembleraient à l'une
+des signatures de deux octets qu'Ardoise reconnaît (la partition serait
+refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
+`ext4d`).
 
 ## Limites connues
 
-- **Rien ne survit à l'arrêt** : le volume de fichiers est en mémoire ;
-  aucun disque n'est écrit. Un service de fichiers tué perd tout.
-- Le disque n'est lu que par `ext4d` et ne se voit qu'au journal du noyau
-  (lignes `nvme:`, `disk:`, `ext4:`, `racine:`), qui passe à l'écran avant
-  le bureau : ni Fichiers ni Matériel ne le montrent. Une seule partition
-  Linux est admise (plusieurs : refus) ; NVMe seulement (ni SATA, ni USB),
-  espace de noms 1, secteurs de 512 octets. Sans disque NVMe, `ext4d`
-  annonce six fois `FAILED no disk` puis abandonne : attendu.
+- Les fichiers ne restent que sur la partition d'essai `silex-essai` (type
+  et identifiant fixés par Quartz) ; ailleurs, volume en mémoire, perdu à
+  l'arrêt. Une partition d'essai qui porte autre chose est refusée, jamais
+  reformatée : il faut la vider soi-même.
+- Le relais de lecture seule tient le point d'appel d'un pilote qui sait
+  écrire : qu'il n'envoie aucune écriture est dit et essayé par Quartz, pas
+  garanti par le manifeste.
+- La partition Linux n'est lue que par `ext4d` et ne se voit qu'au journal
+  du noyau (lignes `nvme:`, `disk:`, `ext4:`, `racine:`) : ni Fichiers ni
+  Matériel ne la montrent. Une seule partition Linux est admise ; NVMe
+  seulement (ni SATA, ni USB), espace de noms 1, secteurs de 512 octets.
+  Sans disque NVMe, `ext4d` annonce six fois `FAILED no disk` puis
+  abandonne, et `ardoised` `FAILED no partition granted` : attendu.
 - Notes n'est pas un éditeur à plusieurs lignes ; l'explorateur ne tait pas
   un brouillon `nom.~sfs` laissé par un service mort en plein enregistrement.
 - USB : claviers et souris ordinaires sur les ports du contrôleur ; ni
@@ -117,19 +149,19 @@ matériel réel (refusé sous QEMU par les essais d'Ardoise).
   réseau, ni installation d'applications.
 - Sur le seul portable essayé, l'écran reste en 800 × 600.
 
-## Prochaine étape : le disque sur le portable, puis l'écriture
+## Prochaine étape : les fichiers sur le portable
 
-D'abord, voir cette lecture sur le portable de l'utilisateur (la notice de
-la clé dit quoi filmer). Ensuite : montrer le volume lu dans Fichiers (en
+D'abord, voir sur le portable de l'utilisateur ce que cette clé fait de la
+partition d'essai (la notice de la clé dit quoi faire et photographier :
+créer un fichier, éteindre, redémarrer, le retrouver), et la lecture de
+la partition Linux. Ensuite : montrer le volume lu dans Fichiers (en
 lecture seule) et la ligne du disque dans Matériel sans donner au bureau le
-droit de lire le disque ; puis des fichiers qui survivent à l'arrêt,
-`ardoised` sur la partition `silex-essai` (type « volume Ardoise »), avec un
-pilote qui écrit — jamais sur la partition du système.
+droit de lire le disque.
 
 ## Construire sur une machine neuve
 
 Linux x86_64, `git`, `rustup`, QEMU (`qemu-system-x86_64`) et OVMF,
-e2fsprogs (`mke2fs`, `e2fsck` : le disque du scénario `disque`), Python
+e2fsprogs (`mke2fs`, `e2fsck` : les disques des scénarios), Python
 3.11 ou plus. Les six dépôts côte à côte :
 
 ```sh
@@ -138,9 +170,12 @@ for p in silex basalte galet jaspe quartz ardoise; do
 done
 cd silex
 outils/freres.sh                                              # copies aux révisions épinglées, dans freres/
-cargo fetch --locked --manifest-path freres/galet/Cargo.toml  # dépendances git de Galet (en ligne)
+cargo fetch --locked --manifest-path freres/galet/Cargo.toml  # dépendances git (en ligne) : Galet,
+cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # les services de Quartz,
+cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # ceux d'Ardoise,
+cargo fetch --locked                                          # et l'outil d'assemblage (Grès)
 cargo xtask run                                               # construit tout, lance QEMU dans une fenêtre
-cargo xtask test                                              # les vingt scénarios (ajouter --tcg sans KVM)
+cargo xtask test                                              # les vingt-trois scénarios (ajouter --tcg sans KVM)
 cargo xtask cle --out <dossier>                               # la clé d'essai et son LISEZMOI.md
 ```
 

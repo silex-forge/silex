@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.27.1 — le premier bureau, qui lit le disque en lecture seule : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.8.1, Galet 0.8.1, Jaspe 0.60.1, Quartz 0.19.1 et Ardoise 0.13.0, tous publiés ; le pilote NVMe de Quartz (sans le code qui écrit), son relais de lecture seule et `ext4d` d'Ardoise lisent la partition ext4 du disque et `racine` en écrit la racine au journal du noyau — sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt scénarios ; fichiers en mémoire seulement, aucun disque écrit.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.28.0 — le premier bureau, dont les fichiers restent : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.11.0, Galet 0.8.1, Jaspe 0.62.2, Quartz 0.20.0 et Ardoise 0.15.0, tous publiés ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt-trois scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -100,14 +100,14 @@ sur un écran vidé, donne toutes les tailles de chaque sortie
 (`boot: gop #k: sizes:`) et le mode où le micrologiciel avait mis l'écran ;
 les erreurs du chargement sont suivies de deux phrases en français. Depuis
 Galet 0.7.0 le chargeur transmet aussi au noyau le point d'entrée SMBIOS
-(`boot: smbios: …`) : Basalte 0.8.1, épinglé ici, n'en lit pas le drapeau et
-démarre comme avant ; rien de SMBIOS n'arrive donc à Matériel dans cette
-version. Vu sous QEMU seulement. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
+(`boot: smbios: …`) ; depuis la 0.28.0 (Basalte 0.11.0) le noyau le lit et
+en garde une copie pour `init` (lignes `smbios:` du journal), mais aucun
+service n'en reçoit : rien de SMBIOS n'arrive à Matériel. Vu sous QEMU seulement. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
 bureau est dessiné deux fois plus grand, trois fois à partir de 2160, net au
 point. Joués en 0.17.0, sous KVM (depuis, chaque version est jouée en 1360 × 768 et 2560 × 1600) : 832 × 624, 1360 × 768, 1920 × 1080,
 2560 × 1600 et 2880 × 1800 (ces deux derniers à l'échelle 2 ; depuis la 0.26.0 le scénario `grand-ecran` joue 3840 × 2160, à l'échelle 3), et 800 × 600
-par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut 256 Mio de mémoire (le manifeste en réserve 200 : le tas du bureau,
-qui grandit à la demande, 24 pour le service de fichiers et son volume, 7 pour la chaîne du disque ;
+par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut 256 Mio de mémoire (le manifeste en réserve 224 : le tas du bureau,
+qui grandit à la demande, 24 pour chacun des deux services de fichiers, 8 pour la chaîne du disque ;
 `bureau` et `fichiers` joués avec 256 Mio). **Un pilote = un processus** : le
 pilote PS/2 tient seul les ports et les lignes de l'i8042 ; s'il meurt,
 `init` le relance et le bureau le retrouve seul (scénario `mort`). Le
@@ -118,10 +118,13 @@ pointeur n'est pas dessiné ; sans clavier ni souris, le panneau le dit et un
 bandeau ambre en bas de l'écran rappelle comment éteindre.
 
 **Fichiers** (Jaspe 0.56.0, Ardoise 0.10.1) : l'explorateur du bureau parle à
-`ardoised`, le service de fichiers d'Ardoise, un processus de plus, sans
-aucune capacité matérielle. Son volume est **en mémoire** (8 Mio, formaté à
-chaque démarrage du service) : **rien de ce qu'on y écrit ne survit à l'arrêt**,
-ni à une relance du service ; aucun disque n'est écrit. Au clavier :
+`ardoised`, le service de fichiers d'Ardoise, un processus à part. Depuis
+la 0.28.0 son volume est **sur la partition d'essai `silex-essai`** du
+disque NVMe (voir « Des fichiers qui restent » plus bas) et ce qu'on y
+écrit **survit à l'arrêt** ; sans partition d'essai utilisable, le bureau
+prend un second `ardoised`, **en mémoire** (8 Mio, formaté à chaque
+démarrage du service), dont rien ne survit à l'arrêt ni à une relance.
+L'explorateur dit en bas de sa fenêtre lequel des deux il montre. Au clavier :
 flèches et Entrée pour ouvrir un dossier ou lire un fichier texte, Retour
 arrière pour remonter, Ctrl + N et Ctrl + Maj + N pour créer un fichier ou un
 dossier, Ctrl + R pour renommer, Suppr deux fois pour supprimer ; Entrée sur
@@ -139,9 +142,8 @@ fenêtre, ou demander l'arrêt, devant un texte modifié pose la question
 « Enregistrer », « Ne pas enregistrer », « Annuler » ; l'arrêt est retenu et
 se redemande après la réponse (scénario `notes-question`). Une ligne se
 corrige (Entrée sur la ligne) ; ce n'est pas un éditeur à plusieurs lignes.
-L'explorateur dit en bas de sa fenêtre que le volume est en mémoire.
-Si le service meurt, `init` le relance avec un volume neuf et l'explorateur
-le retrouve (scénario `fichiers-mort`).
+Si le service en mémoire meurt, `init` le relance avec un volume neuf et
+l'explorateur le retrouve (scénario `fichiers-mort`).
 
 **Matériel** : l'inventaire de la machine. Processeur, périphériques PCI et
 tables ACPI viennent de `quartz-inventory` (Quartz, un processus de plus, aux
@@ -237,34 +239,75 @@ non isolée) ; le noyau refusait de confier au bureau un écran rangé dans une
 plage que le micrologiciel déclare réservée (Basalte 0.7.12).
 
 **Le disque, en lecture seule** (Quartz 0.19.1, Ardoise 0.13.0, depuis la
-0.27.0) : quatre processus de plus. Le pilote NVMe `quartz-nvmed` reçoit son
-contrôleur du gestionnaire de périphériques ; il est livré sans sa
-fonctionnalité `ecriture` (le code qui écrit n'est pas dans le binaire) et
-écrit au journal le contrôleur, l'espace de noms 1 et sa taille, la
-signature d'amorce et l'en-tête GPT. Son point d'appel, qui est le droit
-d'écrire, ne va qu'au relais `quartz-diskd`, qui ne sert que décrire et lire.
-`ext4d` d'Ardoise n'appelle que ce relais (`endpoint:disk`, jamais
-`endpoint:nvme`) : il prend la seule partition « système de fichiers Linux »
-de la table GPT, la monte sans jamais rejouer son journal (un volume mal
-démonté est refusé) et la sert en lecture seule. `racine`, processus de
-l'assemblage (`systeme/racine/`), ne reçoit que le droit d'appeler `ext4d` :
-il écrit au journal les douze premiers noms de la racine et leur nombre.
-Aucune application ne montre encore ce disque : Matériel le pourrait, mais
-la ligne du disque ne se lit qu'au point d'appel du relais, qui est le droit
-de lire tout le disque, et le bureau ne le reçoit pas. Sans disque NVMe, le
-pilote le dit (`nvme: no controller, serving no disk`), `ext4d` abandonne
-après six essais et le bureau démarre comme avant. Scénario `disque` : une
-machine à disque NVMe, table GPT écrite par `xtask` avec une partition ext4
-faite par `mke2fs -d` (sans droits d'administrateur) et une partition
-`silex-essai` vierge ; le bureau démarre, les lignes du pilote, du relais,
-d'`ext4d` et de `racine` sont lues, et l'image du disque est **identique à
-l'octet** après l'arrêt de QEMU. Rien de cela n'a tourné sur matériel réel.
+0.27.0) : le pilote NVMe `quartz-nvmed` reçoit son contrôleur du
+gestionnaire de périphériques et écrit au journal le contrôleur, l'espace
+de noms 1 et sa taille, la signature d'amorce et l'en-tête GPT. Son point
+d'appel est le droit d'écrire le disque. Le relais `quartz-diskd` ne sert
+à ses clients que décrire et lire, et n'envoie au pilote que décrire,
+confier et lire. `ext4d` d'Ardoise n'appelle que ce relais
+(`endpoint:disk`, jamais `endpoint:nvme`) : il prend la seule partition
+« système de fichiers Linux » de la table GPT, la monte sans jamais rejouer
+son journal (un volume mal démonté est refusé) et la sert en lecture
+seule. `racine`, processus de l'assemblage (`systeme/racine/`), ne reçoit
+que le droit d'appeler `ext4d` : il écrit au journal les douze premiers
+noms de la racine et leur nombre. Aucune application ne montre encore ce
+disque : Matériel le pourrait, mais la ligne du disque ne se lit qu'au point
+d'appel du relais, qui est le droit de lire tout le disque, et le bureau ne
+le reçoit pas. Sans disque NVMe, le pilote le dit (`nvme: no controller,
+serving no disk`), `ext4d` abandonne après six essais et le bureau démarre
+comme avant.
+
+**Des fichiers qui restent** (Quartz 0.20.0, Ardoise 0.15.0, Basalte
+0.11.0, depuis la 0.28.0) : le pilote NVMe est construit avec sa
+fonctionnalité `ecriture`, et un second relais de Quartz, `quartz-partd`,
+reçoit lui aussi son point d'appel. Ce relais lit lui-même la table GPT et
+n'accorde que la partition de type « Silex — essai »
+(`8E0FB31F-03CD-42C8-B7E6-420B8F9DD880`) **et** d'identifiant
+`270F876C-8DDC-4754-B653-9728C30EC9F6` (celui de la partition d'essai de
+la machine de l'utilisateur), présente une fois exactement ; il sert un
+disque qui **est** cette partition et refuse tout ce qui en sort. `ardoised`,
+construit avec `partition`, n'appelle que ce relais (`endpoint:partition`) :
+partition vierge (sans signature reconnue, restes quelconques compris) →
+formatée ; volume Ardoise → monté ; toute autre chose → refusée sans une
+écriture, et le service s'arrête sans être relancé. Le bureau n'a que les
+points d'appel des deux services de fichiers : au démarrage il interroge
+celui de la partition, et prend celui en mémoire s'il ne répond pas.
+**Chaque changement** (enregistrer, créer, renommer, supprimer) **est
+validé** (`sync`) avant d'être dit réussi, et l'arrêt valide encore une
+fois (`bureau: files committed before power off, generation <n>`) avant
+d'éteindre : la machine s'éteint après la réponse du service. Un essai de
+l'outil d'assemblage vérifie, service par service, que seuls les deux
+relais appellent le pilote, que seul `ardoised` appelle le relais
+d'écriture, que seul `ext4d` appelle celui de lecture et que seul le bureau
+appelle les services de fichiers. Le relais de lecture seule tient lui
+aussi le point d'appel du pilote : il ne lui envoie aucune écriture (dit et
+essayé par Quartz), ce que le manifeste seul ne garantit pas.
+
+Scénarios, sur une machine à disque NVMe de 64 Mio dont `xtask` écrit la
+table GPT (partition ext4 de 24 Mio faite par `mke2fs -d` sans droits
+d'administrateur, partition d'essai de 16 Mio) : `disque` (la partition
+d'essai, vidée par `wipefs` d'une ancienne zone d'échange — des octets
+quelconques, l'en-tête de `mkswap` sans sa signature —, est prise pour
+vierge et formatée ; les lignes du pilote, des relais, d'`ext4d` et de
+`racine` sont lues) ; `fichiers-gardes` (Notes enregistre `essai.txt`, Silex
++ Maj + Q éteint ; au second démarrage le volume est monté, pas reformaté,
+l'explorateur montre le fichier et Notes le rouvre ; le volume, extrait de
+l'image et relu sur l'hôte par `ardoise-core`, est sain et porte
+`bonjour\n`) ; `coupure` (un second enregistrement demandé, QEMU tué
+aussitôt : au redémarrage le volume se monte, sain, et le fichier porte
+l'un des deux contenus entiers) ; `partition-etrangere` (la partition
+d'essai porte un volume ext4 : refusée, `ardoised` n'est pas relancé, le
+bureau prend le volume en mémoire et l'explorateur le dit ; l'image entière
+est **identique à l'octet**) ; `bureau` (sans disque : volume en mémoire).
+Après chaque scénario à disque, tout ce qui n'est pas la partition d'essai
+est **identique à l'octet**. Rien de cela n'a tourné sur matériel réel.
 
 **Ne marche pas encore** : dans le premier bureau, les quatre applications
 (Notes, À propos, Fichiers, Matériel) sont intégrées au processus du bureau
-(pas encore un processus par application) ; les fichiers ne survivent pas à
-l'arrêt (volume en mémoire, aucun disque écrit ; le disque lu ne se voit
-qu'au journal du noyau) ; l'arrêt part sans
+(pas encore un processus par application) ; les fichiers ne survivent à
+l'arrêt que sur la partition d'essai, sous QEMU seulement (une coupure n'y
+est imitée qu'en tuant QEMU, qui ne montre pas ce que le cache d'un vrai
+disque perd) ; la partition Linux ne se voit qu'au journal du noyau ; l'arrêt part sans
 confirmation, sauf devant un texte modifié de Notes, et le bureau ne sait
 pas demander un redémarrage ; l'heure n'est pas affichée ; le clavier est lu
 en AZERTY seulement ; l'USB se limite aux claviers et souris branchés sur
@@ -342,28 +385,31 @@ d'Ardoise le Quartz qu'elle épingle, pour le protocole des blocs). L'assemblage
 ne lit pas l'arbre de travail des dépôts frères et n'y écrit rien (tout va
 dans `target/`). `cargo xtask` refuse une copie qui n'est pas à sa
 révision. Il faut Rust 1.96.0 (cibles `x86_64-unknown-none` et
-`x86_64-unknown-uefi`), QEMU, OVMF et e2fsprogs (le disque du scénario
-`disque`). Les commandes pour une machine neuve,
+`x86_64-unknown-uefi`), QEMU, OVMF et e2fsprogs (les disques des
+scénarios). Les commandes pour une machine neuve,
 des clones à la clé, sont dans [`docs/etat.md`](docs/etat.md).
 
-Révisions assemblées par la 0.27.0 (source :
+Révisions assemblées par la 0.28.0 (source :
 [`systeme/epinglage.toml`](systeme/epinglage.toml)) :
 
 | Projet | Version | Révision | Publication |
 |---|---|---|---|
-| Basalte | 0.8.1 | `7fc4266` | étiquette `v0.8.1` (v0.10.1 existe, non adoptée) |
+| Basalte | 0.11.0 | `f033be2` | étiquette `v0.11.0` |
 | Galet | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe | 0.60.1 | `4b8990a` | étiquette `v0.60.1` (v0.62.2 existe, non adoptée) |
-| Quartz | 0.19.1 | `6b163d1` | étiquette `v0.19.1` |
-| Ardoise | 0.13.0 | `3b2e652` | étiquette `v0.13.0` |
+| Jaspe | 0.62.2 | `08ffe05` | étiquette `v0.62.2` |
+| Quartz | 0.20.0 | `89c5507` | étiquette `v0.20.0` |
+| Ardoise | 0.15.0 | `3495d31` | étiquette `v0.15.0` |
 
 ```sh
 outils/freres.sh                  # copies épinglées des dépôts frères (une fois, puis à chaque épinglage)
-cargo fetch --locked --manifest-path freres/galet/Cargo.toml   # dépendances git de Galet (en ligne, une fois par épinglage de Galet)
+cargo fetch --locked --manifest-path freres/galet/Cargo.toml   # dépendances git de Galet (en ligne, une fois par épinglage)
+cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # Grès, pour le relais d'écriture
+cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # Grès, pour ardoise-disk
+cargo fetch --locked              # Grès, pour l'outil d'assemblage
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
-cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, notes, notes-question, notes-plein, materiel, disque, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort
+cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, notes, notes-question, notes-plein, materiel, disque, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort, fichiers-gardes, coupure, partition-etrangere
 cargo xtask cle --out <dossier>   # clé d'essai : ESP, SHA256SUMS, LISEZMOI.md
 outils/cle-recente.sh [--local] [--usb]  # clé avec la dernière version de chaque brique, essayée jusqu'au bureau
 cargo test                        # tests de l'hôte (xtask, silex-pilotes)

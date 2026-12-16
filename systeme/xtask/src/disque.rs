@@ -1,25 +1,54 @@
 //! Le disque NVMe des scénarios : une table GPT écrite ici, une partition
 //! « système de fichiers Linux » formatée ext4 par `mke2fs -d` dans le
-//! fichier même (sans droits d'administrateur), et une partition de type
-//! « volume Ardoise » nommée `silex-essai`, vierge — la forme du disque de
-//! la machine de l'utilisateur.
+//! fichier même (sans droits d'administrateur), et la partition d'essai de
+//! Silex, `silex-essai`, du type et de l'identifiant que le relais
+//! d'écriture de Quartz exige — la forme du disque de la machine de
+//! l'utilisateur.
+//!
+//! La partition d'essai est fabriquée de deux façons ([`Spare`]) : comme
+//! celle de l'utilisateur, vidée par `wipefs` d'une ancienne zone d'échange
+//! (des restes quelconques, l'en-tête de la zone d'échange sans sa
+//! signature), qu'Ardoise doit prendre pour vierge ; ou portant un volume
+//! ext4, qu'Ardoise doit refuser sans y écrire.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use ardoise_disk::ARDOISE_VOLUME;
-use ardoise_gpt::{LINUX_FILESYSTEM, SECTOR, crc32};
+use ardoise_core::{Budget, CheckLimits, Filesystem, MemDevice, check};
+use gres_crc32::crc32;
+use gres_gpt::{Guid, LINUX_FILESYSTEM};
 
-/// Taille du disque, en secteurs de 512 octets : 32 Mio.
-pub const SECTORS: u64 = 65_536;
+/// Octets d'un secteur.
+pub const SECTOR: u64 = 512;
+/// Taille du disque, en secteurs : 64 Mio.
+pub const SECTORS: u64 = 131_072;
 /// La partition ext4 : du secteur 2 048 (1 Mio), 24 Mio.
 pub const EXT4_FIRST: u64 = 2048;
 pub const EXT4_SECTORS: u64 = 49_152;
-/// La partition `silex-essai`, vierge : 4 Mio, après la partition ext4.
-const SPARE_FIRST: u64 = EXT4_FIRST + EXT4_SECTORS;
-const SPARE_SECTORS: u64 = 8192;
+/// La partition d'essai, juste après : 16 Mio. Le reste du disque, jusqu'à
+/// la copie de la table, n'appartient à aucune partition.
+pub const SPARE_FIRST: u64 = EXT4_FIRST + EXT4_SECTORS;
+pub const SPARE_SECTORS: u64 = 32_768;
+
+/// Type « Silex — essai » (8E0FB31F-03CD-42C8-B7E6-420B8F9DD880), le seul
+/// que le relais d'écriture de Quartz accorde.
+pub const SPARE_KIND: Guid = Guid::from_fields(
+    0x8E0F_B31F,
+    0x03CD,
+    0x42C8,
+    [0xB7, 0xE6, 0x42, 0x0B, 0x8F, 0x9D, 0xD8, 0x80],
+);
+/// Identifiant unique de la partition d'essai de la machine de
+/// l'utilisateur (270F876C-8DDC-4754-B653-9728C30EC9F6), que le relais
+/// exige aussi.
+pub const SPARE_UNIQUE: Guid = Guid::from_fields(
+    0x270F_876C,
+    0x8DDC,
+    0x4754,
+    [0xB6, 0x53, 0x97, 0x28, 0xC3, 0x0E, 0xC9, 0xF6],
+);
 
 /// Entrées de la table : 128 de 128 octets, 32 secteurs.
 const ENTRIES: u64 = 128;
@@ -29,14 +58,16 @@ const ENTRY_SECTORS: u64 = ENTRIES * ENTRY_BYTES / SECTOR;
 /// Identifiants fixes : deux fabrications donnent les mêmes octets.
 const DISK_GUID: [u8; 16] = *b"SILEX-DISQUE-001";
 const EXT4_GUID: [u8; 16] = *b"SILEX-PART-EXT4-";
-const SPARE_GUID: [u8; 16] = *b"SILEX-PART-ESSAI";
 const EXT4_UUID: &str = "5a5a5a5a-0000-4000-8000-0000000051e4";
 const HASH_SEED: &str = "5a5a5a5a-0000-4000-8000-0000000051e5";
-/// Date de fabrication du volume (2026-12-16), lue par `mke2fs`.
+const FOREIGN_UUID: &str = "5a5a5a5a-0000-4000-8000-0000000051e6";
+/// Date de fabrication des volumes (2026-12-16), lue par `mke2fs`.
 const FAKE_TIME: &str = "1797379200";
+/// Graine des restes de la partition d'essai.
+const LEFTOVER_SEED: u64 = 0x5113_C0DE_E55A_0001;
 
-/// Ce que porte la racine du volume, dans l'ordre où `racine` l'écrit
-/// (ordre des octets du nom) ; `lost+found` est fait par `mke2fs`.
+/// Ce que porte la racine du volume ext4, dans l'ordre où `racine`
+/// l'écrit (ordre des octets du nom) ; `lost+found` est fait par `mke2fs`.
 pub const ROOT: [(&str, &str); 5] = [
     ("Documents", "directory"),
     ("Images", "directory"),
@@ -44,6 +75,16 @@ pub const ROOT: [(&str, &str); 5] = [
     ("lisezmoi.txt", "file"),
     ("lost+found", "directory"),
 ];
+
+/// Ce que porte la partition d'essai à la fabrication.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Spare {
+    /// Vidée par `wipefs` d'une ancienne zone d'échange : des restes
+    /// quelconques, l'en-tête de la zone sans sa signature.
+    Wiped,
+    /// Un volume ext4 : la partition de quelqu'un d'autre.
+    Foreign,
+}
 
 /// Une partition de la table.
 struct Part {
@@ -54,9 +95,13 @@ struct Part {
     name: &'static str,
 }
 
-fn put(disk: &mut [u8], at: u64, bytes: &[u8]) {
-    let at = usize::try_from(at).expect("décalage dans le disque");
-    disk[at..at + bytes.len()].copy_from_slice(bytes);
+fn at(offset: u64) -> usize {
+    usize::try_from(offset).expect("décalage dans le disque")
+}
+
+fn put(disk: &mut [u8], offset: u64, bytes: &[u8]) {
+    let start = at(offset);
+    disk[start..start + bytes.len()].copy_from_slice(bytes);
 }
 
 /// En-tête GPT de 92 octets, sa somme calculée.
@@ -84,7 +129,7 @@ fn header(this: u64, other: u64, entries_at: u64, sectors: u64, entries_crc: u32
 /// Un disque de `sectors` secteurs, vide hors de sa table GPT : amorce
 /// protectrice, en-tête et entrées au début, leur copie à la fin.
 fn gpt_disk(sectors: u64, parts: &[Part]) -> Vec<u8> {
-    let mut disk = vec![0u8; usize::try_from(sectors * SECTOR).expect("taille du disque")];
+    let mut disk = vec![0u8; at(sectors * SECTOR)];
     // Amorce protectrice : une partition 0xEE couvre tout le disque.
     let span = u32::try_from(sectors - 1).unwrap_or(u32::MAX);
     let mut mbr = [0u8; 16];
@@ -95,7 +140,7 @@ fn gpt_disk(sectors: u64, parts: &[Part]) -> Vec<u8> {
     mbr[12..16].copy_from_slice(&span.to_le_bytes());
     put(&mut disk, 446, &mbr);
     put(&mut disk, 510, &[0x55, 0xAA]);
-    let mut entries = vec![0u8; usize::try_from(ENTRIES * ENTRY_BYTES).expect("entrées")];
+    let mut entries = vec![0u8; at(ENTRIES * ENTRY_BYTES)];
     for (i, part) in parts.iter().enumerate() {
         let e = &mut entries[i * 128..(i + 1) * 128];
         e[0..16].copy_from_slice(&part.type_guid);
@@ -124,20 +169,48 @@ fn gpt_disk(sectors: u64, parts: &[Part]) -> Vec<u8> {
 fn parts() -> [Part; 2] {
     [
         Part {
-            type_guid: LINUX_FILESYSTEM,
+            type_guid: LINUX_FILESYSTEM.0,
             guid: EXT4_GUID,
             first: EXT4_FIRST,
             sectors: EXT4_SECTORS,
             name: "systeme",
         },
         Part {
-            type_guid: ARDOISE_VOLUME,
-            guid: SPARE_GUID,
+            type_guid: SPARE_KIND.0,
+            guid: SPARE_UNIQUE.0,
             first: SPARE_FIRST,
             sectors: SPARE_SECTORS,
             name: "silex-essai",
         },
     ]
+}
+
+/// Les restes d'une zone d'échange de `bytes` octets vidée par `wipefs` :
+/// la première page porte l'en-tête de `mkswap` (version 1, dernière page,
+/// identifiant, étiquette) et des zéros, sa signature `SWAPSPACE2` effacée
+/// ; les autres pages, des octets quelconques (une graine fixe : deux
+/// fabrications donnent les mêmes).
+fn wiped_swap(bytes: usize) -> Vec<u8> {
+    const PAGE: usize = 4096;
+    let mut area = vec![0u8; bytes];
+    let mut state = LEFTOVER_SEED;
+    for chunk in area[PAGE..].chunks_mut(8) {
+        // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let word = state.to_le_bytes();
+        chunk.copy_from_slice(&word[..chunk.len()]);
+    }
+    let last_page = u32::try_from(bytes / PAGE - 1).expect("pages de la zone");
+    area[1024..1028].copy_from_slice(&1u32.to_le_bytes());
+    area[1028..1032].copy_from_slice(&last_page.to_le_bytes());
+    area[1036..1052].copy_from_slice(b"ANCIEN-ECHANGE-1");
+    area[1052..1058].copy_from_slice(b"echang");
+    // `wipefs` n'efface que la signature : dix octets nuls à la fin de la
+    // première page, où `mkswap` avait écrit `SWAPSPACE2`.
+    area[PAGE - 10..PAGE].fill(0);
+    area
 }
 
 /// Lance `program` ; refuse s'il échoue, avec sa sortie d'erreur.
@@ -158,9 +231,37 @@ fn run(program: &str, args: &[&str]) -> io::Result<()> {
     }
 }
 
-/// Fabrique dans `dir` l'arbre de la racine puis `disque.img` ; rend son
-/// chemin. Le volume est vérifié par `e2fsck`, sans rien y écrire.
-pub fn make(dir: &Path) -> io::Result<PathBuf> {
+/// Un volume ext4 de `sectors` secteurs fait par `mke2fs` dans `path` à
+/// partir du secteur `first`, puis vérifié par `e2fsck` sans y écrire.
+fn ext4(
+    path: &str,
+    first: u64,
+    sectors: u64,
+    label: &str,
+    uuid: &str,
+    tree: Option<&Path>,
+) -> io::Result<()> {
+    let offset = first * SECTOR;
+    let size = format!("{}k", sectors * SECTOR / 1024);
+    let options = format!("offset={offset},hash_seed={HASH_SEED}");
+    let mut args = vec![
+        "-q", "-F", "-t", "ext4", "-b", "4096", "-L", label, "-U", uuid, "-E", &options,
+    ];
+    let tree = tree.map(|t| t.to_str().expect("chemin en UTF-8").to_string());
+    if let Some(tree) = &tree {
+        args.extend(["-d", tree.as_str()]);
+    }
+    args.extend([path, size.as_str()]);
+    run("mke2fs", &args)?;
+    run("e2fsck", &["-fn", &format!("{path}?offset={offset}")])
+}
+
+/// Fabrique dans `dir` l'arbre de la racine puis les deux disques des
+/// scénarios : `vierge.img`, la partition d'essai vidée par `wipefs`, et
+/// `etrangere.img`, la même où `mke2fs` a fait un volume ext4 dans la
+/// partition d'essai. Rend leurs chemins, dans cet ordre. Les volumes ext4
+/// sont vérifiés par `e2fsck`, sans rien y écrire.
+pub fn make(dir: &Path) -> io::Result<[PathBuf; 2]> {
     if dir.exists() {
         fs::remove_dir_all(dir)?;
     }
@@ -172,68 +273,159 @@ pub fn make(dir: &Path) -> io::Result<PathBuf> {
         tree.join("lisezmoi.txt"),
         "Volume d'essai de Silex : lu, jamais écrit.\n",
     )?;
-    let image = dir.join("disque.img");
-    fs::write(&image, gpt_disk(SECTORS, &parts()))?;
-    let path = image.to_str().expect("chemin en UTF-8");
-    let offset = EXT4_FIRST * SECTOR;
-    let size = format!("{}k", EXT4_SECTORS * SECTOR / 1024);
-    let options = format!("offset={offset},hash_seed={HASH_SEED}");
-    run(
-        "mke2fs",
-        &[
-            "-q",
-            "-F",
-            "-t",
-            "ext4",
-            "-b",
-            "4096",
-            "-L",
-            "systeme",
-            "-U",
-            EXT4_UUID,
-            "-E",
-            &options,
-            "-d",
-            tree.to_str().expect("chemin en UTF-8"),
-            path,
-            &size,
-        ],
+    let wiped = dir.join("vierge.img");
+    let mut disk = gpt_disk(SECTORS, &parts());
+    put(
+        &mut disk,
+        SPARE_FIRST * SECTOR,
+        &wiped_swap(at(SPARE_SECTORS * SECTOR)),
+    );
+    fs::write(&wiped, disk)?;
+    let path = wiped.to_str().expect("chemin en UTF-8");
+    ext4(
+        path,
+        EXT4_FIRST,
+        EXT4_SECTORS,
+        "systeme",
+        EXT4_UUID,
+        Some(&tree),
     )?;
-    run("e2fsck", &["-fn", &format!("{path}?offset={offset}")])?;
-    let bytes = fs::metadata(&image)?.len();
-    if bytes != SECTORS * SECTOR {
-        return Err(io::Error::other(format!(
-            "disque.img fait {bytes} octets au lieu de {}",
-            SECTORS * SECTOR
-        )));
+    let foreign = dir.join("etrangere.img");
+    fs::copy(&wiped, &foreign)?;
+    ext4(
+        foreign.to_str().expect("chemin en UTF-8"),
+        SPARE_FIRST,
+        SPARE_SECTORS,
+        "etrangere",
+        FOREIGN_UUID,
+        None,
+    )?;
+    for image in [&wiped, &foreign] {
+        let bytes = fs::metadata(image)?.len();
+        if bytes != SECTORS * SECTOR {
+            return Err(io::Error::other(format!(
+                "{} fait {bytes} octets au lieu de {}",
+                image.display(),
+                SECTORS * SECTOR
+            )));
+        }
     }
-    Ok(image)
+    Ok([wiped, foreign])
+}
+
+/// Les octets de la partition d'essai.
+pub fn spare(disk: &[u8]) -> &[u8] {
+    &disk[at(SPARE_FIRST * SECTOR)..at((SPARE_FIRST + SPARE_SECTORS) * SECTOR)]
+}
+
+/// Premier octet, hors de la partition d'essai, où `after` diffère de
+/// `before` ; `None` : tout ce qui n'est pas la partition est identique.
+pub fn changed_outside_spare(before: &[u8], after: &[u8]) -> Option<u64> {
+    if before.len() != after.len() {
+        return Some(before.len().min(after.len()) as u64);
+    }
+    let (start, end) = (
+        at(SPARE_FIRST * SECTOR),
+        at((SPARE_FIRST + SPARE_SECTORS) * SECTOR),
+    );
+    let differs = |range: std::ops::Range<usize>| {
+        let offset = range.start;
+        before[range.clone()]
+            .iter()
+            .zip(&after[range])
+            .position(|(a, b)| a != b)
+            .map(|i| (offset + i) as u64)
+    };
+    differs(0..start).or_else(|| differs(end..before.len()))
+}
+
+/// Le volume d'Ardoise de la partition d'essai, relu sur l'hôte : vérifié
+/// en entier, puis le contenu du fichier `path` (depuis la racine du
+/// volume). Refuse un volume qui ne se monte pas ou qui porte une erreur.
+pub fn spare_file(disk: &[u8], path: &str) -> Result<Vec<u8>, String> {
+    let fs = Filesystem::mount(MemDevice::from_bytes(spare(disk)))
+        .map_err(|e| format!("le volume de la partition d'essai ne se monte pas : {e:?}"))?;
+    let report = check(&fs, &CheckLimits::default());
+    if !report.errors.is_empty() || report.truncated {
+        return Err(format!(
+            "le volume de la partition d'essai porte des erreurs : {:?}",
+            report.errors
+        ));
+    }
+    let mut budget = Budget::new(u64::MAX);
+    let (id, _) = fs
+        .resolve(path.as_bytes(), &mut budget)
+        .map_err(|e| format!("{path} absent du volume : {e:?}"))?;
+    let size = fs
+        .stat(id, &mut budget)
+        .map_err(|e| format!("{path} : {e:?}"))?
+        .size;
+    let mut content = vec![0u8; usize::try_from(size).map_err(|e| e.to_string())?];
+    let read = fs
+        .read_at(id, 0, &mut content, &mut budget)
+        .map_err(|e| format!("{path} : {e:?}"))?;
+    content.truncate(read);
+    Ok(content)
 }
 
 #[cfg(test)]
 mod tests {
-    use ardoise_core::MemDevice;
+    use ardoise_core::{BuildOptions, Dir, Entry, build};
+    use ardoise_disk::{Content, examine};
+    use gres_gpt::SectorRead;
 
     use super::*;
 
+    /// Le disque en mémoire, lu par secteurs comme Grès le demande.
+    struct Image<'a>(&'a [u8]);
+
+    impl SectorRead for Image<'_> {
+        type Error = ();
+
+        fn sector_size(&self) -> usize {
+            512
+        }
+
+        fn sector_count(&self) -> u64 {
+            self.0.len() as u64 / SECTOR
+        }
+
+        fn read_sectors(&mut self, lba: u64, buf: &mut [u8]) -> Result<(), ()> {
+            let start = at(lba * SECTOR);
+            buf.copy_from_slice(self.0.get(start..start + buf.len()).ok_or(())?);
+            Ok(())
+        }
+    }
+
     #[test]
-    fn the_table_is_read_by_ardoise_with_the_linux_partition_first() {
+    fn the_relay_finds_the_test_partition_by_kind_and_unique_identifier() {
         let disk = gpt_disk(SECTORS, &parts());
-        let found = ardoise_gpt::read(&MemDevice::from_bytes(&disk)).unwrap();
-        assert_eq!(found.len(), 2);
-        assert_eq!(found[0].type_guid, LINUX_FILESYSTEM);
-        assert_eq!(found[0].first_byte, EXT4_FIRST * SECTOR);
-        assert_eq!(found[0].bytes, EXT4_SECTORS * SECTOR);
-        assert_eq!(found[1].type_guid, ARDOISE_VOLUME);
-        assert_eq!(found[1].first_byte, SPARE_FIRST * SECTOR);
-        let name: String = char::decode_utf16(found[1].name.iter().copied().take(11))
+        let mut buf = vec![0u8; gres_gpt::TABLE_BYTES_MAX];
+        let table = gres_gpt::read(&mut Image(&disk), &mut buf).unwrap();
+        let spare = table.find(SPARE_KIND, SPARE_UNIQUE).unwrap();
+        assert_eq!((spare.first, spare.sectors), (SPARE_FIRST, SPARE_SECTORS));
+        let name: String = char::decode_utf16(spare.name().iter().copied())
             .map(|c| c.unwrap())
             .collect();
         assert_eq!(name, "silex-essai");
-        // La copie de la fin (qu'Ardoise ne lit pas, d'autres outils si) :
-        // en-tête scellé, qui se désigne lui-même et désigne le principal,
-        // entrées identiques.
-        let last = usize::try_from(SECTORS - 1).unwrap() * 512;
+        let linux: Vec<_> = table
+            .partitions()
+            .filter(|p| p.kind == LINUX_FILESYSTEM)
+            .collect();
+        assert_eq!(linux.len(), 1);
+        assert_eq!(
+            (linux[0].first, linux[0].sectors),
+            (EXT4_FIRST, EXT4_SECTORS)
+        );
+        // Les identifiants s'écrivent comme l'utilisateur les lit.
+        assert_eq!(
+            SPARE_KIND.0[..4],
+            [0x1F, 0xB3, 0x0F, 0x8E],
+            "trois premiers groupes à l'envers sur le disque"
+        );
+        // La copie de la fin : en-tête scellé, qui se désigne lui-même et
+        // désigne le principal, entrées identiques.
+        let last = at((SECTORS - 1) * SECTOR);
         let mut backup = disk[last..last + 92].to_vec();
         assert_eq!(&backup[..8], b"EFI PART");
         let sum = u32::from_le_bytes(backup[16..20].try_into().unwrap());
@@ -241,31 +433,101 @@ mod tests {
         assert_eq!(sum, crc32(&backup));
         assert_eq!(backup[24..32], (SECTORS - 1).to_le_bytes());
         assert_eq!(backup[32..40], 1u64.to_le_bytes());
-        let at = usize::try_from(SECTORS - 1 - ENTRY_SECTORS).unwrap() * 512;
-        assert_eq!(disk[at..at + 16384], disk[1024..1024 + 16384]);
+        let entries = at((SECTORS - 1 - ENTRY_SECTORS) * SECTOR);
+        assert_eq!(disk[entries..entries + 16384], disk[1024..1024 + 16384]);
+    }
+
+    /// La partition de l'utilisateur : vidée par `wipefs` d'une ancienne
+    /// zone d'échange. Ardoise doit la dire vierge — et elle n'est pas
+    /// nulle.
+    #[test]
+    fn a_swap_area_emptied_by_wipefs_is_blank_for_ardoise() {
+        let area = wiped_swap(at(SPARE_SECTORS * SECTOR));
+        assert!(area.iter().filter(|&&b| b != 0).count() > area.len() / 2);
+        assert_eq!(area[1024..1028], 1u32.to_le_bytes());
+        assert_eq!(examine(&MemDevice::from_bytes(&area)), Ok(Content::Blank));
+        // La même avec sa signature : Ardoise la reconnaît et la refuse.
+        let mut swap = area.clone();
+        swap[4086..4096].copy_from_slice(b"SWAPSPACE2");
+        assert!(matches!(
+            examine(&MemDevice::from_bytes(&swap)),
+            Ok(Content::Foreign(_))
+        ));
     }
 
     #[test]
     fn the_disk_is_made_without_privileges_and_keeps_its_table() {
         let dir = crate::build::work_dir().join("test-disque");
-        let image = make(&dir).unwrap();
-        let disk = fs::read(&image).unwrap();
+        let [wiped, foreign] = make(&dir).unwrap();
+        let disk = fs::read(&wiped).unwrap();
         // `mke2fs` a écrit dans la partition, pas dans la table.
         assert_eq!(disk[..2 * 512], gpt_disk(SECTORS, &parts())[..2 * 512]);
+        let mut buf = vec![0u8; gres_gpt::TABLE_BYTES_MAX];
         assert_eq!(
-            ardoise_gpt::read(&MemDevice::from_bytes(&disk))
+            gres_gpt::read(&mut Image(&disk), &mut buf)
                 .unwrap()
-                .len(),
+                .partitions()
+                .count(),
             2
         );
         // Signature du superbloc ext4 (0xEF53), à 1 024 octets du début de
-        // la partition ; la partition `silex-essai` reste vierge.
-        let superblock = usize::try_from(EXT4_FIRST * SECTOR).unwrap() + 1024;
+        // la partition ; la partition d'essai porte les restes attendus.
+        let superblock = at(EXT4_FIRST * SECTOR) + 1024;
         assert_eq!(disk[superblock + 56..superblock + 58], [0x53, 0xEF]);
-        let spare = usize::try_from(SPARE_FIRST * SECTOR).unwrap();
-        let spare_end = usize::try_from((SPARE_FIRST + SPARE_SECTORS) * SECTOR).unwrap();
-        assert!(disk[spare..spare_end].iter().all(|&b| b == 0));
+        assert_eq!(spare(&disk), wiped_swap(at(SPARE_SECTORS * SECTOR)));
+        assert_eq!(changed_outside_spare(&disk, &disk), None);
+
+        // Le volume étranger n'a été fait que dans la partition d'essai.
+        let foreign = fs::read(&foreign).unwrap();
+        assert_eq!(changed_outside_spare(&disk, &foreign), None);
+        assert!(matches!(
+            examine(&MemDevice::from_bytes(spare(&foreign))),
+            Ok(Content::Foreign(_))
+        ));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_change_outside_the_test_partition_is_found() {
+        let before = gpt_disk(SECTORS, &parts());
+        let mut after = before.clone();
+        after[at(SPARE_FIRST * SECTOR) + 7] ^= 1;
+        assert_eq!(changed_outside_spare(&before, &after), None);
+        let last = at((SPARE_FIRST + SPARE_SECTORS) * SECTOR);
+        after[last] ^= 1;
+        assert_eq!(changed_outside_spare(&before, &after), Some(last as u64));
+        after[last - at(SPARE_SECTORS * SECTOR) - 1] ^= 1;
+        assert_eq!(
+            changed_outside_spare(&before, &after),
+            Some((last - at(SPARE_SECTORS * SECTOR) - 1) as u64)
+        );
+    }
+
+    #[test]
+    fn a_file_of_the_volume_is_read_back_on_the_host() {
+        let mut home = Dir::new();
+        home.entries
+            .insert(b"essai.txt".to_vec(), Entry::File(b"bonjour\n".to_vec()));
+        let mut root = Dir::new();
+        root.entries.insert(b"home".to_vec(), Entry::Dir(home));
+        let blocks = SPARE_SECTORS * SECTOR / 4096;
+        let mut device = MemDevice::new(blocks);
+        let options = BuildOptions {
+            total_blocks: blocks,
+            uuid: [7; 16],
+            time: 1,
+            reserved_blocks: None,
+        };
+        build(&mut device, &root, &options).unwrap();
+        let mut disk = gpt_disk(SECTORS, &parts());
+        let mut volume = vec![0u8; at(SPARE_SECTORS * SECTOR)];
+        ardoise_core::read_bytes(&device, 0, &mut volume).unwrap();
+        put(&mut disk, SPARE_FIRST * SECTOR, &volume);
+        assert_eq!(spare_file(&disk, "home/essai.txt").unwrap(), b"bonjour\n");
+        assert!(spare_file(&disk, "home/absent.txt").is_err());
+        // Une partition qui ne porte pas de volume est refusée.
+        let blank = gpt_disk(SECTORS, &parts());
+        assert!(spare_file(&blank, "home/essai.txt").is_err());
     }
 
     #[test]

@@ -131,6 +131,15 @@ pub struct Parts {
 /// la première touche F12 : pour le scénario de relance seulement.
 const DEATH_FEATURE: &str = "essai-mort";
 
+/// Fonctionnalité du pilote NVMe de Quartz qui met dans son binaire le
+/// code qui écrit ; seul le relais d'écriture, borné à la partition
+/// d'essai, en fait usage.
+const WRITE_FEATURE: &str = "ecriture";
+
+/// Fonctionnalité du service de fichiers d'Ardoise qui pose son volume sur
+/// la partition d'essai, servie par le relais d'écriture de Quartz.
+const PARTITION_FEATURE: &str = "partition";
+
 /// Fonctionnalité du bureau qui remplit le volume de fichiers à la demande :
 /// pour le scénario du volume plein seulement.
 const FULL_FEATURE: &str = "essai-plein";
@@ -207,22 +216,32 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
     })?;
-    // Le disque, en lecture seule : le pilote NVMe sans sa fonctionnalité
-    // `ecriture` (le code qui écrit n'entre pas dans le binaire), le relais
-    // de lecture seule, `ext4d` d'Ardoise et `racine`.
+    // Le disque : le pilote NVMe construit avec `ecriture` (sans elle, le
+    // code qui écrit n'entre pas dans son binaire), le relais de lecture
+    // seule, qui n'envoie aucune écriture, et le relais d'écriture, borné à
+    // la partition d'essai ; `ext4d` d'Ardoise et `racine`.
     let nvme = build(&Job {
         workspace: &services,
         package: "quartz-nvmed",
         artifact: "quartz-nvmed",
         target: TARGET,
-        features: &[],
+        features: &[WRITE_FEATURE],
         flags: USER_RUSTFLAGS,
-        target_name: "quartz",
+        target_name: "quartz-ecriture",
     })?;
     let disk = build(&Job {
         workspace: &services,
         package: "quartz-diskd",
         artifact: "quartz-diskd",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "quartz",
+    })?;
+    let partition = build(&Job {
+        workspace: &services,
+        package: "quartz-partd",
+        artifact: "quartz-partd",
         target: TARGET,
         features: &[],
         flags: USER_RUSTFLAGS,
@@ -246,16 +265,32 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: USER_RUSTFLAGS,
         target_name: "user",
     })?;
-    // Dans l'image de relance, le service de fichiers meurt aussi sur
-    // commande : à la première demande des métadonnées de `essai-mort`.
+    // Le service de fichiers sur la partition d'essai, et le même en
+    // mémoire, que le bureau prend si le premier ne répond pas. Dans
+    // l'image de relance, celui en mémoire meurt aussi sur commande : à la
+    // première demande des métadonnées de `essai-mort` (les scénarios de
+    // cette image tournent sans disque).
     let files = build(&Job {
         workspace: &sibling("ardoise")?.join("services"),
         package: "ardoised",
         artifact: "ardoised",
         target: TARGET,
-        features: if death { &["essai-mort"] } else { &[] },
+        features: &[PARTITION_FEATURE],
         flags: USER_RUSTFLAGS,
-        target_name: if death { "ardoise-mort" } else { "ardoise" },
+        target_name: "ardoise",
+    })?;
+    let memory = build(&Job {
+        workspace: &sibling("ardoise")?.join("services"),
+        package: "ardoised",
+        artifact: "ardoised",
+        target: TARGET,
+        features: if death { &[DEATH_FEATURE] } else { &[] },
+        flags: USER_RUSTFLAGS,
+        target_name: if death {
+            "ardoise-mort"
+        } else {
+            "ardoise-memoire"
+        },
     })?;
     let bureau = build(&Job {
         workspace: &root,
@@ -274,10 +309,12 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("quartz-devmgr", devmgr),
         ("quartz-xhcid", usb),
         ("quartz-inventory", inventory),
-        ("ardoised", files),
-        ("bureau", bureau),
         ("quartz-nvmed", nvme),
         ("quartz-diskd", disk),
+        ("quartz-partd", partition),
+        ("ardoised", files),
+        ("ardoised-memoire", memory),
+        ("bureau", bureau),
         ("ext4d", ext4),
         ("racine", racine),
     ];

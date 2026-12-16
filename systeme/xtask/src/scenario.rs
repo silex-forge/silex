@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::build;
-use crate::disque;
+use crate::disque::{self, Spare};
 use crate::picture::Picture;
 use crate::qemu::{DISK_IMAGE, Machine, Rig};
 
@@ -31,14 +31,26 @@ struct Scenario {
     safe: bool,
     /// Machine à contrôleur xHCI, clavier et souris USB.
     usb: bool,
-    /// Machine à disque NVMe (table GPT, partition ext4) ; l'image doit
-    /// rester identique à l'octet après le scénario.
-    nvme: bool,
-    play: fn(&mut Machine, &Path, &Rig) -> io::Result<()>,
+    /// Machine à disque NVMe (table GPT, partition ext4, partition
+    /// d'essai telle que `Spare` la dit). Après le scénario, rien n'a
+    /// changé hors de la partition d'essai ; une partition étrangère n'a
+    /// pas changé non plus ; un volume d'Ardoise y est sain.
+    disk: Option<Spare>,
+    /// Premier démarrage.
+    play: Play,
+    /// Démarrages suivants, sur le même disque.
+    then: &'static [Play],
+    /// Ce que le disque doit porter à la fin (avant, après).
+    verify: Option<Verify>,
 }
 
+/// Un démarrage d'un scénario.
+type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
+/// Un jugement du disque après le scénario (avant, après).
+type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
+
 /// Les scénarios.
-const SCENARIOS: [Scenario; 20] = [
+const SCENARIOS: [Scenario; 23] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -46,8 +58,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: desktop,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "clavier",
@@ -56,8 +70,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: keyboard,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "clavier-seul",
@@ -66,8 +82,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: keyboard_only,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "souris",
@@ -76,8 +94,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: mouse,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "arret",
@@ -86,8 +106,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: power_off,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "sans-ps2",
@@ -96,8 +118,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: no_controller,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "usb",
@@ -106,8 +130,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: true,
-        nvme: false,
+        disk: None,
         play: usb_mouse,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "usb-clavier",
@@ -116,8 +142,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: true,
-        nvme: false,
+        disk: None,
         play: usb_keyboard,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "fichiers",
@@ -126,8 +154,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: files,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "disque",
@@ -136,8 +166,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: true,
+        disk: Some(Spare::Wiped),
         play: disk_read,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "notes",
@@ -146,8 +178,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: notes,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "notes-question",
@@ -156,8 +190,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: notes_question,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "notes-plein",
@@ -166,8 +202,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: true,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: notes_full,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "materiel",
@@ -176,8 +214,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: hardware,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "fichiers-mort",
@@ -186,8 +226,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: true,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: files_death,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "grand-ecran",
@@ -196,8 +238,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: large_screen,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "mode-sur",
@@ -206,8 +250,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: true,
         usb: false,
-        nvme: false,
+        disk: None,
         play: safe_mode,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "diagnostic",
@@ -216,8 +262,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: diagnostic,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "mode-choisi",
@@ -226,8 +274,10 @@ const SCENARIOS: [Scenario; 20] = [
         death: false,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: chosen_mode,
+        then: &[],
+        verify: None,
     },
     Scenario {
         name: "mort",
@@ -236,8 +286,46 @@ const SCENARIOS: [Scenario; 20] = [
         death: true,
         safe: false,
         usb: false,
-        nvme: false,
+        disk: None,
         play: driver_death,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "fichiers-gardes",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        play: kept_written,
+        then: &[kept_read],
+        verify: Some(kept_on_disk),
+    },
+    Scenario {
+        name: "coupure",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        play: cut_written,
+        then: &[cut_read],
+        verify: Some(cut_on_disk),
+    },
+    Scenario {
+        name: "partition-etrangere",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Foreign),
+        play: foreign_refused,
+        then: &[],
+        verify: None,
     },
 ];
 
@@ -433,25 +521,44 @@ fn panicked(log: &str) -> bool {
 
 /// Un échec que la machine n'explique pas est-il dit dans le journal ?
 /// Sans contrôleur i8042, le pilote PS/2 annonce le sien : seul celui du
-/// bureau compte. Sans disque NVMe, `ext4d` dit n'avoir pas de disque.
+/// bureau compte. Les refus du disque attendus ne comptent pas.
 fn failed(log: &str, rig: &Rig) -> bool {
     log.lines().any(|line| {
         line.contains("FAILED")
             && (rig.i8042 || line.contains("bureau: FAILED"))
-            && (rig.nvme || !line.contains(NO_DISK))
+            && !expected(line, rig)
     })
 }
 
-/// Lignes d'échec du journal, hors celles de `ext4d` sur une machine sans
-/// disque NVMe, qui sont attendues.
+/// Lignes d'échec du journal, hors les refus du disque attendus.
 fn failures(log: &str, rig: &Rig) -> usize {
     log.lines()
-        .filter(|line| line.contains("FAILED") && (rig.nvme || !line.contains(NO_DISK)))
+        .filter(|line| line.contains("FAILED") && !expected(line, rig))
         .count()
+}
+
+/// Un refus attendu : sans disque NVMe, `ext4d` n'a pas de disque et le
+/// relais d'écriture n'accorde aucune partition au service de fichiers ;
+/// avec une partition d'essai étrangère, ce service la refuse.
+fn expected(line: &str, rig: &Rig) -> bool {
+    (!rig.nvme && (line.contains(NO_DISK) || line.contains(NO_PARTITION)))
+        || (rig.foreign && line.contains(FOREIGN))
 }
 
 /// Ce qu'écrit `ext4d` sur une machine sans disque NVMe.
 const NO_DISK: &str = "ext4: FAILED no disk";
+/// Ce qu'écrit le service de fichiers quand le relais n'accorde rien.
+const NO_PARTITION: &str = "fs: FAILED no partition granted, nothing written";
+/// Ce qu'il écrit devant la partition d'un autre.
+const FOREIGN: &str = "fs: FAILED foreign partition refused, nothing written";
+/// Le volume en mémoire sert le bureau.
+const MEMORY_SERVING: &str = "memoire: serving home";
+/// Le service de fichiers a formaté la partition d'essai vierge.
+const FORMATTED: &str = "fs: blank partition formatted, generation ";
+/// Le bureau a pris le volume en mémoire.
+const IN_MEMORY: &str = "bureau: files in memory, nothing survives a restart";
+/// Le bureau a pris le volume de la partition d'essai.
+const ON_PARTITION: &str = "bureau: files on the test partition, kept across restarts";
 
 /// Attend la première image du bureau, puis l'écran au repos. Refuse si le
 /// bureau a annoncé un échec.
@@ -504,8 +611,11 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         "ps2: keyboard ready",
         "ps2: mouse ready",
         "xhci: no controller, serving no device",
-        // Sans disque NVMe, le pilote le dit, et le bureau démarre.
+        // Sans disque NVMe, le pilote le dit, et le bureau démarre avec
+        // son volume en mémoire.
         "nvme: no controller, serving no disk",
+        IN_MEMORY,
+        MEMORY_SERVING,
         "bureau: input drivers read",
         "bureau: ps2 driver: keyboard and pointer present",
         "bureau: usb driver: no keyboard, no pointer",
@@ -523,11 +633,13 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     })
 }
 
-/// Le disque, en lecture seule : sur une machine à disque NVMe (table GPT,
-/// partition ext4, partition `silex-essai` vierge), le bureau démarre ; le
-/// pilote décrit le disque, le relais le sert en lecture seule, `ext4d`
-/// monte la partition ext4 et `racine` en écrit la racine. L'image du
-/// disque est comparée après coup par [`run`].
+/// Le disque : sur une machine à disque NVMe (table GPT, partition ext4,
+/// partition d'essai vidée par `wipefs`), le bureau démarre ; le pilote
+/// décrit le disque ; le relais de lecture seule le sert à `ext4d`, qui
+/// monte la partition ext4, et `racine` en écrit la racine ; le relais
+/// d'écriture accorde la partition d'essai, que le service de fichiers
+/// prend pour vierge et formate, et le bureau s'en sert. [`run`] compare
+/// ensuite le disque hors de la partition d'essai, et relit son volume.
 fn disk_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau-disque", &shown)?;
@@ -535,14 +647,14 @@ fn disk_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let summary = format!("racine: root: {last} entries, {last} shown");
     machine.wait_for(&summary, DISK_TIMEOUT)?;
     let log = machine.log();
-    let size = disque::SECTORS * 512 / (1 << 20);
     let ext4_kib = disque::EXT4_SECTORS * 512 / 1024;
     let mut lines = vec![
         "nvme: controller at ".to_string(),
         ", QEMU NVMe Ctrl".to_string(),
         format!(
-            "nvme: {} blocks of 512 bytes, {size} MiB, read-only",
-            disque::SECTORS
+            "nvme: {} blocks of 512 bytes, {} MiB",
+            disque::SECTORS,
+            disque::SECTORS * 512 / (1 << 20)
         ),
         "nvme: block 0 read, boot signature present".to_string(),
         "nvme: GPT header present".to_string(),
@@ -555,21 +667,218 @@ fn disk_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
             .iter()
             .map(|(name, kind)| format!("racine: entry {name} {kind}")),
     );
+    lines.extend(granted());
+    lines.push(FORMATTED.to_string());
     for line in &lines {
         check(log.contains(line.as_str()), || {
             format!("« {line} » absent du journal :\n{log}")
         })?;
     }
-    // Le pilote est le pilote livré : il ne sait pas écrire.
+    // Le volume ext4 n'est servi qu'en lecture.
     for refused in ["write", "writable", "ext4: FAILED", "racine: no root"] {
         check(
             !log.lines().any(|l| {
-                (l.starts_with("nvme:") || l.starts_with("ext4:") || l.starts_with("racine:"))
-                    && l.contains(refused)
+                (l.starts_with("ext4:") || l.starts_with("racine:")) && l.contains(refused)
             }),
             || format!("« {refused} » dans le journal du disque :\n{log}"),
         )?;
     }
+    Ok(())
+}
+
+/// Ce que disent le relais d'écriture, le service de fichiers et le bureau
+/// quand la partition d'essai est accordée.
+fn granted() -> Vec<String> {
+    vec![
+        format!(
+            "partition: {} blocks of 512 bytes from block {}, granted for writing",
+            disque::SPARE_SECTORS,
+            disque::SPARE_FIRST
+        ),
+        format!(
+            "fs: partition of {} KiB granted for writing",
+            disque::SPARE_SECTORS * 512 / 1024
+        ),
+        "fs: serving home".to_string(),
+        ON_PARTITION.to_string(),
+    ]
+}
+
+/// Le journal porte toutes ces lignes, et aucun échec.
+fn all_said(machine: &Machine, rig: &Rig, lines: &[String]) -> io::Result<()> {
+    let log = machine.log();
+    for line in lines {
+        check(log.contains(line.as_str()), || {
+            format!("« {line} » absent du journal :\n{log}")
+        })?;
+    }
+    check(failures(&log, rig) == 0 && !panicked(&log), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
+/// Notes ouverte, une ligne écrite, enregistrée sous « essai.txt » : rend
+/// la capture de Notes vide et celle du document enregistré.
+fn write_essai(machine: &mut Machine, dir: &Path) -> io::Result<(Picture, Picture)> {
+    let empty = after_keys(machine, dir, &["meta_l", "ret", "meta_l-ret"], "2-notes")?;
+    let written = after_keys(
+        machine,
+        dir,
+        &["b", "o", "n", "j", "o", "u", "r", "ret"],
+        "3-ligne-ecrite",
+    )?;
+    machine.key("ctrl-s")?;
+    let saved = after_keys(machine, dir, &ESSAI_TXT, "4-enregistre")?;
+    let n = saved.changed(&written).unwrap_or(u64::MAX);
+    check(n > 20, || {
+        format!("enregistrer n'a changé que {n} points du nom du document")
+    })?;
+    Ok((empty, saved))
+}
+
+/// Ce que Notes enregistre de la ligne écrite par [`write_essai`].
+const ESSAI_CONTENT: &[u8] = b"bonjour\n";
+/// Chemin du fichier dans le volume d'Ardoise.
+const ESSAI_PATH: &str = "home/essai.txt";
+
+/// Des fichiers qui restent, premier démarrage : la partition d'essai,
+/// vierge, est formatée ; Notes y enregistre « essai.txt » ; Silex + Maj +
+/// Q éteint la machine, après une dernière validation du volume.
+fn kept_written(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let mut lines = granted();
+    lines.push(FORMATTED.to_string());
+    all_said(machine, rig, &lines)?;
+    write_essai(machine, dir)?;
+    machine.key("meta_l-shift-a")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    all_said(
+        machine,
+        rig,
+        &[
+            "bureau: power off asked".to_string(),
+            "bureau: files committed before power off, generation ".to_string(),
+        ],
+    )
+}
+
+/// Des fichiers qui restent, second démarrage : le volume est monté, pas
+/// reformaté ; l'explorateur montre « essai.txt » et Notes le rouvre.
+fn kept_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "5-redemarre", &base)?;
+    let mut lines = granted();
+    lines.push("fs: Ardoise volume mounted, generation ".to_string());
+    all_said(machine, rig, &lines)?;
+    check(!machine.log().contains(FORMATTED), || {
+        "le volume a été reformaté au second démarrage".to_string()
+    })?;
+    let empty = after_keys(machine, dir, &["meta_l", "ret", "meta_l-ret"], "6-notes")?;
+    machine.key("meta_l-a")?;
+    let mut list = OPEN_FILES.to_vec();
+    list.push("end");
+    let listed = after_keys(machine, dir, &list, "7-explorateur")?;
+    let n = listed.changed(&base).unwrap_or(u64::MAX);
+    check(n > 10_000, || {
+        format!("le lanceur a changé {n} points : pas la fenêtre de l'explorateur")
+    })?;
+    let reopened = after_keys(machine, dir, &["ret", "meta_l-ret"], "8-rouvert")?;
+    let n = reopened.changed(&empty).unwrap_or(u64::MAX);
+    check(n > 100, || {
+        format!("le document rouvert ne diffère que de {n} points de Notes vide")
+    })?;
+    all_said(machine, rig, &[])
+}
+
+/// Le fichier est sur la partition, au bon contenu, dans un volume sain.
+fn kept_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
+    let content = disque::spare_file(after, ESSAI_PATH).map_err(refuse)?;
+    check(content == ESSAI_CONTENT, || {
+        format!(
+            "{ESSAI_PATH} porte {:?} au lieu de {:?}",
+            String::from_utf8_lossy(&content),
+            String::from_utf8_lossy(ESSAI_CONTENT)
+        )
+    })
+}
+
+/// Une coupure de courant, premier démarrage : « essai.txt » enregistré,
+/// une ligne de plus, l'enregistrement redemandé, et QEMU tué aussitôt —
+/// sans attendre que l'enregistrement finisse, sans arrêt.
+fn cut_written(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    all_said(machine, rig, &granted())?;
+    write_essai(machine, dir)?;
+    for key in ["e", "n", "c", "o", "r", "e", "ret", "ctrl-s", "ret"] {
+        machine.key(key)?;
+    }
+    machine.kill()
+}
+
+/// Après la coupure : le volume se monte, sain, sans être reformaté.
+fn cut_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "5-apres-coupure", &base)?;
+    let mut lines = granted();
+    lines.push("fs: Ardoise volume mounted, generation ".to_string());
+    all_said(machine, rig, &lines)?;
+    check(!machine.log().contains(FORMATTED), || {
+        "le volume a été reformaté après la coupure".to_string()
+    })
+}
+
+/// Après la coupure, « essai.txt » porte l'un des deux contenus entiers :
+/// celui qui avait été validé, ou le nouveau ; rien entre les deux.
+fn cut_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
+    let content = disque::spare_file(after, ESSAI_PATH).map_err(refuse)?;
+    let longer = [ESSAI_CONTENT, b"encore\n".as_slice()].concat();
+    check(content == ESSAI_CONTENT || content == longer, || {
+        format!(
+            "{ESSAI_PATH} porte {:?} après la coupure",
+            String::from_utf8_lossy(&content)
+        )
+    })?;
+    println!(
+        "coupure : {ESSAI_PATH} porte {}",
+        if content == longer {
+            "le second enregistrement, validé avant la coupure"
+        } else {
+            "le premier enregistrement ; le second n'était pas validé"
+        }
+    );
+    Ok(())
+}
+
+/// La partition d'essai porte un volume ext4 : le relais l'accorde (bon
+/// type, bon identifiant), le service de fichiers la refuse sans y écrire
+/// et s'arrête pour de bon, le bureau prend le volume en mémoire et
+/// l'explorateur le dit. [`run`] vérifie que le disque n'a pas changé.
+fn foreign_refused(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let lines = [
+        granted()[0].clone(),
+        "fs: partition holds ".to_string(),
+        FOREIGN.to_string(),
+        "init: fs exited (3), not restarted".to_string(),
+        MEMORY_SERVING.to_string(),
+        IN_MEMORY.to_string(),
+    ];
+    all_said(machine, rig, &lines)?;
+    let log = machine.log();
+    check(log.matches(FOREIGN).count() == 1, || {
+        format!("le service de fichiers a été relancé devant la partition étrangère :\n{log}")
+    })?;
+    check(!log.contains(ON_PARTITION), || {
+        "le bureau dit se servir de la partition étrangère".to_string()
+    })?;
+    let explorer = after_keys(machine, dir, &OPEN_FILES, "2-fichiers-en-memoire")?;
+    let n = explorer.changed(&base).unwrap_or(u64::MAX);
+    check(n > 10_000, || {
+        format!("le lanceur a changé {n} points : pas la fenêtre de l'explorateur")
+    })?;
     Ok(())
 }
 
@@ -818,8 +1127,8 @@ fn keyboard(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
 fn notes(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let base = desktop_shown(machine, rig)?;
     save(dir, "1-bureau", &base)?;
-    check(machine.log().contains("fs: serving home"), || {
-        "« fs: serving home » absent du journal".to_string()
+    check(machine.log().contains(MEMORY_SERVING), || {
+        format!("« {MEMORY_SERVING} » absent du journal")
     })?;
     let empty = after_keys(machine, dir, &["meta_l", "ret", "meta_l-ret"], "2-notes")?;
     let written = after_keys(
@@ -1045,8 +1354,8 @@ fn files(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     save(dir, "1-bureau", &base)?;
     let total = u64::from(base.width) * u64::from(base.height);
     let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
-    check(machine.log().contains("fs: serving home"), || {
-        "« fs: serving home » absent du journal".to_string()
+    check(machine.log().contains(MEMORY_SERVING), || {
+        format!("« {MEMORY_SERVING} » absent du journal")
     })?;
 
     let explorer = after_keys(machine, dir, &OPEN_FILES, "2-fichiers")?;
@@ -1176,9 +1485,9 @@ fn files_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
 
     // Le lire demande ses métadonnées : le service meurt, `init` le relance.
     machine.key("ret")?;
-    machine.wait_for("init: fs exited", Duration::from_secs(20))?;
+    machine.wait_for("init: memoire exited", Duration::from_secs(20))?;
     let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    while machine.log().matches("fs: serving home").count() < 2 {
+    while machine.log().matches(MEMORY_SERVING).count() < 2 {
         check(std::time::Instant::now() < deadline, || {
             "le service de fichiers relancé ne sert pas".to_string()
         })?;
@@ -1201,7 +1510,7 @@ fn files_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         format!("après la relance, le dossier personnel diffère de {n} points de celui du début")
     })?;
     let log = machine.log();
-    let killed = "fs: FAILED killed by the scenario";
+    let killed = "memoire: FAILED killed by the scenario";
     check(failures(&log, rig) == 1 && log.contains(killed), || {
         format!("un autre échec que celui du service tué :\n{log}")
     })?;
@@ -1374,6 +1683,49 @@ fn mouse(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     })
 }
 
+/// Joue chaque démarrage du scénario sur le même disque (le journal de
+/// chacun gardé sous `serial-<n>.log`), puis juge le disque.
+fn play(
+    scenario: &Scenario,
+    esp: &Path,
+    dir: &Path,
+    rig: &Rig,
+    before: Option<&[u8]>,
+) -> io::Result<()> {
+    let boots = std::iter::once(scenario.play).chain(scenario.then.iter().copied());
+    for (n, boot) in boots.enumerate() {
+        let mut machine = Machine::start(esp, dir, rig)?;
+        let result = boot(&mut machine, dir, rig);
+        // QEMU fini, son image du disque est complète.
+        drop(machine);
+        let serial = dir.join("serial.log");
+        if serial.exists() {
+            fs::rename(&serial, dir.join(format!("serial-{}.log", n + 1)))?;
+        }
+        result.map_err(|e| refuse(format!("démarrage {} : {e}", n + 1)))?;
+    }
+    let Some(before) = before else {
+        return Ok(());
+    };
+    let after = fs::read(dir.join(DISK_IMAGE))?;
+    if scenario.disk == Some(Spare::Foreign) {
+        check(after == before, || {
+            "la partition étrangère, ou le disque, a changé : Silex y a écrit".to_string()
+        })?;
+    } else {
+        if let Some(at) = disque::changed_outside_spare(before, &after) {
+            return Err(refuse(format!(
+                "le disque a changé hors de la partition d'essai, à l'octet {at}"
+            )));
+        }
+        disque::spare_file(&after, "system/version").map_err(refuse)?;
+    }
+    match scenario.verify {
+        Some(verify) => verify(before, &after),
+        None => Ok(()),
+    }
+}
+
 /// Joue sur chaque machine de `rigs` les scénarios nommés (tous si
 /// `names` est vide), une machine neuve pour chacun ; s'arrête au premier
 /// échec. `esp` construit l'ESP ordinaire (`false`) ou celle du scénario
@@ -1389,9 +1741,9 @@ pub fn run(
         })?;
     }
     let mut built: [Option<PathBuf>; 2] = [None, None];
-    // Le disque des scénarios, fabriqué une fois ; chaque machine en reçoit
+    // Les disques des scénarios, fabriqués une fois ; chaque machine reçoit
     // une copie.
-    let mut disk: Option<PathBuf> = None;
+    let mut disks: Option<[PathBuf; 2]> = None;
     for (i, rig) in rigs.iter().enumerate() {
         for scenario in &SCENARIOS {
             let name = scenario.name;
@@ -1409,7 +1761,8 @@ pub fn run(
                 i8042: scenario.i8042,
                 safe: scenario.safe,
                 usb: scenario.usb,
-                nvme: scenario.nvme,
+                nvme: scenario.disk.is_some(),
+                foreign: scenario.disk == Some(Spare::Foreign),
                 width,
                 height,
                 ..*rig
@@ -1423,31 +1776,25 @@ pub fn run(
             let dir = build::work_dir()
                 .join("scenarios")
                 .join(format!("{name}-{}", rig.label()));
-            fs::create_dir_all(&dir)?;
-            let before = if scenario.nvme {
-                let pristine = match disk.clone() {
-                    Some(path) => path,
-                    None => {
-                        let path = disque::make(&build::work_dir().join("disque"))?;
-                        disk = Some(path.clone());
-                        path
-                    }
-                };
-                fs::copy(&pristine, dir.join(DISK_IMAGE))?;
-                Some(fs::read(&pristine)?)
-            } else {
-                None
-            };
-            let mut machine = Machine::start(&esp, &dir, rig)?;
-            let mut result = (scenario.play)(&mut machine, &dir, rig);
-            // QEMU fini, son image du disque est complète.
-            drop(machine);
-            if let (Ok(()), Some(before)) = (&result, before) {
-                let after = fs::read(dir.join(DISK_IMAGE))?;
-                result = check(after == before, || {
-                    "l'image du disque a changé : Silex y a écrit".to_string()
-                });
+            if dir.exists() {
+                fs::remove_dir_all(&dir)?;
             }
+            fs::create_dir_all(&dir)?;
+            let before = match scenario.disk {
+                Some(spare) => {
+                    let made = match &disks {
+                        Some(made) => made.clone(),
+                        None => disks
+                            .insert(disque::make(&build::work_dir().join("disque"))?)
+                            .clone(),
+                    };
+                    let pristine = &made[usize::from(spare == Spare::Foreign)];
+                    fs::copy(pristine, dir.join(DISK_IMAGE))?;
+                    Some(fs::read(pristine)?)
+                }
+                None => None,
+            };
+            let result = play(scenario, &esp, &dir, rig, before.as_deref());
             match result {
                 Ok(()) => println!("{title} : ok"),
                 Err(e) => return Err(refuse(format!("{title} : ÉCHEC — {e}"))),
@@ -1463,19 +1810,34 @@ mod tests {
 
     #[test]
     fn without_a_disk_the_ext4_service_may_say_it_has_none() {
-        let log =
-            "ext4: FAILED no disk\r\ninit: ext4 exited (5), restarting\r\next4: FAILED no disk\r\n";
+        let log = "ext4: FAILED no disk\r\ninit: ext4 exited (5), restarting\r\next4: FAILED no disk\r\nfs: FAILED no partition granted, nothing written\r\n";
         let disk = Rig {
             nvme: true,
             ..Rig::DEFAULT
         };
         assert_eq!(failures(log, &Rig::DEFAULT), 0);
         assert!(!failed(log, &Rig::DEFAULT));
-        assert_eq!(failures(log, &disk), 2);
+        assert_eq!(failures(log, &disk), 3);
         assert!(failed(log, &disk));
         let other = format!("{log}ps2: FAILED killed by the scenario\r\n");
         assert_eq!(failures(&other, &Rig::DEFAULT), 1);
         assert!(failed(&other, &Rig::DEFAULT));
+    }
+
+    #[test]
+    fn a_foreign_partition_is_refused_only_where_it_is_expected() {
+        let log = "fs: FAILED foreign partition refused, nothing written\r\n";
+        let disk = Rig {
+            nvme: true,
+            ..Rig::DEFAULT
+        };
+        let foreign = Rig {
+            foreign: true,
+            ..disk
+        };
+        assert_eq!(failures(log, &foreign), 0);
+        assert_eq!(failures(log, &disk), 1);
+        assert_eq!(failures(log, &Rig::DEFAULT), 1);
     }
 
     #[test]

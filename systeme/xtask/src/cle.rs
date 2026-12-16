@@ -159,29 +159,60 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          machine n'a été essayée. Aucune clé postérieure à la 0.22.0 n'a de\n\
          résultat rapporté sur matériel réel : ni le rapport d'écran, ni le choix\n\
          du mode dans le menu, ni l'enregistrement d'un fichier depuis Notes, ni\n\
-         le menu de Galet 0.8.1 qui dit le mode d'écran et pourquoi, ni ce que\n\
-         cette clé apporte (la lecture du disque) n'y ont tourné.\n\n\
-         ## Cette clé : le disque, lu sans jamais être écrit\n\n\
-         Silex lit le disque NVMe de la machine, **en lecture seule**. Le pilote\n\
-         NVMe de cette clé ne contient pas le code qui écrit ; seul un relais qui\n\
-         ne sait que lire peut l'appeler ; le service ext4 n'appelle que ce\n\
-         relais, ne rejoue jamais le journal ext4 et refuse un volume mal\n\
-         démonté. Il prend la seule partition de type « système de fichiers\n\
-         Linux » de la table GPT et en liste la racine ; la partition\n\
-         `silex-essai` n'est ni lue ni écrite. Sous QEMU, l'image du disque reste\n\
-         identique à l'octet ; sur matériel réel, rien de cela n'a encore tourné.\n\n\
+         le menu de Galet 0.8.1 qui dit le mode d'écran et pourquoi, ni la\n\
+         lecture du disque de la clé 0.27, ni ce que cette clé apporte (des\n\
+         fichiers gardés sur le disque) n'y ont tourné.\n\n\
+         ## Cette clé : des fichiers qui restent\n\n\
+         Pour la première fois, Silex écrit sur le disque NVMe de la machine —\n\
+         **seulement dans la partition d'essai `silex-essai`** : celle de type\n\
+         « Silex — essai » `8E0FB31F-03CD-42C8-B7E6-420B8F9DD880` et\n\
+         d'identifiant unique `270F876C-8DDC-4754-B653-9728C30EC9F6`, présente\n\
+         une fois exactement. Le pilote NVMe sait écrire, mais un seul\n\
+         processus lui fait écrire : le relais d'écriture de Quartz, qui ne\n\
+         sert que cette partition et refuse tout ce qui en sort. Le service de\n\
+         fichiers d'Ardoise n'appelle que ce relais. Partition vierge (sans\n\
+         signature reconnue, même pleine des restes d'une ancienne zone\n\
+         d'échange vidée par `wipefs`) : formatée ; volume Ardoise : monté ;\n\
+         toute autre chose : refusée sans une écriture, et le bureau prend un\n\
+         volume en mémoire. Chaque changement (enregistrer, créer, renommer,\n\
+         supprimer) est validé sur le disque avant d'être dit réussi ; l'arrêt\n\
+         valide encore une fois avant d'éteindre. La partition Linux (le\n\
+         système habituel) reste lue **en lecture seule**, comme avec la clé\n\
+         0.27 : son service ne peut appeler que le relais qui ne sait que lire.\n\
+         Tout cela est prouvé sous QEMU seulement.\n\n\
          **Avant** : arrêter proprement le système habituel (pas de mise en veille\n\
          prolongée) : un volume dont le journal ext4 est à rejouer est refusé.\n\n\
-         **Ce qu'on doit voir.** Juste avant le bureau, le noyau écrit ses lignes à\n\
-         l'écran ; elles passent vite : **filmer l'écran avec un téléphone**, du\n\
-         menu jusqu'au bureau, puis arrêter la vidéo sur les lignes qui\n\
-         commencent par `nvme:`, `disk:`, `ext4:` et `racine:` et les\n\
-         **photographier** (ou envoyer la vidéo). On doit y lire :\n\n\
+         **L'essai : créer un fichier, éteindre, redémarrer, le retrouver.**\n\n\
+         1. Démarrer sur la clé et **filmer l'écran avec un téléphone**, du menu\n\
+         \x20  jusqu'au bureau : le noyau écrit ses lignes à l'écran juste avant le\n\
+         \x20  bureau, elles passent vite (liste plus bas).\n\
+         2. Ouvrir Fichiers (touche Silex, deux fois flèche droite, Entrée). La\n\
+         \x20  ligne du bas doit finir par « Partition d'essai « silex-essai » :\n\
+         \x20  les fichiers restent après l'arrêt. » **La photographier.** Si elle\n\
+         \x20  dit « Pas de partition d'essai utilisable : volume en mémoire… »,\n\
+         \x20  la photographier aussi : le film dit pourquoi.\n\
+         3. Ouvrir Notes (touche Silex, Entrée), écrire une ligne, Entrée, puis\n\
+         \x20  Ctrl + S, le nom `essai.txt`, Entrée. Photographier.\n\
+         4. Éteindre par le bouton d'arrêt du panneau (ou Silex + Maj + Q).\n\
+         5. Redémarrer sur la clé, en filmant de nouveau.\n\
+         6. Ouvrir Fichiers : `essai.txt` doit y être ; Entrée sur lui le rouvre\n\
+         \x20  dans Notes avec la ligne écrite. **Photographier Fichiers et Notes.**\n\n\
+         **Ce qu'on doit voir dans le film.** Arrêter la vidéo sur les lignes\n\
+         qui commencent par `nvme:`, `partition:`, `fs:`, `disk:`, `ext4:` et\n\
+         `racine:` et les **photographier**. Certaines peuvent s'écrire quand le\n\
+         bureau a déjà pris l'écran : la ligne de Fichiers dit alors le\n\
+         résultat. On doit y lire :\n\n\
          - `nvme: controller at …, <modèle>` : le contrôleur trouvé ;\n\
-         - `nvme: <N> blocks of 512 bytes, <taille> MiB, read-only` :\n\
-         \x20 l'espace de noms et sa taille ;\n\
+         - `nvme: <N> blocks of 512 bytes, <taille> MiB, writable` : l'espace\n\
+         \x20 de noms et sa taille ;\n\
          - `nvme: block 0 read, boot signature present`, puis\n\
          \x20 `nvme: GPT header present` : la table GPT ;\n\
+         - `partition: <N> blocks of 512 bytes from block <M>, granted for writing` :\n\
+         \x20 le relais d'écriture a trouvé la partition d'essai (1 Gio : 2097152\n\
+         \x20 blocs) ;\n\
+         - `fs: partition of <taille> KiB granted for writing`, puis\n\
+         \x20 `fs: blank partition formatted, generation 1` au premier démarrage,\n\
+         \x20 `fs: Ardoise volume mounted, generation <n>` aux suivants ;\n\
          - `disk: <N> blocks of 512 bytes, read-only, 4 clients at most` :\n\
          \x20 le relais de lecture seule ;\n\
          - `ext4: ext4 volume of … KiB, blocks of …, checksums verified`,\n\
@@ -193,6 +224,12 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          À la place, une de ces lignes peut s'écrire ; la noter telle quelle :\n\
          `nvme: no controller, serving no disk`,\n\
          `nvme: controller at … refused (…)`,\n\
+         `partition: nothing granted, …` (la raison suit),\n\
+         `fs: partition holds <nom>` puis\n\
+         `fs: FAILED foreign partition refused, nothing written` (une signature\n\
+         reconnue dans la partition d'essai : rien n'y est écrit),\n\
+         `fs: FAILED damaged Ardoise volume refused, never reformatted`,\n\
+         `fs: FAILED disk not durable, not formatted`,\n\
          `ext4: FAILED journal needs recovery, volume refused` (système mal\n\
          arrêté), `ext4: FAILED several Linux partitions, none chosen`,\n\
          `ext4: FAILED unsupported feature, volume refused`,\n\
@@ -254,8 +291,9 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          Copier le contenu de ce dossier à la racine d'une partition FAT32 (table GPT\n\
          ou MBR) : les dossiers `EFI` et `silex` doivent être à la racine. Démarrer la\n\
          machine sur la clé par son menu de démarrage UEFI, Secure Boot désactivé.\n\
-         Rien n'est écrit sur les disques de la machine ; seul le fichier\n\
-         `silex/dmesg.log` peut être écrit sur la clé.\n\n\
+         Sur les disques de la machine, seule la partition d'essai `silex-essai`\n\
+         peut être écrite (voir plus haut) ; sur la clé, seul le fichier\n\
+         `silex/dmesg.log`.\n\n\
          ## Ce qu'on doit voir\n\n\
          1. Le menu « Silex — démarrage » (Galet) : Entrée, ou attendre la fin du\n\
          \x20  compte à rebours. Le chargeur cherche avant son menu\n\
@@ -291,9 +329,10 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          **Fichiers** : flèches et Entrée pour ouvrir un dossier ou lire un fichier,\n\
          Retour arrière pour remonter, Ctrl + Maj + N puis un nom et Entrée pour créer\n\
          un dossier, Ctrl + N pour un fichier, Suppr deux fois pour supprimer. Le\n\
-         dossier personnel vit **en mémoire** : rien de ce qu'on y crée ne survit à\n\
-         l'arrêt, et aucun disque de la machine n'est écrit. Fichiers ne montre\n\
-         pas encore le disque lu (seules les lignes `racine:` le font).\n\n\
+         dossier personnel vit sur la partition d'essai quand elle est prise, et\n\
+         ce qu'on y crée survit à l'arrêt ; sinon en mémoire, et rien n'en\n\
+         survit : la ligne du bas le dit. Fichiers ne montre pas la partition\n\
+         Linux (seules les lignes `racine:` le font).\n\n\
          **Matériel** : ce que Silex a reconnu de la machine (processeur, écran,\n\
          clavier et pointeur avec leur pilote, périphériques PCI, tables ACPI).\n\
          Sur une machine réelle, **photographier cette fenêtre** (Fin fait défiler\n\
@@ -520,6 +559,14 @@ mod tests {
             "`nvme: GPT header present`",
             "`racine: entry <nom> <genre>`",
             "journal needs recovery",
+            "**seulement dans la partition d'essai `silex-essai`**",
+            "8E0FB31F-03CD-42C8-B7E6-420B8F9DD880",
+            "270F876C-8DDC-4754-B653-9728C30EC9F6",
+            "créer un fichier, éteindre, redémarrer, le retrouver",
+            "`fs: blank partition formatted, generation 1`",
+            "`fs: Ardoise volume mounted, generation <n>`",
+            "`fs: FAILED foreign partition refused, nothing written`",
+            "les fichiers restent après l'arrêt",
             "`silex/boot.img` : 20 octets",
             "- basalte `",
         ] {

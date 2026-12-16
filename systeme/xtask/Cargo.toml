@@ -16,10 +16,11 @@ workspace = true
 [dependencies]
 basalte-image = { path = "../../freres/basalte/lib/image" }
 basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
-# Table GPT du disque des scénarios : la somme et les types de partition
-# d'Ardoise ; les essais la relisent par son lecteur.
-ardoise-disk = { path = "../../freres/ardoise/crates/ardoise-disk" }
-ardoise-gpt = { path = "../../freres/ardoise/crates/ardoise-gpt" }
-
-[dev-dependencies]
+# Table GPT du disque des scénarios : la somme et la lecture de Grès (la
+# bibliothèque commune de Silex, celle que prennent Quartz et Ardoise), les
+# types de partition d'Ardoise ; le volume d'Ardoise relu après coup sur
+# l'hôte, par `ardoise-core`.
 ardoise-core = { path = "../../freres/ardoise/crates/ardoise-core" }
+ardoise-disk = { path = "../../freres/ardoise/crates/ardoise-disk" }
+gres-crc32 = { git = "https://github.com/silex-forge/gres", tag = "v0.4.1" }
+gres-gpt = { git = "https://github.com/silex-forge/gres", tag = "v0.4.1" }

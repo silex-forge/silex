@@ -13,22 +13,34 @@ pub fn boot_image(programs: &[(&str, Vec<u8>)], text: &str) -> Result<Vec<u8>, S
 
 #[cfg(test)]
 mod tests {
-    use basalte_manifest::{Band, Cap, text};
+    use basalte_manifest::{Band, Cap, Service, text};
 
     use super::*;
+
+    /// Les services du manifeste, cherchés par leur nom ; leur indice est
+    /// celui que donnent `endpoint:` et `registry:`.
+    fn by_name(services: &[Service]) -> impl Fn(&str) -> u8 + '_ {
+        |name| {
+            let at = services.iter().position(|s| s.name() == name);
+            u8::try_from(at.unwrap_or_else(|| panic!("service {name} absent"))).unwrap()
+        }
+    }
 
     #[test]
     fn the_driver_alone_holds_the_i8042_and_the_desktop_can_only_call_it() {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
-        let [ps2, devmgr, usb, inventory, files, bureau, ..] = manifest.services() else {
-            panic!("dix services attendus");
-        };
+        let services = manifest.services();
+        let index = by_name(services);
+        let service = |name: &str| &services[usize::from(index(name))];
+        let (ps2, devmgr, usb, inventory) = (
+            service("ps2"),
+            service("devmgr"),
+            service("xhci"),
+            service("inventory"),
+        );
         // Le gestionnaire de périphériques tient seul les racines du
         // matériel ; le pilote xHCI n'en tient plus aucune.
-        assert_eq!(
-            (devmgr.name(), devmgr.source()),
-            ("devmgr", "quartz-devmgr")
-        );
+        assert_eq!(devmgr.source(), "quartz-devmgr");
         assert_eq!(
             devmgr.caps(),
             [
@@ -40,19 +52,13 @@ mod tests {
                 Cap::Log
             ]
         );
-        // Le service de fichiers ne tient aucun matériel.
-        assert_eq!((files.name(), files.source()), ("fs", "ardoised"));
-        assert_eq!(files.caps(), [Cap::Receive, Cap::Log]);
-        assert_eq!(
-            (inventory.name(), inventory.source()),
-            ("inventory", "quartz-inventory")
-        );
+        assert_eq!(inventory.source(), "quartz-inventory");
         assert_eq!(
             inventory.caps(),
             [Cap::Receive, Cap::Acpi, Cap::DeviceRoot, Cap::Log]
         );
         // L'ordre fixe les poignées de chaque processus, à partir de 2.
-        assert_eq!((ps2.name(), ps2.source()), ("ps2", "quartz-ps2d"));
+        assert_eq!(ps2.source(), "quartz-ps2d");
         assert_eq!(
             ps2.caps(),
             [
@@ -65,54 +71,79 @@ mod tests {
             ]
         );
         assert_eq!(ps2.band, Band::Service);
-        assert_eq!((usb.name(), usb.source()), ("xhci", "quartz-xhcid"));
+        assert_eq!(usb.source(), "quartz-xhcid");
         assert!(matches!(
             usb.caps(),
             [Cap::Receive, Cap::Registry(_, 0x1000), Cap::Log]
         ));
         assert_eq!(usb.band, Band::Service);
-        assert_eq!((bureau.name(), bureau.source()), ("bureau", "bureau"));
-        // L'écran, les deux pilotes, son journal, l'arrêt : ni port ni
-        // interruption, ni périphérique.
-        assert!(matches!(
+        let bureau = service("bureau");
+        assert_eq!(bureau.source(), "bureau");
+        // L'écran, les deux pilotes d'entrées, le service de fichiers,
+        // l'inventaire, son journal, l'arrêt, puis le volume en mémoire :
+        // ni port ni interruption, ni périphérique, ni disque. Ces places
+        // sont les poignées 2 à 9 de `systeme/bureau/src/main.rs`.
+        assert_eq!(
             bureau.caps(),
             [
                 Cap::Framebuffer,
-                Cap::Endpoint(_),
-                Cap::Endpoint(_),
-                Cap::Endpoint(_),
-                Cap::Endpoint(_),
+                Cap::Endpoint(index("ps2")),
+                Cap::Endpoint(index("xhci")),
+                Cap::Endpoint(index("fs")),
+                Cap::Endpoint(index("inventory")),
                 Cap::Log,
-                Cap::Power
+                Cap::Power,
+                Cap::Endpoint(index("memoire")),
             ]
-        ));
+        );
         assert_eq!(bureau.band, Band::Session);
     }
 
-    /// Le disque, en lecture seule : le pilote NVMe reçoit son contrôleur
-    /// du gestionnaire ; son point d'appel, qui est le droit d'écrire, ne
-    /// va qu'au relais ; `ext4d` n'appelle que le relais, `racine` que
-    /// `ext4d`. Le bureau ne tient aucun des trois.
+    /// Le disque : le pilote NVMe reçoit son contrôleur du gestionnaire ;
+    /// son point d'appel, qui est le droit d'écrire, ne va qu'aux deux
+    /// relais de Quartz — celui de lecture seule, dont le binaire n'envoie
+    /// aucune écriture, et celui d'écriture, borné à la partition d'essai.
+    /// Le service de fichiers n'appelle que ce dernier ; `ext4d` que le
+    /// premier ; le bureau que les services de fichiers. Service par
+    /// service, personne d'autre ne peut faire écrire le disque.
     #[test]
-    fn only_the_read_only_relay_may_call_the_disk_driver() {
+    fn only_the_partition_relay_may_have_the_disk_written() {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
         let services = manifest.services();
-        let index = |name: &str| {
-            let at = services.iter().position(|s| s.name() == name);
-            u8::try_from(at.unwrap_or_else(|| panic!("service {name} absent"))).unwrap()
-        };
-        let [devmgr, nvme, disk, ext4] = ["devmgr", "nvme", "disk", "ext4"].map(index);
+        let index = by_name(services);
+        let [devmgr, nvme, disk, partition, files, memory, ext4, bureau] = [
+            "devmgr",
+            "nvme",
+            "disk",
+            "partition",
+            "fs",
+            "memoire",
+            "ext4",
+            "bureau",
+        ]
+        .map(&index);
         let service = |i: u8| &services[usize::from(i)];
         assert_eq!(service(nvme).source(), "quartz-nvmed");
         assert_eq!(
             service(nvme).caps(),
             [Cap::Receive, Cap::Registry(devmgr, 0x2), Cap::Log]
         );
-        assert_eq!(service(disk).source(), "quartz-diskd");
+        for (relay, source) in [(disk, "quartz-diskd"), (partition, "quartz-partd")] {
+            assert_eq!(service(relay).source(), source);
+            assert_eq!(
+                service(relay).caps(),
+                [Cap::Receive, Cap::Endpoint(nvme), Cap::Log]
+            );
+            assert_eq!(service(relay).after, 1 << nvme);
+        }
+        assert_eq!(service(files).source(), "ardoised");
         assert_eq!(
-            service(disk).caps(),
-            [Cap::Receive, Cap::Endpoint(nvme), Cap::Log]
+            service(files).caps(),
+            [Cap::Receive, Cap::Endpoint(partition), Cap::Log]
         );
+        assert_eq!(service(files).after, 1 << partition);
+        assert_eq!(service(memory).source(), "ardoised-memoire");
+        assert_eq!(service(memory).caps(), [Cap::Receive, Cap::Log]);
         assert_eq!(service(ext4).source(), "ext4d");
         assert_eq!(
             service(ext4).caps(),
@@ -124,17 +155,34 @@ mod tests {
         assert_eq!(racine.caps(), [Cap::Endpoint(ext4), Cap::Log]);
         for s in services {
             let calls = |target: u8| s.caps().contains(&Cap::Endpoint(target));
-            // Le droit d'écrire : au relais seul.
-            assert_eq!(calls(nvme), s.name() == "disk", "{}", s.name());
-            // Le droit de lire tout le disque : à `ext4d` seul.
-            assert_eq!(calls(disk), s.name() == "ext4", "{}", s.name());
+            let name = s.name();
+            // Le droit d'écrire le disque : aux deux relais seuls.
+            assert_eq!(calls(nvme), ["disk", "partition"].contains(&name), "{name}");
+            // Écrire la partition d'essai : au service de fichiers seul.
+            assert_eq!(calls(partition), name == "fs", "{name}");
+            // Lire tout le disque : à `ext4d` seul.
+            assert_eq!(calls(disk), name == "ext4", "{name}");
+            // Les fichiers : au bureau seul.
+            assert_eq!(calls(files) || calls(memory), name == "bureau", "{name}");
             // Le pilote de stockage du gestionnaire : au pilote NVMe seul.
             let storage = s
                 .caps()
                 .iter()
                 .any(|c| matches!(c, Cap::Registry(_, mask) if mask & 0x2 != 0));
-            assert_eq!(storage, s.name() == "nvme", "{}", s.name());
+            assert_eq!(storage, name == "nvme", "{name}");
+            // Ni les racines du matériel, ni la mémoire de transfert hors
+            // du gestionnaire et de l'inventaire.
+            if !["devmgr", "inventory"].contains(&name) {
+                assert!(
+                    !s.caps()
+                        .iter()
+                        .any(|c| matches!(c, Cap::DeviceRoot | Cap::Dma | Cap::IrqRoot)),
+                    "{name}"
+                );
+            }
         }
+        // Le bureau n'atteint le disque que par le service de fichiers.
+        assert!(!service(bureau).caps().contains(&Cap::Endpoint(nvme)));
     }
 
     #[test]

@@ -89,6 +89,9 @@ pub struct Rig {
     pub usb: bool,
     /// Disque NVMe : l'image `disque.img` du dossier de la machine.
     pub nvme: bool,
+    /// La partition d'essai du disque porte le volume d'un autre : le
+    /// refus du service de fichiers est attendu au journal.
+    pub foreign: bool,
 }
 
 impl Rig {
@@ -102,6 +105,7 @@ impl Rig {
         safe: false,
         usb: false,
         nvme: false,
+        foreign: false,
     };
 
     /// Nom court, pour les dossiers et les verdicts : `1280x800`, suivi de
@@ -125,6 +129,9 @@ impl Rig {
         }
         if self.nvme {
             label.push_str("-nvme");
+        }
+        if self.foreign {
+            label.push_str("-etrangere");
         }
         label
     }
@@ -338,6 +345,13 @@ impl Machine {
         }
     }
 
+    /// Coupe le courant : QEMU est tué sur-le-champ, sans rien demander au
+    /// système, comme une prise qu'on arrache.
+    pub fn kill(&mut self) -> io::Result<()> {
+        self.child.kill()?;
+        self.child.wait().map(|_| ())
+    }
+
     /// Attend que QEMU finisse de lui-même (machine éteinte).
     pub fn wait_exit(&mut self, timeout: Duration) -> io::Result<()> {
         let end = Instant::now() + timeout;
@@ -519,6 +533,7 @@ mod tests {
             safe: false,
             usb: true,
             nvme: true,
+            foreign: true,
         };
         let a = joined(&rig, Mode::Driven);
         let ordinary = joined(&Rig::DEFAULT, Mode::Driven);
@@ -532,7 +547,10 @@ mod tests {
         ] {
             assert!(a.contains(part), "{part} absent de {a}");
         }
-        assert_eq!(rig.label(), "2560x1600-tcg-256M-sans-ps2-usb-nvme");
+        assert_eq!(
+            rig.label(),
+            "2560x1600-tcg-256M-sans-ps2-usb-nvme-etrangere"
+        );
         assert_eq!(Rig::DEFAULT.label(), "1360x768");
         let safe = Rig {
             width: 800,

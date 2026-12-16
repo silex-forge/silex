@@ -67,9 +67,15 @@ jobs:
       # Galet prend des crates de Basalte et de Jaspe par `git` à des
       # révisions figées : sans elles dans le cache de cargo, sa construction
       # échoue (« you are in the offline mode »). Elles sont donc cherchées
-      # ici, une fois, verrouillées par le `Cargo.lock` de Galet.
-      - name: Dépendances git de Galet
-        run: cargo fetch --locked --manifest-path freres/galet/Cargo.toml
+      # ici, une fois, verrouillées par le `Cargo.lock` de Galet. Les
+      # services de Quartz et d'Ardoise, et l'outil d'assemblage, prennent de
+      # même Grès (`silex-forge/gres`, tag `v0.4.1`).
+      - name: Dépendances git de Galet, des services et de l'assemblage
+        run: |
+          cargo fetch --locked --manifest-path freres/galet/Cargo.toml
+          cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml
+          cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml
+          cargo fetch --locked
 
       # Aucune dépendance tierce : seul `target` vaut d'être gardé. La clé
       # change avec les révisions épinglées.

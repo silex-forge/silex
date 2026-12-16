@@ -29,6 +29,7 @@ extern crate alloc;
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
+use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::String;
 use core::cell::{Cell, RefCell};
@@ -71,10 +72,15 @@ const SOURCES: usize = 2;
 /// Les pilotes d'entrées : nom au journal, point d'appel (poignées 3 et 4,
 /// dans l'ordre de `caps`), bit levé dans la notification du bureau.
 const INPUTS: [(&[u8], u64, u64); SOURCES] = [(b"ps2", 3, 1), (b"usb", 4, 2)];
-/// Point d'appel vers le service de fichiers d'Ardoise (`endpoint:fs`),
-/// puis vers le service d'inventaire de Quartz (`endpoint:inventory`) : les
-/// poignées qui suivent celles des pilotes d'entrées.
+/// Point d'appel vers le service de fichiers d'Ardoise sur la partition
+/// d'essai (`endpoint:fs`), puis vers le service d'inventaire de Quartz
+/// (`endpoint:inventory`) : les poignées qui suivent celles des pilotes
+/// d'entrées.
 const FILES_SERVICE: u64 = 5;
+/// Point d'appel vers le service de fichiers en mémoire
+/// (`endpoint:memoire`), dernière capacité du manifeste : pris si celui de
+/// la partition ne répond pas.
+const MEMORY_SERVICE: u64 = 9;
 
 /// Marque d'une image d'essai, lisible dans le binaire et dite au journal :
 /// jamais dans l'image d'une clé.
@@ -154,6 +160,8 @@ fn fail(why: &[u8], code: u64) -> ! {
 struct FilesWire {
     /// Page du tampon de messages du fil.
     messages: u64,
+    /// Point d'appel du service.
+    endpoint: u64,
 }
 
 impl ardoise_proto::Link for FilesWire {
@@ -174,7 +182,7 @@ impl ardoise_proto::Link for FilesWire {
             unsafe { ((self.messages + offset) as *mut u8).write_volatile(*byte) };
         }
         let info = message_info(data.len() as u64, 0, ardoise_proto::LABEL, false);
-        let answer = call(FILES_SERVICE, info, words)?;
+        let answer = call(self.endpoint, info, words)?;
         // Longueur des données de la réponse : bits 0 à 8 du mot `info`.
         let len = ((answer.info & 0x1FF) as usize).min(ardoise_proto::DATA_MAX);
         for (offset, byte) in (BUFFER_DATA..).zip(reply.iter_mut().take(len)) {
@@ -406,6 +414,9 @@ struct Desk {
     power: Option<u64>,
     /// Notification du bureau, que les pilotes lèvent.
     notification: u64,
+    /// Le service de fichiers de la partition d'essai, s'il est celui du
+    /// bureau : l'arrêt lui fait valider ce qu'il tient avant d'éteindre.
+    keeper: Option<ArdoiseFiles<FilesWire>>,
 }
 
 impl Desk {
@@ -550,6 +561,18 @@ impl Platform for Desk {
         match request {
             Request::PowerOff => {
                 say(b"power off asked");
+                // Chaque changement est déjà validé avant d'être rendu
+                // (`ArdoiseFiles`) ; cette dernière validation le redit au
+                // journal, et l'arrêt attend sa réponse.
+                if let Some(keeper) = self.keeper.as_mut() {
+                    match keeper.sync() {
+                        Ok(generation) => say(format!(
+                            "files committed before power off, generation {generation}"
+                        )
+                        .as_bytes()),
+                        Err(_) => say(b"files not committed before power off: service gone"),
+                    }
+                }
                 let refusal = self
                     .power
                     .map_or(Error::InvalidHandle, |power| system_power(power, POWER_OFF));
@@ -599,6 +622,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         started: false,
         power: block.handle(Cap::Power).map(u64::from),
         notification,
+        keeper: None,
     };
     // Premier échange avec les pilotes : abonnement, puis un délai borné
     // pour qu'un clavier ou une souris se présente.
@@ -651,7 +675,23 @@ extern "C" fn basalte_main(word: u64) -> ! {
         height: geometry.height(),
         scale: u32::from(scale_for(screen).factor()),
     };
-    let files = ArdoiseFiles::new(FilesWire { messages });
+    // Le service de la partition d'essai d'abord : il répond une fois son
+    // volume monté ou formaté ; s'il a refusé la partition (absente, d'un
+    // autre, abîmée) il s'est arrêté, et le volume en mémoire le remplace.
+    say(b"asking the files service of the test partition");
+    let wire = |endpoint| FilesWire { messages, endpoint };
+    let mut files = ArdoiseFiles::new(wire(FILES_SERVICE));
+    let (files, files_note) = if files.answers() {
+        say(b"files on the test partition, kept across restarts");
+        desk.keeper = Some(ArdoiseFiles::new(wire(FILES_SERVICE)));
+        (files, notice::PARTITION_VOLUME)
+    } else {
+        say(b"files in memory, nothing survives a restart");
+        (
+            ArdoiseFiles::new(wire(MEMORY_SERVICE)),
+            notice::MEMORY_VOLUME,
+        )
+    };
     #[cfg(feature = "essai-plein")]
     let files = {
         say_parts(&[b"TEST BUILD: ", TEST_BUILD.get(18..).unwrap_or_default()]);
@@ -665,7 +705,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             facts,
             inputs,
         ))),
-        files_note: Some(String::from(notice::MEMORY_VOLUME)),
+        files_note: Some(String::from(files_note)),
     };
     match jaspe_bureau::run_with(&mut desk, setup, services) {
         Ok(()) => fail(b"desktop stopped", FAILED_STOPPED),
