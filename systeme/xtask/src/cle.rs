@@ -159,11 +159,47 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          machine n'a été essayée. Aucune clé postérieure à la 0.22.0 n'a de\n\
          résultat rapporté sur matériel réel : ni le rapport d'écran, ni le choix\n\
          du mode dans le menu, ni l'enregistrement d'un fichier depuis Notes, ni\n\
-         ce que cette clé apporte (Galet 0.8.1 : mode d'écran pris jusqu'à\n\
-         3840 × 2400, mode du micrologiciel jamais réduit, menu qui dit le mode\n\
-         d'écran et pourquoi) n'y ont tourné.\n\n\
-         ## Cette clé : pourquoi l'écran reste-t-il en 800 × 600 ?\n\n\
-         Cette clé sert à le trouver. Deux démarrages, quelques photos.\n\n\
+         le menu de Galet 0.8.1 qui dit le mode d'écran et pourquoi, ni ce que\n\
+         cette clé apporte (la lecture du disque) n'y ont tourné.\n\n\
+         ## Cette clé : le disque, lu sans jamais être écrit\n\n\
+         Silex lit le disque NVMe de la machine, **en lecture seule**. Le pilote\n\
+         NVMe de cette clé ne contient pas le code qui écrit ; seul un relais qui\n\
+         ne sait que lire peut l'appeler ; le service ext4 n'appelle que ce\n\
+         relais, ne rejoue jamais le journal ext4 et refuse un volume mal\n\
+         démonté. Il prend la seule partition de type « système de fichiers\n\
+         Linux » de la table GPT et en liste la racine ; la partition\n\
+         `silex-essai` n'est ni lue ni écrite. Sous QEMU, l'image du disque reste\n\
+         identique à l'octet ; sur matériel réel, rien de cela n'a encore tourné.\n\n\
+         **Avant** : arrêter proprement le système habituel (pas de mise en veille\n\
+         prolongée) : un volume dont le journal ext4 est à rejouer est refusé.\n\n\
+         **Ce qu'on doit voir.** Juste avant le bureau, le noyau écrit ses lignes à\n\
+         l'écran ; elles passent vite : **filmer l'écran avec un téléphone**, du\n\
+         menu jusqu'au bureau, puis arrêter la vidéo sur les lignes qui\n\
+         commencent par `nvme:`, `disk:`, `ext4:` et `racine:` et les\n\
+         **photographier** (ou envoyer la vidéo). On doit y lire :\n\n\
+         - `nvme: controller at …, <modèle>` : le contrôleur trouvé ;\n\
+         - `nvme: <N> blocks of 512 bytes, <taille> MiB, read-only` :\n\
+         \x20 l'espace de noms et sa taille ;\n\
+         - `nvme: block 0 read, boot signature present`, puis\n\
+         \x20 `nvme: GPT header present` : la table GPT ;\n\
+         - `disk: <N> blocks of 512 bytes, read-only, 4 clients at most` :\n\
+         \x20 le relais de lecture seule ;\n\
+         - `ext4: ext4 volume of … KiB, blocks of …, checksums verified`,\n\
+         \x20 puis `ext4: serving, read-only` : la partition Linux, montée en\n\
+         \x20 lecture seule ;\n\
+         - `racine: entry <nom> <genre>` pour les douze premiers noms de la\n\
+         \x20 racine (`bin`, `boot`, `etc`, `home`…), puis\n\
+         \x20 `racine: root: <n> entries, <m> shown`.\n\n\
+         À la place, une de ces lignes peut s'écrire ; la noter telle quelle :\n\
+         `nvme: no controller, serving no disk`,\n\
+         `nvme: controller at … refused (…)`,\n\
+         `ext4: FAILED journal needs recovery, volume refused` (système mal\n\
+         arrêté), `ext4: FAILED several Linux partitions, none chosen`,\n\
+         `ext4: FAILED unsupported feature, volume refused`,\n\
+         `ext4: FAILED sector size not supported` (secteurs de 4 096 octets),\n\
+         `racine: no root listed: …`. Le bureau démarre dans tous ces cas.\n\n\
+         ## L'écran : pourquoi reste-t-il en 800 × 600 ?\n\n\
+         La clé sert aussi à le trouver. Deux démarrages, quelques photos.\n\n\
          **Premier démarrage : le rapport d'écran.**\n\n\
          1. Au menu « Silex — démarrage », **ne pas appuyer sur Échap**. Flèche\n\
          \x20  bas : le compte à rebours s'arrête et la dernière entrée, « Silex —\n\
@@ -256,7 +292,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          Retour arrière pour remonter, Ctrl + Maj + N puis un nom et Entrée pour créer\n\
          un dossier, Ctrl + N pour un fichier, Suppr deux fois pour supprimer. Le\n\
          dossier personnel vit **en mémoire** : rien de ce qu'on y crée ne survit à\n\
-         l'arrêt, et aucun disque de la machine n'est lu ni écrit.\n\n\
+         l'arrêt, et aucun disque de la machine n'est écrit. Fichiers ne montre\n\
+         pas encore le disque lu (seules les lignes `racine:` le font).\n\n\
          **Matériel** : ce que Silex a reconnu de la machine (processeur, écran,\n\
          clavier et pointeur avec leur pilote, périphériques PCI, tables ACPI).\n\
          Sur une machine réelle, **photographier cette fenêtre** (Fin fait défiler\n\
@@ -478,6 +515,11 @@ mod tests {
             "Échap puis Entrée",
             "bouton\nd'alimentation",
             "silex/dmesg.log",
+            "**en lecture seule**",
+            "filmer l'écran",
+            "`nvme: GPT header present`",
+            "`racine: entry <nom> <genre>`",
+            "journal needs recovery",
             "`silex/boot.img` : 20 octets",
             "- basalte `",
         ] {

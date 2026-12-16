@@ -1,6 +1,8 @@
 //! Jonction entre les pilotes de Quartz et le bureau de Jaspe, sans
 //! matériel : tout se teste sur l'hôte.
 //!
+//! - [`disk`] : la racine d'un volume du disque, servi en lecture seule par
+//!   `ext4d`, écrite au journal ;
 //! - [`files`] : le service de fichiers d'Ardoise (`ardoise-proto`) vu par
 //!   l'explorateur de Jaspe (`jaspe_bureau::Files`) ;
 //! - [`inventory`] : l'inventaire servi par Quartz, et ce que le bureau sait
@@ -16,6 +18,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod disk;
 pub mod files;
 pub mod input;
 pub mod inventory;

@@ -3,8 +3,8 @@
 # 2026-12-13). Les dépendances sont prises par chemin (`../basalte`, …) :
 # `cargo xtask` prévient quand la tête d'un dépôt frère n'est plus celle
 # notée ici. Mettre ce fichier à jour après avoir rejoué `cargo xtask test`.
-ardoise = "4cb2ffb26e69ea46a5a0e028d065070dc47db583" # 0.11.1
-basalte = "c32e1fddb662d8bd308cf7c77e54cbbc75236a03" # 0.7.17
+ardoise = "3b2e6523f65ce682207469ec5dc37360e32e2f63" # 0.13.0
+basalte = "7fc426657645935e5c6f0442d94ee90ed4775050" # 0.8.1
 galet = "fe285e5cd191b81b193976ae0458dc1fc04598c1" # 0.8.1
 jaspe = "4b8990aed591a4b12267b8550d7cc60f6dcff5eb" # 0.60.1
-quartz = "67b31a10f0e521dbb625237bbdb698c0dab610d5" # 0.16.0
+quartz = "6b163d106977cbb5bf09a21f2489130ec1d57660" # 0.19.1

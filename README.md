@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.26.1 — le premier bureau, avec Galet 0.8.1 : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.7.17, Galet 0.8.1, Jaspe 0.60.1, Quartz 0.16.0 et Ardoise 0.11.1, tous publiés ; le chargeur prend un mode d'écran jusqu'à 3840 × 2400, ne réduit jamais celui du micrologiciel, et son menu dit le mode pris et pourquoi — sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par dix-neuf scénarios ; fichiers en mémoire seulement.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.27.0 — le premier bureau, qui lit le disque en lecture seule : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.8.1, Galet 0.8.1, Jaspe 0.60.1, Quartz 0.19.1 et Ardoise 0.13.0, tous publiés ; le pilote NVMe de Quartz (sans le code qui écrit), son relais de lecture seule et `ext4d` d'Ardoise lisent la partition ext4 du disque et `racine` en écrit la racine au journal du noyau — sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt scénarios ; fichiers en mémoire seulement, aucun disque écrit.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -20,16 +20,16 @@ https://github.com/silex-forge).
 
 ## Les dix projets, et le terminal
 
-| Projet | Rôle | Dépôt | État (au 2026-12-15 pour Silex, Basalte, Galet, Jaspe, Quartz et Ardoise : dernière version publiée ; au 2026-12-13 pour les autres, inchangés depuis) |
+| Projet | Rôle | Dépôt | État (au 2026-12-16 pour Silex, Basalte, Galet, Jaspe, Quartz et Ardoise : version épinglée par l'assemblage, et la dernière publiée quand elle diffère ; au 2026-12-13 pour les autres, inchangés depuis) |
 |---|---|---|---|
-| **Silex** (Système) | L'assemblage : conception d'ensemble, feuille de route, intégration (`systeme/` : processus du bureau, jonctions, manifeste, banc, clé d'essai), manuel du système | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | **0.26.x** : image démarrable du premier bureau, dix-neuf scénarios sous QEMU, clé d'essai jointe à chaque version publiée ; vue sur un portable (clé 0.22.0). Voir [`docs/etat.md`](docs/etat.md). |
-| **Basalte** (Kernel) | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; `init` ; protocole de démarrage ; banc de test QEMU | [`silex-forge/basalte`](https://github.com/silex-forge/basalte) | v0.8.1 publiée ; **l'assemblage épingle v0.7.17** : noyau livré sans appel de développement, `init` qui lance et relance les services d'un manifeste, journal de service signé du nom du service, capacité d'arrêt (ACPI), écran rangé en mémoire réservée confié au bureau ; démarré en entier sur un portable ; un seul cœur ordonnancé. Jalons : voir son README. |
+| **Silex** (Système) | L'assemblage : conception d'ensemble, feuille de route, intégration (`systeme/` : processus du bureau, jonctions, manifeste, banc, clé d'essai), manuel du système | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | **0.27.x** : image démarrable du premier bureau, disque lu en lecture seule, vingt scénarios sous QEMU, clé d'essai jointe à chaque version publiée ; vue sur un portable (clé 0.22.0). Voir [`docs/etat.md`](docs/etat.md). |
+| **Basalte** (Kernel) | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; `init` ; protocole de démarrage ; banc de test QEMU | [`silex-forge/basalte`](https://github.com/silex-forge/basalte) | v0.10.1 publiée ; **l'assemblage épingle v0.8.1** (celle de Quartz et d'Ardoise) : noyau livré sans appel de développement, `init` qui lance et relance les services d'un manifeste, journal de service signé du nom du service, capacité d'arrêt (ACPI), écran rangé en mémoire réservée confié au bureau ; démarré en entier sur un portable ; un seul cœur ordonnancé. Jalons : voir son README. |
 | **Galet** (Amorceur) | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`silex-forge/galet`](https://github.com/silex-forge/galet) | **v0.8.1**, épinglée : menu graphique dessiné par Jaspe et habillé (« Galet · Amorceur », mode d'écran et sa raison, aide des touches), repli en texte ; mode natif de la dalle sur toutes les sorties graphiques, 3840 × 2400 au plus, mode du micrologiciel jamais réduit ; rapport d'écran complet dans l'entrée « Silex — diagnostic », choix manuel du mode, mode sûr par Échap ; point d'entrée SMBIOS transmis au noyau ; erreurs en français ; journal préservé dans `\silex\dmesg.log` ; sur matériel réel, la 0.6.0 et les précédentes ont affiché leur menu, lancé Silex et un autre système, sans prendre le mode natif (cause inconnue) ; rien depuis la 0.7.0 n'y a tourné. |
-| **Jaspe** (Interface) | La boîte à outils graphique, rendue sur le processeur, le bureau et ses applications intégrées, et le système de design (charte, jetons, polices, icônes, logos) | [`silex-forge/jaspe`](https://github.com/silex-forge/jaspe) | **v0.60.1**, épinglée : bureau (panneau, lanceur plein écran, Alt-Tab, fenêtres au clavier seul, échelle entière), applications Notes, À propos, Fichiers et Matériel derrière les traits `Files` et `Inventory` ; crates pures (`no_std` + `alloc`, sans `unsafe`) ; profil de démarrage pour Galet. Le bureau s'affiche sur Silex par le processus `bureau` de l'assemblage. |
-| **Quartz** (Pilotes) | Les **pilotes en espace utilisateur** (étape 2) : logique pure derrière un trait étroit, un processus confiné par pilote | [`silex-forge/quartz`](https://github.com/silex-forge/quartz) | v0.16.1 publiée ; **l'assemblage épingle 0.16.0** (`67b31a1`) : quatre processus sur Basalte — `quartz-ps2d` (clavier et souris PS/2), `quartz-devmgr` (gestionnaire de périphériques, seul à tenir les racines du matériel), `quartz-xhcid` (clavier et souris USB, ports du contrôleur), `quartz-inventory` (processeur, PCI, ACPI) ; protocole des entrées en version 2 ; pas d'IOMMU, pas de pilote de disque dans cette version. |
+| **Jaspe** (Interface) | La boîte à outils graphique, rendue sur le processeur, le bureau et ses applications intégrées, et le système de design (charte, jetons, polices, icônes, logos) | [`silex-forge/jaspe`](https://github.com/silex-forge/jaspe) | **v0.60.1**, épinglée (v0.62.2 publiée) : bureau (panneau, lanceur plein écran, Alt-Tab, fenêtres au clavier seul, échelle entière), applications Notes, À propos, Fichiers et Matériel derrière les traits `Files` et `Inventory` ; crates pures (`no_std` + `alloc`, sans `unsafe`) ; profil de démarrage pour Galet. Le bureau s'affiche sur Silex par le processus `bureau` de l'assemblage. |
+| **Quartz** (Pilotes) | Les **pilotes en espace utilisateur** (étape 2) : logique pure derrière un trait étroit, un processus confiné par pilote | [`silex-forge/quartz`](https://github.com/silex-forge/quartz) | **v0.19.1**, épinglée : six processus sur Basalte — `quartz-nvmed` (pilote NVMe livré sans le code qui écrit) et `quartz-diskd` (son relais de lecture seule), et `quartz-ps2d` (clavier et souris PS/2), `quartz-devmgr` (gestionnaire de périphériques, seul à tenir les racines du matériel), `quartz-xhcid` (clavier et souris USB, ports du contrôleur), `quartz-inventory` (processeur, PCI, ACPI) ; protocole des entrées en version 2, protocole des blocs ; pas d'IOMMU ; NVMe seulement, sans écriture dans le pilote livré. |
 | **Pyrite** (Compilateur) | La bibliothèque standard de Rust (étape 4) et le compilateur Rust sur Silex (étape 5) | [`silex-forge/pyrite`](https://github.com/silex-forge/pyrite) | 0.1.1 à la tête, non tagué (dernière étiquette v0.1.0) : conception, étude de faisabilité et plans ; aucun code. |
 | **Géode** (Applications) | Le répertoire d'applications : format et signature des paquets, index du dépôt, client, outils de l'éditeur, magasin ; et la **mise à jour du système** (A/B sur l'ESP, essais, retour automatique) | [`silex-forge/geode`](https://github.com/silex-forge/geode) | 0.5.6 à la tête, non tagué (dernière étiquette v0.5.1) : G.1, G.2 et **G.3** (chaîne de confiance TUF, Ed25519 seul, place post-quantique réservée) terminés ; **tous les constats de la relecture indépendante de G.3 corrigés** (0.5.2 à 0.5.6) ; contrôle « aucun C » durci (0.5.5) ; bascule sur Onyx à venir. Rien ne s'installe encore. |
-| **Ardoise** (Fichiers) | Le système de fichiers : format sur disque, cœur (montage, lecture vérifiée, copie sur écriture, lots atomiques, quotas), outil hôte, protocole et service de fichiers | [`silex-forge/ardoise`](https://github.com/silex-forge/ardoise) | **v0.11.1**, épinglée : `ardoised`, service de fichiers en processus isolé, sert un volume **en mémoire** de 8 Mio ; protocole de fichiers (`ardoise-proto`) avec remplacement d'un fichier d'un coup ; aucun disque encore sur Silex. |
+| **Ardoise** (Fichiers) | Le système de fichiers : format sur disque, cœur (montage, lecture vérifiée, copie sur écriture, lots atomiques, quotas), outil hôte, protocole et service de fichiers | [`silex-forge/ardoise`](https://github.com/silex-forge/ardoise) | **v0.13.0**, épinglée : `ext4d` sert en lecture seule la partition ext4 du disque, par le relais de Quartz ; `ardoised`, service de fichiers en processus isolé, sert un volume **en mémoire** de 8 Mio ; protocole de fichiers (`ardoise-proto`) avec remplacement d'un fichier d'un coup ; aucun disque écrit par Silex. |
 | **Obsidienne** (Coffre) | Le coffre de mots de passe du système (`vaultd`) : les applications ne lisent jamais le coffre, le remplissage est accordé dans la couche système, le secret est remis une fois et lié à l'identité de l'application ; clé issue de la session, effacée au verrouillage ; agent SSH à l'étape 7 | [`silex-forge/obsidienne`](https://github.com/silex-forge/obsidienne) | **0.2.12** (v0.2.12) : conception, format v1 (Argon2id plafonné à 256 Mio, 4 passes, 4 voies), **O.1 clos**, basculé sur **Onyx 0.13.0** (0.2.11), **O.2 avancé** sur l'hôte (stockage, automate, entrées, tickets, écriture atomique sur coupures, correspondance exacte, remise, verrouillage, inactivité et réglages) ; contrôle « aucun C ». Dossier initial : [`docs/design/coffre-de-mots-de-passe.md`](docs/design/coffre-de-mots-de-passe.md). |
 | **Onyx** (Cryptographie) | La couche cryptographique commune de tout le système (décision de l'utilisateur du 2026-12-11 : « Les bibli crypto serviront pour tout le système ») : primitives Rust épinglées derrière une interface sûre (nonce à usage unique par construction, séparation de domaine obligatoire, secrets effacés), pour Obsidienne, les comptes, Géode, Ardoise, TLS et SSH ; aucune dépendance C | [`silex-forge/onyx`](https://github.com/silex-forge/onyx) | **0.13.0** (v0.13.0) : Ed25519 strict et SHA-256 en flux, relectures adverses 1 et 2 corrigées (0.4.0 à 0.13.0 : générateur interne réensemencé, Argon2id borné par construction, sel HKDF encadré, effacement de pile sur 48 Kio, porte « aucun C » étendue) ; **aucune primitive n'a d'audit publié à la version employée**, audit exigé avant toute 1.0 ; prochains clients : Ardoise, comptes, bascule de Géode. |
 | **rustty** (le terminal, pas une pierre) | L'émulateur de terminal ; son cœur portable servira la console et le terminal de Silex | [`yrbane/rustty`](https://github.com/yrbane/rustty) | 0.1.0-alpha.199 : alpha utilisable sur Linux, macOS et Windows (fenêtre GPU, onglets, panneaux) ; passé sous MIT OR Apache-2.0. Ne tourne pas encore sur Silex. |
@@ -100,14 +100,14 @@ sur un écran vidé, donne toutes les tailles de chaque sortie
 (`boot: gop #k: sizes:`) et le mode où le micrologiciel avait mis l'écran ;
 les erreurs du chargement sont suivies de deux phrases en français. Depuis
 Galet 0.7.0 le chargeur transmet aussi au noyau le point d'entrée SMBIOS
-(`boot: smbios: …`) : Basalte 0.7.17, épinglé ici, n'en lit pas le drapeau et
+(`boot: smbios: …`) : Basalte 0.8.1, épinglé ici, n'en lit pas le drapeau et
 démarre comme avant ; rien de SMBIOS n'arrive donc à Matériel dans cette
 version. Vu sous QEMU seulement. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
 bureau est dessiné deux fois plus grand, trois fois à partir de 2160, net au
 point. Joués en 0.17.0, sous KVM (depuis, chaque version est jouée en 1360 × 768 et 2560 × 1600) : 832 × 624, 1360 × 768, 1920 × 1080,
 2560 × 1600 et 2880 × 1800 (ces deux derniers à l'échelle 2 ; depuis la 0.26.0 le scénario `grand-ecran` joue 3840 × 2160, à l'échelle 3), et 800 × 600
-par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut 256 Mio de mémoire (le manifeste en réserve 190 : le tas du bureau,
-qui grandit à la demande, et 24 pour le service de fichiers et son volume ;
+par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut 256 Mio de mémoire (le manifeste en réserve 200 : le tas du bureau,
+qui grandit à la demande, 24 pour le service de fichiers et son volume, 7 pour la chaîne du disque ;
 `bureau` et `fichiers` joués avec 256 Mio). **Un pilote = un processus** : le
 pilote PS/2 tient seul les ports et les lignes de l'i8042 ; s'il meurt,
 `init` le relance et le bureau le retrouve seul (scénario `mort`). Le
@@ -121,7 +121,7 @@ bandeau ambre en bas de l'écran rappelle comment éteindre.
 `ardoised`, le service de fichiers d'Ardoise, un processus de plus, sans
 aucune capacité matérielle. Son volume est **en mémoire** (8 Mio, formaté à
 chaque démarrage du service) : **rien de ce qu'on y écrit ne survit à l'arrêt**,
-ni à une relance du service ; aucun disque n'est lu ni écrit. Au clavier :
+ni à une relance du service ; aucun disque n'est écrit. Au clavier :
 flèches et Entrée pour ouvrir un dossier ou lire un fichier texte, Retour
 arrière pour remonter, Ctrl + N et Ctrl + Maj + N pour créer un fichier ou un
 dossier, Ctrl + R pour renommer, Suppr deux fois pour supprimer ; Entrée sur
@@ -236,10 +236,35 @@ n'en alloue plus, et la machine passe — cause tenue pour la plus probable,
 non isolée) ; le noyau refusait de confier au bureau un écran rangé dans une
 plage que le micrologiciel déclare réservée (Basalte 0.7.12).
 
+**Le disque, en lecture seule** (Quartz 0.19.1, Ardoise 0.13.0, depuis la
+0.27.0) : quatre processus de plus. Le pilote NVMe `quartz-nvmed` reçoit son
+contrôleur du gestionnaire de périphériques ; il est livré sans sa
+fonctionnalité `ecriture` (le code qui écrit n'est pas dans le binaire) et
+écrit au journal le contrôleur, l'espace de noms 1 et sa taille, la
+signature d'amorce et l'en-tête GPT. Son point d'appel, qui est le droit
+d'écrire, ne va qu'au relais `quartz-diskd`, qui ne sert que décrire et lire.
+`ext4d` d'Ardoise n'appelle que ce relais (`endpoint:disk`, jamais
+`endpoint:nvme`) : il prend la seule partition « système de fichiers Linux »
+de la table GPT, la monte sans jamais rejouer son journal (un volume mal
+démonté est refusé) et la sert en lecture seule. `racine`, processus de
+l'assemblage (`systeme/racine/`), ne reçoit que le droit d'appeler `ext4d` :
+il écrit au journal les douze premiers noms de la racine et leur nombre.
+Aucune application ne montre encore ce disque : Matériel le pourrait, mais
+la ligne du disque ne se lit qu'au point d'appel du relais, qui est le droit
+de lire tout le disque, et le bureau ne le reçoit pas. Sans disque NVMe, le
+pilote le dit (`nvme: no controller, serving no disk`), `ext4d` abandonne
+après six essais et le bureau démarre comme avant. Scénario `disque` : une
+machine à disque NVMe, table GPT écrite par `xtask` avec une partition ext4
+faite par `mke2fs -d` (sans droits d'administrateur) et une partition
+`silex-essai` vierge ; le bureau démarre, les lignes du pilote, du relais,
+d'`ext4d` et de `racine` sont lues, et l'image du disque est **identique à
+l'octet** après l'arrêt de QEMU. Rien de cela n'a tourné sur matériel réel.
+
 **Ne marche pas encore** : dans le premier bureau, les quatre applications
 (Notes, À propos, Fichiers, Matériel) sont intégrées au processus du bureau
 (pas encore un processus par application) ; les fichiers ne survivent pas à
-l'arrêt (volume en mémoire, aucun disque lu ni écrit) ; l'arrêt part sans
+l'arrêt (volume en mémoire, aucun disque écrit ; le disque lu ne se voit
+qu'au journal du noyau) ; l'arrêt part sans
 confirmation, sauf devant un texte modifié de Notes, et le bureau ne sait
 pas demander un redémarrage ; l'heure n'est pas affichée ; le clavier est lu
 en AZERTY seulement ; l'USB se limite aux claviers et souris branchés sur
@@ -292,7 +317,7 @@ exister, dans
 | [`docs/plans/`](docs/plans/) | Plans proposés des jalons des étapes 2 ([`etape-2/`](docs/plans/etape-2/00-decoupage.md)) et 3 ([`etape-3/`](docs/plans/etape-3/00-decoupage.md)). |
 | [`docs/design/`](docs/design/) | Conception d'ensemble (fait foi pour ce qui traverse les projets), décisions transversales, conceptions des étapes 2, 3, 6 et 7 (avec écarts, questions et, pour l'étape 3, modèle de menace, état de l'art d'Ardoise et inventaire de rustty), renvois pour les étapes 4 et 5, reste de l'atelier des maquettes du bureau. |
 | [`docs/manual/`](docs/manual/index.html) | Le manuel du système, en HTML : utilisateur, administrateur, développeur d'applications. |
-| [`systeme/`](systeme/) | L'assemblage : `bureau/` (le processus du premier bureau), `pilotes/` (jonction sans matériel entre Quartz et Jaspe, testée sur l'hôte), `xtask/` (construction, ESP, QEMU, captures, scénarios), `manifestes/` (ce qu'`init` lance), `epinglage.toml` (révisions des dépôts frères). |
+| [`systeme/`](systeme/) | L'assemblage : `bureau/` (le processus du premier bureau), `racine/` (le processus qui écrit au journal la racine du volume ext4 du disque), `pilotes/` (jonction sans matériel entre Quartz, Ardoise et Jaspe, testée sur l'hôte), `xtask/` (construction, ESP, QEMU, captures, scénarios), `manifestes/` (ce qu'`init` lance), `epinglage.toml` (révisions des dépôts frères). |
 | [`outils/cle-recente.sh`](outils/cle-recente.sh) | Fabrique une clé avec la dernière version **publiée** de chaque brique (ou, avec `--local`, la tête de leur `main` locale), dans un arbre à part sous `target/cle-recente/` sans toucher à l'épinglage ; la démarre jusqu'au bureau sous QEMU ; avec `--usb`, l'écrit sur la clé d'étiquette `SILEX`, vérifie les sommes et la démonte. Une telle combinaison n'a pas passé la porte de l'assemblage. |
 | [`outils/freres.sh`](outils/freres.sh) | Pose dans `freres/` (hors git) la copie de chaque dépôt frère à sa révision épinglée : l'assemblage ne compile que ces copies. |
 | [`Cargo.toml`](Cargo.toml), `Cargo.lock`, `rust-toolchain.toml` | L'espace de travail Cargo de l'assemblage ; aucune dépendance tierce, aucun code C. |
@@ -312,23 +337,25 @@ Jaspe, Quartz et Ardoise sont clonés **à côté de ce dépôt** (`../basalte`,
 `../galet`, `../jaspe`, `../quartz`, `../ardoise`) ; `outils/freres.sh` en tire, par
 `git archive`, une copie à la révision notée dans `systeme/epinglage.toml`
 (dossier `freres/`, hors git ; les services de Quartz et d'Ardoise y
-reçoivent en plus le Basalte que chacun épingle lui-même). L'assemblage ne compile que ces copies : il
+reçoivent en plus le Basalte que chacun épingle lui-même, et ceux
+d'Ardoise le Quartz qu'elle épingle, pour le protocole des blocs). L'assemblage ne compile que ces copies : il
 ne lit pas l'arbre de travail des dépôts frères et n'y écrit rien (tout va
 dans `target/`). `cargo xtask` refuse une copie qui n'est pas à sa
 révision. Il faut Rust 1.96.0 (cibles `x86_64-unknown-none` et
-`x86_64-unknown-uefi`), QEMU et OVMF. Les commandes pour une machine neuve,
+`x86_64-unknown-uefi`), QEMU, OVMF et e2fsprogs (le disque du scénario
+`disque`). Les commandes pour une machine neuve,
 des clones à la clé, sont dans [`docs/etat.md`](docs/etat.md).
 
-Révisions assemblées par la 0.26.0 (source :
+Révisions assemblées par la 0.27.0 (source :
 [`systeme/epinglage.toml`](systeme/epinglage.toml)) :
 
 | Projet | Version | Révision | Publication |
 |---|---|---|---|
-| Basalte | 0.7.17 | `c32e1fd` | étiquette `v0.7.17` (v0.8.1 existe, non adoptée) |
+| Basalte | 0.8.1 | `7fc4266` | étiquette `v0.8.1` (v0.10.1 existe, non adoptée) |
 | Galet | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe | 0.60.1 | `4b8990a` | étiquette `v0.60.1` |
-| Quartz | 0.16.0 | `67b31a1` | sur `main`, ancêtre de `v0.16.1` |
-| Ardoise | 0.11.1 | `4cb2ffb` | étiquette `v0.11.1` |
+| Jaspe | 0.60.1 | `4b8990a` | étiquette `v0.60.1` (v0.62.2 existe, non adoptée) |
+| Quartz | 0.19.1 | `6b163d1` | étiquette `v0.19.1` |
+| Ardoise | 0.13.0 | `3b2e652` | étiquette `v0.13.0` |
 
 ```sh
 outils/freres.sh                  # copies épinglées des dépôts frères (une fois, puis à chaque épinglage)
@@ -336,7 +363,7 @@ cargo fetch --locked --manifest-path freres/galet/Cargo.toml   # dépendances gi
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
-cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, notes, notes-question, notes-plein, materiel, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort
+cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, notes, notes-question, notes-plein, materiel, disque, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort
 cargo xtask cle --out <dossier>   # clé d'essai : ESP, SHA256SUMS, LISEZMOI.md
 outils/cle-recente.sh [--local] [--usb]  # clé avec la dernière version de chaque brique, essayée jusqu'au bureau
 cargo test                        # tests de l'hôte (xtask, silex-pilotes)

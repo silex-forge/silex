@@ -1,0 +1,25 @@
+[package]
+name = "silex-racine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Processus de Silex qui liste la racine du volume ext4 servi en lecture seule par ext4d (le disque, par le pilote NVMe et le relais de Quartz) et l'écrit au journal du noyau : il ne reçoit que le droit d'appeler ext4d et son journal"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "racine"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
+basalte-abi = { path = "../../freres/basalte/lib/abi" }
+basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
+silex-pilotes = { path = "../pilotes" }

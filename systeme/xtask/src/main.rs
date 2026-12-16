@@ -12,6 +12,7 @@
 
 mod build;
 mod cle;
+mod disque;
 mod image;
 mod picture;
 mod pins;

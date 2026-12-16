@@ -1,23 +1,23 @@
-# État de la version 0.26.x
+# État de la version 0.27.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
 [manuel](manual/index.html) et le [CHANGELOG](../CHANGELOG.md).
 
-Silex 0.26.x est le **premier bureau** : une image démarrable (clé USB ou
-QEMU) faite des projets frères aux révisions ci-dessous, toutes publiées.
-La 0.26.0 ne change que le chargeur (Galet 0.6.0 → 0.8.1) par rapport à la
-0.25.x.
+Silex 0.27.x est le **premier bureau, qui lit le disque** : une image
+démarrable (clé USB ou QEMU) faite des projets frères aux révisions
+ci-dessous, toutes publiées. La 0.27.0 ajoute la lecture du disque NVMe,
+**en lecture seule** (Quartz 0.19.1, Ardoise 0.13.0, Basalte 0.8.1).
 
 ## Révisions assemblées
 
 | Projet | Version | Révision épinglée | Publication |
 |---|---|---|---|
-| Basalte (noyau, `init`) | 0.7.17 | `c32e1fd` | étiquette `v0.7.17` ; des versions plus récentes existent (v0.8.1), non adoptées |
+| Basalte (noyau, `init`) | 0.8.1 | `7fc4266` | étiquette `v0.8.1` (celle qu'épinglent Quartz et Ardoise) ; v0.10.1 existe, non adoptée |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe (bureau, applications) | 0.60.1 | `4b8990a` | étiquette `v0.60.1` |
-| Quartz (pilotes, inventaire) | 0.16.0 | `67b31a1` | sur `main`, sans étiquette propre (ancêtre de `v0.16.1`) |
-| Ardoise (service de fichiers) | 0.11.1 | `4cb2ffb` | étiquette `v0.11.1` |
+| Jaspe (bureau, applications) | 0.60.1 | `4b8990a` | étiquette `v0.60.1` ; v0.62.2 existe, non adoptée |
+| Quartz (pilotes, inventaire, disque) | 0.19.1 | `6b163d1` | étiquette `v0.19.1` |
+| Ardoise (fichiers, ext4) | 0.13.0 | `3b2e652` | étiquette `v0.13.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`aa07c5c`, 0.19.0, protocole identique à la 0.19.1) |
 
 La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 `LISEZMOI.md` de chaque clé redit les révisions de son image.
@@ -25,9 +25,10 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 ## Ce qui marche
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
-  développement), `init` qui lance et relance six services isolés (pilote
+  développement), `init` qui lance et relance dix services isolés (pilote
   PS/2, gestionnaire de périphériques, pilote USB xHCI, inventaire, service
-  de fichiers, bureau), chacun avec les seules capacités de son manifeste.
+  de fichiers, bureau, pilote NVMe, relais de lecture seule, `ext4d`,
+  `racine`), chacun avec les seules capacités de son manifeste.
 - **Bureau** : panneau, lanceur (touche Silex), Alt-Tab, fenêtres déplacées,
   redimensionnées, agrandies, réduites et fermées à la souris ou au clavier
   seul ; échelle entière sur les écrans denses ; arrêt de la machine par le
@@ -42,6 +43,13 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
   bandeau sans clavier ni souris). Clavier lu en AZERTY.
 - **Fichiers** : un dossier personnel servi par `ardoised` sur un volume
   **en mémoire** de 8 Mio. Un enregistrement refusé laisse l'ancien texte.
+- **Disque, en lecture seule** : le pilote NVMe de Quartz (livré sans le
+  code qui écrit) décrit le contrôleur, l'espace de noms 1 et sa taille, et
+  voit la table GPT ; seul le relais de lecture seule peut l'appeler ;
+  `ext4d` d'Ardoise n'appelle que ce relais, prend la seule partition
+  « système de fichiers Linux », la monte sans jamais rejouer son journal,
+  et `racine` en écrit la racine au journal du noyau (douze noms au plus).
+  Aucune application ne montre encore ce disque.
 - **Écran** : mode natif de la dalle quand le micrologiciel le donne (3840 ×
   2400 au plus, jamais plus petit que le mode du micrologiciel), dit en clair
   sous le menu (« Écran : L × H — raison »), choix manuel du mode dans le menu, mode sûr par Échap,
@@ -64,23 +72,37 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Bureau au clavier seul | oui (`clavier-seul`, `usb-clavier`) | pas essayé |
 | Notes enregistre, ancien texte gardé, question avant de perdre | oui (`notes`, `notes-plein`, `notes-question`) | pas essayé |
 | Pilote ou service de fichiers mort, relancé | oui (`mort`, `fichiers-mort`) | pas essayé |
+| Disque NVMe lu en lecture seule : contrôleur, taille, GPT, partition ext4 montée, racine listée ; image du disque identique à l'octet après coup | oui (`disque` : GPT avec une partition ext4 et une partition `silex-essai` vierge, comme le portable) | **non** : pas encore essayé (clé 0.27.0) |
+| Machine sans disque NVMe : le bureau démarre | oui (les dix-neuf autres scénarios, `bureau` exige `nvme: no controller`) | — |
 | Sans contrôleur PS/2, sans clavier ni souris | oui (`sans-ps2`) | pas essayé |
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
-Chaque version est jouée trois fois avant d'être dite prête : dix-neuf
+Chaque version est jouée trois fois avant d'être dite prête : vingt
 scénarios en 1360 × 768 et en 2560 × 1600 sous KVM, puis sans KVM. En
 ligne, la CI rejoue la porte du code, les scénarios sans KVM et la
 fabrication de la clé.
 
 Aucune clé postérieure à la 0.22.0 n'a de résultat rapporté sur matériel
 réel. Galet transmet depuis sa 0.7.0 le point d'entrée SMBIOS au noyau ;
-Basalte 0.7.17, épinglé ici, n'en lit pas le drapeau (il faut Basalte 0.9.0
+Basalte 0.8.1, épinglé ici, n'en lit pas le drapeau (il faut Basalte 0.9.0
 ou plus) : la machine démarre comme avant et Matériel n'en montre rien.
+
+Ce qui n'est pas prouvé du disque : un vrai contrôleur NVMe (QEMU n'en émule
+qu'un, qui ne ment pas), un vrai volume ext4 de système (fonctionnalités
+d'un `mke2fs` d'une autre version, grande taille, beaucoup de fichiers), des
+secteurs de 4 096 octets (refusés par `ext4d`), un volume mal démonté sur
+matériel réel (refusé sous QEMU par les essais d'Ardoise).
 
 ## Limites connues
 
 - **Rien ne survit à l'arrêt** : le volume de fichiers est en mémoire ;
-  aucun disque n'est lu ni écrit. Un service de fichiers tué perd tout.
+  aucun disque n'est écrit. Un service de fichiers tué perd tout.
+- Le disque n'est lu que par `ext4d` et ne se voit qu'au journal du noyau
+  (lignes `nvme:`, `disk:`, `ext4:`, `racine:`), qui passe à l'écran avant
+  le bureau : ni Fichiers ni Matériel ne le montrent. Une seule partition
+  Linux est admise (plusieurs : refus) ; NVMe seulement (ni SATA, ni USB),
+  espace de noms 1, secteurs de 512 octets. Sans disque NVMe, `ext4d`
+  annonce six fois `FAILED no disk` puis abandonne : attendu.
 - Notes n'est pas un éditeur à plusieurs lignes ; l'explorateur ne tait pas
   un brouillon `nom.~sfs` laissé par un service mort en plein enregistrement.
 - USB : claviers et souris ordinaires sur les ports du contrôleur ; ni
@@ -95,18 +117,19 @@ ou plus) : la machine démarre comme avant et Matériel n'en montre rien.
   réseau, ni installation d'applications.
 - Sur le seul portable essayé, l'écran reste en 800 × 600.
 
-## Prochaine étape : le disque
+## Prochaine étape : le disque sur le portable, puis l'écriture
 
-Des fichiers qui survivent à l'arrêt. Il faut un pilote de disque en
-processus et son protocole de blocs (Quartz), puis `ardoised` sur une
-partition Ardoise au lieu du volume en mémoire (Ardoise), et l'écriture
-suivie de `sync` que l'assemblage demande déjà. Ces travaux existent chez
-les projets frères dans des versions postérieures à celles de ce tableau ;
-ils ne sont pas adoptés dans la 0.26.x.
+D'abord, voir cette lecture sur le portable de l'utilisateur (la notice de
+la clé dit quoi filmer). Ensuite : montrer le volume lu dans Fichiers (en
+lecture seule) et la ligne du disque dans Matériel sans donner au bureau le
+droit de lire le disque ; puis des fichiers qui survivent à l'arrêt,
+`ardoised` sur la partition `silex-essai` (type « volume Ardoise »), avec un
+pilote qui écrit — jamais sur la partition du système.
 
 ## Construire sur une machine neuve
 
-Linux x86_64, `git`, `rustup`, QEMU (`qemu-system-x86_64`) et OVMF, Python
+Linux x86_64, `git`, `rustup`, QEMU (`qemu-system-x86_64`) et OVMF,
+e2fsprogs (`mke2fs`, `e2fsck` : le disque du scénario `disque`), Python
 3.11 ou plus. Les six dépôts côte à côte :
 
 ```sh
@@ -117,7 +140,7 @@ cd silex
 outils/freres.sh                                              # copies aux révisions épinglées, dans freres/
 cargo fetch --locked --manifest-path freres/galet/Cargo.toml  # dépendances git de Galet (en ligne)
 cargo xtask run                                               # construit tout, lance QEMU dans une fenêtre
-cargo xtask test                                              # les dix-neuf scénarios (ajouter --tcg sans KVM)
+cargo xtask test                                              # les vingt scénarios (ajouter --tcg sans KVM)
 cargo xtask cle --out <dossier>                               # la clé d'essai et son LISEZMOI.md
 ```
 

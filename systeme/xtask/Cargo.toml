@@ -16,3 +16,10 @@ workspace = true
 [dependencies]
 basalte-image = { path = "../../freres/basalte/lib/image" }
 basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
+# Table GPT du disque des scénarios : la somme et les types de partition
+# d'Ardoise ; les essais la relisent par son lecteur.
+ardoise-disk = { path = "../../freres/ardoise/crates/ardoise-disk" }
+ardoise-gpt = { path = "../../freres/ardoise/crates/ardoise-gpt" }
+
+[dev-dependencies]
+ardoise-core = { path = "../../freres/ardoise/crates/ardoise-core" }

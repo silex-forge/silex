@@ -1,6 +1,7 @@
 # Premier bureau de Silex : `init` lance les pilotes PS/2 et USB de Quartz,
-# son service d'inventaire, le service de fichiers d'Ardoise, puis le
-# bureau.
+# son service d'inventaire, le service de fichiers d'Ardoise, le bureau,
+# puis le disque, en lecture seule : pilote NVMe et relais de Quartz,
+# `ext4d` d'Ardoise, et `racine`, qui en écrit la racine au journal.
 #
 # Un pilote = un processus isolé : le pilote PS/2 (`quartz-ps2d`) reçoit
 # seul les deux ports de l'i8042 et les lignes du clavier (1) et de la
@@ -21,7 +22,7 @@
 # le garder en accord avec `systeme/bureau/src/main.rs` et avec
 # `services/ps2/src/main.rs` de Quartz.
 [system]
-reserve = 190M
+reserve = 200M
 
 # Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
 # secondes : le bureau le dit alors par un bandeau. Sans contrôleur, le
@@ -88,3 +89,51 @@ quota = 152M
 priority = session
 restart = never
 role = check
+
+# Le disque, EN LECTURE SEULE, de bout en bout. Le bureau n'en dépend pas :
+# sans disque NVMe il démarre de même, le pilote dit « no controller ».
+#
+# Pilote NVMe de Quartz, livré sans sa fonctionnalité `ecriture` : le code
+# qui écrit n'est pas dans son binaire. Il reçoit son contrôleur du
+# gestionnaire (classe 0x01, stockage, masque 0x2). Son point de réception
+# est le droit d'écrire : seul le relais en reçoit le point d'appel.
+[nvme]
+source = boot:quartz-nvmed
+after = [devmgr]
+caps = [receive, registry:0x2, log]
+quota = 1M
+priority = service
+restart = 5/30s
+
+# Le relais de lecture seule de Quartz : il ne sert à ses clients que
+# décrire et lire, et n'envoie au pilote que décrire, confier et lire.
+[disk]
+source = boot:quartz-diskd
+after = [nvme]
+caps = [receive, endpoint:nvme, log]
+quota = 1M
+priority = service
+restart = 5/30s
+
+# Le service ext4 d'Ardoise : la partition « système de fichiers Linux » de
+# la table GPT, servie en lecture seule ; il ne rejoue jamais le journal et
+# refuse un volume dont le journal est à rejouer. Il n'appelle que le relais
+# (`endpoint:disk`), JAMAIS le pilote : il ne peut pas écrire. Le compte
+# couvre son tas (2 Mio) et la fenêtre confiée au relais (64 Kio).
+[ext4]
+source = boot:ext4d
+after = [disk]
+caps = [receive, endpoint:disk, log]
+quota = 4M
+priority = service
+restart = 5/30s
+
+# `racine` liste la racine du volume au journal, puis finit. Il ne reçoit
+# que le droit d'appeler `ext4d`, qui ne sert rien en écriture.
+[racine]
+source = boot:racine
+after = [ext4]
+caps = [endpoint:ext4, log]
+quota = 1M
+priority = service
+restart = never

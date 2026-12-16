@@ -36,6 +36,18 @@ while IFS= read -r line; do
     git -C "$root/../basalte" archive --format=tar "$own" | tar -x -C "$copy/target/basalte"
     echo "$name : son Basalte copié à $own"
   fi
+  # Les services d'Ardoise prennent `quartz-wire` (le protocole des blocs)
+  # dans le Quartz qu'Ardoise a épinglé (`quartz.rev`), sous son
+  # `target/quartz`, lui-même construit contre le même Basalte.
+  if [[ $name == ardoise && -f $copy/quartz.rev && ! -L $copy/quartz.rev ]]; then
+    own=$(head -c 40 "$copy/quartz.rev")
+    [[ $own =~ ^[0-9a-f]{40}$ ]] || { echo "$name : quartz.rev illisible" >&2; exit 1; }
+    mkdir -p "$copy/target/quartz"
+    git -C "$root/../quartz" archive --format=tar "$own" | tar -x -C "$copy/target/quartz"
+    mkdir -p "$copy/target/quartz/target"
+    ln -sfn ../../basalte "$copy/target/quartz/target/basalte"
+    echo "$name : son Quartz copié à $own"
+  fi
   printf '%s' "$rev" >"$copy/.revision"
   echo "$name : copié à $rev"
 done <"$pins"

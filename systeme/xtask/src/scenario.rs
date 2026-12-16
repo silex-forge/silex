@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::build;
+use crate::disque;
 use crate::picture::Picture;
-use crate::qemu::{Machine, Rig};
+use crate::qemu::{DISK_IMAGE, Machine, Rig};
 
 /// Délai du démarrage jusqu'à la première image du bureau : sans KVM,
 /// tout est émulé.
@@ -30,11 +31,14 @@ struct Scenario {
     safe: bool,
     /// Machine à contrôleur xHCI, clavier et souris USB.
     usb: bool,
+    /// Machine à disque NVMe (table GPT, partition ext4) ; l'image doit
+    /// rester identique à l'octet après le scénario.
+    nvme: bool,
     play: fn(&mut Machine, &Path, &Rig) -> io::Result<()>,
 }
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 19] = [
+const SCENARIOS: [Scenario; 20] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -42,6 +46,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: desktop,
     },
     Scenario {
@@ -51,6 +56,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: keyboard,
     },
     Scenario {
@@ -60,6 +66,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: keyboard_only,
     },
     Scenario {
@@ -69,6 +76,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: mouse,
     },
     Scenario {
@@ -78,6 +86,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: power_off,
     },
     Scenario {
@@ -87,6 +96,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: no_controller,
     },
     Scenario {
@@ -96,6 +106,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: true,
+        nvme: false,
         play: usb_mouse,
     },
     Scenario {
@@ -105,6 +116,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: true,
+        nvme: false,
         play: usb_keyboard,
     },
     Scenario {
@@ -114,7 +126,18 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: files,
+    },
+    Scenario {
+        name: "disque",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        nvme: true,
+        play: disk_read,
     },
     Scenario {
         name: "notes",
@@ -123,6 +146,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: notes,
     },
     Scenario {
@@ -132,6 +156,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: notes_question,
     },
     Scenario {
@@ -141,6 +166,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: true,
         safe: false,
         usb: false,
+        nvme: false,
         play: notes_full,
     },
     Scenario {
@@ -150,6 +176,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: hardware,
     },
     Scenario {
@@ -159,6 +186,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: true,
         safe: false,
         usb: false,
+        nvme: false,
         play: files_death,
     },
     Scenario {
@@ -168,6 +196,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: large_screen,
     },
     Scenario {
@@ -177,6 +206,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: true,
         usb: false,
+        nvme: false,
         play: safe_mode,
     },
     Scenario {
@@ -186,6 +216,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: diagnostic,
     },
     Scenario {
@@ -195,6 +226,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: false,
         safe: false,
         usb: false,
+        nvme: false,
         play: chosen_mode,
     },
     Scenario {
@@ -204,6 +236,7 @@ const SCENARIOS: [Scenario; 19] = [
         death: true,
         safe: false,
         usb: false,
+        nvme: false,
         play: driver_death,
     },
 ];
@@ -398,6 +431,28 @@ fn panicked(log: &str) -> bool {
         .any(|line| line.contains("panic") && !line.contains("at once after a panic"))
 }
 
+/// Un échec que la machine n'explique pas est-il dit dans le journal ?
+/// Sans contrôleur i8042, le pilote PS/2 annonce le sien : seul celui du
+/// bureau compte. Sans disque NVMe, `ext4d` dit n'avoir pas de disque.
+fn failed(log: &str, rig: &Rig) -> bool {
+    log.lines().any(|line| {
+        line.contains("FAILED")
+            && (rig.i8042 || line.contains("bureau: FAILED"))
+            && (rig.nvme || !line.contains(NO_DISK))
+    })
+}
+
+/// Lignes d'échec du journal, hors celles de `ext4d` sur une machine sans
+/// disque NVMe, qui sont attendues.
+fn failures(log: &str, rig: &Rig) -> usize {
+    log.lines()
+        .filter(|line| line.contains("FAILED") && (rig.nvme || !line.contains(NO_DISK)))
+        .count()
+}
+
+/// Ce qu'écrit `ext4d` sur une machine sans disque NVMe.
+const NO_DISK: &str = "ext4: FAILED no disk";
+
 /// Attend la première image du bureau, puis l'écran au repos. Refuse si le
 /// bureau a annoncé un échec.
 pub fn desktop_shown(machine: &mut Machine, rig: &Rig) -> io::Result<Picture> {
@@ -414,13 +469,8 @@ pub fn desktop_shown(machine: &mut Machine, rig: &Rig) -> io::Result<Picture> {
     )?;
     // Sans contrôleur, le pilote PS/2 annonce son échec : c'est attendu ;
     // seul celui du bureau compte.
-    let failure = if rig.i8042 {
-        "FAILED"
-    } else {
-        "bureau: FAILED"
-    };
     let log = machine.log();
-    check(!log.contains(failure) && !panicked(&log), || {
+    check(!failed(&log, rig) && !panicked(&log), || {
         format!("échec annoncé dans le journal :\n{log}")
     })?;
     Ok(picture)
@@ -454,6 +504,8 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         "ps2: keyboard ready",
         "ps2: mouse ready",
         "xhci: no controller, serving no device",
+        // Sans disque NVMe, le pilote le dit, et le bureau démarre.
+        "nvme: no controller, serving no disk",
         "bureau: input drivers read",
         "bureau: ps2 driver: keyboard and pointer present",
         "bureau: usb driver: no keyboard, no pointer",
@@ -470,6 +522,59 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         )
     })
 }
+
+/// Le disque, en lecture seule : sur une machine à disque NVMe (table GPT,
+/// partition ext4, partition `silex-essai` vierge), le bureau démarre ; le
+/// pilote décrit le disque, le relais le sert en lecture seule, `ext4d`
+/// monte la partition ext4 et `racine` en écrit la racine. L'image du
+/// disque est comparée après coup par [`run`].
+fn disk_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau-disque", &shown)?;
+    let last = disque::ROOT.len();
+    let summary = format!("racine: root: {last} entries, {last} shown");
+    machine.wait_for(&summary, DISK_TIMEOUT)?;
+    let log = machine.log();
+    let size = disque::SECTORS * 512 / (1 << 20);
+    let ext4_kib = disque::EXT4_SECTORS * 512 / 1024;
+    let mut lines = vec![
+        "nvme: controller at ".to_string(),
+        ", QEMU NVMe Ctrl".to_string(),
+        format!(
+            "nvme: {} blocks of 512 bytes, {size} MiB, read-only",
+            disque::SECTORS
+        ),
+        "nvme: block 0 read, boot signature present".to_string(),
+        "nvme: GPT header present".to_string(),
+        format!("disk: {} blocks of 512 bytes, read-only", disque::SECTORS),
+        format!("ext4: ext4 volume of {ext4_kib} KiB, blocks of 4096"),
+        "ext4: serving, read-only".to_string(),
+    ];
+    lines.extend(
+        disque::ROOT
+            .iter()
+            .map(|(name, kind)| format!("racine: entry {name} {kind}")),
+    );
+    for line in &lines {
+        check(log.contains(line.as_str()), || {
+            format!("« {line} » absent du journal :\n{log}")
+        })?;
+    }
+    // Le pilote est le pilote livré : il ne sait pas écrire.
+    for refused in ["write", "writable", "ext4: FAILED", "racine: no root"] {
+        check(
+            !log.lines().any(|l| {
+                (l.starts_with("nvme:") || l.starts_with("ext4:") || l.starts_with("racine:"))
+                    && l.contains(refused)
+            }),
+            || format!("« {refused} » dans le journal du disque :\n{log}"),
+        )?;
+    }
+    Ok(())
+}
+
+/// Délai pour que `racine` ait lu la racine, après la première image.
+const DISK_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Grand écran (une image de plus de 16 Mio, que l'ancien tas ne portait
 /// pas) : le bureau le couvre en entier, sans bandeau.
@@ -538,10 +643,9 @@ fn driver_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
     // tenu pour muet.
     let log = machine.log();
     let killed = "ps2: FAILED killed by the scenario";
-    check(
-        log.matches("FAILED").count() == 1 && log.contains(killed),
-        || format!("échec annoncé dans le journal :\n{log}"),
-    )?;
+    check(failures(&log, rig) == 1 && log.contains(killed), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })?;
     check(
         !log.contains("driver silent") && !log.contains("panic"),
         || format!("le bureau a perdu son pilote ou paniqué :\n{log}"),
@@ -574,7 +678,7 @@ fn power_off(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(lines == 1, || {
         format!("l'arrêt demandé a été refusé :\n{log}")
     })?;
-    check(!log.contains("FAILED") && !log.contains("panic"), || {
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
 }
@@ -701,7 +805,7 @@ fn keyboard(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         format!("la seconde application a changé {n} points : pas une fenêtre de plus")
     })?;
     let log = machine.log();
-    check(!log.contains("FAILED") && !log.contains("panic"), || {
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
 }
@@ -756,7 +860,7 @@ fn notes(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         format!("le document rouvert ne diffère que de {n} points d'un document vide")
     })?;
     let log = machine.log();
-    check(!log.contains("FAILED") && !log.contains("panic"), || {
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
 }
@@ -808,7 +912,7 @@ fn notes_question(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()
         lines == 1 && log.contains("bureau: power off asked"),
         || format!("l'arrêt redemandé n'a pas été demandé une fois au noyau :\n{log}"),
     )?;
-    check(!log.contains("FAILED") && !log.contains("panic"), || {
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
 }
@@ -923,7 +1027,7 @@ fn notes_full(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         format!("le fichier rouvert ne diffère que de {n} points du texte refusé")
     })?;
     let log = machine.log();
-    check(!log.contains("FAILED") && !log.contains("panic"), || {
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
 }
@@ -997,7 +1101,7 @@ fn files(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         format!("lire le fichier d'accueil a changé {n} points : pas un texte")
     })?;
     let log = machine.log();
-    check(!log.contains("FAILED") && !log.contains("panic"), || {
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
 }
@@ -1026,7 +1130,7 @@ fn hardware(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         format!("Fin a changé {n} points : la liste ne tient pas plus que la fenêtre")
     })?;
     let log = machine.log();
-    check(!log.contains("FAILED") && !log.contains("panic"), || {
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
 }
@@ -1098,10 +1202,9 @@ fn files_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     })?;
     let log = machine.log();
     let killed = "fs: FAILED killed by the scenario";
-    check(
-        log.matches("FAILED").count() == 1 && log.contains(killed),
-        || format!("un autre échec que celui du service tué :\n{log}"),
-    )?;
+    check(failures(&log, rig) == 1 && log.contains(killed), || {
+        format!("un autre échec que celui du service tué :\n{log}")
+    })?;
     check(!log.contains("panic"), || format!("panique :\n{log}"))
 }
 
@@ -1161,7 +1264,7 @@ fn keyboard_only(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
         format!("après Silex + Q, {n} points diffèrent du bureau d'avant la fenêtre")
     })?;
     let log = machine.log();
-    check(!log.contains("FAILED") && !log.contains("panic"), || {
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
 }
@@ -1266,7 +1369,7 @@ fn mouse(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         format!("après le clic de fermeture, {n} points diffèrent du bureau vide")
     })?;
     let log = machine.log();
-    check(!log.contains("FAILED") && !log.contains("panic"), || {
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
 }
@@ -1286,6 +1389,9 @@ pub fn run(
         })?;
     }
     let mut built: [Option<PathBuf>; 2] = [None, None];
+    // Le disque des scénarios, fabriqué une fois ; chaque machine en reçoit
+    // une copie.
+    let mut disk: Option<PathBuf> = None;
     for (i, rig) in rigs.iter().enumerate() {
         for scenario in &SCENARIOS {
             let name = scenario.name;
@@ -1303,6 +1409,7 @@ pub fn run(
                 i8042: scenario.i8042,
                 safe: scenario.safe,
                 usb: scenario.usb,
+                nvme: scenario.nvme,
                 width,
                 height,
                 ..*rig
@@ -1317,9 +1424,30 @@ pub fn run(
                 .join("scenarios")
                 .join(format!("{name}-{}", rig.label()));
             fs::create_dir_all(&dir)?;
+            let before = if scenario.nvme {
+                let pristine = match disk.clone() {
+                    Some(path) => path,
+                    None => {
+                        let path = disque::make(&build::work_dir().join("disque"))?;
+                        disk = Some(path.clone());
+                        path
+                    }
+                };
+                fs::copy(&pristine, dir.join(DISK_IMAGE))?;
+                Some(fs::read(&pristine)?)
+            } else {
+                None
+            };
             let mut machine = Machine::start(&esp, &dir, rig)?;
-            let result = (scenario.play)(&mut machine, &dir, rig);
+            let mut result = (scenario.play)(&mut machine, &dir, rig);
+            // QEMU fini, son image du disque est complète.
             drop(machine);
+            if let (Ok(()), Some(before)) = (&result, before) {
+                let after = fs::read(dir.join(DISK_IMAGE))?;
+                result = check(after == before, || {
+                    "l'image du disque a changé : Silex y a écrit".to_string()
+                });
+            }
             match result {
                 Ok(()) => println!("{title} : ok"),
                 Err(e) => return Err(refuse(format!("{title} : ÉCHEC — {e}"))),
@@ -1331,7 +1459,24 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::{announced_screen, panicked};
+    use super::{Rig, announced_screen, failed, failures, panicked};
+
+    #[test]
+    fn without_a_disk_the_ext4_service_may_say_it_has_none() {
+        let log =
+            "ext4: FAILED no disk\r\ninit: ext4 exited (5), restarting\r\next4: FAILED no disk\r\n";
+        let disk = Rig {
+            nvme: true,
+            ..Rig::DEFAULT
+        };
+        assert_eq!(failures(log, &Rig::DEFAULT), 0);
+        assert!(!failed(log, &Rig::DEFAULT));
+        assert_eq!(failures(log, &disk), 2);
+        assert!(failed(log, &disk));
+        let other = format!("{log}ps2: FAILED killed by the scenario\r\n");
+        assert_eq!(failures(&other, &Rig::DEFAULT), 1);
+        assert!(failed(&other, &Rig::DEFAULT));
+    }
 
     #[test]
     fn the_diagnostic_announcement_is_not_a_panic() {

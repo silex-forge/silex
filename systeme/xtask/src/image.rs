@@ -20,8 +20,8 @@ mod tests {
     #[test]
     fn the_driver_alone_holds_the_i8042_and_the_desktop_can_only_call_it() {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
-        let [ps2, devmgr, usb, inventory, files, bureau] = manifest.services() else {
-            panic!("six services attendus");
+        let [ps2, devmgr, usb, inventory, files, bureau, ..] = manifest.services() else {
+            panic!("dix services attendus");
         };
         // Le gestionnaire de périphériques tient seul les racines du
         // matériel ; le pilote xHCI n'en tient plus aucune.
@@ -87,6 +87,54 @@ mod tests {
             ]
         ));
         assert_eq!(bureau.band, Band::Session);
+    }
+
+    /// Le disque, en lecture seule : le pilote NVMe reçoit son contrôleur
+    /// du gestionnaire ; son point d'appel, qui est le droit d'écrire, ne
+    /// va qu'au relais ; `ext4d` n'appelle que le relais, `racine` que
+    /// `ext4d`. Le bureau ne tient aucun des trois.
+    #[test]
+    fn only_the_read_only_relay_may_call_the_disk_driver() {
+        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+        let services = manifest.services();
+        let index = |name: &str| {
+            let at = services.iter().position(|s| s.name() == name);
+            u8::try_from(at.unwrap_or_else(|| panic!("service {name} absent"))).unwrap()
+        };
+        let [devmgr, nvme, disk, ext4] = ["devmgr", "nvme", "disk", "ext4"].map(index);
+        let service = |i: u8| &services[usize::from(i)];
+        assert_eq!(service(nvme).source(), "quartz-nvmed");
+        assert_eq!(
+            service(nvme).caps(),
+            [Cap::Receive, Cap::Registry(devmgr, 0x2), Cap::Log]
+        );
+        assert_eq!(service(disk).source(), "quartz-diskd");
+        assert_eq!(
+            service(disk).caps(),
+            [Cap::Receive, Cap::Endpoint(nvme), Cap::Log]
+        );
+        assert_eq!(service(ext4).source(), "ext4d");
+        assert_eq!(
+            service(ext4).caps(),
+            [Cap::Receive, Cap::Endpoint(disk), Cap::Log]
+        );
+        assert_eq!(service(ext4).after, 1 << disk);
+        let racine = service(index("racine"));
+        assert_eq!(racine.source(), "racine");
+        assert_eq!(racine.caps(), [Cap::Endpoint(ext4), Cap::Log]);
+        for s in services {
+            let calls = |target: u8| s.caps().contains(&Cap::Endpoint(target));
+            // Le droit d'écrire : au relais seul.
+            assert_eq!(calls(nvme), s.name() == "disk", "{}", s.name());
+            // Le droit de lire tout le disque : à `ext4d` seul.
+            assert_eq!(calls(disk), s.name() == "ext4", "{}", s.name());
+            // Le pilote de stockage du gestionnaire : au pilote NVMe seul.
+            let storage = s
+                .caps()
+                .iter()
+                .any(|c| matches!(c, Cap::Registry(_, mask) if mask & 0x2 != 0));
+            assert_eq!(storage, s.name() == "nvme", "{}", s.name());
+        }
     }
 
     #[test]

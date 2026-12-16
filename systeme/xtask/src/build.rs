@@ -1,7 +1,8 @@
-//! Construction de Silex : Galet, le noyau et l'`init` de Basalte depuis
-//! les copies épinglées des dépôts frères (`freres/`, posées par
-//! `outils/freres.sh` ; tout se compile dans `target/` de ce dépôt), le
-//! bureau depuis cet espace de travail, puis l'ESP.
+//! Construction de Silex : Galet, le noyau et l'`init` de Basalte, les
+//! services de Quartz et d'Ardoise depuis les copies épinglées des dépôts
+//! frères (`freres/`, posées par `outils/freres.sh` ; tout se compile dans
+//! `target/` de ce dépôt), le bureau et `racine` depuis cet espace de
+//! travail, puis l'ESP.
 
 use std::fs;
 use std::io;
@@ -206,6 +207,45 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
     })?;
+    // Le disque, en lecture seule : le pilote NVMe sans sa fonctionnalité
+    // `ecriture` (le code qui écrit n'entre pas dans le binaire), le relais
+    // de lecture seule, `ext4d` d'Ardoise et `racine`.
+    let nvme = build(&Job {
+        workspace: &services,
+        package: "quartz-nvmed",
+        artifact: "quartz-nvmed",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "quartz",
+    })?;
+    let disk = build(&Job {
+        workspace: &services,
+        package: "quartz-diskd",
+        artifact: "quartz-diskd",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "quartz",
+    })?;
+    let ext4 = build(&Job {
+        workspace: &sibling("ardoise")?.join("services"),
+        package: "ext4d",
+        artifact: "ext4d",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "ardoise",
+    })?;
+    let racine = build(&Job {
+        workspace: &root,
+        package: "silex-racine",
+        artifact: "racine",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "user",
+    })?;
     // Dans l'image de relance, le service de fichiers meurt aussi sur
     // commande : à la première demande des métadonnées de `essai-mort`.
     let files = build(&Job {
@@ -236,6 +276,10 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("quartz-inventory", inventory),
         ("ardoised", files),
         ("bureau", bureau),
+        ("quartz-nvmed", nvme),
+        ("quartz-diskd", disk),
+        ("ext4d", ext4),
+        ("racine", racine),
     ];
     let boot_image =
         image::boot_image(&programs, image::BUREAU_MANIFEST).map_err(io::Error::other)?;

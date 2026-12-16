@@ -87,6 +87,8 @@ pub struct Rig {
     pub safe: bool,
     /// Contrôleur xHCI avec un clavier et une souris USB.
     pub usb: bool,
+    /// Disque NVMe : l'image `disque.img` du dossier de la machine.
+    pub nvme: bool,
 }
 
 impl Rig {
@@ -99,6 +101,7 @@ impl Rig {
         i8042: true,
         safe: false,
         usb: false,
+        nvme: false,
     };
 
     /// Nom court, pour les dossiers et les verdicts : `1280x800`, suivi de
@@ -119,6 +122,9 @@ impl Rig {
         }
         if self.usb {
             label.push_str("-usb");
+        }
+        if self.nvme {
+            label.push_str("-nvme");
         }
         label
     }
@@ -158,7 +164,6 @@ pub enum Mode {
 /// le scénario échouait faute de première image.
 const KVM_IRQCHIP: &str = ",kernel-irqchip=split";
 
-/// Arguments de QEMU.
 /// Contrôleur xHCI, clavier et souris USB (protocole de démarrage) sur ses
 /// ports racine.
 const USB_DEVICES: [&str; 3] = [
@@ -167,7 +172,12 @@ const USB_DEVICES: [&str; 3] = [
     "usb-mouse,bus=xhci.0",
 ];
 
-fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, serial: &Path) -> Vec<String> {
+/// Nom de l'image du disque NVMe, dans le dossier de la machine.
+pub const DISK_IMAGE: &str = "disque.img";
+
+/// Arguments de QEMU ; `dir` : dossier de la machine (journal série,
+/// image du disque).
+fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path) -> Vec<String> {
     let mut machine = String::from("q35");
     if !rig.i8042 {
         machine.push_str(",i8042=off");
@@ -211,6 +221,19 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, serial: &Pa
             args.extend(["-device".to_string(), device.to_string()]);
         }
     }
+    if rig.nvme {
+        // Disque inscriptible pour QEMU : s'il reste identique à l'octet,
+        // c'est que Silex n'y a rien écrit.
+        args.extend([
+            "-drive".to_string(),
+            format!(
+                "if=none,id=disque,format=raw,file={}",
+                dir.join(DISK_IMAGE).display()
+            ),
+            "-device".to_string(),
+            "nvme,serial=silex,drive=disque".to_string(),
+        ]);
+    }
     match mode {
         Mode::Window => args.extend(["-serial", "stdio"].map(String::from)),
         Mode::Driven => args.extend([
@@ -219,7 +242,7 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, serial: &Pa
             "-monitor".to_string(),
             "stdio".to_string(),
             "-serial".to_string(),
-            format!("file:{}", serial.display()),
+            format!("file:{}", dir.join("serial.log").display()),
         ]),
     }
     args
@@ -241,14 +264,7 @@ fn command(esp: &Path, dir: &Path, rig: &Rig, mode: Mode) -> io::Result<Command>
         ..*rig
     };
     let mut cmd = Command::new("qemu-system-x86_64");
-    cmd.args(args(
-        &code,
-        &vars_copy,
-        esp,
-        &rig,
-        mode,
-        &dir.join("serial.log"),
-    ));
+    cmd.args(args(&code, &vars_copy, esp, &rig, mode, dir));
     Ok(cmd)
 }
 
@@ -435,7 +451,7 @@ mod tests {
             Path::new("/esp"),
             rig,
             mode,
-            Path::new("/s.log"),
+            Path::new("/d"),
         )
         .join(" ")
     }
@@ -458,7 +474,7 @@ mod tests {
             "format=raw,file=fat:rw:/esp",
             "-display none",
             "-monitor stdio",
-            "-serial file:/s.log",
+            "-serial file:/d/serial.log",
             "-nic none",
             "-no-reboot",
         ] {
@@ -502,18 +518,21 @@ mod tests {
             i8042: false,
             safe: false,
             usb: true,
+            nvme: true,
         };
         let a = joined(&rig, Mode::Driven);
-        assert!(!joined(&Rig::DEFAULT, Mode::Driven).contains("xhci"));
+        let ordinary = joined(&Rig::DEFAULT, Mode::Driven);
+        assert!(!ordinary.contains("xhci") && !ordinary.contains("nvme"));
         for part in [
             "-machine q35,i8042=off",
             "-device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0",
             "-m 256M",
             "VGA,xres=2560,yres=1600,vgamem_mb=16",
+            "-drive if=none,id=disque,format=raw,file=/d/disque.img -device nvme,serial=silex,drive=disque",
         ] {
             assert!(a.contains(part), "{part} absent de {a}");
         }
-        assert_eq!(rig.label(), "2560x1600-tcg-256M-sans-ps2-usb");
+        assert_eq!(rig.label(), "2560x1600-tcg-256M-sans-ps2-usb-nvme");
         assert_eq!(Rig::DEFAULT.label(), "1360x768");
         let safe = Rig {
             width: 800,
