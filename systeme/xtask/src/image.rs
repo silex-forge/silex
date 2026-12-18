@@ -11,6 +11,50 @@ pub fn boot_image(programs: &[(&str, Vec<u8>)], text: &str) -> Result<Vec<u8>, S
     basalte_image::boot_image(&programs, text).map_err(|e| format!("image de démarrage : {e}"))
 }
 
+/// Comme [`boot_image`], avec des entrées de données (nom, octets) posées
+/// telles quelles entre les programmes et le manifeste : le micrologiciel
+/// de la carte Wi-Fi, le réseau enregistré. Un service qui tient la
+/// capacité `boot-image` les lit ; aucune ne peut être une `source`.
+pub fn boot_image_with_data(
+    programs: &[(&str, Vec<u8>)],
+    data: &[(&str, Vec<u8>)],
+    text: &str,
+) -> Result<Vec<u8>, String> {
+    if data.is_empty() {
+        return boot_image(programs, text);
+    }
+    let fail = |e: &dyn std::fmt::Display| format!("image de démarrage : {e}");
+    for (name, bytes) in programs {
+        basalte_elf::pie::Pie::parse(bytes).map_err(|e| fail(&format!("{name} : {e:?}")))?;
+    }
+    let pages = |source: &str| {
+        programs
+            .iter()
+            .find(|(name, _)| *name == source)
+            .and_then(|(_, bytes)| basalte_image::program_pages(bytes))
+    };
+    let table = basalte_image::compile_manifest(text, &pages).map_err(|e| fail(&e))?;
+    pack_with_data(programs, data, &table)
+}
+
+/// Range les programmes, les données puis la table du manifeste ; un nom
+/// pris deux fois est refusé.
+fn pack_with_data(
+    programs: &[(&str, Vec<u8>)],
+    data: &[(&str, Vec<u8>)],
+    table: &[u8],
+) -> Result<Vec<u8>, String> {
+    let mut entries: Vec<(&str, &[u8])> = Vec::new();
+    for (name, bytes) in programs.iter().chain(data) {
+        if *name == basalte_image::MANIFEST_ENTRY || entries.iter().any(|(n, _)| n == name) {
+            return Err(format!("image de démarrage : nom {name} pris deux fois"));
+        }
+        entries.push((name, bytes.as_slice()));
+    }
+    entries.push((basalte_image::MANIFEST_ENTRY, table));
+    basalte_image::pack(&entries).map_err(|e| format!("image de démarrage : {e}"))
+}
+
 #[cfg(test)]
 mod tests {
     use basalte_manifest::{Band, Cap, Service, text};
@@ -185,16 +229,17 @@ mod tests {
         assert!(!service(bureau).caps().contains(&Cap::Endpoint(nvme)));
     }
 
-    /// Le réseau : le pilote virtio-net reçoit sa carte du gestionnaire
-    /// (classe réseau, masque 0x4) ; son point d'appel, qui est le droit
-    /// d'envoyer des trames, ne va qu'au gestionnaire de réseau, qui ne
-    /// reçoit rien d'autre que son journal.
+    /// Le réseau : les pilotes virtio-net et Wi-Fi reçoivent leur carte du
+    /// gestionnaire (classe réseau, masque 0x4) ; leurs points d'appel, qui
+    /// sont le droit d'envoyer des trames, ne vont qu'au gestionnaire de
+    /// réseau, qui ne reçoit rien d'autre que son journal et l'image de
+    /// démarrage (le réseau enregistré).
     #[test]
     fn only_the_network_manager_may_send_frames() {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
         let services = manifest.services();
         let index = by_name(services);
-        let [devmgr, net, reseau] = ["devmgr", "net", "reseau"].map(&index);
+        let [devmgr, net, wifi, reseau] = ["devmgr", "net", "wifi", "reseau"].map(&index);
         let service = |i: u8| &services[usize::from(i)];
         assert_eq!(service(net).source(), "quartz-netd");
         assert_eq!(
@@ -202,21 +247,61 @@ mod tests {
             [Cap::Receive, Cap::Registry(devmgr, 0x4), Cap::Log]
         );
         assert_eq!(service(net).after, 1 << devmgr);
+        assert_eq!(service(wifi).source(), "quartz-wifid");
+        assert_eq!(
+            service(wifi).caps(),
+            [
+                Cap::Receive,
+                Cap::Registry(devmgr, 0x4),
+                Cap::Log,
+                Cap::BootImage
+            ]
+        );
+        assert_eq!(service(wifi).after, 1 << devmgr);
         assert_eq!(service(reseau).source(), "reseau");
-        // Poignée 2 : le pilote (`systeme/reseau/src/service.rs`).
-        assert_eq!(service(reseau).caps(), [Cap::Endpoint(net), Cap::Log]);
-        assert_eq!(service(reseau).after, 1 << net);
+        // Poignées 2 et 3 : les pilotes (`systeme/reseau/src/service.rs`).
+        assert_eq!(
+            service(reseau).caps(),
+            [
+                Cap::Endpoint(net),
+                Cap::Endpoint(wifi),
+                Cap::Log,
+                Cap::BootImage
+            ]
+        );
+        assert_eq!(service(reseau).after, (1 << net) | (1 << wifi));
         assert_eq!(service(reseau).band, Band::Service);
         for s in services {
             let name = s.name();
-            let calls = s.caps().contains(&Cap::Endpoint(net));
+            let calls =
+                s.caps().contains(&Cap::Endpoint(net)) || s.caps().contains(&Cap::Endpoint(wifi));
             assert_eq!(calls, name == "reseau", "{name}");
             let network = s
                 .caps()
                 .iter()
                 .any(|c| matches!(c, Cap::Registry(_, mask) if mask & 0x4 != 0));
-            assert_eq!(network, name == "net", "{name}");
+            assert_eq!(network, name == "net" || name == "wifi", "{name}");
         }
+    }
+
+    /// Les données (micrologiciel, réseau enregistré) entrent dans l'image
+    /// telles quelles, après les programmes ; aucune ne peut être la source
+    /// d'un service.
+    #[test]
+    fn data_entries_are_packed_as_is_and_are_not_programs() {
+        let data = [("rtw8851b_fw", vec![1, 2, 3]), ("reseau-wifi", vec![4])];
+        let image = pack_with_data(&[("init", vec![0xAA])], &data, b"table").unwrap();
+        let parsed = basalte_bootimg::Image::parse(&image).unwrap();
+        for (name, bytes) in &data {
+            let entry = parsed.find(name).unwrap();
+            assert_eq!(parsed.bytes(&entry), bytes.as_slice());
+        }
+        let manifest = parsed.find(basalte_image::MANIFEST_ENTRY).unwrap();
+        assert_eq!(parsed.bytes(&manifest), b"table");
+        let err = boot_image_with_data(&[], &data, BUREAU_MANIFEST).unwrap_err();
+        assert!(err.starts_with("image de démarrage : "), "{err}");
+        let clash = [("init", vec![0])];
+        assert!(pack_with_data(&[("init", vec![0xAA])], &clash, b"t").is_err());
     }
 
     #[test]

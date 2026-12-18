@@ -21,19 +21,28 @@ test = false
 bench = false
 
 [features]
-service = ["dep:basalte-abi", "dep:basalte-manifest", "dep:basalte-sys"]
+service = [
+    "dep:basalte-abi",
+    "dep:basalte-bootimg",
+    "dep:basalte-manifest",
+    "dep:basalte-sys",
+    "dep:tourmaline-wpa",
+]
 # Image d'essai seulement : une fois l'adresse obtenue, le service résout
 # un nom et fait passer un écho TCP par le serveur d'essai de l'hôte.
 essai-sonde = ["service"]
 
 [dependencies]
 basalte-abi = { path = "../../freres/basalte/lib/abi", optional = true }
+basalte-bootimg = { path = "../../freres/basalte/lib/bootimg", optional = true }
 basalte-manifest = { path = "../../freres/basalte/lib/manifest", optional = true }
 basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"], optional = true }
 quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }
 tourmaline-link = { path = "../../freres/tourmaline/crates/tourmaline-link" }
 tourmaline-manager = { path = "../../freres/tourmaline/crates/tourmaline-manager" }
 tourmaline-stack = { path = "../../freres/tourmaline/crates/tourmaline-stack" }
+tourmaline-wpa = { path = "../../freres/tourmaline/crates/tourmaline-wpa", optional = true }
 
 [dev-dependencies]
 tourmaline-sim = { path = "../../freres/tourmaline/crates/tourmaline-sim" }
+tourmaline-wpa = { path = "../../freres/tourmaline/crates/tourmaline-wpa" }

@@ -97,6 +97,7 @@ impl frames::Link for Driver {
                 None => Server::received(None, false),
             },
             Action::Detach => frames::done(true),
+            other => panic!("une carte Ethernet ne rend pas {other:?}"),
         })
     }
 }

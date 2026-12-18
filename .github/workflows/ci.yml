@@ -102,6 +102,10 @@ jobs:
       - name: clippy (cible nue, bureau de l'image d'essai)
         run: cargo clippy --locked --offline -p silex-bureau --features essai-plein --target x86_64-unknown-none -- -D warnings
       - name: clippy (cible nue, service réseau, livré et d'essai)
+        # AES et SHA-1 logiciels sur la cible nue (supplicant WPA2 de
+        # Tourmaline, par onyx-ajouts), comme xtask les construit.
+        env:
+          RUSTFLAGS: --cfg aes_backend="soft" --cfg sha1_backend="soft"
         run: |
           cargo clippy --locked --offline -p silex-reseau --features service --target x86_64-unknown-none -- -D warnings
           cargo clippy --locked --offline -p silex-reseau --features essai-sonde --target x86_64-unknown-none -- -D warnings

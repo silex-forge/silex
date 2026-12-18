@@ -1,22 +1,28 @@
 //! `reseau` : le gestionnaire de réseau de Silex, service de Basalte.
 //!
 //! ```text
-//! caps = [endpoint:net, log]
+//! caps = [endpoint:net, endpoint:wifi, log, boot-image]
 //! ```
 //!
-//! Le manifeste ne lui donne que le point d'appel du pilote de la carte
-//! (`quartz-netd`, protocole des trames) et son journal. Il confie au
-//! pilote une fenêtre d'une page, puis mène le gestionnaire de Tourmaline :
-//! lien Ethernet, adresse par DHCP, résolveur DNS, TCP. Il écrit au
-//! journal chaque changement : adresse obtenue ou perdue, abandon.
+//! Le manifeste ne lui donne que les points d'appel des pilotes des cartes
+//! (`quartz-netd`, virtio-net, puis `quartz-wifid`, Wi-Fi ; protocole des
+//! trames), son journal et l'image de démarrage, qu'il ne lit que pour y
+//! trouver le réseau Wi-Fi enregistré (entrée `reseau-wifi`). Il prend la
+//! première carte décrite, lui confie une fenêtre d'une page, puis mène le
+//! gestionnaire de Tourmaline : balayage, association et WPA2-Personnel
+//! (supplicant de Tourmaline, clés posées dans la carte) pour le Wi-Fi,
+//! adresse par DHCP, résolveur DNS, TCP. Il écrit au journal chaque
+//! changement : réseaux vus, association, adresse obtenue ou perdue,
+//! abandon. La phrase secrète n'est jamais écrite.
 //!
-//! Sans carte (le pilote répond « carte en panne »), il le dit et finit
-//! proprement, sans relance : le bureau n'en dépend pas.
+//! Sans carte (les deux pilotes répondent « carte en panne »), il le dit et
+//! finit proprement, sans relance : le bureau n'en dépend pas.
 //!
 //! Construit avec `essai-sonde` (image d'essai seulement), il résout
 //! `localhost` une fois connecté et fait passer un écho TCP de 4 096
 //! octets par le serveur d'essai que l'émulateur fait suivre de
-//! 10.0.2.100:7 vers l'hôte.
+//! 10.0.2.100:7 vers l'hôte ; sur une carte Wi-Fi, il résout
+//! `example.com` et lui demande `HEAD /` au port 80, à travers Internet.
 #![no_std]
 #![no_main]
 
@@ -32,16 +38,19 @@ use basalte_manifest::{Cap, StartWord};
 use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{
     ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, LOG_LINE_MAX, Rights, call, clock_now,
-    debug_write, handle_close, handle_duplicate, hardware_random, log_write, memory_create,
-    memory_map, message_info, notification_create, process_exit, wait,
+    debug_write, handle_close, handle_duplicate, handle_info, hardware_random, log_write,
+    memory_create, memory_map, message_info, notification_create, process_exit, wait,
 };
 use quartz_wire::Words;
 use quartz_wire::frames::{self, WINDOW_BYTES};
-use silex_reseau::{OpenError, Port, Window};
-use tourmaline_link::Instant;
-use tourmaline_manager::machine::Timeouts;
-use tourmaline_manager::{Event, Ipv4Config, Manager, OpenOnly, VolatileSecrets};
+use silex_reseau::{OpenError, Port, Window, saved_network};
+use tourmaline_link::{Instant, Link, LinkKind};
+use tourmaline_manager::machine::{Phase, Timeouts};
+use tourmaline_manager::{
+    Event, Ipv4Config, Manager, Profile, SecretId, SecretStore, VolatileSecrets,
+};
 use tourmaline_stack::Stack;
+use tourmaline_wpa::{NonceSource, Wpa2Supplicant};
 
 /// Borne du tas : la pile TCP/IP, ses files et deux tampons de 16 Kio par
 /// connexion.
@@ -50,10 +59,18 @@ const HEAP_BYTES: usize = 4 << 20;
 #[global_allocator]
 static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
 
-/// Point d'appel du pilote de la carte (première de `caps`).
+/// Point d'appel du pilote virtio-net (première de `caps`).
 const NET_SERVICE: u64 = 2;
+/// Point d'appel du pilote Wi-Fi (deuxième de `caps`).
+const WIFI_SERVICE: u64 = 3;
 /// Où la fenêtre est projetée.
 const WINDOW_VA: u64 = 380 << 30;
+/// Où l'image de démarrage est projetée, en lecture.
+const IMAGE_VA: u64 = 381 << 30;
+/// Entrée de l'image qui porte le réseau Wi-Fi enregistré.
+const SAVED_ENTRY: &str = "reseau-wifi";
+/// Octets d'une page.
+const PAGE: u64 = 4096;
 /// Un tour du gestionnaire toutes les 5 ms.
 const TICK_NS: u64 = 5_000_000;
 /// Code de sortie : ce qu'il faut au service manque (relancé par `init`).
@@ -83,6 +100,8 @@ fn say(text: &str) {
 struct NetWire {
     /// Page du tampon de messages du fil.
     messages: u64,
+    /// Le point d'appel du pilote.
+    service: u64,
 }
 
 impl NetWire {
@@ -103,7 +122,7 @@ impl frames::Link for NetWire {
 
     fn call(&mut self, label: u32, words: Words, window: Option<u64>) -> Result<Words, Error> {
         let Some(window) = window else {
-            return call(NET_SERVICE, message_info(0, 0, label, false), words)
+            return call(self.service, message_info(0, 0, label, false), words)
                 .map(|reply| reply.words);
         };
         // Un double part avec le message ; le service garde sa fenêtre.
@@ -117,7 +136,7 @@ impl frames::Link for NetWire {
         let handle = u32::try_from(double).unwrap_or(0);
         self.write(BUFFER_HANDLES, &handle.to_le_bytes());
         self.write(BUFFER_RIGHTS, &granted.bits().to_le_bytes());
-        let reply = call(NET_SERVICE, message_info(0, 1, label, false), words);
+        let reply = call(self.service, message_info(0, 1, label, false), words);
         if reply.is_err() {
             // Tout ou rien : le double n'est pas parti.
             let _ = handle_close(double);
@@ -166,6 +185,50 @@ impl Window for Page {
     }
 }
 
+/// Les nonces de la poignée de main WPA2 : le générateur du processeur,
+/// à défaut l'horloge mêlée (dit au journal au démarrage).
+struct Nonces;
+
+impl NonceSource for Nonces {
+    fn fill(&mut self, out: &mut [u8; 32]) {
+        let mut mix = clock_now(0).unwrap_or(0) ^ 0xA076_1D64_78BD_642F;
+        for chunk in out.chunks_mut(8) {
+            let word = hardware_random().unwrap_or_else(|| {
+                mix = mix.wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29)
+                    ^ clock_now(0).unwrap_or(0);
+                mix
+            });
+            for (byte, value) in chunk.iter_mut().zip(word.to_le_bytes()) {
+                *byte = value;
+            }
+        }
+    }
+}
+
+/// Le réseau Wi-Fi enregistré dans l'image de démarrage, s'il y en a un :
+/// la mémoire de l'image (capacité `boot-image`) projetée en lecture.
+fn saved_text(handle: u64) -> Option<&'static [u8]> {
+    let info = handle_info(handle, 0).ok()?;
+    let pages = info.bytes.div_ceil(PAGE);
+    memory_map(
+        u64::from(INIT_SELF),
+        handle,
+        IMAGE_VA,
+        0,
+        pages,
+        ACCESS_READ,
+    )
+    .ok()?;
+    let bytes = usize::try_from(info.bytes).ok()?;
+    // SAFETY: l'image vient d'être projetée en lecture à `IMAGE_VA`, sur
+    // `bytes` octets, pour la vie du processus ; le noyau l'a scellée,
+    // personne n'y écrit.
+    let image = unsafe { core::slice::from_raw_parts(IMAGE_VA as *const u8, bytes) };
+    let parsed = basalte_bootimg::Image::parse(image).ok()?;
+    let entry = parsed.find(SAVED_ENTRY)?;
+    Some(parsed.bytes(&entry))
+}
+
 /// Millisecondes de l'horloge monotone.
 fn now_ms() -> u64 {
     clock_now(0).map_or(0, |ns| ns / 1_000_000)
@@ -189,7 +252,7 @@ mod sonde {
     use alloc::format;
     use core::net::Ipv4Addr;
 
-    use silex_reseau::{Probe, Report, Target};
+    use silex_reseau::{Probe, Report, Target, Web, WebReport};
     use tourmaline_stack::Stack;
 
     use super::say;
@@ -203,6 +266,34 @@ mod sonde {
         address: Ipv4Addr::new(10, 0, 2, 100),
         port: 7,
     };
+
+    /// Le serveur que la sonde d'Internet interroge.
+    pub const WEB: &str = "example.com";
+
+    /// Un pas de la sonde d'Internet ; vrai une fois finie.
+    pub fn web_step(web: &mut Web, stack: &mut Stack, now: u64) -> bool {
+        let Some(report) = web.poll(stack, now) else {
+            return false;
+        };
+        match report {
+            WebReport::Resolved(address) => {
+                say(&format!("{WEB} is {address}"));
+                false
+            }
+            WebReport::Connected => {
+                say(&format!("tcp connected to {WEB}:80"));
+                false
+            }
+            WebReport::Answered(code) => {
+                say(&format!("http answer {code} from {WEB}"));
+                true
+            }
+            WebReport::Failed(why) => {
+                say(&format!("web probe FAILED: {why}"));
+                true
+            }
+        }
+    }
 
     /// Un pas de la sonde ; vrai une fois finie.
     pub fn step(probe: &mut Probe, stack: &mut Stack, now: u64) -> bool {
@@ -275,7 +366,13 @@ extern "C" fn basalte_main(word: u64) -> ! {
         say("no window for the card");
         process_exit(NO_CARD);
     };
-    let port = match Port::open(NetWire { messages }, Page, memory) {
+    // La carte virtio d'abord, puis la carte Wi-Fi.
+    let wire = |service| NetWire { messages, service };
+    let port = match Port::open(wire(NET_SERVICE), Page, memory) {
+        Err(OpenError::Describe) => Port::open(wire(WIFI_SERVICE), Page, memory),
+        other => other,
+    };
+    let port = match port {
         Ok(port) => port,
         Err(OpenError::Describe) => {
             // Pas de carte : rien à servir, fin propre, sans relance.
@@ -287,8 +384,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
             process_exit(NO_CARD);
         }
     };
-    let mac = tourmaline_link::Link::mac(&port);
-    say(&format!("network card {mac}"));
+    let mac = port.mac();
+    let wifi = port.kind() == LinkKind::Wifi;
+    say(&format!(
+        "{} card {mac}",
+        if wifi { "wifi" } else { "network" }
+    ));
     // Graine des numéros de transaction et de séquence : le processeur, à
     // défaut l'horloge (dit au journal).
     let seed = hardware_random().unwrap_or_else(|| {
@@ -297,28 +398,64 @@ extern "C" fn basalte_main(word: u64) -> ! {
     });
     let mut manager = Manager::new(
         port,
-        OpenOnly,
+        Wpa2Supplicant::new(Nonces),
         Stack::new(mac, seed),
         VolatileSecrets::default(),
         Timeouts::default(),
     );
+    if wifi {
+        let saved = block
+            .handle(Cap::BootImage)
+            .and_then(|handle| saved_text(u64::from(handle)));
+        match saved.map(saved_network) {
+            None => say("no saved wifi network"),
+            Some(Err(why)) => say(&format!("saved wifi network refused ({why:?})")),
+            Some(Ok((ssid, passphrase))) => {
+                let security = if passphrase.is_some() {
+                    tourmaline_link::Security::Wpa2Personal
+                } else {
+                    tourmaline_link::Security::Open
+                };
+                if let Some(passphrase) = passphrase
+                    && manager
+                        .secrets_mut()
+                        .store(&SecretId::wifi(&ssid), &passphrase)
+                        .is_err()
+                {
+                    say("passphrase not stored");
+                }
+                manager.add_profile(Profile::wifi(ssid, security));
+                say(&format!("saved wifi network {ssid} ({security:?})"));
+            }
+        }
+    }
     let Ok(tick) = notification_create() else {
         say("no notification");
         process_exit(NO_CARD);
     };
     #[cfg(feature = "essai-sonde")]
-    let mut probe = Some(silex_reseau::Probe::new(sonde::TARGET));
+    let mut probe = (!wifi).then(|| silex_reseau::Probe::new(sonde::TARGET));
+    #[cfg(feature = "essai-sonde")]
+    let mut web = wifi.then(|| silex_reseau::Web::new(sonde::WEB, 80));
     loop {
         let now = now_ms();
+        manager.link_mut().refresh();
         manager.poll(Instant::from_millis(now));
         while let Some(event) = manager.next_event() {
             match event {
                 Event::Connected(config) => say(&describe(&config)),
                 Event::GaveUp { failure, .. } => say(&format!("gave up ({failure:?})")),
-                Event::PhaseChanged(tourmaline_manager::machine::Phase::Disconnected) => {
-                    say("disconnected");
+                Event::PhaseChanged(Phase::Disconnected) => say("disconnected"),
+                Event::PhaseChanged(phase) => say(&format!("{phase:?}")),
+                Event::ScanCompleted => {
+                    for bss in manager.networks() {
+                        say(&format!(
+                            "network {} {} channel {} {} dBm {:?}",
+                            bss.ssid, bss.bssid, bss.channel, bss.signal_dbm, bss.security
+                        ));
+                    }
                 }
-                _ => {}
+                other => say(&format!("{other:?}")),
             }
         }
         #[cfg(feature = "essai-sonde")]
@@ -327,6 +464,13 @@ extern "C" fn basalte_main(word: u64) -> ! {
             && sonde::step(running, manager.ip_mut(), now)
         {
             probe = None;
+        }
+        #[cfg(feature = "essai-sonde")]
+        if manager.status().address.is_some()
+            && let Some(running) = web.as_mut()
+            && sonde::web_step(running, manager.ip_mut(), now)
+        {
+            web = None;
         }
         let _ = wait(tick, clock_now(0).unwrap_or(0).saturating_add(TICK_NS));
     }

@@ -4,8 +4,9 @@
 # le service de fichiers d'Ardoise sur cette partition et son remplaçant en
 # mémoire, le bureau, puis `ext4d` d'Ardoise, qui sert en lecture seule la
 # partition Linux, et `racine`, qui en écrit la racine au journal. Le
-# réseau : le pilote virtio-net de Quartz (`quartz-netd`) et le gestionnaire
-# de réseau `reseau`, fait de Tourmaline, son seul client.
+# réseau : le pilote virtio-net de Quartz (`quartz-netd`), son pilote Wi-Fi
+# (`quartz-wifid`) et le gestionnaire de réseau `reseau`, fait de
+# Tourmaline, seul client de l'un et de l'autre.
 #
 # Un pilote = un processus isolé : le pilote PS/2 (`quartz-ps2d`) reçoit
 # seul les deux ports de l'i8042 et les lignes du clavier (1) et de la
@@ -183,14 +184,32 @@ quota = 1M
 priority = service
 restart = 5/30s
 
-# Le gestionnaire de réseau : adresse par DHCP, résolveur DNS, TCP. Il ne
-# reçoit que le droit d'appeler le pilote de la carte, et son journal. Sans
-# carte, il le dit et finit. Son quota : son tas (4 Mio), la fenêtre et le
-# binaire.
+# Pilote Wi-Fi de Quartz (puce RTL8851B, porté de rtw89) : il reçoit sa
+# carte du gestionnaire (classe 0x02, masque 0x4 ; il ne réclame que les
+# contrôleurs réseau « autres », 02.80) et lit son micrologiciel, que
+# Realtek distribue, dans l'image de démarrage (entrée `rtw8851b_fw`,
+# jamais versée dans un dépôt). Même protocole des trames que virtio-net,
+# avec balayage, association et clés. Sans carte, il le dit et répond « en
+# panne ». Son quota : le binaire et ses tampons (l'arène DMA vient du
+# gestionnaire).
+[wifi]
+source = boot:quartz-wifid
+after = [devmgr]
+caps = [receive, registry:0x4, log, boot-image]
+quota = 2M
+priority = service
+restart = 5/30s
+
+# Le gestionnaire de réseau : balayage et WPA2-Personnel pour le Wi-Fi,
+# adresse par DHCP, résolveur DNS, TCP. Il ne reçoit que le droit
+# d'appeler les deux pilotes, son journal et l'image de démarrage, où il ne
+# lit que le réseau Wi-Fi enregistré (entrée `reseau-wifi`, posée par
+# `cargo xtask` quand on la lui donne). Sans carte, il le dit et finit. Son
+# quota : son tas (4 Mio), la fenêtre et le binaire.
 [reseau]
 source = boot:reseau
-after = [net]
-caps = [endpoint:net, log]
+after = [net, wifi]
+caps = [endpoint:net, endpoint:wifi, log, boot-image]
 quota = 8M
 priority = service
 restart = 5/30s

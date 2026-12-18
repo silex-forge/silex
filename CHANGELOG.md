@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.30.0 — 2026-12-18 · « Le Wi-Fi entend »
+
+- **Wi-Fi** : l'assemblage adopte Quartz 0.26.0 (`b92246d`, branche `travail/wifi`, pas encore publiée : pilote Wi-Fi `quartz-wifid` de la puce RTL8851B, porté de `rtw89` sous BSD-3-Clause, qui sert la carte par le protocole des trames avec balayage, association et clés). Tourmaline 0.3.0 inchangé.
+- Manifeste du bureau : section `[wifi]` (`quartz-wifid`, `caps = [receive, registry:0x4, log, boot-image]`, quota de 2 Mio) ; `reseau` appelle les deux pilotes (`endpoint:net`, `endpoint:wifi`) et lit l'image de démarrage (`boot-image`) pour le seul réseau enregistré. Seul `reseau` peut faire envoyer des trames, vérifié service par service.
+- `silex-reseau` : `Port` sert aussi une carte Wi-Fi (trait `Wifi` de Tourmaline : balayage, association, état, départ, pose des clés par la fenêtre, effacées aussitôt) ; `saved_network`, le réseau enregistré (`ssid=…`, `psk=…`, refus nommés) ; `Web`, une requête HTTP `HEAD` par nom (image d'essai). `reseau` prend le pilote virtio-net s'il est là, sinon le Wi-Fi, mène WPA2-Personnel avec le supplicant de Tourmaline (aléa du processeur pour les nonces) et écrit au journal les réseaux de chaque balayage, les phases et le bail ; il ne dit jamais la phrase de passe.
+- `xtask` : construit `quartz-wifid` (avec `essai-arret` dans l'image d'essai : carte éteinte au bout de 40 s) et `reseau` (soft AES et SHA-1 sur la cible nue) ; entrées de données dans l'image de démarrage : le micrologiciel de Realtek (`rtw8851b_fw`, pris dans `/usr/lib/firmware/rtw89/` ou `SILEX_WIFI_FW`, décompressé par `zstd`) et le réseau enregistré (`reseau-wifi`, fichier désigné par `SILEX_WIFI_RESEAU`) ; ni l'un ni l'autre n'entre dans un dépôt. Nouvelle commande `cargo xtask essai` (ESP d'essai sans la lancer).
+- **Éprouvé sur la carte réelle prêtée à QEMU (VFIO)**, Silex entier : `reseau` → gestionnaire de Tourmaline → `quartz-wifid` ; deux balayages actifs, trois des quatre points d'accès que Linux voyait au même moment, mêmes BSSID (le plus faible manque) ; carte éteinte puis rendue saine à Linux. L'association WPA2 n'est éprouvée que sur l'hôte (simulateur de Tourmaline, à travers `Port` et le vrai protocole), pas encore sur la carte.
+- CI : clippy de `reseau` sur la cible nue avec AES et SHA-1 logiciels, comme `xtask` le construit.
+- README, `docs/etat.md` et manuel à jour.
+- **Éprouvé** : porte verte (contrôle du dépôt, fmt, clippy de l'hôte et de la cible nue, livrée et d'essai, essais de l'hôte) ; vingt-quatre scénarios en 1360 × 768 et en 2560 × 1600, sous KVM puis sans KVM, tous verts.
+
 ## 0.29.0 — 2026-12-18 · « Un premier réseau »
 
 - **Réseau sous QEMU** : l'assemblage adopte Quartz 0.21.0 (`9966786` : pilote virtio-net `quartz-netd`, protocole des trames de `quartz-wire`, emplacement des structures virtio donné par le gestionnaire) et Tourmaline 0.3.0 (`8918daa`, nouveau dépôt `silex-forge/tourmaline` : gestionnaire de réseau, DHCP, DNS, client TCP) ; `systeme/epinglage.toml` épingle Tourmaline, `outils/freres.sh` le copie comme les autres, `outils/cle-recente.sh` le compte parmi les briques.

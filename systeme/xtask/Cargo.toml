@@ -14,6 +14,8 @@ workspace = true
 # Format de l'image de démarrage, du manifeste et chemins de l'ESP : les
 # bibliothèques de Basalte, jamais une copie.
 [dependencies]
+basalte-bootimg = { path = "../../freres/basalte/lib/bootimg" }
+basalte-elf = { path = "../../freres/basalte/lib/elf" }
 basalte-image = { path = "../../freres/basalte/lib/image" }
 basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
 # Table GPT du disque des scénarios : la somme et la lecture de Grès (la

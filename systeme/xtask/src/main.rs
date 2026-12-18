@@ -28,7 +28,8 @@ use std::process::ExitCode;
 
 use qemu::Rig;
 
-const USAGE: &str = "usage : cargo xtask <build | run | capture [fichier.png] | test [scénario…] | cle --out <dossier>>
+const USAGE: &str = "usage : cargo xtask <build | essai | run | capture [fichier.png] | test [scénario…] | cle --out <dossier>>
+  essai            ESP de l'image d'essai (sondes, pilote Wi-Fi qui s'éteint au bout de 40 s), sans la lancer
 options de run, capture et test :
   --mode <L>x<H>   mode d'écran, le plus grand de sa mémoire vidéo (répétable pour test ; « tous » : 832x624, 1360x768, 1920x1080, 2560x1600)
   --tcg            sans KVM
@@ -169,6 +170,7 @@ fn run(args: &[String]) -> io::Result<()> {
     let options = options(rest)?;
     match command.as_str() {
         "build" => esp(false).map(|_| ()),
+        "essai" => esp(true).map(|_| ()),
         "run" => qemu::run_window(
             &esp(false)?,
             &build::work_dir().join("run"),

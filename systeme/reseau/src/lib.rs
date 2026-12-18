@@ -2,9 +2,13 @@
 //!
 //! - [`Port`] : la carte que sert le pilote de Quartz (protocole des
 //!   trames, `quartz_wire::frames`), vue par le gestionnaire de réseau de
-//!   Tourmaline comme un lien Ethernet (`tourmaline_link::Link`) ;
+//!   Tourmaline comme un lien Ethernet ou Wi-Fi (`tourmaline_link::Link`,
+//!   `tourmaline_link::Wifi`) ;
+//! - [`saved_network`] : le réseau Wi-Fi enregistré, lu dans l'image ;
 //! - [`Probe`] : la sonde de l'image d'essai — un nom résolu, puis un écho
-//!   TCP vérifié octet par octet.
+//!   TCP vérifié octet par octet ;
+//! - [`Web`] : la sonde d'Internet — un nom résolu, une connexion TCP au
+//!   port 80, la ligne d'état d'une réponse à `HEAD`.
 //!
 //! Le service `reseau` (`src/service.rs`, fonctionnalité `service`)
 //! fournit le reste : appels au pilote et mémoire de la fenêtre, reçus de
@@ -16,6 +20,10 @@ extern crate alloc;
 
 mod port;
 mod probe;
+mod saved;
+mod web;
 
 pub use port::{OpenError, Port, Window};
 pub use probe::{PAYLOAD_BYTES, Probe, Report, Target, payload};
+pub use saved::{SavedError, saved_network};
+pub use web::{Web, WebReport, head_request, http_status};

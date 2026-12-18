@@ -1,9 +1,19 @@
-//! La carte du pilote de Quartz, en lien Ethernet de Tourmaline.
+//! La carte du pilote de Quartz, en lien de Tourmaline : Ethernet, ou
+//! Wi-Fi quand le pilote le dit (balayage, association et clés par le
+//! protocole des trames).
+
+use alloc::vec::Vec;
 
 use quartz_wire::frames::{
     self, Client, MAX_FRAME, MIN_FRAME, RECEIVE_OFFSET, SEND_OFFSET, WINDOW_BYTES,
 };
-use tourmaline_link::{Link, LinkError, LinkKind, MacAddress};
+use quartz_wire::wifi::{self, BSS_BYTES, SSID_MAX};
+use tourmaline_link::{
+    Association, Bss, Link, LinkError, LinkKind, MacAddress, Security, Ssid, Wifi,
+};
+
+/// Réseaux gardés d'un balayage, au plus.
+const MAX_NETWORKS: usize = 64;
 
 /// La fenêtre confiée au pilote, vue du client.
 pub trait Window {
@@ -31,6 +41,8 @@ pub struct Port<L, W> {
     client: Client,
     /// Faux une fois que le pilote a cessé de répondre.
     alive: bool,
+    /// L'association, relue au pilote par [`Port::refresh`].
+    association: Association,
 }
 
 impl<L: frames::Link, W: Window> Port<L, W> {
@@ -50,7 +62,50 @@ impl<L: frames::Link, W: Window> Port<L, W> {
             window,
             client,
             alive: true,
+            association: Association::Idle,
         })
+    }
+
+    /// Relit au pilote l'état de l'association (Wi-Fi seulement), que
+    /// [`Wifi::association`] rend sans appel. À appeler avant chaque tour
+    /// du gestionnaire.
+    pub fn refresh(&mut self) {
+        if !self.client.is_wifi() || !self.alive {
+            return;
+        }
+        match self.client.association(&mut self.link) {
+            Ok(state) => self.association = association(state),
+            Err(_) => self.lost(),
+        }
+    }
+
+    fn lost(&mut self) {
+        self.alive = false;
+        self.association = Association::Failed;
+    }
+
+    fn network(&mut self, index: usize) -> Option<Option<Bss>> {
+        match self.client.scan_result(&mut self.link, index) {
+            Ok(true) => {}
+            Ok(false) => return None,
+            Err(_) => {
+                self.lost();
+                return None;
+            }
+        }
+        let mut bytes = [0; BSS_BYTES];
+        if !self.window.load(RECEIVE_OFFSET, &mut bytes) {
+            return None;
+        }
+        Some(wifi::Bss::decode(&bytes).and_then(|bss| {
+            Some(Bss {
+                bssid: MacAddress(bss.bssid),
+                ssid: Ssid::new(bss.ssid()).ok()?,
+                channel: bss.channel,
+                signal_dbm: bss.signal_dbm,
+                security: security(bss.security),
+            })
+        }))
     }
 
     /// Le point d'appel du pilote.
@@ -59,9 +114,42 @@ impl<L: frames::Link, W: Window> Port<L, W> {
     }
 }
 
+fn association(state: wifi::Association) -> Association {
+    match state {
+        wifi::Association::Idle => Association::Idle,
+        wifi::Association::Pending => Association::Pending,
+        wifi::Association::Associated => Association::Associated,
+        wifi::Association::Failed => Association::Failed,
+    }
+}
+
+fn security(security: wifi::Security) -> Security {
+    match security {
+        wifi::Security::Open => Security::Open,
+        wifi::Security::Wep => Security::Wep,
+        wifi::Security::Wpa2Personal => Security::Wpa2Personal,
+        wifi::Security::Wpa3Personal => Security::Wpa3Personal,
+        wifi::Security::Enterprise => Security::Enterprise,
+    }
+}
+
+fn security_code(security: Security) -> wifi::Security {
+    match security {
+        Security::Open => wifi::Security::Open,
+        Security::Wep => wifi::Security::Wep,
+        Security::Wpa2Personal => wifi::Security::Wpa2Personal,
+        Security::Wpa3Personal => wifi::Security::Wpa3Personal,
+        Security::Enterprise => wifi::Security::Enterprise,
+    }
+}
+
 impl<L: frames::Link, W: Window> Link for Port<L, W> {
     fn kind(&self) -> LinkKind {
-        LinkKind::Ethernet
+        if self.client.is_wifi() {
+            LinkKind::Wifi
+        } else {
+            LinkKind::Ethernet
+        }
     }
 
     fn mac(&self) -> MacAddress {
@@ -69,7 +157,11 @@ impl<L: frames::Link, W: Window> Link for Port<L, W> {
     }
 
     fn is_up(&self) -> bool {
-        self.alive && self.client.link_up()
+        if self.client.is_wifi() {
+            self.alive && self.association == Association::Associated
+        } else {
+            self.alive && self.client.link_up()
+        }
     }
 
     fn transmit(&mut self, frame: &[u8]) -> Result<(), LinkError> {
@@ -83,8 +175,14 @@ impl<L: frames::Link, W: Window> Link for Port<L, W> {
         match self.client.send(&mut self.link, u64::from(len)) {
             Ok(true) => Ok(()),
             Ok(false) => Err(LinkError::Busy),
+            Err(frames::Error::Refused(frames::STATUS_NO_WINDOW | frames::STATUS_DEVICE))
+                if self.client.is_wifi() =>
+            {
+                // Pas encore associé : la trame n'est pas partie.
+                Err(LinkError::Down)
+            }
             Err(_) => {
-                self.alive = false;
+                self.lost();
                 Err(LinkError::Down)
             }
         }
@@ -98,9 +196,117 @@ impl<L: frames::Link, W: Window> Link for Port<L, W> {
             }
             Ok(None) => None,
             Err(_) => {
-                self.alive = false;
+                self.lost();
                 None
             }
         }
+    }
+
+    fn wifi(&mut self) -> Option<&mut dyn Wifi> {
+        if self.client.is_wifi() {
+            Some(self)
+        } else {
+            None
+        }
+    }
+}
+
+impl<L: frames::Link, W: Window> Wifi for Port<L, W> {
+    fn start_scan(&mut self) -> Result<(), LinkError> {
+        match self.client.scan(&mut self.link) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(LinkError::Busy),
+            Err(_) => {
+                self.lost();
+                Err(LinkError::Down)
+            }
+        }
+    }
+
+    fn scan_results(&mut self) -> Option<Vec<Bss>> {
+        let found = match self.client.scan_state(&mut self.link) {
+            Ok(found) => found?,
+            Err(_) => {
+                self.lost();
+                return None;
+            }
+        };
+        let mut networks = Vec::new();
+        for index in 0..found.min(MAX_NETWORKS) {
+            match self.network(index) {
+                Some(Some(bss)) => networks.push(bss),
+                // Un réseau mal formé est passé ; un pilote muet arrête.
+                Some(None) => {}
+                None => break,
+            }
+        }
+        Some(networks)
+    }
+
+    fn associate(&mut self, bss: &Bss) -> Result<(), LinkError> {
+        let name = bss.ssid.as_bytes();
+        let mut ssid = [0; SSID_MAX];
+        ssid.get_mut(..name.len())
+            .ok_or(LinkError::Rejected)?
+            .copy_from_slice(name);
+        let channel = bss.channel;
+        let request = wifi::Bss {
+            bssid: bss.bssid.0,
+            ssid,
+            ssid_len: u8::try_from(name.len()).map_err(|_| LinkError::Rejected)?,
+            channel,
+            signal_dbm: bss.signal_dbm,
+            security: security_code(bss.security),
+        };
+        if !self.window.store(SEND_OFFSET, &request.encode()) {
+            return Err(LinkError::Down);
+        }
+        match self.client.associate(&mut self.link) {
+            Ok(()) => {
+                self.association = Association::Pending;
+                Ok(())
+            }
+            Err(frames::Error::Refused(_) | frames::Error::Invalid(_)) => Err(LinkError::Rejected),
+            Err(_) => {
+                self.lost();
+                Err(LinkError::Down)
+            }
+        }
+    }
+
+    fn association(&self) -> Association {
+        self.association
+    }
+
+    fn disassociate(&mut self) {
+        if self.client.disassociate(&mut self.link).is_err() {
+            self.lost();
+        } else {
+            self.association = Association::Idle;
+        }
+    }
+
+    fn install_keys(
+        &mut self,
+        pairwise: &[u8],
+        group: &[u8],
+        group_index: u8,
+    ) -> Result<(), LinkError> {
+        let key = usize::try_from(wifi::CCMP_KEY_BYTES).map_err(|_| LinkError::Rejected)?;
+        if pairwise.len() != key || group.len() != key {
+            return Err(LinkError::Rejected);
+        }
+        let stored = self.window.store(SEND_OFFSET, pairwise)
+            && self.window.store(SEND_OFFSET + wifi::CCMP_KEY_BYTES, group);
+        if !stored {
+            return Err(LinkError::Down);
+        }
+        let installed = self.client.install_keys(&mut self.link, group_index);
+        // Le pilote a copié les clés : elles ne restent pas dans la fenêtre.
+        let blank = [0; 2 * wifi::CCMP_KEY_BYTES as usize];
+        if !self.window.store(SEND_OFFSET, &blank) {
+            return Err(LinkError::Down);
+        }
+        installed.map_err(|_| LinkError::Rejected)
     }
 }

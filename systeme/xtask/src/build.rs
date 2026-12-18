@@ -152,6 +152,85 @@ const SERVICE_FEATURE: &str = "service";
 /// scénario du réseau seulement.
 const PROBE_FEATURE: &str = "essai-sonde";
 
+/// Fonctionnalité du pilote Wi-Fi qui, au bout de [`WIFI_TRIAL_SECONDS`],
+/// arrête le DMA, éteint la carte et ne sert plus : image d'essai
+/// seulement, pour que la carte prêtée à l'émulateur soit rendue éteinte.
+const WIFI_TRIAL_FEATURE: &str = "essai-arret";
+
+/// Drapeaux du gestionnaire de réseau : ceux de tout programme, plus les
+/// moteurs logiciels de SHA-1 et d'AES qu'Onyx exige sur la cible nue
+/// (WPA2, par `tourmaline-wpa`).
+const RESEAU_RUSTFLAGS: &[&str] = &[
+    "-C",
+    "relocation-model=pie",
+    "-C",
+    "link-arg=-zseparate-loadable-segments",
+    "--cfg",
+    "aes_backend=\"soft\"",
+    "--cfg",
+    "sha1_backend=\"soft\"",
+];
+
+/// Entrée de l'image qui porte le micrologiciel de la carte Wi-Fi.
+pub const FIRMWARE_ENTRY: &str = "rtw8851b_fw";
+/// Entrée de l'image qui porte le réseau Wi-Fi enregistré.
+pub const SAVED_ENTRY: &str = "reseau-wifi";
+/// Variable qui désigne le micrologiciel (`.bin`, ou `.zst` décompressé
+/// par `zstd`) ; à défaut, celui que Linux installe.
+pub const FIRMWARE_VAR: &str = "SILEX_WIFI_FW";
+/// Micrologiciel installé par Linux (paquet `linux-firmware`).
+const FIRMWARE_PATHS: [&str; 2] = [
+    "/usr/lib/firmware/rtw89/rtw8851b_fw-1.bin",
+    "/usr/lib/firmware/rtw89/rtw8851b_fw-1.bin.zst",
+];
+/// Variable qui désigne le fichier du réseau enregistré (`ssid=`,
+/// `psk=`) ; sans elle, l'image n'en porte aucun.
+pub const SAVED_VAR: &str = "SILEX_WIFI_RESEAU";
+
+/// Le micrologiciel de la carte Wi-Fi, lu là où on l'a désigné ou là où
+/// Linux l'a installé ; `None` s'il n'y en a pas : le pilote le dira.
+/// Jamais versé dans un dépôt : il n'entre que dans l'image.
+fn wifi_firmware() -> io::Result<Option<Vec<u8>>> {
+    let wanted = std::env::var_os(FIRMWARE_VAR).map(PathBuf::from);
+    let found = wanted.or_else(|| {
+        FIRMWARE_PATHS
+            .iter()
+            .map(PathBuf::from)
+            .find(|path| path.is_file())
+    });
+    let Some(path) = found else {
+        return Ok(None);
+    };
+    if path.extension().is_some_and(|ext| ext == "zst") {
+        let out = Command::new("zstd")
+            .args(["-dc", "--"])
+            .arg(&path)
+            .stdin(Stdio::null())
+            .output()?;
+        if !out.status.success() {
+            return Err(io::Error::other(format!(
+                "{} : zstd a échoué",
+                path.display()
+            )));
+        }
+        return Ok(Some(out.stdout));
+    }
+    fs::read(&path).map(Some)
+}
+
+/// Les données de l'image : le micrologiciel de la carte Wi-Fi s'il est
+/// là, le réseau enregistré si on l'a désigné.
+fn image_data() -> io::Result<Vec<(&'static str, Vec<u8>)>> {
+    let mut data = Vec::new();
+    if let Some(firmware) = wifi_firmware()? {
+        data.push((FIRMWARE_ENTRY, firmware));
+    }
+    if let Some(path) = std::env::var_os(SAVED_VAR) {
+        data.push((SAVED_ENTRY, fs::read(path)?));
+    }
+    Ok(data)
+}
+
 /// Construit tout. Le noyau est le noyau livré, sans appel de
 /// développement : les lignes d'état du bureau passent par sa capacité
 /// `log`. Avec `death`,
@@ -322,6 +401,15 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
     })?;
+    let wifi = build(&Job {
+        workspace: &services,
+        package: "quartz-wifid",
+        artifact: "quartz-wifid",
+        target: TARGET,
+        features: if death { &[WIFI_TRIAL_FEATURE] } else { &[] },
+        flags: USER_RUSTFLAGS,
+        target_name: if death { "quartz-essai" } else { "quartz" },
+    })?;
     let network = build(&Job {
         workspace: &root,
         package: "silex-reseau",
@@ -332,8 +420,8 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         } else {
             &[SERVICE_FEATURE]
         },
-        flags: USER_RUSTFLAGS,
-        target_name: if death { "user-sonde" } else { "user" },
+        flags: RESEAU_RUSTFLAGS,
+        target_name: if death { "user-sonde" } else { "user-reseau" },
     })?;
     let programs = [
         ("init", init),
@@ -350,10 +438,11 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("ext4d", ext4),
         ("racine", racine),
         ("quartz-netd", net),
+        ("quartz-wifid", wifi),
         ("reseau", network),
     ];
-    let boot_image =
-        image::boot_image(&programs, image::BUREAU_MANIFEST).map_err(io::Error::other)?;
+    let boot_image = image::boot_image_with_data(&programs, &image_data()?, image::BUREAU_MANIFEST)
+        .map_err(io::Error::other)?;
     Ok(Parts {
         loader,
         kernel,
