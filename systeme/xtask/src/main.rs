@@ -13,6 +13,7 @@
 mod build;
 mod cle;
 mod disque;
+mod echo;
 mod image;
 mod picture;
 mod pins;

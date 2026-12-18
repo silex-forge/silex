@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use crate::build;
 use crate::disque::{self, Spare};
+use crate::echo::EchoServer;
 use crate::picture::Picture;
 use crate::qemu::{DISK_IMAGE, Machine, Rig};
 
@@ -36,6 +37,10 @@ struct Scenario {
     /// changé hors de la partition d'essai ; une partition étrangère n'a
     /// pas changé non plus ; un volume d'Ardoise y est sain.
     disk: Option<Spare>,
+    /// Machine à carte réseau virtio, sur le réseau de l'émulateur ; un
+    /// serveur d'écho tourne sur l'hôte le temps du scénario, et doit avoir
+    /// reçu les octets de la sonde (`silex_reseau::payload`).
+    net: bool,
     /// Premier démarrage.
     play: Play,
     /// Démarrages suivants, sur le même disque.
@@ -50,7 +55,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 23] = [
+const SCENARIOS: [Scenario; 24] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -59,6 +64,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: desktop,
         then: &[],
         verify: None,
@@ -71,6 +77,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: keyboard,
         then: &[],
         verify: None,
@@ -83,6 +90,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: keyboard_only,
         then: &[],
         verify: None,
@@ -95,6 +103,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: mouse,
         then: &[],
         verify: None,
@@ -107,6 +116,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: power_off,
         then: &[],
         verify: None,
@@ -119,6 +129,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: no_controller,
         then: &[],
         verify: None,
@@ -131,6 +142,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: true,
         disk: None,
+        net: false,
         play: usb_mouse,
         then: &[],
         verify: None,
@@ -143,6 +155,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: true,
         disk: None,
+        net: false,
         play: usb_keyboard,
         then: &[],
         verify: None,
@@ -155,6 +168,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: files,
         then: &[],
         verify: None,
@@ -167,6 +181,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: Some(Spare::Wiped),
+        net: false,
         play: disk_read,
         then: &[],
         verify: None,
@@ -179,6 +194,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: notes,
         then: &[],
         verify: None,
@@ -191,6 +207,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: notes_question,
         then: &[],
         verify: None,
@@ -203,6 +220,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: notes_full,
         then: &[],
         verify: None,
@@ -215,6 +233,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: hardware,
         then: &[],
         verify: None,
@@ -227,6 +246,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: files_death,
         then: &[],
         verify: None,
@@ -239,6 +259,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: large_screen,
         then: &[],
         verify: None,
@@ -251,6 +272,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: true,
         usb: false,
         disk: None,
+        net: false,
         play: safe_mode,
         then: &[],
         verify: None,
@@ -263,6 +285,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: diagnostic,
         then: &[],
         verify: None,
@@ -275,6 +298,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: chosen_mode,
         then: &[],
         verify: None,
@@ -287,6 +311,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: None,
+        net: false,
         play: driver_death,
         then: &[],
         verify: None,
@@ -299,6 +324,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: Some(Spare::Wiped),
+        net: false,
         play: kept_written,
         then: &[kept_read],
         verify: Some(kept_on_disk),
@@ -311,6 +337,7 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: Some(Spare::Wiped),
+        net: false,
         play: cut_written,
         then: &[cut_read],
         verify: Some(cut_on_disk),
@@ -323,7 +350,21 @@ const SCENARIOS: [Scenario; 23] = [
         safe: false,
         usb: false,
         disk: Some(Spare::Foreign),
+        net: false,
         play: foreign_refused,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "reseau",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: true,
+        play: network,
         then: &[],
         verify: None,
     },
@@ -587,7 +628,15 @@ pub fn desktop_shown(machine: &mut Machine, rig: &Rig) -> io::Result<Picture> {
 fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau", &shown)?;
+    // Sans carte réseau virtio, le pilote et le gestionnaire de réseau le
+    // disent, et ce dernier finit sans être relancé.
+    machine.wait_for("init: reseau ended", network_timeout(rig))?;
     let log = machine.log();
+    for line in ["net: no virtio-net card, serving none", NO_NETWORK_CARD] {
+        check(log.contains(line), || {
+            format!("« {line} » absent du journal")
+        })?;
+    }
     // Le chargeur dit ce qu'il a vu de l'écran et ce qu'il en a fait.
     for line in [
         "boot: gop: ",
@@ -1060,13 +1109,78 @@ fn usb_keyboard(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
     keyboard_only(machine, dir, rig)
 }
 
+/// Touche Silex seule : elle ouvre (ou ferme) le lanceur.
+const LAUNCHER_KEY: &str = "meta_l";
+
+/// Découpe `keys` après chaque touche Silex seule suivie d'autres touches :
+/// le lanceur doit être à l'écran avant que la suite le change.
+fn launcher_steps<'a>(keys: &'a [&'a str]) -> Vec<&'a [&'a str]> {
+    let mut steps = Vec::new();
+    let mut start = 0;
+    for (i, key) in keys.iter().enumerate() {
+        if *key == LAUNCHER_KEY && i + 1 < keys.len() {
+            steps.push(&keys[start..=i]);
+            start = i + 1;
+        }
+    }
+    steps.push(&keys[start..]);
+    steps
+}
+
 /// Capture l'écran au repos après les touches `keys`, et la garde sous
-/// `name`.
+/// `name`. Quand la touche Silex ouvre le lanceur au milieu des touches,
+/// chaque morceau attend que l'écran ait changé ([`KEYS_TIMEOUT`] au plus) :
+/// sans KVM, en grand écran, le lanceur peut rester immobile plus longtemps
+/// que ce que `settled` attend, avant que la touche suivante soit traitée.
 fn after_keys(machine: &mut Machine, dir: &Path, keys: &[&str], name: &str) -> io::Result<Picture> {
+    let steps = launcher_steps(keys);
+    let mut picture = if steps.len() > 1 {
+        Some(machine.settled()?)
+    } else {
+        None
+    };
+    for step in steps {
+        for key in step {
+            machine.key(key)?;
+        }
+        let deadline = std::time::Instant::now() + KEYS_TIMEOUT;
+        picture = Some(loop {
+            let next = machine.settled()?;
+            let moved_on = picture.as_ref().is_none_or(|before| *before != next);
+            if moved_on || std::time::Instant::now() >= deadline {
+                break next;
+            }
+        });
+    }
+    let picture = picture.ok_or_else(|| refuse("aucune touche".into()))?;
+    save(dir, name, &picture)?;
+    Ok(picture)
+}
+
+/// Délai accordé à l'écran pour montrer l'effet de touches : sans KVM, un
+/// grand écran se redessine en plusieurs secondes.
+const KEYS_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Comme [`after_keys`], mais capture de nouveau l'écran stable tant que
+/// `done` ne le reconnaît pas, [`KEYS_TIMEOUT`] au plus ; rend la dernière
+/// capture, que l'appelant juge.
+fn after_keys_until(
+    machine: &mut Machine,
+    dir: &Path,
+    keys: &[&str],
+    name: &str,
+    done: impl Fn(&Picture) -> bool,
+) -> io::Result<Picture> {
     for key in keys {
         machine.key(key)?;
     }
-    let picture = machine.settled()?;
+    let deadline = std::time::Instant::now() + KEYS_TIMEOUT;
+    let picture = loop {
+        let picture = machine.settled()?;
+        if done(&picture) || std::time::Instant::now() >= deadline {
+            break picture;
+        }
+    };
     save(dir, name, &picture)?;
     Ok(picture)
 }
@@ -1531,22 +1645,9 @@ fn under_cursor(rig: &Rig, x: u32, y: u32) -> bool {
     (cx..cx + CURSOR.0 * k).contains(&x) && (cy..cy + CURSOR.1 * k).contains(&y)
 }
 
-/// Le bureau sans souris : la touche Silex tenue, les flèches déplacent la
-/// fenêtre qui a le clavier et Q la ferme ; la touche Silex relâchée après
-/// un accord n'ouvre pas le lanceur. Aucun événement de souris n'est
-/// envoyé.
-fn keyboard_only(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
-    let base = desktop_shown(machine, rig)?;
-    let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
-    let window = after_keys(machine, dir, &["meta_l", "ret"], "1-fenetre")?;
-    let n = changed(&window, &base);
-    check(n > 10_000, || {
-        format!("Entrée dans le lanceur a changé {n} points : pas une fenêtre")
-    })?;
-
-    let mut keys = vec!["meta_l-right"; KEY_MOVES.0 as usize];
-    keys.extend(vec!["meta_l-down"; KEY_MOVES.1 as usize]);
-    let moved = after_keys(machine, dir, &keys, "2-fenetre-deplacee")?;
+/// Points de la fenêtre de `window` qui ne sont pas, dans `moved`, à la
+/// place où les déplacements de `clavier-seul` doivent l'avoir mise.
+fn misplaced(rig: &Rig, window: &Picture, moved: &Picture) -> u32 {
     let k = scale(rig);
     let (dx, dy) = (KEY_MOVES.0 * KEY_STEP * k, KEY_MOVES.1 * KEY_STEP * k);
     let (x0, y0, x1, y1) = window_inside(rig);
@@ -1559,6 +1660,38 @@ fn keyboard_only(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
             wrong += u32::from(moved.pixel(x + dx, y + dy) != window.pixel(x, y));
         }
     }
+    wrong
+}
+
+/// Le bureau sans souris : la touche Silex tenue, les flèches déplacent la
+/// fenêtre qui a le clavier et Q la ferme ; la touche Silex relâchée après
+/// un accord n'ouvre pas le lanceur. Aucun événement de souris n'est
+/// envoyé.
+fn keyboard_only(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
+    // Chaque pas attend l'écran qu'il doit produire : sans KVM, en grand
+    // écran, le lanceur peut rester immobile plus longtemps que ce que
+    // `settled` attend avant qu'Entrée soit traitée.
+    let launcher = after_keys_until(machine, dir, &["meta_l"], "1-lanceur", |p| {
+        changed(p, &base) > 10_000
+    })?;
+    let window = after_keys_until(machine, dir, &["ret"], "1-fenetre", |p| {
+        changed(p, &launcher) > 10_000 && changed(p, &base) > 10_000
+    })?;
+    let n = changed(&window, &base);
+    check(n > 10_000, || {
+        format!("Entrée dans le lanceur a changé {n} points : pas une fenêtre")
+    })?;
+
+    let mut keys = vec!["meta_l-right"; KEY_MOVES.0 as usize];
+    keys.extend(vec!["meta_l-down"; KEY_MOVES.1 as usize]);
+    let moved = after_keys_until(machine, dir, &keys, "2-fenetre-deplacee", |p| {
+        misplaced(rig, &window, p) == 0
+    })?;
+    let wrong = misplaced(rig, &window, &moved);
+    let k = scale(rig);
+    let (dx, dy) = (KEY_MOVES.0 * KEY_STEP * k, KEY_MOVES.1 * KEY_STEP * k);
     check(wrong == 0, || {
         format!("{wrong} points de la fenêtre ne sont pas ({dx}, {dy}) plus loin après les flèches")
     })?;
@@ -1567,7 +1700,9 @@ fn keyboard_only(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
     // autrement. La fermeture, plus bas, rend l'écran d'avant au point près.
     // Le bureau lit le clavier en AZERTY : sa touche Q est celle que le
     // moniteur de QEMU, qui nomme les touches à l'américaine, appelle `a`.
-    let closed = after_keys(machine, dir, &["meta_l-a"], "3-fenetre-fermee")?;
+    let closed = after_keys_until(machine, dir, &["meta_l-a"], "3-fenetre-fermee", |p| {
+        changed(p, &base) == 0
+    })?;
     let n = changed(&closed, &base);
     check(n == 0, || {
         format!("après Silex + Q, {n} points diffèrent du bureau d'avant la fenêtre")
@@ -1685,6 +1820,42 @@ fn mouse(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
 
 /// Joue chaque démarrage du scénario sur le même disque (le journal de
 /// chacun gardé sous `serial-<n>.log`), puis juge le disque.
+/// Délai accordé au réseau, du bureau à l'écho vérifié : DHCP, nom, TCP.
+fn network_timeout(rig: &Rig) -> Duration {
+    Duration::from_secs(if rig.kvm { 60 } else { 180 })
+}
+
+/// Ce que dit le gestionnaire de réseau sur une machine sans carte virtio.
+const NO_NETWORK_CARD: &str = "reseau: no network card";
+/// Ce que la sonde dit une fois l'écho revenu, octet pour octet.
+const ECHOED: &str = "reseau: tcp echo of 4096 bytes from 10.0.2.100:7 checked";
+
+/// Le réseau : le pilote virtio-net trouve sa carte, le gestionnaire de
+/// réseau obtient son adresse du DHCP de l'émulateur, résout `localhost`
+/// par son DNS et fait passer 4 096 octets par le serveur d'écho de l'hôte,
+/// que l'émulateur fait suivre de 10.0.2.100:7. Le bureau, lui, est là.
+fn network(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau", &shown)?;
+    machine.wait_for(ECHOED, network_timeout(rig))?;
+    let log = machine.log();
+    for line in [
+        "net: virtio-net at ",
+        ", address 52:54:00:12:34:56, link up",
+        "reseau: network card 52:54:00:12:34:56",
+        "reseau: address 10.0.2.15/24, gateway 10.0.2.2, dns 10.0.2.3",
+        "reseau: localhost is 127.0.0.1",
+        "reseau: tcp connected to 10.0.2.100:7",
+    ] {
+        check(log.contains(line), || {
+            format!("« {line} » absent du journal :\n{log}")
+        })?;
+    }
+    check(!log.contains("reseau: probe FAILED"), || {
+        format!("la sonde a échoué :\n{log}")
+    })
+}
+
 fn play(
     scenario: &Scenario,
     esp: &Path,
@@ -1763,6 +1934,7 @@ pub fn run(
                 usb: scenario.usb,
                 nvme: scenario.disk.is_some(),
                 foreign: scenario.disk == Some(Spare::Foreign),
+                net: None,
                 width,
                 height,
                 ..*rig
@@ -1794,7 +1966,19 @@ pub fn run(
                 }
                 None => None,
             };
-            let result = play(scenario, &esp, &dir, rig, before.as_deref());
+            let echo = if scenario.net {
+                Some(EchoServer::start()?)
+            } else {
+                None
+            };
+            let rig = &Rig {
+                net: echo.as_ref().map(EchoServer::port),
+                ..*rig
+            };
+            let mut result = play(scenario, &esp, &dir, rig, before.as_deref());
+            if let (Ok(()), Some(echo)) = (&result, &echo) {
+                result = echo.check();
+            }
             match result {
                 Ok(()) => println!("{title} : ok"),
                 Err(e) => return Err(refuse(format!("{title} : ÉCHEC — {e}"))),
@@ -1806,7 +1990,22 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::{Rig, announced_screen, failed, failures, panicked};
+    use super::{Rig, announced_screen, failed, failures, launcher_steps, panicked};
+
+    #[test]
+    fn keys_are_cut_after_the_launcher_key_when_more_follow() {
+        assert_eq!(launcher_steps(&["meta_l"]), [&["meta_l"][..]]);
+        assert_eq!(launcher_steps(&["a", "b"]), [&["a", "b"][..]]);
+        assert_eq!(
+            launcher_steps(&["meta_l", "right", "ret"]),
+            [&["meta_l"][..], &["right", "ret"][..]]
+        );
+        assert_eq!(
+            launcher_steps(&["ret", "meta_l", "ret", "meta_l-ret"]),
+            [&["ret", "meta_l"][..], &["ret", "meta_l-ret"][..]]
+        );
+        assert_eq!(launcher_steps(&[]), [&[][..] as &[&str]]);
+    }
 
     #[test]
     fn without_a_disk_the_ext4_service_may_say_it_has_none() {

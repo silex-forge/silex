@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.28.1 — le premier bureau, dont les fichiers restent : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.11.0, Galet 0.8.1, Jaspe 0.62.2, Quartz 0.20.0 et Ardoise 0.15.0, tous publiés ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt-trois scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.29.0 — le premier bureau, dont les fichiers restent, et un premier réseau : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.11.0, Galet 0.8.1, Jaspe 0.62.2 et Ardoise 0.15.0, Quartz 0.21.0 et Tourmaline 0.3.0, publiés ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt-quatre scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -32,6 +32,7 @@ https://github.com/silex-forge).
 | **Ardoise** (Fichiers) | Le système de fichiers : format sur disque, cœur (montage, lecture vérifiée, copie sur écriture, lots atomiques, quotas), outil hôte, protocole et service de fichiers | [`silex-forge/ardoise`](https://github.com/silex-forge/ardoise) | **v0.13.0**, épinglée : `ext4d` sert en lecture seule la partition ext4 du disque, par le relais de Quartz ; `ardoised`, service de fichiers en processus isolé, sert un volume **en mémoire** de 8 Mio ; protocole de fichiers (`ardoise-proto`) avec remplacement d'un fichier d'un coup ; aucun disque écrit par Silex. |
 | **Obsidienne** (Coffre) | Le coffre de mots de passe du système (`vaultd`) : les applications ne lisent jamais le coffre, le remplissage est accordé dans la couche système, le secret est remis une fois et lié à l'identité de l'application ; clé issue de la session, effacée au verrouillage ; agent SSH à l'étape 7 | [`silex-forge/obsidienne`](https://github.com/silex-forge/obsidienne) | **0.2.12** (v0.2.12) : conception, format v1 (Argon2id plafonné à 256 Mio, 4 passes, 4 voies), **O.1 clos**, basculé sur **Onyx 0.13.0** (0.2.11), **O.2 avancé** sur l'hôte (stockage, automate, entrées, tickets, écriture atomique sur coupures, correspondance exacte, remise, verrouillage, inactivité et réglages) ; contrôle « aucun C ». Dossier initial : [`docs/design/coffre-de-mots-de-passe.md`](docs/design/coffre-de-mots-de-passe.md). |
 | **Onyx** (Cryptographie) | La couche cryptographique commune de tout le système (décision de l'utilisateur du 2026-12-11 : « Les bibli crypto serviront pour tout le système ») : primitives Rust épinglées derrière une interface sûre (nonce à usage unique par construction, séparation de domaine obligatoire, secrets effacés), pour Obsidienne, les comptes, Géode, Ardoise, TLS et SSH ; aucune dépendance C | [`silex-forge/onyx`](https://github.com/silex-forge/onyx) | **0.13.0** (v0.13.0) : Ed25519 strict et SHA-256 en flux, relectures adverses 1 et 2 corrigées (0.4.0 à 0.13.0 : générateur interne réensemencé, Argon2id borné par construction, sel HKDF encadré, effacement de pile sur 48 Kio, porte « aucun C » étendue) ; **aucune primitive n'a d'audit publié à la version employée**, audit exigé avant toute 1.0 ; prochains clients : Ardoise, comptes, bascule de Géode. |
+| **Tourmaline** (Réseau) | Le gestionnaire de réseau : interfaces Ethernet et Wi-Fi, profils de connexion, machine à états de connexion, WPA2-Personnel côté client, pile TCP/IP (`smoltcp`) ; toute la cryptographie par Onyx ; le service du système, `reseau`, vit dans l'assemblage | [`silex-forge/tourmaline`](https://github.com/silex-forge/tourmaline) | **0.3.0** : gestionnaire, WPA2-Personnel (vecteurs de l'annexe J de l'IEEE 802.11, primitives manquantes proposées à Onyx dans `onyx-ajouts/`), client TCP ; sous QEMU, bail DHCP, nom résolu et écho TCP par la carte virtio-net de Quartz ; pas encore de pilote Wi-Fi. |
 | **rustty** (le terminal, pas une pierre) | L'émulateur de terminal ; son cœur portable servira la console et le terminal de Silex | [`yrbane/rustty`](https://github.com/yrbane/rustty) | 0.1.0-alpha.199 : alpha utilisable sur Linux, macOS et Windows (fenêtre GPU, onglets, panneaux) ; passé sous MIT OR Apache-2.0. Ne tourne pas encore sur Silex. |
 
 Tous ces dépôts sont publics. Le dépôt `silex-forge/silex` publie
@@ -314,7 +315,8 @@ en AZERTY seulement ; l'USB se limite aux claviers et souris branchés sur
 les ports du contrôleur (pas de concentrateur, de pavé tactile ni de
 tablette), une souris USB étant le seul périphérique USB vu sur matériel
 réel ; l'ordonnancement reste sur un seul cœur ; il n'y a ni comptes, ni
-shell, ni bibliothèque standard, ni compilateur, ni réseau. Le chargeur
+shell, ni bibliothèque standard, ni compilateur ; le réseau n'est essayé
+que sous QEMU, sans Wi-Fi ni interface. Le chargeur
 n'est pas signé (Secure Boot doit être désactivé). La liste tenue à jour :
 [`docs/etat.md`](docs/etat.md).
 
@@ -389,7 +391,28 @@ révision. Il faut Rust 1.96.0 (cibles `x86_64-unknown-none` et
 scénarios). Les commandes pour une machine neuve,
 des clones à la clé, sont dans [`docs/etat.md`](docs/etat.md).
 
-Révisions assemblées par la 0.28.0 (source :
+**Le réseau** (Quartz 0.21.0, Tourmaline 0.3.0, depuis la 0.29.0) : le
+pilote virtio-net de Quartz, `quartz-netd`, reçoit sa carte du gestionnaire
+de périphériques (classe 0x02, masque `registry:0x4`) et sert ses trames à
+un seul client par une fenêtre d'une page (protocole des trames de
+`quartz-wire`). Ce client est `reseau`, processus de l'assemblage
+(`systeme/reseau/`), qui ne reçoit que le point d'appel du pilote et son
+journal : il y mène le gestionnaire de réseau de Tourmaline — lien
+Ethernet, bail DHCP, résolveur DNS, client TCP (pile `smoltcp`) — et écrit
+au journal la carte et le bail (`reseau: address 10.0.2.15/24, gateway
+10.0.2.2, dns 10.0.2.3`). Un essai de l'outil d'assemblage vérifie que seul
+`reseau` appelle le pilote, et que seul le pilote reçoit la classe réseau.
+Sans carte virtio-net, le pilote le dit, `reseau` aussi (`reseau: no
+network card`) et finit sans relance ; le bureau n'en dépend pas. Scénario
+`reseau` (image d'essai, `reseau` construit avec `essai-sonde`) : carte
+`virtio-net-pci` sur le réseau de l'émulateur (`-netdev user`) ; bail du
+DHCP de QEMU, `localhost` résolu par son DNS, connexion TCP vers
+10.0.2.100:7, que QEMU fait suivre (`guestfwd`) vers un serveur d'écho que
+`xtask` ouvre sur l'hôte, et 4 096 octets revenus identiques, vérifiés des
+deux côtés. Pas de Wi-Fi encore, ni d'interface du réseau dans le bureau ;
+rien de cela sur matériel réel.
+
+Révisions assemblées par la 0.29.0 (source :
 [`systeme/epinglage.toml`](systeme/epinglage.toml)) :
 
 | Projet | Version | Révision | Publication |
@@ -397,8 +420,9 @@ Révisions assemblées par la 0.28.0 (source :
 | Basalte | 0.11.0 | `f033be2` | étiquette `v0.11.0` |
 | Galet | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
 | Jaspe | 0.62.2 | `08ffe05` | étiquette `v0.62.2` |
-| Quartz | 0.20.0 | `89c5507` | étiquette `v0.20.0` |
+| Quartz | 0.21.0 | `9966786` | `main` de `silex-forge/quartz` |
 | Ardoise | 0.15.0 | `3495d31` | étiquette `v0.15.0` |
+| Tourmaline | 0.3.0 | `8918daa` | `main` de `silex-forge/tourmaline` |
 
 ```sh
 outils/freres.sh                  # copies épinglées des dépôts frères (une fois, puis à chaque épinglage)
@@ -406,7 +430,7 @@ cargo fetch --locked --manifest-path freres/basalte/Cargo.toml # crates.io, pour
 cargo fetch --locked --manifest-path freres/galet/Cargo.toml   # dépendances git de Galet (en ligne, une fois par épinglage)
 cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # Grès, pour le relais d'écriture
 cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # Grès, pour ardoise-disk
-cargo fetch --locked              # Grès, pour l'outil d'assemblage
+cargo fetch --locked              # Grès, pour l'outil d'assemblage ; smoltcp et Onyx, pour reseau
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau

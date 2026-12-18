@@ -185,6 +185,40 @@ mod tests {
         assert!(!service(bureau).caps().contains(&Cap::Endpoint(nvme)));
     }
 
+    /// Le réseau : le pilote virtio-net reçoit sa carte du gestionnaire
+    /// (classe réseau, masque 0x4) ; son point d'appel, qui est le droit
+    /// d'envoyer des trames, ne va qu'au gestionnaire de réseau, qui ne
+    /// reçoit rien d'autre que son journal.
+    #[test]
+    fn only_the_network_manager_may_send_frames() {
+        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+        let services = manifest.services();
+        let index = by_name(services);
+        let [devmgr, net, reseau] = ["devmgr", "net", "reseau"].map(&index);
+        let service = |i: u8| &services[usize::from(i)];
+        assert_eq!(service(net).source(), "quartz-netd");
+        assert_eq!(
+            service(net).caps(),
+            [Cap::Receive, Cap::Registry(devmgr, 0x4), Cap::Log]
+        );
+        assert_eq!(service(net).after, 1 << devmgr);
+        assert_eq!(service(reseau).source(), "reseau");
+        // Poignée 2 : le pilote (`systeme/reseau/src/service.rs`).
+        assert_eq!(service(reseau).caps(), [Cap::Endpoint(net), Cap::Log]);
+        assert_eq!(service(reseau).after, 1 << net);
+        assert_eq!(service(reseau).band, Band::Service);
+        for s in services {
+            let name = s.name();
+            let calls = s.caps().contains(&Cap::Endpoint(net));
+            assert_eq!(calls, name == "reseau", "{name}");
+            let network = s
+                .caps()
+                .iter()
+                .any(|c| matches!(c, Cap::Registry(_, mask) if mask & 0x4 != 0));
+            assert_eq!(network, name == "net", "{name}");
+        }
+    }
+
     #[test]
     fn a_manifest_naming_a_missing_program_is_refused() {
         let err = boot_image(&[], BUREAU_MANIFEST).unwrap_err();

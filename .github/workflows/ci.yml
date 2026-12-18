@@ -43,7 +43,7 @@ jobs:
       # révisions épinglées (et du Basalte propre à Quartz et à Ardoise).
       - name: Projets frères, à côté du dépôt
         run: |
-          for name in ardoise basalte galet jaspe quartz; do
+          for name in ardoise basalte galet jaspe quartz tourmaline; do
             git clone --quiet --filter=blob:none --no-checkout \
               "https://github.com/silex-forge/$name.git" "../$name"
           done
@@ -73,6 +73,9 @@ jobs:
       # Basalte (0.11.0) porte `rustc-std-workspace-core` (crates.io,
       # fonctionnalité `rustc-dep-of-std`, jamais construite ici) : cargo
       # l'exige hors ligne dès qu'il lit ce verrou, il est donc cherché aussi.
+      # Le service `reseau` prend smoltcp (crates.io) et Onyx (git) par
+      # Tourmaline : le dernier `cargo fetch`, celui de l'assemblage, les
+      # cherche.
       - name: Dépendances de Basalte, de Galet, des services et de l'assemblage
         run: |
           cargo fetch --locked --manifest-path freres/basalte/Cargo.toml
@@ -91,15 +94,19 @@ jobs:
             ${{ runner.os }}-assemblage-
 
       - name: fmt
-        run: cargo fmt -p xtask -p silex-pilotes -p silex-bureau -p silex-racine -- --check
+        run: cargo fmt -p xtask -p silex-pilotes -p silex-bureau -p silex-racine -p silex-reseau -- --check
       - name: clippy (hôte)
-        run: cargo clippy --locked --offline -p xtask -p silex-pilotes --all-targets -- -D warnings
+        run: cargo clippy --locked --offline -p xtask -p silex-pilotes -p silex-reseau --all-targets -- -D warnings
       - name: clippy (cible nue)
         run: cargo clippy --locked --offline -p silex-bureau -p silex-racine --target x86_64-unknown-none -- -D warnings
       - name: clippy (cible nue, bureau de l'image d'essai)
         run: cargo clippy --locked --offline -p silex-bureau --features essai-plein --target x86_64-unknown-none -- -D warnings
+      - name: clippy (cible nue, service réseau, livré et d'essai)
+        run: |
+          cargo clippy --locked --offline -p silex-reseau --features service --target x86_64-unknown-none -- -D warnings
+          cargo clippy --locked --offline -p silex-reseau --features essai-sonde --target x86_64-unknown-none -- -D warnings
       - name: essais de l'hôte
-        run: cargo test --locked --offline -p xtask -p silex-pilotes
+        run: cargo test --locked --offline -p xtask -p silex-pilotes -p silex-reseau
 
       # Sans KVM : chaque attente du banc a son délai d'émulation pure
       # (300 s) ; le travail entier est borné par `timeout-minutes`.

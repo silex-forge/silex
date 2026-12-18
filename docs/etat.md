@@ -1,8 +1,13 @@
-# État de la version 0.28.x
+# État de la version 0.29.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
 [manuel](manual/index.html) et le [CHANGELOG](../CHANGELOG.md).
+
+Silex 0.29.0 ajoute au bureau de
+la 0.28 un **premier réseau**, sous QEMU seulement : le pilote virtio-net
+de Quartz 0.21.0 et le gestionnaire de réseau `reseau`, fait de Tourmaline
+0.3.0 (bail DHCP, résolveur DNS, client TCP).
 
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
@@ -19,8 +24,9 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Basalte (noyau, `init`) | 0.11.0 | `f033be2` | étiquette `v0.11.0` (celle qu'épinglent Quartz et Ardoise) |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
 | Jaspe (bureau, applications) | 0.62.2 | `08ffe05` | étiquette `v0.62.2` |
-| Quartz (pilotes, inventaire, disque) | 0.20.0 | `89c5507` | étiquette `v0.20.0` |
-| Ardoise (fichiers, ext4) | 0.15.0 | `3495d31` | étiquette `v0.15.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, le même) |
+| Quartz (pilotes, inventaire, disque, réseau) | 0.21.0 | `9966786` | `main` de `silex-forge/quartz` |
+| Ardoise (fichiers, ext4) | 0.15.0 | `3495d31` | étiquette `v0.15.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
+| Tourmaline (réseau) | 0.3.0 | `8918daa` | `main` de `silex-forge/tourmaline` |
 
 Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
 `gres-crc32`), la bibliothèque commune de Silex, à l'étiquette `v0.4.1`.
@@ -28,6 +34,11 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 `LISEZMOI.md` de chaque clé redit les révisions de son image.
 
 ## Ce qui marche
+
+- **Réseau, sous QEMU** (0.29.0) : `quartz-netd` sert les trames de la
+  carte virtio-net à `reseau`, seul à pouvoir l'appeler ; `reseau` obtient
+  son bail du DHCP de l'émulateur et l'écrit au journal. Sans carte, l'un
+  et l'autre le disent et le bureau démarre comme avant.
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
   développement), `init` qui lance et relance douze services isolés
@@ -95,11 +106,13 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Coupure de courant (QEMU tué en plein enregistrement) : volume sain, fichier entier | oui (`coupure`) | **non** |
 | Partition d'essai étrangère (ext4) refusée sans une écriture, volume en mémoire | oui (`partition-etrangere` : image entière identique à l'octet) | — |
 | Hors de la partition d'essai, rien d'écrit | oui (chaque scénario à disque : image identique à l'octet hors de la partition) | **non** |
-| Machine sans disque NVMe : le bureau démarre, volume en mémoire | oui (les dix-neuf scénarios sans disque ; `bureau` l'exige) | — |
+| Machine sans disque NVMe : le bureau démarre, volume en mémoire | oui (les vingt scénarios sans disque ; `bureau` l'exige) | — |
+| Bail DHCP, nom résolu, écho TCP de 4 096 octets vers l'hôte | oui (scénario `reseau`, carte virtio-net) | **non** (pas de carte virtio) |
+| Sans carte réseau virtio, `reseau` le dit et finit, le bureau démarre | oui (`bureau` l'exige) | **non** |
 | Sans contrôleur PS/2, sans clavier ni souris | oui (`sans-ps2`) | pas essayé |
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
-Chaque version est jouée trois fois avant d'être dite prête : vingt-trois
+Chaque version est jouée trois fois avant d'être dite prête : vingt-quatre
 scénarios en 1360 × 768 et en 2560 × 1600 sous KVM, puis sans KVM. En
 ligne, la CI rejoue la porte du code, les scénarios sans KVM et la
 fabrication de la clé.
@@ -146,7 +159,11 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Un seul cœur ordonnancé ; 256 Mio de mémoire au moins.
 - Le chargeur n'est pas signé : Secure Boot doit être désactivé.
 - Ni comptes, ni shell, ni bibliothèque standard, ni compilateur, ni
-  réseau, ni installation d'applications.
+  installation d'applications.
+- Réseau : virtio-net sous QEMU seulement, IPv4, un client TCP et des noms
+  résolus, mais aucune application ne s'en sert ; ni Wi-Fi (le pilote de la
+  carte du portable attend des décisions sur son micrologiciel), ni TLS, ni
+  interface dans le bureau.
 - Sur le seul portable essayé, l'écran reste en 800 × 600.
 
 ## Prochaine étape : les fichiers sur le portable
@@ -176,7 +193,7 @@ cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # les s
 cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # ceux d'Ardoise,
 cargo fetch --locked                                          # et l'outil d'assemblage (Grès)
 cargo xtask run                                               # construit tout, lance QEMU dans une fenêtre
-cargo xtask test                                              # les vingt-trois scénarios (ajouter --tcg sans KVM)
+cargo xtask test                                              # les vingt-quatre scénarios (ajouter --tcg sans KVM)
 cargo xtask cle --out <dossier>                               # la clé d'essai et son LISEZMOI.md
 ```
 

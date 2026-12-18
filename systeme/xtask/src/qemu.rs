@@ -92,6 +92,10 @@ pub struct Rig {
     /// La partition d'essai du disque porte le volume d'un autre : le
     /// refus du service de fichiers est attendu au journal.
     pub foreign: bool,
+    /// Carte réseau virtio sur le réseau de l'émulateur, dont l'adresse
+    /// 10.0.2.100:7 mène au serveur d'essai de l'hôte, à ce port ; `None` :
+    /// aucune carte réseau.
+    pub net: Option<u16>,
 }
 
 impl Rig {
@@ -106,6 +110,7 @@ impl Rig {
         usb: false,
         nvme: false,
         foreign: false,
+        net: None,
     };
 
     /// Nom court, pour les dossiers et les verdicts : `1280x800`, suivi de
@@ -132,6 +137,9 @@ impl Rig {
         }
         if self.foreign {
             label.push_str("-etrangere");
+        }
+        if self.net.is_some() {
+            label.push_str("-reseau");
         }
         label
     }
@@ -179,6 +187,11 @@ const USB_DEVICES: [&str; 3] = [
     "usb-mouse,bus=xhci.0",
 ];
 
+/// Adresse et port, vus de Silex, du serveur d'essai de l'hôte.
+pub const GUEST_ECHO: &str = "10.0.2.100:7";
+/// Adresse de la carte réseau des scénarios.
+pub const GUEST_MAC: &str = "52:54:00:12:34:56";
+
 /// Nom de l'image du disque NVMe, dans le dossier de la machine.
 pub const DISK_IMAGE: &str = "disque.img";
 
@@ -220,9 +233,18 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
         format!("if=pflash,format=raw,file={}", vars.display()),
         "-drive".to_string(),
         format!("format=raw,file=fat:rw:{}", esp.display()),
-        "-nic".to_string(),
-        "none".to_string(),
     ]);
+    match rig.net {
+        // Le réseau de l'émulateur (DHCP et DNS de QEMU) ; ce qui va vers
+        // 10.0.2.100:7 est suivi vers le serveur d'essai de l'hôte.
+        Some(port) => args.extend([
+            "-netdev".to_string(),
+            format!("user,id=net0,guestfwd=tcp:{GUEST_ECHO}-tcp:127.0.0.1:{port}"),
+            "-device".to_string(),
+            format!("virtio-net-pci,disable-legacy=on,netdev=net0,romfile=,mac={GUEST_MAC}"),
+        ]),
+        None => args.extend(["-nic".to_string(), "none".to_string()]),
+    }
     if rig.usb {
         for device in USB_DEVICES {
             args.extend(["-device".to_string(), device.to_string()]);
@@ -534,22 +556,27 @@ mod tests {
             usb: true,
             nvme: true,
             foreign: true,
+            net: Some(40007),
         };
         let a = joined(&rig, Mode::Driven);
         let ordinary = joined(&Rig::DEFAULT, Mode::Driven);
         assert!(!ordinary.contains("xhci") && !ordinary.contains("nvme"));
+        assert!(ordinary.contains("-nic none") && !ordinary.contains("netdev"));
+        assert!(!a.contains("-nic none"), "{a}");
         for part in [
             "-machine q35,i8042=off",
             "-device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0",
             "-m 256M",
             "VGA,xres=2560,yres=1600,vgamem_mb=16",
             "-drive if=none,id=disque,format=raw,file=/d/disque.img -device nvme,serial=silex,drive=disque",
+            "-netdev user,id=net0,guestfwd=tcp:10.0.2.100:7-tcp:127.0.0.1:40007",
+            "-device virtio-net-pci,disable-legacy=on,netdev=net0,romfile=,mac=52:54:00:12:34:56",
         ] {
             assert!(a.contains(part), "{part} absent de {a}");
         }
         assert_eq!(
             rig.label(),
-            "2560x1600-tcg-256M-sans-ps2-usb-nvme-etrangere"
+            "2560x1600-tcg-256M-sans-ps2-usb-nvme-etrangere-reseau"
         );
         assert_eq!(Rig::DEFAULT.label(), "1360x768");
         let safe = Rig {

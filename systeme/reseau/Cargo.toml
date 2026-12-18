@@ -1,0 +1,39 @@
+[package]
+name = "silex-reseau"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Le réseau de Silex : la carte de Quartz (protocole des trames) vue par le gestionnaire de réseau de Tourmaline, et le service qui les relie (adresse par DHCP, noms, TCP)"
+publish = false
+
+[lints]
+workspace = true
+
+# Le service ne se construit que pour la cible nue (par `cargo xtask`),
+# avec `service` ; la bibliothèque se teste sur l'hôte.
+[[bin]]
+name = "reseau"
+path = "src/service.rs"
+required-features = ["service"]
+test = false
+bench = false
+
+[features]
+service = ["dep:basalte-abi", "dep:basalte-manifest", "dep:basalte-sys"]
+# Image d'essai seulement : une fois l'adresse obtenue, le service résout
+# un nom et fait passer un écho TCP par le serveur d'essai de l'hôte.
+essai-sonde = ["service"]
+
+[dependencies]
+basalte-abi = { path = "../../freres/basalte/lib/abi", optional = true }
+basalte-manifest = { path = "../../freres/basalte/lib/manifest", optional = true }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"], optional = true }
+quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }
+tourmaline-link = { path = "../../freres/tourmaline/crates/tourmaline-link" }
+tourmaline-manager = { path = "../../freres/tourmaline/crates/tourmaline-manager" }
+tourmaline-stack = { path = "../../freres/tourmaline/crates/tourmaline-stack" }
+
+[dev-dependencies]
+tourmaline-sim = { path = "../../freres/tourmaline/crates/tourmaline-sim" }

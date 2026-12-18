@@ -45,7 +45,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 work="$root/target/cle-recente"
 tree="$work/silex"
 out="$work/cle"
-briques=(ardoise basalte galet jaspe quartz)
+briques=(ardoise basalte galet jaspe quartz tourmaline)
 mkdir -p "$work"
 
 # 1. Révision retenue pour chaque brique.

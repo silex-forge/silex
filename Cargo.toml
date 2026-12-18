@@ -4,15 +4,21 @@
 # `outils/freres.sh` aux révisions de `systeme/epinglage.toml`.
 [workspace]
 resolver = "3"
-members = ["systeme/xtask", "systeme/pilotes", "systeme/bureau", "systeme/racine"]
+members = [
+    "systeme/xtask",
+    "systeme/pilotes",
+    "systeme/bureau",
+    "systeme/racine",
+    "systeme/reseau",
+]
 # `bureau` et `racine` ne se construisent que pour la cible nue (par
 # `cargo xtask`).
-default-members = ["systeme/xtask", "systeme/pilotes"]
+default-members = ["systeme/xtask", "systeme/pilotes", "systeme/reseau"]
 # Les copies gardent chacune leur espace de travail.
 exclude = ["freres"]
 
 [workspace.package]
-version = "0.28.1"
+version = "0.29.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/silex-forge/silex"

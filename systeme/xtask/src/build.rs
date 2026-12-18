@@ -144,6 +144,14 @@ const PARTITION_FEATURE: &str = "partition";
 /// pour le scénario du volume plein seulement.
 const FULL_FEATURE: &str = "essai-plein";
 
+/// Fonctionnalité du service `reseau` qui en fait un service de Basalte.
+const SERVICE_FEATURE: &str = "service";
+
+/// Fonctionnalité du service `reseau` qui, l'adresse obtenue, résout un nom
+/// et fait passer un écho TCP par le serveur d'essai de l'hôte : pour le
+/// scénario du réseau seulement.
+const PROBE_FEATURE: &str = "essai-sonde";
+
 /// Construit tout. Le noyau est le noyau livré, sans appel de
 /// développement : les lignes d'état du bureau passent par sa capacité
 /// `log`. Avec `death`,
@@ -303,6 +311,30 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: USER_RUSTFLAGS,
         target_name: if death { "user-plein" } else { "user" },
     })?;
+    // Le réseau : le pilote virtio-net de Quartz et le gestionnaire de
+    // réseau, fait de Tourmaline.
+    let net = build(&Job {
+        workspace: &services,
+        package: "quartz-netd",
+        artifact: "quartz-netd",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "quartz",
+    })?;
+    let network = build(&Job {
+        workspace: &root,
+        package: "silex-reseau",
+        artifact: "reseau",
+        target: TARGET,
+        features: if death {
+            &[SERVICE_FEATURE, PROBE_FEATURE]
+        } else {
+            &[SERVICE_FEATURE]
+        },
+        flags: USER_RUSTFLAGS,
+        target_name: if death { "user-sonde" } else { "user" },
+    })?;
     let programs = [
         ("init", init),
         ("quartz-ps2d", ps2),
@@ -317,6 +349,8 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("bureau", bureau),
         ("ext4d", ext4),
         ("racine", racine),
+        ("quartz-netd", net),
+        ("reseau", network),
     ];
     let boot_image =
         image::boot_image(&programs, image::BUREAU_MANIFEST).map_err(io::Error::other)?;
