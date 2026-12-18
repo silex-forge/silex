@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.31.0 — 2026-12-18 · « Connecté »
+
+- L'assemblage adopte Quartz 0.27.0 (`50cdf37`, branche `travail/wifi`, pas encore publiée : calibrations RF du canal, trames de groupe acceptées, trames EAPOL et compteurs au journal). Tourmaline 0.3.0 inchangé.
+- **Correctif** : `reseau` projetait l'image de démarrage en un seul appel, au-delà du plafond de pages du noyau (`MAX_MAP_PAGES`) ; la projection échouait et le réseau enregistré n'était jamais lu (`reseau: no saved wifi network`). Projection par tranches ; un échec se dit `reseau: boot image not mapped`.
+- **Éprouvé avec la carte Wi-Fi réelle prêtée à QEMU (VFIO)**, Silex entier, réseau enregistré dans l'image : association, WPA2-Personnel (clés CCMP posées dans la carte), bail DHCP du routeur, nom résolu, connexion TCP et réponse HTTP 200 d'un serveur d'Internet, sans trame perdue — **avec un correctif de Tourmaline pas encore versé** : `tourmaline-wpa` 0.3.0 vérifie le MIC du message 3 sur la trame récrite (version EAPOL 1, RSC à zéro) et rejette celui d'un vrai point d'accès (version 2, RSC non nul). Avec Tourmaline 0.3.0 tel qu'épinglé, l'association réussit mais la poignée de main expire (motif 15).
+- README, `docs/etat.md` et manuel à jour.
+- **Éprouvé** : porte verte ; vingt-quatre scénarios en 1360 × 768 et en 2560 × 1600, sous KVM puis sans KVM, tous verts.
+
 ## 0.30.0 — 2026-12-18 · « Le Wi-Fi entend »
 
 - **Wi-Fi** : l'assemblage adopte Quartz 0.26.0 (`b92246d`, branche `travail/wifi`, pas encore publiée : pilote Wi-Fi `quartz-wifid` de la puce RTL8851B, porté de `rtw89` sous BSD-3-Clause, qui sert la carte par le protocole des trames avec balayage, association et clés). Tourmaline 0.3.0 inchangé.

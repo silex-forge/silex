@@ -7,8 +7,9 @@ prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
 Silex 0.29.0 ajoute au bureau de la 0.28 un **premier réseau**, sous QEMU
 seulement : le pilote virtio-net de Quartz 0.21.0 et le gestionnaire de
 réseau `reseau`, fait de Tourmaline 0.3.0 (bail DHCP, résolveur DNS,
-client TCP). Silex 0.30.0 y ajoute le **Wi-Fi** de Quartz 0.26.0 : la
-carte RTL8851BE réelle, prêtée à QEMU, balaye les réseaux.
+client TCP). Silex 0.30.0 et 0.31.0 y ajoutent le **Wi-Fi** de Quartz
+0.27.0 : la carte RTL8851BE réelle, prêtée à QEMU, balaye, se connecte en
+WPA2 et atteint Internet (avec un correctif de Tourmaline à verser).
 
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
@@ -25,7 +26,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Basalte (noyau, `init`) | 0.11.0 | `f033be2` | étiquette `v0.11.0` (celle qu'épinglent Quartz et Ardoise) |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
 | Jaspe (bureau, applications) | 0.62.2 | `08ffe05` | étiquette `v0.62.2` |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi) | 0.26.0 | `b92246d` | branche `travail/wifi`, pas encore publiée |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi) | 0.27.0 | `50cdf37` | branche `travail/wifi`, pas encore publiée |
 | Ardoise (fichiers, ext4) | 0.15.0 | `3495d31` | étiquette `v0.15.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
 | Tourmaline (réseau) | 0.3.0 | `8918daa` | `main` de `silex-forge/tourmaline` |
 
@@ -44,8 +45,9 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 - **Wi-Fi, carte réelle prêtée à QEMU** (0.30.0) : `quartz-wifid` (puce
   RTL8851B) démarre le micrologiciel de Realtek pris dans l'image, et
   `reseau` balaye par lui : mêmes points d'accès que Linux au même moment,
-  sauf le plus faible. Association et WPA2-Personnel écrites et éprouvées
-  sur l'hôte seulement ; pas d'IOMMU encore dans Basalte.
+  sauf le plus faible. Depuis la 0.31.0 : association, WPA2-Personnel,
+  DHCP, DNS et HTTP vers Internet, avec un correctif de Tourmaline pas
+  encore versé ; pas d'IOMMU encore dans Basalte.
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
   développement), `init` qui lance et relance douze services isolés

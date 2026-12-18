@@ -37,9 +37,9 @@ use basalte_manifest::start::{START_BYTES, StartBlock, start_block_address};
 use basalte_manifest::{Cap, StartWord};
 use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{
-    ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, LOG_LINE_MAX, Rights, call, clock_now,
-    debug_write, handle_close, handle_duplicate, handle_info, hardware_random, log_write,
-    memory_create, memory_map, message_info, notification_create, process_exit, wait,
+    ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, LOG_LINE_MAX, MAX_MAP_PAGES, Rights, call,
+    clock_now, debug_write, handle_close, handle_duplicate, handle_info, hardware_random,
+    log_write, memory_create, memory_map, message_info, notification_create, process_exit, wait,
 };
 use quartz_wire::Words;
 use quartz_wire::frames::{self, WINDOW_BYTES};
@@ -210,15 +210,17 @@ impl NonceSource for Nonces {
 fn saved_text(handle: u64) -> Option<&'static [u8]> {
     let info = handle_info(handle, 0).ok()?;
     let pages = info.bytes.div_ceil(PAGE);
-    memory_map(
-        u64::from(INIT_SELF),
-        handle,
-        IMAGE_VA,
-        0,
-        pages,
-        ACCESS_READ,
-    )
-    .ok()?;
+    // Le noyau projette au plus `MAX_MAP_PAGES` pages par appel.
+    let mut done = 0;
+    while done < pages {
+        let count = pages.saturating_sub(done).min(MAX_MAP_PAGES);
+        let at = IMAGE_VA.saturating_add(done.saturating_mul(PAGE));
+        if memory_map(u64::from(INIT_SELF), handle, at, done, count, ACCESS_READ).is_err() {
+            say("boot image not mapped");
+            return None;
+        }
+        done = done.saturating_add(count);
+    }
     let bytes = usize::try_from(info.bytes).ok()?;
     // SAFETY: l'image vient d'être projetée en lecture à `IMAGE_VA`, sur
     // `bytes` octets, pour la vie du processus ; le noyau l'a scellée,
