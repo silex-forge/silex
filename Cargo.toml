@@ -9,16 +9,17 @@ members = [
     "systeme/pilotes",
     "systeme/bureau",
     "systeme/racine",
+    "systeme/arret",
     "systeme/reseau",
 ]
-# `bureau` et `racine` ne se construisent que pour la cible nue (par
+# `bureau`, `racine` et `arret` ne se construisent que pour la cible nue (par
 # `cargo xtask`).
 default-members = ["systeme/xtask", "systeme/pilotes", "systeme/reseau"]
 # Les copies gardent chacune leur espace de travail.
 exclude = ["freres"]
 
 [workspace.package]
-version = "0.32.0"
+version = "0.33.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/silex-forge/silex"

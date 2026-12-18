@@ -1,0 +1,24 @@
+[package]
+name = "silex-arret"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Processus de Silex qui éteint la machine à la demande du bureau, après avoir fait éteindre la carte Wi-Fi : il tient seul la capacité d'arrêt et le droit d'appeler le pilote Wi-Fi pour cela"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "arret"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
+quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }
+silex-pilotes = { path = "../pilotes" }

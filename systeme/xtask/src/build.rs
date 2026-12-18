@@ -352,6 +352,16 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: USER_RUSTFLAGS,
         target_name: "user",
     })?;
+    // L'arrêt : la carte Wi-Fi éteinte, puis la machine.
+    let arret = build(&Job {
+        workspace: &root,
+        package: "silex-arret",
+        artifact: "arret",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "user",
+    })?;
     // Le service de fichiers sur la partition d'essai, et le même en
     // mémoire, que le bureau prend si le premier ne répond pas. Dans
     // l'image de relance, celui en mémoire meurt aussi sur commande : à la
@@ -437,6 +447,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("bureau", bureau),
         ("ext4d", ext4),
         ("racine", racine),
+        ("arret", arret),
         ("quartz-netd", net),
         ("quartz-wifid", wifi),
         ("reseau", network),

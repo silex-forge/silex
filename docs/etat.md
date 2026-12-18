@@ -27,7 +27,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Basalte (noyau, `init`) | 0.11.0 | `f033be2` | étiquette `v0.11.0` (celle qu'épinglent Quartz et Ardoise) |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
 | Jaspe (bureau, applications) | 0.62.2 | `08ffe05` | étiquette `v0.62.2` |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi) | 0.27.0 | `50cdf37` | branche `travail/wifi`, pas encore publiée |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi) | 0.28.0 | `6e216af` | branche `travail/wifi`, pas encore publiée |
 | Ardoise (fichiers, ext4) | 0.15.0 | `3495d31` | étiquette `v0.15.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
 | Tourmaline (réseau) | 0.4.0 | `c1cb99b` | `main` de `silex-forge/tourmaline` |
 
@@ -47,14 +47,15 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
   RTL8851B) démarre le micrologiciel de Realtek pris dans l'image, et
   `reseau` balaye par lui : mêmes points d'accès que Linux au même moment,
   sauf le plus faible. Depuis la 0.31.0 : association, WPA2-Personnel,
-  DHCP, DNS et HTTP vers Internet (Tourmaline 0.4.0 depuis la 0.32.0) ; pas d'IOMMU encore dans Basalte.
+  DHCP, DNS et HTTP vers Internet (Tourmaline 0.4.0 depuis la 0.32.0) ;
+  depuis la 0.33.0, `arret` fait éteindre la carte avant la machine ; pas d'IOMMU encore dans Basalte.
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
   développement), `init` qui lance et relance douze services isolés
   (pilote PS/2, gestionnaire de périphériques, pilote USB xHCI, inventaire,
   pilote NVMe, relais de lecture seule, relais d'écriture, service de
   fichiers sur la partition d'essai, service de fichiers en mémoire,
-  bureau, `ext4d`, `racine`), chacun avec les seules capacités de son
+  bureau, `ext4d`, `racine`, `arret`), chacun avec les seules capacités de son
   manifeste.
 - **Bureau** : panneau, lanceur (touche Silex), Alt-Tab, fenêtres déplacées,
   redimensionnées, agrandies, réduites et fermées à la souris ou au clavier

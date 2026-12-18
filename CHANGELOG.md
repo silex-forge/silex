@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.33.0 — 2026-12-18 · « Éteinte avant la machine »
+
+- L'assemblage adopte Quartz 0.28.0 (`6e216af`, branche `travail/wifi`,
+  pas encore publiée) : demande Wi-Fi `OP_POWER_DOWN`, à laquelle
+  `quartz-wifid` arrête le DMA et éteint la MAC avant de répondre.
+- Nouveau processus `arret` (`systeme/arret/`) : seul à tenir la capacité
+  d'arrêt (`caps = [receive, power, endpoint:wifi, log]`). À la demande du
+  bureau, il fait d'abord éteindre la carte Wi-Fi, puis la machine ; sans
+  carte ou sans pilote, la machine s'éteint quand même. Un refus revient au
+  bureau avec son code, qui le dit comme avant.
+- Le bureau tenait déjà huit capacités, le plus que le manifeste permet :
+  `power` y est remplacée par `endpoint:arret`.
+- `silex_pilotes::arret` : le protocole et l'ordre des appels, essayés sur
+  l'hôte (carte éteinte avant la machine, sans carte, pilote absent, refus
+  rendu, demande exacte seule acceptée) ; essais du manifeste : `arret`
+  seul à tenir l'arrêt, seul le bureau l'appelle, le pilote Wi-Fi appelé
+  par `reseau` et `arret` seulement ; le scénario `arret` exige
+  `arret: no wifi card to switch off`.
+- **Éprouvé avec la carte Wi-Fi réelle prêtée à QEMU**, image livrée de la
+  clé (réseau enregistré) : association, WPA2 avec Tourmaline 0.4.0 sans
+  correctif local, adresse obtenue ; puis Silex + Maj + Q : `arret` fait
+  éteindre la carte (`wifi: MAC was on, switched off`), la machine s'éteint
+  d'elle-même en 13 s, la carte revient à Linux, qui la sonde sans erreur.
+- CI et porte : `silex-arret` formaté et passé à Clippy pour la cible nue.
+- Porte verte ; vingt-quatre scénarios en 1360 × 768 et 2560 × 1600 sous
+  KVM et sans KVM. Une fois, sous KVM, `disque` en 2560 × 1600 s'est figé
+  avant le bureau (journal série coupé au milieu d'une ligne de `fs`) ;
+  rejoué trois fois seul puis dans la série entière, vert : intermittent,
+  à surveiller.
+- README, page d'état et manuel d'administration à jour.
+
 ## 0.32.0 — 2026-12-18 · « Le message 3 tel qu'il arrive »
 
 - L'assemblage adopte Tourmaline 0.4.0 (`c1cb99b`, publiée sur

@@ -1,6 +1,8 @@
 //! Jonction entre les pilotes de Quartz et le bureau de Jaspe, sans
 //! matériel : tout se teste sur l'hôte.
 //!
+//! - [`arret`] : l'arrêt de la machine par le service `arret`, carte Wi-Fi
+//!   éteinte d'abord ;
 //! - [`disk`] : la racine d'un volume du disque, servi en lecture seule par
 //!   `ext4d`, écrite au journal ;
 //! - [`files`] : le service de fichiers d'Ardoise (`ardoise-proto`) vu par
@@ -18,6 +20,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod arret;
 pub mod disk;
 pub mod files;
 pub mod input;

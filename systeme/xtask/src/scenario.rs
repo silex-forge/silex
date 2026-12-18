@@ -1031,6 +1031,11 @@ fn power_off(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(log.contains("bureau: power off asked"), || {
         format!("la machine s'est arrêtée sans que le bureau l'ait demandé :\n{log}")
     })?;
+    // Avant la machine, `arret` fait éteindre la carte Wi-Fi ; ici, pas
+    // de carte : le pilote le dit.
+    check(log.contains("arret: no wifi card to switch off"), || {
+        format!("`arret` n'a pas fait éteindre la carte Wi-Fi :\n{log}")
+    })?;
     // Une seule ligne d'arrêt : la demande, sans refus derrière.
     let lines = log.matches("bureau: power off ").count();
     check(lines == 1, || {

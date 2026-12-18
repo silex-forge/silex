@@ -124,9 +124,10 @@ mod tests {
         let bureau = service("bureau");
         assert_eq!(bureau.source(), "bureau");
         // L'écran, les deux pilotes d'entrées, le service de fichiers,
-        // l'inventaire, son journal, l'arrêt, puis le volume en mémoire :
-        // ni port ni interruption, ni périphérique, ni disque. Ces places
-        // sont les poignées 2 à 9 de `systeme/bureau/src/main.rs`.
+        // l'inventaire, son journal, le service `arret`, puis le volume en
+        // mémoire : ni port ni interruption, ni périphérique, ni disque, ni
+        // l'arrêt lui-même. Ces places sont les poignées 2 à 9 de
+        // `systeme/bureau/src/main.rs`.
         assert_eq!(
             bureau.caps(),
             [
@@ -136,11 +137,39 @@ mod tests {
                 Cap::Endpoint(index("fs")),
                 Cap::Endpoint(index("inventory")),
                 Cap::Log,
-                Cap::Power,
+                Cap::Endpoint(index("arret")),
                 Cap::Endpoint(index("memoire")),
             ]
         );
         assert_eq!(bureau.band, Band::Session);
+        // `arret` : son point d'appel, l'arrêt, le pilote Wi-Fi (poignée 4
+        // de `systeme/arret/src/main.rs`) et son journal ; il est seul à
+        // tenir l'arrêt, et seul le bureau l'appelle.
+        let arret = service("arret");
+        assert_eq!(arret.source(), "arret");
+        assert_eq!(
+            arret.caps(),
+            [
+                Cap::Receive,
+                Cap::Power,
+                Cap::Endpoint(index("wifi")),
+                Cap::Log
+            ]
+        );
+        for s in services {
+            assert_eq!(
+                s.caps().contains(&Cap::Power),
+                s.name() == "arret",
+                "{}",
+                s.name()
+            );
+            assert_eq!(
+                s.caps().contains(&Cap::Endpoint(index("arret"))),
+                s.name() == "bureau",
+                "{}",
+                s.name()
+            );
+        }
     }
 
     /// Le disque : le pilote NVMe reçoit son contrôleur du gestionnaire ;
@@ -273,9 +302,18 @@ mod tests {
         assert_eq!(service(reseau).band, Band::Service);
         for s in services {
             let name = s.name();
-            let calls =
-                s.caps().contains(&Cap::Endpoint(net)) || s.caps().contains(&Cap::Endpoint(wifi));
-            assert_eq!(calls, name == "reseau", "{name}");
+            // Le réseau : à `reseau` seul ; `arret` n'appelle le pilote
+            // Wi-Fi que pour éteindre la carte avant l'arrêt.
+            assert_eq!(
+                s.caps().contains(&Cap::Endpoint(net)),
+                name == "reseau",
+                "{name}"
+            );
+            assert_eq!(
+                s.caps().contains(&Cap::Endpoint(wifi)),
+                name == "reseau" || name == "arret",
+                "{name}"
+            );
             let network = s
                 .caps()
                 .iter()

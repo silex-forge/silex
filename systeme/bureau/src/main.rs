@@ -6,14 +6,15 @@
 //! Le manifeste ne confie à ce processus que le tampon d'écran, les points
 //! d'appel vers les deux pilotes, vers le service de fichiers d'Ardoise
 //! (`ardoised`) et vers le service d'inventaire de Quartz (poignées 2 à 6,
-//! dans l'ordre de `caps`), son journal et l'arrêt de la machine. Aucun port, aucune ligne
+//! dans l'ordre de `caps`), son journal et le service `arret`. Aucun port, aucune ligne
 //! d'interruption, aucun périphérique. Le tampon d'écran hérité du
 //! micrologiciel est tenu par le compositeur lui-même (décision du
 //! 2026-12-13 : un processus relais n'ajouterait aucune isolation).
 //!
 //! Ses lignes d'état passent par le journal de service de Basalte
 //! (capacité `log`) : elles s'écrivent aussi sous un noyau livré. Le bouton
-//! d'arrêt du panneau éteint la machine par la capacité `power`.
+//! d'arrêt du panneau éteint la machine par le service `arret`, qui fait
+//! d'abord éteindre la carte Wi-Fi (`silex_pilotes::arret`).
 //!
 //! Le bureau s'affiche toujours. Chaque pilote dit ce qu'il a trouvé
 //! (protocole des entrées, version 2) ; le bureau annonce l'ensemble à
@@ -40,9 +41,9 @@ use basalte_manifest::start::{START_BYTES, StartBlock, start_block_address};
 use basalte_manifest::{Cap, StartWord};
 use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{
-    ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, LOG_LINE_MAX, MAX_MAP_PAGES, POWER_OFF, Rights,
-    call, clock_now, debug_write, handle_close, handle_duplicate, handle_info, log_write,
-    memory_map, message_info, notification_create, process_exit, system_power, wait,
+    ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, LOG_LINE_MAX, MAX_MAP_PAGES, Rights, call,
+    clock_now, debug_write, handle_close, handle_duplicate, handle_info, log_write, memory_map,
+    message_info, notification_create, process_exit, wait,
 };
 use jaspe_bureau::{
     ABOUT, DeviceEvent, Files, Layout, Look, Platform, Request, Screen, Services, Setup, Time,
@@ -53,6 +54,7 @@ use jaspe_raster::Pixels;
 use quartz_fb::Geometry;
 use quartz_wire::Words;
 use quartz_wire::input::{Client, Event, Link, Presence};
+use silex_pilotes::arret;
 use silex_pilotes::files::ArdoiseFiles;
 use silex_pilotes::input::{Found, Translator};
 use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts};
@@ -81,6 +83,9 @@ const FILES_SERVICE: u64 = 5;
 /// (`endpoint:memoire`), dernière capacité du manifeste : pris si celui de
 /// la partition ne répond pas.
 const MEMORY_SERVICE: u64 = 9;
+/// Point d'appel vers le service `arret` (`endpoint:arret`), à la place
+/// de la capacité d'arrêt elle-même : poignée 8.
+const ARRET_SERVICE: u64 = 8;
 
 /// Marque d'une image d'essai, lisible dans le binaire et dite au journal :
 /// jamais dans l'image d'une clé.
@@ -409,9 +414,6 @@ struct Desk {
     noticed: bool,
     /// Le délai laissé aux pilotes au démarrage est passé.
     started: bool,
-    /// Poignée de l'arrêt de la machine (capacité `power`), si le
-    /// manifeste la donne.
-    power: Option<u64>,
     /// Notification du bureau, que les pilotes lèvent.
     notification: u64,
     /// Le service de fichiers de la partition d'essai, s'il est celui du
@@ -573,9 +575,15 @@ impl Platform for Desk {
                         Err(_) => say(b"files not committed before power off: service gone"),
                     }
                 }
-                let refusal = self
-                    .power
-                    .map_or(Error::InvalidHandle, |power| system_power(power, POWER_OFF));
+                // `arret` éteint la carte Wi-Fi puis la machine ; il ne
+                // répond que si la machine ne s'éteint pas.
+                let info = message_info(0, 0, arret::LABEL, false);
+                let refusal = match call(ARRET_SERVICE, info, arret::request()) {
+                    Ok(answer) => {
+                        Error::from_code(answer.words[0]).unwrap_or(Error::InvalidArgument)
+                    }
+                    Err(error) => error,
+                };
                 say(match refusal {
                     Error::NotSupported => b"power off not supported by this machine",
                     Error::TimedOut => b"power off without effect",
@@ -620,7 +628,6 @@ extern "C" fn basalte_main(word: u64) -> ! {
         events: VecDeque::new(),
         noticed: false,
         started: false,
-        power: block.handle(Cap::Power).map(u64::from),
         notification,
         keeper: None,
     };

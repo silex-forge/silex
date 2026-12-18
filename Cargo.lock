@@ -488,15 +488,15 @@ dependencies = [
 
 [[package]]
 name = "quartz-fb"
-version = "0.27.0"
+version = "0.28.0"
 
 [[package]]
 name = "quartz-hid"
-version = "0.27.0"
+version = "0.28.0"
 
 [[package]]
 name = "quartz-wire"
-version = "0.27.0"
+version = "0.28.0"
 dependencies = [
  "quartz-fb",
  "quartz-hid",
@@ -523,8 +523,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "silex-arret"
+version = "0.33.0"
+dependencies = [
+ "basalte-manifest",
+ "basalte-sys",
+ "quartz-wire",
+ "silex-pilotes",
+]
+
+[[package]]
 name = "silex-bureau"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -540,7 +550,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
@@ -558,7 +568,7 @@ dependencies = [
 
 [[package]]
 name = "silex-racine"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -569,7 +579,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reseau"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "basalte-abi",
  "basalte-bootimg",
@@ -691,7 +701,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "xtask"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
  "ardoise-core",
  "ardoise-disk",

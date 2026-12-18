@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.32.0 — le premier bureau, dont les fichiers restent, un premier réseau, et le Wi-Fi : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.11.0, Galet 0.8.1, Jaspe 0.62.2 et Ardoise 0.15.0 et Tourmaline 0.4.0, publiés, et Quartz 0.27.0, pas encore publié ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt-quatre scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.33.0 — le premier bureau, dont les fichiers restent, un premier réseau, et le Wi-Fi : une image démarrable (clé USB ou QEMU) qui assemble Basalte 0.11.0, Galet 0.8.1, Jaspe 0.62.2 et Ardoise 0.15.0 et Tourmaline 0.4.0, publiés, et Quartz 0.28.0, pas encore publié ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt-quatre scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -362,7 +362,7 @@ exister, dans
 | [`docs/plans/`](docs/plans/) | Plans proposés des jalons des étapes 2 ([`etape-2/`](docs/plans/etape-2/00-decoupage.md)) et 3 ([`etape-3/`](docs/plans/etape-3/00-decoupage.md)). |
 | [`docs/design/`](docs/design/) | Conception d'ensemble (fait foi pour ce qui traverse les projets), décisions transversales, conceptions des étapes 2, 3, 6 et 7 (avec écarts, questions et, pour l'étape 3, modèle de menace, état de l'art d'Ardoise et inventaire de rustty), renvois pour les étapes 4 et 5, reste de l'atelier des maquettes du bureau. |
 | [`docs/manual/`](docs/manual/index.html) | Le manuel du système, en HTML : utilisateur, administrateur, développeur d'applications. |
-| [`systeme/`](systeme/) | L'assemblage : `bureau/` (le processus du premier bureau), `racine/` (le processus qui écrit au journal la racine du volume ext4 du disque), `pilotes/` (jonction sans matériel entre Quartz, Ardoise et Jaspe, testée sur l'hôte), `xtask/` (construction, ESP, QEMU, captures, scénarios), `manifestes/` (ce qu'`init` lance), `epinglage.toml` (révisions des dépôts frères). |
+| [`systeme/`](systeme/) | L'assemblage : `bureau/` (le processus du premier bureau), `racine/` (le processus qui écrit au journal la racine du volume ext4 du disque), `arret/` (le processus qui éteint la carte Wi-Fi puis la machine, à la demande du bureau), `pilotes/` (jonction sans matériel entre Quartz, Ardoise et Jaspe, testée sur l'hôte), `xtask/` (construction, ESP, QEMU, captures, scénarios), `manifestes/` (ce qu'`init` lance), `epinglage.toml` (révisions des dépôts frères). |
 | [`outils/cle-recente.sh`](outils/cle-recente.sh) | Fabrique une clé avec la dernière version **publiée** de chaque brique (ou, avec `--local`, la tête de leur `main` locale), dans un arbre à part sous `target/cle-recente/` sans toucher à l'épinglage ; la démarre jusqu'au bureau sous QEMU ; avec `--usb`, l'écrit sur la clé d'étiquette `SILEX`, vérifie les sommes et la démonte. Une telle combinaison n'a pas passé la porte de l'assemblage. |
 | [`outils/freres.sh`](outils/freres.sh) | Pose dans `freres/` (hors git) la copie de chaque dépôt frère à sa révision épinglée : l'assemblage ne compile que ces copies. |
 | [`Cargo.toml`](Cargo.toml), `Cargo.lock`, `rust-toolchain.toml` | L'espace de travail Cargo de l'assemblage ; aucune dépendance tierce, aucun code C. |
@@ -412,7 +412,7 @@ DHCP de QEMU, `localhost` résolu par son DNS, connexion TCP vers
 deux côtés. Pas encore d'interface du réseau dans le bureau ;
 rien de cela sur matériel réel.
 
-**Le Wi-Fi** (Quartz 0.27.0, depuis la 0.30.0) : le pilote `quartz-wifid`
+**Le Wi-Fi** (Quartz 0.28.0, depuis la 0.30.0) : le pilote `quartz-wifid`
 (puce RTL8851B, porté de `rtw89` de Linux sous BSD-3-Clause) reçoit sa
 carte du gestionnaire de périphériques (classe 02.80), lit le
 micrologiciel de Realtek dans l'image de démarrage (entrée
@@ -429,11 +429,13 @@ avec la carte réelle prêtée à QEMU : balayage actif, trois des quatre
 points d'accès que Linux voyait au même moment, mêmes BSSID ; puis
 (0.31.0) association, WPA2, bail DHCP, nom résolu et réponse HTTP d'un
 serveur d'Internet ; Tourmaline 0.4.0 (0.32.0) vérifie le MIC du message 3
-sur les octets reçus, que la 0.3.0 rejetait chez un vrai point d'accès ; sans IOMMU dans Basalte, la carte peut écrire
+sur les octets reçus, que la 0.3.0 rejetait chez un vrai point d'accès ;
+depuis la 0.33.0, l'arrêt passe par `arret`, seul à tenir la capacité
+d'arrêt, qui fait d'abord éteindre la carte (Quartz 0.28.0) ; sans IOMMU dans Basalte, la carte peut écrire
 partout en mémoire : à n'essayer sur une machine réelle qu'en connaissance
 de cause.
 
-Révisions assemblées par la 0.32.0 (source :
+Révisions assemblées par la 0.33.0 (source :
 [`systeme/epinglage.toml`](systeme/epinglage.toml)) :
 
 | Projet | Version | Révision | Publication |
@@ -441,7 +443,7 @@ Révisions assemblées par la 0.32.0 (source :
 | Basalte | 0.11.0 | `f033be2` | étiquette `v0.11.0` |
 | Galet | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
 | Jaspe | 0.62.2 | `08ffe05` | étiquette `v0.62.2` |
-| Quartz | 0.27.0 | `50cdf37` | branche `travail/wifi`, pas encore publiée |
+| Quartz | 0.28.0 | `6e216af` | branche `travail/wifi`, pas encore publiée |
 | Ardoise | 0.15.0 | `3495d31` | étiquette `v0.15.0` |
 | Tourmaline | 0.4.0 | `c1cb99b` | `main` de `silex-forge/tourmaline` |
 

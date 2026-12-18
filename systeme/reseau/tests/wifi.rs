@@ -104,6 +104,8 @@ impl Driver {
                 Server::received(len, len.is_some())
             }
             Action::Detach => frames::done(true),
+            // `arret` seul le demande, jamais `reseau`.
+            Action::PowerDown => frames::done(true),
             Action::Scan => Server::scanning(self.card.start_scan().is_ok()),
             Action::ScanState => {
                 let results = self.card.scan_results();
