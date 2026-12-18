@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.34.0 — 2026-12-18 · « Chaque carte dans sa mémoire »
+
+- L'assemblage adopte Basalte 0.18.0 (`1dd5c03`, pas encore publiée :
+  IOMMU Intel, `memory_attach`) à la place de la 0.11.0, et Quartz 0.29.0
+  (`c446ad5`, branche `travail/wifi`) : `quartz-devmgr` n'ouvre la part de
+  l'arène DMA d'un pilote qu'à la fonction PCI de ce pilote. Ardoise garde
+  la Basalte 0.11.0 qu'elle épingle pour ses services (appels du noyau
+  inchangés, ajoutés seulement).
+- **Éprouvé sous QEMU avec `-device intel-iommu` et la carte Wi-Fi réelle
+  prêtée**, image livrée de la clé : `iommu: 1 unit, translation on (3
+  levels)`, `devmgr: 00:02.0 DMA of 129 pages attached`, micrologiciel,
+  balayage, association, WPA2, adresse, aucune faute de l'IOMMU ; puis
+  arrêt, carte éteinte, machine éteinte d'elle-même, carte rendue à Linux.
+  La vIOMMU de QEMU exige `aw-bits=39` sur cet hôte (adresses de 41 bits) :
+  Basalte traduit alors à trois niveaux. Le contrôleur xHCI de QEMU,
+  attaché de même, sert le clavier USB.
+- Limites : VT-d seulement, segment 0, pas de remappage des interruptions ;
+  sans IOMMU Intel, la carte peut encore écrire partout en mémoire ; rien
+  d'essayé sur la machine réelle.
+- Porte verte ; vingt-quatre scénarios en 1360 × 768 et 2560 × 1600 sous
+  KVM et sans KVM, sur Basalte 0.18.0.
+- README, page d'état, manuel et CHANGELOG à jour.
+
 ## 0.33.0 — 2026-12-18 · « Éteinte avant la machine »
 
 - L'assemblage adopte Quartz 0.28.0 (`6e216af`, branche `travail/wifi`,

@@ -24,10 +24,10 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version | Révision épinglée | Publication |
 |---|---|---|---|
-| Basalte (noyau, `init`) | 0.11.0 | `f033be2` | étiquette `v0.11.0` (celle qu'épinglent Quartz et Ardoise) |
+| Basalte (noyau, `init`) | 0.18.0 | `1dd5c03` | `main` de Basalte, pas encore publiée (Quartz l'épingle ; Ardoise garde la 0.11.0 pour ses services) |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
 | Jaspe (bureau, applications) | 0.62.2 | `08ffe05` | étiquette `v0.62.2` |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi) | 0.28.0 | `6e216af` | branche `travail/wifi`, pas encore publiée |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi) | 0.29.0 | `c446ad5` | branche `travail/wifi`, pas encore publiée |
 | Ardoise (fichiers, ext4) | 0.15.0 | `3495d31` | étiquette `v0.15.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
 | Tourmaline (réseau) | 0.4.0 | `c1cb99b` | `main` de `silex-forge/tourmaline` |
 
@@ -48,7 +48,10 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
   `reseau` balaye par lui : mêmes points d'accès que Linux au même moment,
   sauf le plus faible. Depuis la 0.31.0 : association, WPA2-Personnel,
   DHCP, DNS et HTTP vers Internet (Tourmaline 0.4.0 depuis la 0.32.0) ;
-  depuis la 0.33.0, `arret` fait éteindre la carte avant la machine ; pas d'IOMMU encore dans Basalte.
+  depuis la 0.33.0, `arret` fait éteindre la carte avant la machine ;
+  depuis la 0.34.0, IOMMU Intel (Basalte 0.18.0) : la mémoire DMA de la
+  carte n'est ouverte qu'à elle, éprouvé sous QEMU (`intel-iommu`) avec la
+  carte prêtée ; pas de remappage des interruptions.
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
   développement), `init` qui lance et relance douze services isolés
@@ -161,7 +164,8 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Notes n'est pas un éditeur à plusieurs lignes ; l'explorateur ne tait pas
   un brouillon `nom.~sfs` laissé par un service mort en plein enregistrement.
 - USB : claviers et souris ordinaires sur les ports du contrôleur ; ni
-  concentrateur, ni pavé tactile, ni tablette. Pas d'IOMMU.
+  concentrateur, ni pavé tactile, ni tablette. IOMMU Intel seulement
+  (0.34.0) ; ailleurs, aucune.
 - Clavier AZERTY seulement ; pas d'heure affichée ; pas de redémarrage
   demandé par le bureau.
 - Les applications sont dans le processus du bureau : pas encore un
