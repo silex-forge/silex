@@ -450,7 +450,7 @@ checksum = "0ca88d725a0a943b096803bd34e73a4437208b6077654cc4ecb2947a5f91618d"
 
 [[package]]
 name = "onyx-ajouts"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "aes",
  "aes-kw",
@@ -524,7 +524,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.31.0"
+version = "0.32.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -540,7 +540,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.31.0"
+version = "0.32.0"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
@@ -558,7 +558,7 @@ dependencies = [
 
 [[package]]
 name = "silex-racine"
-version = "0.31.0"
+version = "0.32.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -569,7 +569,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reseau"
-version = "0.31.0"
+version = "0.32.0"
 dependencies = [
  "basalte-abi",
  "basalte-bootimg",
@@ -636,11 +636,11 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-link"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "tourmaline-manager"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "onyx-crypto",
  "tourmaline-link",
@@ -648,7 +648,7 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-sim"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "heapless",
  "onyx-ajouts",
@@ -660,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-stack"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "smoltcp",
  "tourmaline-link",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-wpa"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "onyx-ajouts",
  "onyx-crypto",
@@ -691,7 +691,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "xtask"
-version = "0.31.0"
+version = "0.32.0"
 dependencies = [
  "ardoise-core",
  "ardoise-disk",

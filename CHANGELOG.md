@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.31.0 — 2026-12-18 · « Connecté »
+## 0.32.0 — 2026-12-18 · « Le message 3 tel qu'il arrive »
+
+- L'assemblage adopte Tourmaline 0.4.0 (`c1cb99b`, publiée sur
+  `silex-forge/tourmaline`) à la place de la 0.3.0 : `tourmaline-wpa`
+  vérifie le MIC du message 3 de WPA2 sur les octets reçus, et non plus sur
+  la trame récrite (version EAPOL 1, compteur et IV remis à zéro), que tout
+  vrai point d'accès faisait rejeter. Le correctif appliqué à la main dans
+  la copie de Tourmaline n'est plus nécessaire.
+- README, page d'état et manuel ne parlent plus d'un correctif à verser.
+ 2026-12-18 · « Connecté »
 
 - L'assemblage adopte Quartz 0.27.0 (`50cdf37`, branche `travail/wifi`, pas encore publiée : calibrations RF du canal, trames de groupe acceptées, trames EAPOL et compteurs au journal). Tourmaline 0.3.0 inchangé.
 - **Correctif** : `reseau` projetait l'image de démarrage en un seul appel, au-delà du plafond de pages du noyau (`MAX_MAP_PAGES`) ; la projection échouait et le réseau enregistré n'était jamais lu (`reseau: no saved wifi network`). Projection par tranches ; un échec se dit `reseau: boot image not mapped`.

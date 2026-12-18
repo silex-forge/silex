@@ -9,7 +9,8 @@ seulement : le pilote virtio-net de Quartz 0.21.0 et le gestionnaire de
 réseau `reseau`, fait de Tourmaline 0.3.0 (bail DHCP, résolveur DNS,
 client TCP). Silex 0.30.0 et 0.31.0 y ajoutent le **Wi-Fi** de Quartz
 0.27.0 : la carte RTL8851BE réelle, prêtée à QEMU, balaye, se connecte en
-WPA2 et atteint Internet (avec un correctif de Tourmaline à verser).
+WPA2 et atteint Internet ; Silex 0.32.0 assemble Tourmaline 0.4.0, qui
+porte le correctif du message 3 de WPA2.
 
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
@@ -28,7 +29,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Jaspe (bureau, applications) | 0.62.2 | `08ffe05` | étiquette `v0.62.2` |
 | Quartz (pilotes, inventaire, disque, réseau, Wi-Fi) | 0.27.0 | `50cdf37` | branche `travail/wifi`, pas encore publiée |
 | Ardoise (fichiers, ext4) | 0.15.0 | `3495d31` | étiquette `v0.15.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
-| Tourmaline (réseau) | 0.3.0 | `8918daa` | `main` de `silex-forge/tourmaline` |
+| Tourmaline (réseau) | 0.4.0 | `c1cb99b` | `main` de `silex-forge/tourmaline` |
 
 Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
 `gres-crc32`), la bibliothèque commune de Silex, à l'étiquette `v0.4.1`.
@@ -46,8 +47,7 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
   RTL8851B) démarre le micrologiciel de Realtek pris dans l'image, et
   `reseau` balaye par lui : mêmes points d'accès que Linux au même moment,
   sauf le plus faible. Depuis la 0.31.0 : association, WPA2-Personnel,
-  DHCP, DNS et HTTP vers Internet, avec un correctif de Tourmaline pas
-  encore versé ; pas d'IOMMU encore dans Basalte.
+  DHCP, DNS et HTTP vers Internet (Tourmaline 0.4.0 depuis la 0.32.0) ; pas d'IOMMU encore dans Basalte.
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
   développement), `init` qui lance et relance douze services isolés
