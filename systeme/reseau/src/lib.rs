@@ -5,6 +5,11 @@
 //!   Tourmaline comme un lien Ethernet ou Wi-Fi (`tourmaline_link::Link`,
 //!   `tourmaline_link::Wifi`) ;
 //! - [`saved_network`] : le réseau Wi-Fi enregistré, lu dans l'image ;
+//! - [`kept`] : les réseaux enregistrés depuis Réglages, gardés sur le
+//!   volume de la partition d'essai ou en mémoire ;
+//! - [`Panel`] : le gestionnaire vu par le panneau Réseau de Réglages
+//!   (`jaspe_reseau::Network`), que le service sert à l'aiguillage du
+//!   bureau ;
 //! - [`Probe`] : la sonde de l'image d'essai — un nom résolu, puis un écho
 //!   TCP vérifié octet par octet ;
 //! - [`Web`] : la sonde d'Internet — un nom résolu, une connexion TCP au
@@ -18,11 +23,14 @@
 
 extern crate alloc;
 
+pub mod kept;
+mod panel;
 mod port;
 mod probe;
 mod saved;
 mod web;
 
+pub use panel::{Panel, Tracker};
 pub use port::{OpenError, Port, Window};
 pub use probe::{PAYLOAD_BYTES, Probe, Report, Target, payload};
 pub use saved::{SavedError, saved_network};

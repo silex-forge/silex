@@ -124,10 +124,10 @@ mod tests {
         let bureau = service("bureau");
         assert_eq!(bureau.source(), "bureau");
         // L'écran, les deux pilotes d'entrées, le service de fichiers,
-        // l'inventaire, son journal, le service `arret`, puis le volume en
-        // mémoire : ni port ni interruption, ni périphérique, ni disque, ni
-        // l'arrêt lui-même. Ces places sont les poignées 2 à 9 de
-        // `systeme/bureau/src/main.rs`.
+        // l'aiguillage (inventaire, réglages, réseau), son journal, le
+        // service `arret`, puis le volume en mémoire : ni port ni
+        // interruption, ni périphérique, ni disque, ni l'arrêt lui-même. Ces
+        // places sont les poignées 2 à 9 de `systeme/bureau/src/main.rs`.
         assert_eq!(
             bureau.caps(),
             [
@@ -135,7 +135,7 @@ mod tests {
                 Cap::Endpoint(index("ps2")),
                 Cap::Endpoint(index("xhci")),
                 Cap::Endpoint(index("fs")),
-                Cap::Endpoint(index("inventory")),
+                Cap::Endpoint(index("aiguillage")),
                 Cap::Log,
                 Cap::Endpoint(index("arret")),
                 Cap::Endpoint(index("memoire")),
@@ -235,8 +235,15 @@ mod tests {
             assert_eq!(calls(partition), name == "fs", "{name}");
             // Lire tout le disque : à `ext4d` seul.
             assert_eq!(calls(disk), name == "ext4", "{name}");
-            // Les fichiers : au bureau seul.
-            assert_eq!(calls(files) || calls(memory), name == "bureau", "{name}");
+            // Les fichiers en mémoire : au bureau seul ; ceux de la
+            // partition d'essai : au bureau, au magasin des réglages et au
+            // gestionnaire de réseau (les réseaux enregistrés).
+            assert_eq!(calls(memory), name == "bureau", "{name}");
+            assert_eq!(
+                calls(files),
+                ["bureau", "reglages", "reseau"].contains(&name),
+                "{name}"
+            );
             // Le pilote de stockage du gestionnaire : au pilote NVMe seul.
             let storage = s
                 .caps()
@@ -288,17 +295,24 @@ mod tests {
         );
         assert_eq!(service(wifi).after, 1 << devmgr);
         assert_eq!(service(reseau).source(), "reseau");
-        // Poignées 2 et 3 : les pilotes (`systeme/reseau/src/service.rs`).
+        // Poignées 2 et 3 : les pilotes, 7 : le service de fichiers
+        // (`systeme/reseau/src/service.rs`).
+        let files = index("fs");
         assert_eq!(
             service(reseau).caps(),
             [
                 Cap::Endpoint(net),
                 Cap::Endpoint(wifi),
                 Cap::Log,
-                Cap::BootImage
+                Cap::BootImage,
+                Cap::Receive,
+                Cap::Endpoint(files),
             ]
         );
-        assert_eq!(service(reseau).after, (1 << net) | (1 << wifi));
+        assert_eq!(
+            service(reseau).after,
+            (1 << net) | (1 << wifi) | (1 << files)
+        );
         assert_eq!(service(reseau).band, Band::Service);
         for s in services {
             let name = s.name();
@@ -319,6 +333,52 @@ mod tests {
                 .iter()
                 .any(|c| matches!(c, Cap::Registry(_, mask) if mask & 0x4 != 0));
             assert_eq!(network, name == "net" || name == "wifi", "{name}");
+        }
+    }
+
+    /// Les réglages : `reglagesd` n'a que son point de réception, le
+    /// service de fichiers de la partition d'essai (poignée 3 de
+    /// `systeme/reglages/src/main.rs`) et son journal. L'aiguillage tient
+    /// les points d'appel de l'inventaire, de `reglagesd` et de `reseau`
+    /// (poignées 3 à 5 de `systeme/aiguillage/src/main.rs`), et lui seul ;
+    /// seul le bureau l'appelle.
+    #[test]
+    fn settings_and_the_switch_hold_the_least() {
+        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+        let services = manifest.services();
+        let index = by_name(services);
+        let [files, inventory, reglages, reseau, aiguillage] =
+            ["fs", "inventory", "reglages", "reseau", "aiguillage"].map(&index);
+        let service = |i: u8| &services[usize::from(i)];
+        assert_eq!(service(reglages).source(), "reglagesd");
+        assert_eq!(
+            service(reglages).caps(),
+            [Cap::Receive, Cap::Endpoint(files), Cap::Log]
+        );
+        assert_eq!(service(reglages).after, 1 << files);
+        assert_eq!(service(reglages).band, Band::Service);
+        assert_eq!(service(aiguillage).source(), "aiguillage");
+        assert_eq!(
+            service(aiguillage).caps(),
+            [
+                Cap::Receive,
+                Cap::Endpoint(inventory),
+                Cap::Endpoint(reglages),
+                Cap::Endpoint(reseau),
+                Cap::Log,
+            ]
+        );
+        assert_eq!(
+            service(aiguillage).after,
+            (1 << inventory) | (1 << reglages)
+        );
+        for s in services {
+            let calls = |target: u8| s.caps().contains(&Cap::Endpoint(target));
+            let name = s.name();
+            for target in [inventory, reglages, reseau] {
+                assert_eq!(calls(target), name == "aiguillage", "{name}");
+            }
+            assert_eq!(calls(aiguillage), name == "bureau", "{name}");
         }
     }
 

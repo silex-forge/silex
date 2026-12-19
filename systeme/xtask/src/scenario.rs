@@ -55,7 +55,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 24] = [
+const SCENARIOS: [Scenario; 25] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -367,6 +367,19 @@ const SCENARIOS: [Scenario; 24] = [
         play: network,
         then: &[],
         verify: None,
+    },
+    Scenario {
+        name: "reglages",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        play: settings_written,
+        then: &[settings_read],
+        verify: Some(settings_on_disk),
     },
 ];
 
@@ -1858,7 +1871,122 @@ fn network(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     }
     check(!log.contains("reseau: probe FAILED"), || {
         format!("la sonde a échoué :\n{log}")
+    })?;
+    // Réglages, panneau Réseau (premier de la barre, touche Début) : connecté,
+    // l'adresse montrée ; le service l'écrit au journal. Sans disque, réseaux
+    // enregistrés et réglages vivent en mémoire, et chacun le dit.
+    let opened = after_keys(machine, dir, &OPEN_SETTINGS, "reglages")?;
+    let panel = after_keys(machine, dir, &["home"], "reglages-reseau")?;
+    let n = panel.changed(&opened).unwrap_or(0);
+    check(n > 1_000, || {
+        format!("le panneau Réseau n'a changé que {n} points des réglages")
+    })?;
+    machine.wait_for(PANEL_CONNECTED, network_timeout(rig))?;
+    all_said(
+        machine,
+        rig,
+        &[
+            "reseau: saved networks kept in memory, lost at shutdown".to_string(),
+            "reglages: settings kept in memory, lost at shutdown".to_string(),
+            "bureau: settings served by reglagesd".to_string(),
+        ],
+    )
+}
+
+/// Ce que le service réseau écrit quand le panneau Réseau de Réglages
+/// montre l'état connecté et l'adresse.
+const PANEL_CONNECTED: &str = "reseau: settings panel shown Connected, address 10.0.2.15/24";
+
+/// « Réglages » ouvert du lanceur, cherché par son nom.
+const OPEN_SETTINGS: [&str; 5] = ["meta_l", "r", "e", "g", "ret"];
+/// Ce que `reglagesd` dit quand le fichier des réglages est sur la
+/// partition d'essai.
+const SETTINGS_ON_DISK: &str = "reglages: settings kept on the test partition";
+/// Le fichier des réglages, dans le dossier personnel.
+const SETTINGS_PATH: &str = "home/.reglages";
+
+/// Le fond du bureau est-il clair ? Un point loin du panneau et des
+/// fenêtres, en bas à droite : chacune de ses composantes au-dessus du
+/// milieu (le fond sombre est sous 0x40, le clair au-dessus de 0xC0).
+fn light_backdrop(picture: &Picture) -> bool {
+    let p = picture.pixel(picture.width - 8, picture.height - 8);
+    [p >> 16, p >> 8, p].iter().all(|c| c & 0xFF > 0x80)
+}
+
+/// Plus longue attente du thème clair après Espace.
+const LIGHT_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Des réglages qui restent, premier démarrage : `reglagesd` garde leur
+/// fichier sur la partition d'essai ; Réglages ouvert du lanceur, Entrée
+/// mène au thème, Espace le bascule et tout le bureau passe au clair ; Tab
+/// mène au schéma, la flèche choisit Ardoise ; la machine est éteinte.
+fn settings_written(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    all_said(
+        machine,
+        rig,
+        &[
+            SETTINGS_ON_DISK.to_string(),
+            "bureau: settings served by reglagesd".to_string(),
+        ],
+    )?;
+    let total = u64::from(base.width) * u64::from(base.height);
+    check(!light_backdrop(&base), || {
+        "le bureau ne part pas du thème sombre".to_string()
+    })?;
+    let shown = after_keys(machine, dir, &OPEN_SETTINGS, "2-reglages")?;
+    let n = shown.changed(&base).unwrap_or(u64::MAX);
+    check(n > 10_000 && n < total / 2, || {
+        format!("le lanceur a changé {n} points : pas la fenêtre des réglages")
+    })?;
+    // Sans KVM, redessiner tout un grand écran prend plusieurs secondes,
+    // pendant lesquelles l'image ne bouge pas : attendre le clair.
+    for key in ["ret", "spc"] {
+        machine.key(key)?;
+    }
+    let end = std::time::Instant::now() + LIGHT_TIMEOUT;
+    let mut light = machine.settled()?;
+    while !light_backdrop(&light) && std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(500));
+        light = machine.settled()?;
+    }
+    save(dir, "3-clair", &light)?;
+    let n = light.changed(&shown).unwrap_or(0);
+    check(n > total / 2 && light_backdrop(&light), || {
+        format!("le thème clair n'a changé que {n} points sur {total}")
+    })?;
+    let accent = after_keys(machine, dir, &["tab", "down"], "4-ardoise")?;
+    let n = accent.changed(&light).unwrap_or(0);
+    check(n > 100, || {
+        format!("le schéma Ardoise n'a changé que {n} points")
+    })?;
+    machine.key("meta_l-shift-a")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    all_said(machine, rig, &["bureau: power off asked".to_string()])
+}
+
+/// Second démarrage : le bureau naît clair, sans qu'on touche à rien ; le
+/// fichier relu, pas réécrit.
+fn settings_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "5-redemarre-clair", &base)?;
+    all_said(machine, rig, &[SETTINGS_ON_DISK.to_string()])?;
+    check(light_backdrop(&base), || {
+        "le bureau a redémarré sombre : le thème n'est pas resté".to_string()
     })
+}
+
+/// Le fichier des réglages est sur la partition, avec ce qui a changé.
+fn settings_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
+    let content = disque::spare_file(after, SETTINGS_PATH).map_err(refuse)?;
+    let text = String::from_utf8_lossy(&content);
+    check(
+        text.starts_with("# reglages 1\n")
+            && text.contains("bureau.theme=clair\n")
+            && text.contains("bureau.schema=ardoise\n"),
+        || format!("{SETTINGS_PATH} porte :\n{text}"),
+    )
 }
 
 fn play(

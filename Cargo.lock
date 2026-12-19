@@ -311,13 +311,15 @@ dependencies = [
 
 [[package]]
 name = "jaspe-bureau"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-desktop",
  "jaspe-geom",
  "jaspe-iconpark",
  "jaspe-icons",
  "jaspe-raster",
+ "jaspe-reglages",
+ "jaspe-reseau",
  "jaspe-svg-subset",
  "jaspe-text",
  "jaspe-theme",
@@ -327,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-desktop"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -340,7 +342,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-display"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -350,11 +352,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-geom"
-version = "0.62.2"
+version = "0.65.0"
 
 [[package]]
 name = "jaspe-iconpark"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-icons",
  "jaspe-svg-subset",
@@ -362,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-icons"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -372,7 +374,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-layout"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-theme",
@@ -380,14 +382,22 @@ dependencies = [
 
 [[package]]
 name = "jaspe-raster"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-geom",
 ]
 
 [[package]]
+name = "jaspe-reglages"
+version = "0.65.0"
+
+[[package]]
+name = "jaspe-reseau"
+version = "0.65.0"
+
+[[package]]
 name = "jaspe-svg-subset"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -395,7 +405,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-text"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -403,11 +413,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-theme"
-version = "0.62.2"
+version = "0.65.0"
 
 [[package]]
 name = "jaspe-ui"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-display",
  "jaspe-geom",
@@ -420,7 +430,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-widgets"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -431,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-wire"
-version = "0.62.2"
+version = "0.65.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -526,8 +536,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "silex-aiguillage"
+version = "0.35.0"
+dependencies = [
+ "basalte-manifest",
+ "basalte-sys",
+ "silex-messages",
+ "silex-pilotes",
+]
+
+[[package]]
 name = "silex-arret"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -537,7 +557,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -546,14 +566,27 @@ dependencies = [
  "jaspe-bureau",
  "jaspe-geom",
  "jaspe-raster",
+ "jaspe-reglages",
+ "jaspe-reseau",
  "quartz-fb",
  "quartz-wire",
+ "silex-messages",
+ "silex-pilotes",
+]
+
+[[package]]
+name = "silex-messages"
+version = "0.35.0"
+dependencies = [
+ "ardoise-proto",
+ "basalte-abi",
+ "basalte-sys",
  "silex-pilotes",
 ]
 
 [[package]]
 name = "silex-pilotes"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
@@ -562,6 +595,8 @@ dependencies = [
  "jaspe-desktop",
  "jaspe-geom",
  "jaspe-raster",
+ "jaspe-reglages",
+ "jaspe-reseau",
  "jaspe-text",
  "jaspe-ui",
  "quartz-fb",
@@ -571,7 +606,7 @@ dependencies = [
 
 [[package]]
 name = "silex-racine"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -581,14 +616,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "silex-reglages"
+version = "0.35.0"
+dependencies = [
+ "basalte-manifest",
+ "basalte-sys",
+ "jaspe-bureau",
+ "jaspe-reglages",
+ "silex-messages",
+ "silex-pilotes",
+]
+
+[[package]]
 name = "silex-reseau"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "basalte-abi",
  "basalte-bootimg",
  "basalte-manifest",
  "basalte-sys",
+ "jaspe-bureau",
+ "jaspe-reglages",
+ "jaspe-reseau",
  "quartz-wire",
+ "silex-messages",
+ "silex-pilotes",
  "tourmaline-link",
  "tourmaline-manager",
  "tourmaline-sim",
@@ -704,7 +756,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "xtask"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "ardoise-core",
  "ardoise-disk",

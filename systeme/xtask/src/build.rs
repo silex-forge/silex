@@ -433,6 +433,27 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         flags: RESEAU_RUSTFLAGS,
         target_name: if death { "user-sonde" } else { "user-reseau" },
     })?;
+    // Les réglages : leur magasin, sur la partition d'essai, et
+    // l'aiguillage par lequel le bureau appelle l'inventaire, les réglages
+    // et le réseau.
+    let reglages = build(&Job {
+        workspace: &root,
+        package: "silex-reglages",
+        artifact: "reglagesd",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "user",
+    })?;
+    let aiguillage = build(&Job {
+        workspace: &root,
+        package: "silex-aiguillage",
+        artifact: "aiguillage",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "user",
+    })?;
     let programs = [
         ("init", init),
         ("quartz-ps2d", ps2),
@@ -451,6 +472,8 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("quartz-netd", net),
         ("quartz-wifid", wifi),
         ("reseau", network),
+        ("reglagesd", reglages),
+        ("aiguillage", aiguillage),
     ];
     let boot_image = image::boot_image_with_data(&programs, &image_data()?, image::BUREAU_MANIFEST)
         .map_err(io::Error::other)?;

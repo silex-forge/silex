@@ -1,0 +1,26 @@
+[package]
+name = "silex-reglages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Le service reglagesd de Silex : le magasin de réglages de Jaspe (jaspe-reglages), son fichier sur le volume d'Ardoise de la partition d'essai, en mémoire seulement sans lui"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "reglagesd"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
+jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
+jaspe-reglages = { path = "../../freres/jaspe/crates/jaspe-reglages" }
+silex-messages = { path = "../messages" }
+silex-pilotes = { path = "../pilotes" }

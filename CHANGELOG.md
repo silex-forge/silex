@@ -1,5 +1,74 @@
 # Changelog
 
+## 0.35.0 — 2026-12-19 · « Des réglages qui restent »
+
+- L'assemblage adopte Jaspe 0.65.0 (`937da5c`, poussée, publiée quand sa
+  CI passera) : Réglages au lanceur, avec son panneau Réseau ; le bureau
+  reçoit `Services { settings, about, network }`.
+- **`reglagesd`** (`systeme/reglages/`, nouveau service) : le magasin de
+  `jaspe-reglages`, avec `caps = [receive, endpoint:fs, log]` seulement ;
+  il garde `home/.reglages` sur le volume d'Ardoise de la partition
+  d'essai quand le service de fichiers répond, en mémoire sinon, et le dit
+  au journal (`reglages: settings kept on the test partition` / `… in
+  memory, lost at shutdown` / `… the volume refused them`). Un volume qui
+  ne se lit pas n'est jamais réécrit.
+- **`aiguillage`** (`systeme/aiguillage/`, nouveau service) : le bureau a
+  déjà les huit capacités que Basalte permet ; il tient
+  `endpoint:aiguillage` à la place de `endpoint:inventory`, et
+  l'aiguillage fait suivre chaque appel tel quel à l'inventaire, à
+  `reglagesd` ou à `reseau` d'après l'étiquette du protocole
+  (`silex_pilotes::aiguillage::route`), sans en lire le contenu ni rien en
+  écrire au journal ; un service parti ou un protocole inconnu reçoit
+  `UNREACHABLE`, que le client rend en erreur de lien (« Le service
+  réseau ne répond pas »).
+- **`reseau` sert le panneau Réseau** : point de réception et
+  `endpoint:fs` ajoutés ; le protocole de `jaspe_reseau::wire` est servi
+  sur le gestionnaire de Tourmaline par `silex_reseau::Panel` (état,
+  adresse, réseaux vus sans doublon, balayage, connexion, phrase secrète,
+  déconnexion, oubli ; invite et échec retenus des événements par
+  `Tracker`), entre deux pas de 5 ms du gestionnaire. La phrase secrète va
+  du message au gestionnaire sans être copiée ni écrite au journal ; les
+  tampons de messages du bureau, de l'aiguillage et de `reseau` sont
+  effacés après chaque échange, la demande reçue aussi.
+- **Réseaux enregistrés** (`silex_reseau::kept`) : `home/.reseau` (blocs
+  `ssid=` / `psk=`) relu au démarrage et réécrit quand les réseaux à
+  garder changent, sur la partition d'essai si son service répond, en
+  mémoire sinon ; le journal dit lequel (`reseau: saved networks kept on
+  the test partition` / `… in memory, lost at shutdown`) et chaque
+  écriture, jamais le contenu. **Ce fichier porte les phrases en clair**,
+  et Ardoise donne le même dossier personnel au bureau, à `reglagesd` et à
+  `reseau` : documenté dans le README, la page d'état et le manuel.
+- `silex-messages` (`systeme/messages/`, nouvelle crate) : les octets du
+  tampon de messages pour ces processus (`Buffer`, `FilesWire`,
+  `SwitchWire`, `receive_bytes`, `reply_bytes`) ; le bureau y prend son
+  lien vers Ardoise. `silex_pilotes::settings` : le magasin des réglages,
+  `FileBackend`, les lignes d'« À propos » (Silex et chaque brique
+  épinglée).
+- Manifeste : `[reglages]` et `[aiguillage]` (quotas de 3 Mio) ; `reseau`
+  reçoit `receive` et `endpoint:fs`, après `fs`. Essais du manifeste :
+  seuls le bureau, `reglagesd` et `reseau` appellent le service de
+  fichiers de la partition d'essai ; seul l'aiguillage appelle
+  l'inventaire, `reglagesd` et `reseau` ; seul le bureau appelle
+  l'aiguillage.
+- Essais de l'hôte : les deux protocoles à travers un aiguillage imité ;
+  le panneau devant le vrai gestionnaire de Tourmaline et son faux pilote
+  Wi-Fi (balayage, liste, phrase refusée puis acceptée, connecté avec
+  adresse, réseau gardé, déconnexion, oubli, échec d'association dit puis
+  effacé, carte filaire) ; le fichier des réseaux (aller-retour, bloc
+  abîmé, écrit au changement seulement, volume illisible jamais écrit) ;
+  le fichier des réglages.
+- Scénarios : `reglages`, nouveau (deux démarrages sur la partition
+  d'essai : thème clair et schéma Ardoise choisis au clavier, machine
+  éteinte, le bureau renaît clair, `home/.reglages` relu sur l'hôte) ;
+  `reseau` ouvre en plus Réglages, panneau Réseau : « Connecté par câble —
+  adresse 10.0.2.15/24 », et `reseau: settings panel shown Connected,
+  address 10.0.2.15/24` au journal. Le Wi-Fi réel ne se prouve pas en CI.
+- CI : fmt et clippy (cible nue) des trois nouvelles crates.
+- Porte verte ; vingt-cinq scénarios en 1360 × 768 et 2560 × 1600 sous
+  KVM et sans KVM.
+- README, page d'état, manuel (utilisateur, administrateur, développeur)
+  et CHANGELOG à jour.
+
 ## 0.34.0 — 2026-12-18 · « Chaque carte dans sa mémoire »
 
 - L'assemblage adopte Basalte 0.18.0 (`1dd5c03`, pas encore publiée :

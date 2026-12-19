@@ -1,7 +1,7 @@
 //! `reseau` : le gestionnaire de réseau de Silex, service de Basalte.
 //!
 //! ```text
-//! caps = [endpoint:net, endpoint:wifi, log, boot-image]
+//! caps = [endpoint:net, endpoint:wifi, log, boot-image, receive, endpoint:fs]
 //! ```
 //!
 //! Le manifeste ne lui donne que les points d'appel des pilotes des cartes
@@ -14,6 +14,16 @@
 //! adresse par DHCP, résolveur DNS, TCP. Il écrit au journal chaque
 //! changement : réseaux vus, association, adresse obtenue ou perdue,
 //! abandon. La phrase secrète n'est jamais écrite.
+//!
+//! Il sert le panneau Réseau de Réglages par le protocole de
+//! `jaspe_reseau::wire` (étiquette `RESEAU_LABEL`), à son point de
+//! réception, que seul l'aiguillage du bureau appelle : état, réseaux vus,
+//! balayage, connexion, phrase secrète, déconnexion, oubli. La phrase
+//! passe du message au gestionnaire sans être copiée ailleurs ni écrite.
+//! Les réseaux enregistrés sont gardés dans le fichier `.reseau` du volume
+//! d'Ardoise de la partition d'essai (`endpoint:fs`) quand il répond, en
+//! mémoire sinon : le journal dit lequel au démarrage, et chaque écriture
+//! (jamais son contenu).
 //!
 //! Sans carte (les deux pilotes répondent « carte en panne »), il le dit et
 //! finit proprement, sans relance : le bureau n'en dépend pas.
@@ -28,8 +38,12 @@
 
 extern crate alloc;
 
+use alloc::boxed::Box;
 use alloc::format;
+use alloc::rc::Rc;
 use alloc::string::String;
+use alloc::vec::Vec;
+use core::cell::RefCell;
 use core::sync::atomic::{AtomicU64, Ordering};
 
 use basalte_abi::{BUFFER_HANDLES, BUFFER_RIGHTS};
@@ -39,15 +53,24 @@ use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{
     ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, LOG_LINE_MAX, MAX_MAP_PAGES, Rights, call,
     clock_now, debug_write, handle_close, handle_duplicate, handle_info, hardware_random,
-    log_write, memory_create, memory_map, message_info, notification_create, process_exit, wait,
+    log_write, memory_create, memory_map, message_info, process_exit,
 };
+use jaspe_bureau::Files;
+use jaspe_reglages::Backend;
+use jaspe_reseau::Network;
 use quartz_wire::Words;
 use quartz_wire::frames::{self, WINDOW_BYTES};
-use silex_reseau::{OpenError, Port, Window, saved_network};
-use tourmaline_link::{Instant, Link, LinkKind};
+use silex_messages::{Buffer, FilesWire, receive_bytes, reply_bytes};
+use silex_pilotes::aiguillage::RESEAU_LABEL;
+use silex_pilotes::files::ArdoiseFiles;
+use silex_pilotes::settings::FileBackend;
+use silex_reseau::kept::{Keeper, SAVED_FILE, Saved, profile, wipe};
+use silex_reseau::{OpenError, Panel, Port, Tracker, Window, saved_network};
+use tourmaline_link::{Instant, Link, LinkKind, Ssid};
 use tourmaline_manager::machine::{Phase, Timeouts};
 use tourmaline_manager::{
-    Event, Ipv4Config, Manager, Profile, SecretId, SecretStore, VolatileSecrets,
+    Authenticator, Event, IpLayer, Ipv4Config, Manager, Passphrase, SecretId, SecretStore,
+    VolatileSecrets,
 };
 use tourmaline_stack::Stack;
 use tourmaline_wpa::{NonceSource, Wpa2Supplicant};
@@ -63,6 +86,9 @@ static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
 const NET_SERVICE: u64 = 2;
 /// Point d'appel du pilote Wi-Fi (deuxième de `caps`).
 const WIFI_SERVICE: u64 = 3;
+/// Point d'appel du service de fichiers de la partition d'essai (sixième
+/// de `caps`).
+const FILES_SERVICE: u64 = 7;
 /// Où la fenêtre est projetée.
 const WINDOW_VA: u64 = 380 << 30;
 /// Où l'image de démarrage est projetée, en lecture.
@@ -337,10 +363,10 @@ mod sonde {
 #[unsafe(no_mangle)]
 extern "C" fn basalte_main(word: u64) -> ! {
     let messages = StartWord::decode(word).messages;
-    if messages == 0 {
+    let Some(buffer) = Buffer::new(messages) else {
         say("no message buffer");
         process_exit(NO_CARD);
-    }
+    };
     let address = start_block_address(messages);
     // SAFETY: `init` a projeté la page en lecture seule à l'adresse
     // convenue, avant de démarrer ce seul fil. On en lit l'en-tête.
@@ -405,45 +431,56 @@ extern "C" fn basalte_main(word: u64) -> ! {
         VolatileSecrets::default(),
         Timeouts::default(),
     );
+    // Le réseau de l'image (clé d'essai), puis ceux gardés sur le volume.
     if wifi {
         let saved = block
             .handle(Cap::BootImage)
             .and_then(|handle| saved_text(u64::from(handle)));
         match saved.map(saved_network) {
-            None => say("no saved wifi network"),
+            None => say("no saved wifi network in the boot image"),
             Some(Err(why)) => say(&format!("saved wifi network refused ({why:?})")),
             Some(Ok((ssid, passphrase))) => {
-                let security = if passphrase.is_some() {
-                    tourmaline_link::Security::Wpa2Personal
-                } else {
-                    tourmaline_link::Security::Open
-                };
-                if let Some(passphrase) = passphrase
-                    && manager
-                        .secrets_mut()
-                        .store(&SecretId::wifi(&ssid), &passphrase)
-                        .is_err()
-                {
-                    say("passphrase not stored");
-                }
-                manager.add_profile(Profile::wifi(ssid, security));
-                say(&format!("saved wifi network {ssid} ({security:?})"));
+                adopt(&mut manager, ssid, passphrase);
+                say(&format!("saved wifi network {ssid} from the boot image"));
             }
         }
     }
-    let Ok(tick) = notification_create() else {
-        say("no notification");
+    let mut files = ArdoiseFiles::new(FilesWire {
+        buffer,
+        endpoint: FILES_SERVICE,
+    });
+    let backend = files.answers().then(|| {
+        let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));
+        Box::new(FileBackend::new(files, SAVED_FILE)) as Box<dyn Backend>
+    });
+    let (mut keeper, (found, refused)) = Keeper::open(backend);
+    say(keeper.keeping().line());
+    for why in refused {
+        say(&format!("a saved network was refused ({why:?})"));
+    }
+    for (ssid, passphrase) in found {
+        adopt(&mut manager, ssid, passphrase);
+        say(&format!("saved wifi network {ssid}"));
+    }
+    let Some(endpoint) = block.handle(Cap::Receive).map(u64::from) else {
+        say("no endpoint");
         process_exit(NO_CARD);
     };
     #[cfg(feature = "essai-sonde")]
     let mut probe = (!wifi).then(|| silex_reseau::Probe::new(sonde::TARGET));
     #[cfg(feature = "essai-sonde")]
     let mut web = wifi.then(|| silex_reseau::Web::new(sonde::WEB, 80));
+    let mut tracker = Tracker::default();
+    let mut answer = Vec::new();
+    let mut shown = None;
     loop {
         let now = now_ms();
         manager.link_mut().refresh();
         manager.poll(Instant::from_millis(now));
+        let mut changed = false;
         while let Some(event) = manager.next_event() {
+            tracker.observe(&event);
+            changed = true;
             match event {
                 Event::Connected(config) => say(&describe(&config)),
                 Event::GaveUp { failure, .. } => say(&format!("gave up ({failure:?})")),
@@ -474,6 +511,66 @@ extern "C" fn basalte_main(word: u64) -> ! {
         {
             web = None;
         }
-        let _ = wait(tick, clock_now(0).unwrap_or(0).saturating_add(TICK_NS));
+        // Une demande du panneau Réseau, ou la prochaine étape du
+        // gestionnaire dans 5 ms.
+        let deadline = clock_now(0).unwrap_or(0).saturating_add(TICK_NS);
+        if let Some(mut asked) = receive_bytes(buffer, endpoint, deadline) {
+            answer.clear();
+            if asked.label == RESEAU_LABEL {
+                let mut panel = Panel {
+                    manager: &mut manager,
+                    tracker: &mut tracker,
+                    now: Instant::from_millis(now_ms()),
+                };
+                jaspe_reseau::serve(&mut panel, &asked.bytes, &mut answer);
+                // Ce que le panneau montre, dit au journal quand il change
+                // (état et adresse ; jamais la phrase).
+                let seen = panel.status().ok().map(|s| (s.phase, s.address));
+                if seen != shown {
+                    shown = seen;
+                    match seen {
+                        Some((phase, Some(address))) => {
+                            say(&format!(
+                                "settings panel shown {phase:?}, address {address}"
+                            ));
+                        }
+                        Some((phase, None)) => say(&format!("settings panel shown {phase:?}")),
+                        None => {}
+                    }
+                }
+            }
+            // La demande a pu porter une phrase secrète.
+            wipe(&mut asked.bytes);
+            reply_bytes(buffer, RESEAU_LABEL, &answer);
+            changed = true;
+        }
+        if changed {
+            let profiles = manager.profiles().clone();
+            match keeper.update(&profiles, manager.secrets_mut()) {
+                Saved::Unchanged => {}
+                Saved::Written => say("saved networks written to the test partition"),
+                Saved::Refused => {
+                    say("FAILED: saved networks not written, the volume refused them")
+                }
+            }
+        }
     }
+}
+
+/// Ajoute un réseau gardé au gestionnaire : son profil, et sa phrase
+/// dans le magasin des secrets (jamais au journal).
+fn adopt<L: Link, A: Authenticator, I: IpLayer>(
+    manager: &mut Manager<L, A, I, VolatileSecrets>,
+    ssid: Ssid,
+    passphrase: Option<Passphrase>,
+) {
+    if let Some(passphrase) = &passphrase
+        && manager
+            .secrets_mut()
+            .store(&SecretId::wifi(&ssid), passphrase)
+            .is_err()
+    {
+        say("passphrase not stored");
+    }
+    manager.add_profile(profile(ssid, passphrase.as_ref()));
 }

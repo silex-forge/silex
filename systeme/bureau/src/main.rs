@@ -5,9 +5,11 @@
 //!
 //! Le manifeste ne confie à ce processus que le tampon d'écran, les points
 //! d'appel vers les deux pilotes, vers le service de fichiers d'Ardoise
-//! (`ardoised`) et vers le service d'inventaire de Quartz (poignées 2 à 6,
-//! dans l'ordre de `caps`), son journal et le service `arret`. Aucun port, aucune ligne
-//! d'interruption, aucun périphérique. Le tampon d'écran hérité du
+//! (`ardoised`) et vers l'aiguillage (poignées 2 à 6, dans l'ordre de
+//! `caps`), son journal et le service `arret`. Aucun port, aucune ligne
+//! d'interruption, aucun périphérique. L'aiguillage mène chaque appel au
+//! service de son protocole : l'inventaire de Quartz (« Matériel »),
+//! `reglagesd` (Réglages) et `reseau` (son panneau Réseau). Le tampon d'écran hérité du
 //! micrologiciel est tenu par le compositeur lui-même (décision du
 //! 2026-12-13 : un processus relais n'ajouterait aucune isolation).
 //!
@@ -36,7 +38,7 @@ use alloc::string::String;
 use core::cell::{Cell, RefCell};
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use basalte_abi::{BUFFER_DATA, BUFFER_HANDLES, BUFFER_RIGHTS};
+use basalte_abi::{BUFFER_HANDLES, BUFFER_RIGHTS};
 use basalte_manifest::start::{START_BYTES, StartBlock, start_block_address};
 use basalte_manifest::{Cap, StartWord};
 use basalte_sys::heap::{ProcessHeap, heap_words};
@@ -51,15 +53,19 @@ use jaspe_bureau::{
 };
 use jaspe_geom::{Rect, Size};
 use jaspe_raster::Pixels;
+use jaspe_reglages::Settings;
 use quartz_fb::Geometry;
 use quartz_wire::Words;
 use quartz_wire::input::{Client, Event, Link, Presence};
+use silex_messages::{Buffer, FilesWire, SwitchWire};
+use silex_pilotes::aiguillage::{Bytes, REGLAGES_LABEL, RESEAU_LABEL};
 use silex_pilotes::arret;
 use silex_pilotes::files::ArdoiseFiles;
 use silex_pilotes::input::{Found, Translator};
 use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts};
 use silex_pilotes::notice;
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
+use silex_pilotes::settings::about_lines;
 
 /// Borne du tas : le tas de processus de Basalte grandit à la demande
 /// jusque-là, débité du quota du manifeste (à garder en accord).
@@ -75,9 +81,9 @@ const SOURCES: usize = 2;
 /// dans l'ordre de `caps`), bit levé dans la notification du bureau.
 const INPUTS: [(&[u8], u64, u64); SOURCES] = [(b"ps2", 3, 1), (b"usb", 4, 2)];
 /// Point d'appel vers le service de fichiers d'Ardoise sur la partition
-/// d'essai (`endpoint:fs`), puis vers le service d'inventaire de Quartz
-/// (`endpoint:inventory`) : les poignées qui suivent celles des pilotes
-/// d'entrées.
+/// d'essai (`endpoint:fs`), puis vers l'aiguillage (`endpoint:aiguillage` :
+/// inventaire de Quartz, réglages, réseau) : les poignées qui suivent
+/// celles des pilotes d'entrées.
 const FILES_SERVICE: u64 = 5;
 /// Point d'appel vers le service de fichiers en mémoire
 /// (`endpoint:memoire`), dernière capacité du manifeste : pris si celui de
@@ -92,7 +98,7 @@ const ARRET_SERVICE: u64 = 8;
 #[cfg(feature = "essai-plein")]
 #[used]
 static TEST_BUILD: [u8; 36] = *b"SILEX-TEST-BUILD: bureau essai-plein";
-const INVENTORY_SERVICE: u64 = 6;
+const SWITCH_SERVICE: u64 = 6;
 /// Délai de sûreté laissé aux pilotes, au démarrage, pour dire ce qu'ils
 /// ont trouvé : l'attente cesse dès qu'un pilote a quelque chose ou que
 /// tous ont parlé (le pilote USB ne parle qu'après sa première passe) ; ce
@@ -159,54 +165,16 @@ fn fail(why: &[u8], code: u64) -> ! {
     say_parts(&[b"FAILED ", why]);
     process_exit(code)
 }
-/// Le point d'appel vers le service de fichiers (modèle : `FsLink`
-/// d'`ardoise-rt`) : les données d'une demande, 256 octets au plus, passent
-/// par le tampon de messages du fil.
-struct FilesWire {
-    /// Page du tampon de messages du fil.
-    messages: u64,
-    /// Point d'appel du service.
-    endpoint: u64,
-}
-
-impl ardoise_proto::Link for FilesWire {
-    type Error = Error;
-
-    fn call(
-        &mut self,
-        words: Words,
-        data: &[u8],
-        reply: &mut [u8; ardoise_proto::DATA_MAX],
-    ) -> Result<(Words, usize), Error> {
-        let data = data.get(..ardoise_proto::DATA_MAX).unwrap_or(data);
-        for (offset, byte) in (BUFFER_DATA..).zip(data) {
-            // SAFETY: au plus 256 octets à partir de `BUFFER_DATA`, dans la
-            // page du tampon de messages qu'`init` a projetée en lecture
-            // et écriture pour la vie du processus ; ce seul fil y écrit,
-            // hors de tout appel.
-            unsafe { ((self.messages + offset) as *mut u8).write_volatile(*byte) };
-        }
-        let info = message_info(data.len() as u64, 0, ardoise_proto::LABEL, false);
-        let answer = call(self.endpoint, info, words)?;
-        // Longueur des données de la réponse : bits 0 à 8 du mot `info`.
-        let len = ((answer.info & 0x1FF) as usize).min(ardoise_proto::DATA_MAX);
-        for (offset, byte) in (BUFFER_DATA..).zip(reply.iter_mut().take(len)) {
-            // SAFETY: même page, lue hors de tout appel.
-            *byte = unsafe { ((self.messages + offset) as *const u8).read_volatile() };
-        }
-        Ok((answer.words, len))
-    }
-}
-
-/// Le point d'appel vers le service d'inventaire (modèle :
-/// `quartz_rt::InventoryLink`).
+/// Le point d'appel vers le service d'inventaire, par l'aiguillage
+/// (modèle : `quartz_rt::InventoryLink`) : l'étiquette du protocole le
+/// mène à l'inventaire.
 struct InventoryWire;
 
 impl quartz_wire::inventory::Link for InventoryWire {
     type Error = Error;
 
     fn call(&mut self, label: u32, words: Words) -> Result<Words, Error> {
-        call(INVENTORY_SERVICE, message_info(0, 0, label, false), words).map(|reply| reply.words)
+        call(SWITCH_SERVICE, message_info(0, 0, label, false), words).map(|reply| reply.words)
     }
 }
 
@@ -595,12 +563,33 @@ impl Platform for Desk {
     }
 }
 
+/// L'aiguillage, pour un protocole d'octets.
+const fn switch(buffer: Buffer) -> SwitchWire {
+    SwitchWire {
+        buffer,
+        endpoint: SWITCH_SERVICE,
+    }
+}
+
+/// Les réglages servis par `reglagesd`, par l'aiguillage, s'il répond ;
+/// sinon `None`, et le bureau les garde en mémoire (Réglages le dit).
+fn settings(buffer: Buffer) -> Option<Rc<RefCell<dyn Settings>>> {
+    let mut client = jaspe_reglages::Client::new(Bytes::new(switch(buffer), REGLAGES_LABEL));
+    if client.keeping().is_ok() {
+        say(b"settings served by reglagesd");
+        Some(Rc::new(RefCell::new(client)))
+    } else {
+        say(b"reglagesd does not answer, settings kept by the desktop, in memory");
+        None
+    }
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn basalte_main(word: u64) -> ! {
     let messages = StartWord::decode(word).messages;
-    if messages == 0 {
+    let Some(buffer) = Buffer::new(messages) else {
         fail(b"message buffer", FAILED_BLOCK);
-    }
+    };
     let address = start_block_address(messages);
     // SAFETY: `init` a projeté la page en lecture seule à l'adresse
     // convenue, avant de démarrer ce seul fil. On en lit l'en-tête.
@@ -686,7 +675,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
     // volume monté ou formaté ; s'il a refusé la partition (absente, d'un
     // autre, abîmée) il s'est arrêté, et le volume en mémoire le remplace.
     say(b"asking the files service of the test partition");
-    let wire = |endpoint| FilesWire { messages, endpoint };
+    let wire = |endpoint| FilesWire { buffer, endpoint };
     let mut files = ArdoiseFiles::new(wire(FILES_SERVICE));
     let (files, files_note) = if files.answers() {
         say(b"files on the test partition, kept across restarts");
@@ -713,6 +702,14 @@ extern "C" fn basalte_main(word: u64) -> ! {
             inputs,
         ))),
         files_note: Some(String::from(files_note)),
+        settings: settings(buffer),
+        about: about_lines(
+            include_str!("../../epinglage.toml"),
+            env!("CARGO_PKG_VERSION"),
+        ),
+        network: Some(Rc::new(RefCell::new(jaspe_reseau::Client::new(
+            Bytes::new(switch(buffer), RESEAU_LABEL),
+        )))),
     };
     match jaspe_bureau::run_with(&mut desk, setup, services) {
         Ok(()) => fail(b"desktop stopped", FAILED_STOPPED),

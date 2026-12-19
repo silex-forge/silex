@@ -17,6 +17,8 @@ jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
 jaspe-desktop = { path = "../../freres/jaspe/crates/jaspe-desktop" }
 jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
 jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
+jaspe-reglages = { path = "../../freres/jaspe/crates/jaspe-reglages" }
+jaspe-reseau = { path = "../../freres/jaspe/crates/jaspe-reseau" }
 jaspe-text = { path = "../../freres/jaspe/crates/jaspe-text" }
 jaspe-ui = { path = "../../freres/jaspe/crates/jaspe-ui" }
 quartz-fb = { path = "../../freres/quartz/crates/quartz-fb" }

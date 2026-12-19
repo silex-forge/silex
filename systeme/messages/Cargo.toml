@@ -1,0 +1,24 @@
+[package]
+name = "silex-messages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Les messages de Basalte vus par les processus de Silex : octets du tampon de messages, appel d'un service de fichiers d'Ardoise, protocoles d'octets à travers l'aiguillage, demandes reçues et réponses"
+publish = false
+
+[lints]
+workspace = true
+
+# Pour la cible nue seulement (par `cargo xtask`), comme les processus qui
+# s'en servent.
+[lib]
+test = false
+bench = false
+
+[dependencies]
+ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
+basalte-abi = { path = "../../freres/basalte/lib/abi" }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
+silex-pilotes = { path = "../pilotes" }

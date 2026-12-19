@@ -6,7 +6,9 @@
 # partition Linux, et `racine`, qui en écrit la racine au journal. Le
 # réseau : le pilote virtio-net de Quartz (`quartz-netd`), son pilote Wi-Fi
 # (`quartz-wifid`) et le gestionnaire de réseau `reseau`, fait de
-# Tourmaline, seul client de l'un et de l'autre.
+# Tourmaline, seul client de l'un et de l'autre. Les réglages : leur
+# magasin `reglagesd`, sur la partition d'essai, et `aiguillage`, par qui le
+# bureau appelle l'inventaire, `reglagesd` et `reseau`.
 #
 # Un pilote = un processus isolé : le pilote PS/2 (`quartz-ps2d`) reçoit
 # seul les deux ports de l'i8042 et les lignes du clavier (1) et de la
@@ -137,13 +139,14 @@ restart = 5/30s
 
 [bureau]
 source = boot:bureau
-after = [ps2, xhci, inventory, fs, memoire]
+after = [ps2, xhci, aiguillage, fs, memoire]
 # `log` : ses lignes d'état au journal du noyau, noyau livré compris ;
 # `endpoint:arret` : le bouton d'arrêt du panneau fait éteindre la machine
 # par `arret` (huit capacités, le plus permis : l'arrêt et le pilote Wi-Fi
-# sont chez `arret`). Des fichiers, il n'appelle que les deux services
-# d'Ardoise : aucun droit sur le disque.
-caps = [framebuffer, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:inventory, log, endpoint:arret, endpoint:memoire]
+# sont chez `arret`) ; `endpoint:aiguillage` : « Matériel », Réglages et
+# son panneau Réseau, par un seul point d'appel. Des fichiers, il n'appelle
+# que les deux services d'Ardoise : aucun droit sur le disque.
+caps = [framebuffer, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:aiguillage, log, endpoint:arret, endpoint:memoire]
 # Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
 # débité de ce quota ; plus le binaire (polices et icônes) et la marge.
 quota = 152M
@@ -213,15 +216,46 @@ priority = service
 restart = 5/30s
 
 # Le gestionnaire de réseau : balayage et WPA2-Personnel pour le Wi-Fi,
-# adresse par DHCP, résolveur DNS, TCP. Il ne reçoit que le droit
-# d'appeler les deux pilotes, son journal et l'image de démarrage, où il ne
-# lit que le réseau Wi-Fi enregistré (entrée `reseau-wifi`, posée par
-# `cargo xtask` quand on la lui donne). Sans carte, il le dit et finit. Son
-# quota : son tas (4 Mio), la fenêtre et le binaire.
+# adresse par DHCP, résolveur DNS, TCP. Il reçoit le droit d'appeler les
+# deux pilotes, son journal, l'image de démarrage, où il ne lit que le
+# réseau Wi-Fi enregistré (entrée `reseau-wifi`, posée par `cargo xtask`
+# quand on la lui donne), son point de réception, où l'aiguillage seul
+# l'appelle (panneau Réseau de Réglages), et le service de fichiers de la
+# partition d'essai, où il garde les réseaux enregistrés (fichier
+# `.reseau`). Sans carte, il le dit et finit. Son quota : son tas (4 Mio),
+# la fenêtre et le binaire.
 [reseau]
 source = boot:reseau
-after = [net, wifi]
-caps = [endpoint:net, endpoint:wifi, log, boot-image]
+after = [net, wifi, fs]
+caps = [endpoint:net, endpoint:wifi, log, boot-image, receive, endpoint:fs]
 quota = 8M
+priority = service
+restart = 5/30s
+
+# Le magasin des réglages (`jaspe-reglages`) : il garde les réglages dans
+# le fichier `.reglages` de la partition d'essai quand son service de
+# fichiers répond, en mémoire sinon, et le dit au journal. Il ne reçoit que
+# son point de réception (l'aiguillage seul l'appelle), le droit d'appeler
+# ce service de fichiers et son journal : ni disque, ni périphérique, ni
+# réseau. Son quota : son tas (un morceau de 2 Mio) et le binaire.
+[reglages]
+source = boot:reglagesd
+after = [fs]
+caps = [receive, endpoint:fs, log]
+quota = 3M
+priority = service
+restart = 5/30s
+
+# L'aiguillage du bureau : un service de Basalte a huit capacités au plus,
+# et le bureau les a toutes. Il tient à sa place les points d'appel de
+# l'inventaire, de `reglagesd` et de `reseau`, et fait suivre chaque appel
+# tel quel au service de son protocole, sans en lire le contenu ni en
+# écrire au journal. Seul le bureau l'appelle. Son quota : un morceau de
+# tas (2 Mio) et le binaire.
+[aiguillage]
+source = boot:aiguillage
+after = [inventory, reglages]
+caps = [receive, endpoint:inventory, endpoint:reglages, endpoint:reseau, log]
+quota = 3M
 priority = service
 restart = 5/30s

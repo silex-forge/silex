@@ -30,6 +30,9 @@ basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
 jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
 jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
 jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
+jaspe-reglages = { path = "../../freres/jaspe/crates/jaspe-reglages" }
+jaspe-reseau = { path = "../../freres/jaspe/crates/jaspe-reseau" }
 quartz-fb = { path = "../../freres/quartz/crates/quartz-fb" }
 quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }
+silex-messages = { path = "../messages" }
 silex-pilotes = { path = "../pilotes" }

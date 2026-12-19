@@ -1,4 +1,4 @@
-# État de la version 0.29.x
+# État de la version 0.35.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -11,6 +11,12 @@ client TCP). Silex 0.30.0 et 0.31.0 y ajoutent le **Wi-Fi** de Quartz
 0.27.0 : la carte RTL8851BE réelle, prêtée à QEMU, balaye, se connecte en
 WPA2 et atteint Internet ; Silex 0.32.0 assemble Tourmaline 0.4.0, qui
 porte le correctif du message 3 de WPA2.
+
+Silex 0.35.0 ajoute **Réglages**, au lanceur (Jaspe 0.65.0) : thème et
+schéma restent d'un démarrage à l'autre dans le volume de la partition
+d'essai, servis par `reglagesd` ; le panneau Réseau montre l'état et
+l'adresse que sert `reseau`, et mène le Wi-Fi (connexion, phrase secrète,
+oubli), réseaux enregistrés gardés sur le même volume.
 
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
@@ -26,7 +32,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 |---|---|---|---|
 | Basalte (noyau, `init`) | 0.18.0 | `1dd5c03` | `main` de Basalte, pas encore publiée (Quartz l'épingle ; Ardoise garde la 0.11.0 pour ses services) |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe (bureau, applications) | 0.62.2 | `08ffe05` | étiquette `v0.62.2` |
+| Jaspe (bureau, applications) | 0.65.0 | `937da5c` | `main` de Jaspe, poussée, publiée quand sa CI passera |
 | Quartz (pilotes, inventaire, disque, réseau, Wi-Fi) | 0.29.0 | `c446ad5` | branche `travail/wifi`, pas encore publiée |
 | Ardoise (fichiers, ext4) | 0.15.0 | `3495d31` | étiquette `v0.15.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
 | Tourmaline (réseau) | 0.4.0 | `c1cb99b` | `main` de `silex-forge/tourmaline` |
@@ -37,6 +43,19 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 `LISEZMOI.md` de chaque clé redit les révisions de son image.
 
 ## Ce qui marche
+
+- **Réglages** (0.35.0) : thème, schéma, échelle, disposition du clavier,
+  horloge et touche Silex, appliqués tout de suite (thème et schéma joués
+  par le scénario `reglages`) ; `reglagesd` les garde dans `home/.reglages` du
+  volume de la partition d'essai quand il répond, en mémoire sinon, et
+  Réglages le dit. Le bureau, qui a déjà ses huit capacités, l'appelle par
+  `aiguillage`, comme l'inventaire et `reseau`.
+
+- **Panneau Réseau** (0.35.0) : `reseau` sert le protocole de
+  `jaspe_reseau::wire` sur le gestionnaire de Tourmaline : état et adresse,
+  réseaux vus, balayage, connexion, phrase secrète (jamais au journal),
+  déconnexion, oubli. Réseaux enregistrés dans `home/.reseau` du volume de
+  la partition d'essai s'il répond, en mémoire sinon (dit au journal).
 
 - **Réseau, sous QEMU** (0.29.0) : `quartz-netd` sert les trames de la
   carte virtio-net à `reseau`, seul à pouvoir l'appeler ; `reseau` obtient
@@ -58,7 +77,8 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
   (pilote PS/2, gestionnaire de périphériques, pilote USB xHCI, inventaire,
   pilote NVMe, relais de lecture seule, relais d'écriture, service de
   fichiers sur la partition d'essai, service de fichiers en mémoire,
-  bureau, `ext4d`, `racine`, `arret`), chacun avec les seules capacités de son
+  bureau, `ext4d`, `racine`, `arret`, puis le réseau et, depuis la 0.35.0,
+  `reglagesd` et `aiguillage`), chacun avec les seules capacités de son
   manifeste.
 - **Bureau** : panneau, lanceur (touche Silex), Alt-Tab, fenêtres déplacées,
   redimensionnées, agrandies, réduites et fermées à la souris ou au clavier
@@ -68,7 +88,7 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
   ouvrir, enregistrer, question avant de perdre un texte), Fichiers
   (parcourir, créer un dossier ou un fichier, ouvrir un `.txt` dans Notes ; renommer et supprimer existent mais ne sont pas joués par les scénarios),
   Matériel (processeur, écran, clavier et pointeur, PCI nommé, ACPI),
-  À propos.
+  Réglages (0.35.0), À propos.
 - **Entrées** : clavier et souris PS/2 ; clavier et souris USB branchés sur
   les ports du contrôleur. Le bureau dit ce qui manque (« Sans souris »,
   bandeau sans clavier ni souris). Clavier lu en AZERTY.
@@ -119,13 +139,16 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Coupure de courant (QEMU tué en plein enregistrement) : volume sain, fichier entier | oui (`coupure`) | **non** |
 | Partition d'essai étrangère (ext4) refusée sans une écriture, volume en mémoire | oui (`partition-etrangere` : image entière identique à l'octet) | — |
 | Hors de la partition d'essai, rien d'écrit | oui (chaque scénario à disque : image identique à l'octet hors de la partition) | **non** |
-| Machine sans disque NVMe : le bureau démarre, volume en mémoire | oui (les vingt scénarios sans disque ; `bureau` l'exige) | — |
+| Machine sans disque NVMe : le bureau démarre, volume en mémoire | oui (les scénarios sans disque ; `bureau` l'exige) | — |
 | Bail DHCP, nom résolu, écho TCP de 4 096 octets vers l'hôte | oui (scénario `reseau`, carte virtio-net) | **non** (pas de carte virtio) |
 | Sans carte réseau virtio, `reseau` le dit et finit, le bureau démarre | oui (`bureau` l'exige) | **non** |
+| Thème clair et schéma Ardoise choisis dans Réglages, retrouvés au redémarrage ; `home/.reglages` relu sur l'hôte | oui (`reglages`, deux démarrages) | **non** |
+| Panneau Réseau : connecté par câble, adresse 10.0.2.15/24 ; réglages et réseaux enregistrés en mémoire sans disque, dit au journal | oui (`reseau`) | **non** |
+| Wi-Fi depuis le panneau Réseau (liste, phrase secrète, connexion, oubli) | essais de l'hôte seulement (vrai gestionnaire de Tourmaline, faux pilote Wi-Fi) ; le Wi-Fi réel ne se prouve pas en CI | **non** |
 | Sans contrôleur PS/2, sans clavier ni souris | oui (`sans-ps2`) | pas essayé |
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
-Chaque version est jouée trois fois avant d'être dite prête : vingt-quatre
+Chaque version est jouée trois fois avant d'être dite prête : vingt-cinq
 scénarios en 1360 × 768 et en 2560 × 1600 sous KVM, puis sans KVM. En
 ligne, la CI rejoue la porte du code, les scénarios sans KVM et la
 fabrication de la clé.
@@ -174,10 +197,14 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Le chargeur n'est pas signé : Secure Boot doit être désactivé.
 - Ni comptes, ni shell, ni bibliothèque standard, ni compilateur, ni
   installation d'applications.
-- Réseau : virtio-net sous QEMU seulement, IPv4, un client TCP et des noms
-  résolus, mais aucune application ne s'en sert ; ni Wi-Fi (le pilote de la
-  carte du portable attend des décisions sur son micrologiciel), ni TLS, ni
-  interface dans le bureau.
+- Réseau : IPv4, un client TCP et des noms résolus, mais aucune
+  application ne s'en sert ; ni TLS. Le panneau Réseau n'est prouvé sous
+  QEMU que sur virtio-net ; le Wi-Fi n'y a été mené que par les essais de
+  l'hôte.
+- Le fichier des réseaux enregistrés (`home/.reseau`) porte les phrases
+  secrètes en clair, et Ardoise donne le même dossier personnel au
+  bureau, à `reglagesd` et à `reseau` : rien ne le protège avant le coffre
+  d'Obsidienne.
 - Sur le seul portable essayé, l'écran reste en 800 × 600.
 
 ## Prochaine étape : les fichiers sur le portable

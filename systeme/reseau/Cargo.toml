@@ -26,6 +26,9 @@ service = [
     "dep:basalte-bootimg",
     "dep:basalte-manifest",
     "dep:basalte-sys",
+    "dep:jaspe-bureau",
+    "dep:silex-messages",
+    "dep:silex-pilotes",
     "dep:tourmaline-wpa",
 ]
 # Image d'essai seulement : une fois l'adresse obtenue, le service résout
@@ -37,7 +40,12 @@ basalte-abi = { path = "../../freres/basalte/lib/abi", optional = true }
 basalte-bootimg = { path = "../../freres/basalte/lib/bootimg", optional = true }
 basalte-manifest = { path = "../../freres/basalte/lib/manifest", optional = true }
 basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"], optional = true }
+jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau", optional = true }
+jaspe-reglages = { path = "../../freres/jaspe/crates/jaspe-reglages" }
+jaspe-reseau = { path = "../../freres/jaspe/crates/jaspe-reseau" }
 quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }
+silex-messages = { path = "../messages", optional = true }
+silex-pilotes = { path = "../pilotes", optional = true }
 tourmaline-link = { path = "../../freres/tourmaline/crates/tourmaline-link" }
 tourmaline-manager = { path = "../../freres/tourmaline/crates/tourmaline-manager" }
 tourmaline-stack = { path = "../../freres/tourmaline/crates/tourmaline-stack" }

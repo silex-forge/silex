@@ -1,0 +1,24 @@
+[package]
+name = "silex-aiguillage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "L'aiguillage du bureau de Silex : un seul point d'appel vers l'inventaire de Quartz, reglagesd et reseau, chaque appel suivi tel quel au service de son protocole"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "aiguillage"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
+silex-messages = { path = "../messages" }
+silex-pilotes = { path = "../pilotes" }

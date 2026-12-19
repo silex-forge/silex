@@ -1,0 +1,177 @@
+//! Les messages de Basalte vus par les processus de Silex.
+//!
+//! Un message porte quatre mots et, dans le tampon de messages du fil (une
+//! page qu'`init` projette pour la vie du processus), 256 octets au plus.
+//! Ce module est le seul endroit des processus `reglagesd`, `aiguillage`,
+//! `reseau` et `bureau` qui lit et écrit ces octets :
+//!
+//! - [`FilesWire`] : le point d'appel d'un service de fichiers d'Ardoise
+//!   (`ardoise_proto::Link`) ;
+//! - [`SwitchWire`] : un protocole d'octets envoyé à l'aiguillage
+//!   (`silex_pilotes::aiguillage::Wire`) ;
+//! - [`Received`], [`receive_bytes`] et [`reply_bytes`] : le côté service
+//!   d'un protocole d'octets.
+#![no_std]
+
+extern crate alloc;
+
+use alloc::vec::Vec;
+
+use basalte_abi::{BUFFER_DATA, MESSAGE_MAX_BYTES};
+use basalte_sys::{Error, INFO_NOTIFICATION, call, message_info, receive, reply};
+use silex_pilotes::aiguillage::{Unanswered, Wire};
+
+/// Octets d'un message, au plus.
+pub const MAX_BYTES: usize = MESSAGE_MAX_BYTES as usize;
+
+/// Le tampon de messages du fil.
+#[derive(Clone, Copy, Debug)]
+pub struct Buffer {
+    page: u64,
+}
+
+impl Buffer {
+    /// La page du tampon de messages, telle que le mot de départ la donne
+    /// (`StartWord::messages`) ; `None` sans elle.
+    #[must_use]
+    pub const fn new(page: u64) -> Option<Self> {
+        if page == 0 { None } else { Some(Self { page }) }
+    }
+
+    /// Écrit au plus [`MAX_BYTES`] octets au début de la zone des données.
+    pub fn put(&self, bytes: &[u8]) -> usize {
+        let bytes = bytes.get(..MAX_BYTES).unwrap_or(bytes);
+        for (offset, byte) in (BUFFER_DATA..).zip(bytes) {
+            // SAFETY: au plus 256 octets à partir de `BUFFER_DATA`, dans la
+            // page du tampon de messages qu'`init` a projetée en lecture et
+            // écriture pour la vie du processus ; seul ce fil y écrit, hors
+            // de tout appel au noyau.
+            unsafe { ((self.page + offset) as *mut u8).write_volatile(*byte) };
+        }
+        bytes.len()
+    }
+
+    /// Remet à zéro toute la zone des données : rien d'un message (une
+    /// phrase secrète) n'y reste après lui.
+    pub fn wipe(&self) {
+        self.put(&[0; MAX_BYTES]);
+    }
+
+    /// Ajoute à `out` les `len` premiers octets de la zone des données
+    /// (au plus [`MAX_BYTES`]).
+    pub fn take(&self, len: usize, out: &mut Vec<u8>) {
+        for offset in (BUFFER_DATA..).take(len.min(MAX_BYTES)) {
+            // SAFETY: même page, lue hors de tout appel au noyau.
+            out.push(unsafe { ((self.page + offset) as *const u8).read_volatile() });
+        }
+    }
+}
+
+/// Longueur des données d'un message : bits 0 à 8 du mot `info`.
+#[must_use]
+pub const fn data_len(info: u64) -> usize {
+    (info & 0x1FF) as usize
+}
+
+/// Étiquette du protocole : bits 16 à 47 du mot `info`.
+#[must_use]
+pub const fn label_of(info: u64) -> u32 {
+    (info >> 16) as u32
+}
+
+/// Le point d'appel vers un service de fichiers d'Ardoise (modèle :
+/// `FsLink` d'`ardoise-rt`).
+#[derive(Clone, Copy, Debug)]
+pub struct FilesWire {
+    /// Le tampon de messages du fil.
+    pub buffer: Buffer,
+    /// Point d'appel du service.
+    pub endpoint: u64,
+}
+
+impl ardoise_proto::Link for FilesWire {
+    type Error = Error;
+
+    fn call(
+        &mut self,
+        words: [u64; 4],
+        data: &[u8],
+        reply: &mut [u8; ardoise_proto::DATA_MAX],
+    ) -> Result<([u64; 4], usize), Error> {
+        let data = data.get(..ardoise_proto::DATA_MAX).unwrap_or(data);
+        let len = self.buffer.put(data);
+        let info = message_info(len as u64, 0, ardoise_proto::LABEL, false);
+        let answer = call(self.endpoint, info, words)?;
+        let mut got = Vec::new();
+        self.buffer
+            .take(data_len(answer.info).min(ardoise_proto::DATA_MAX), &mut got);
+        for (to, from) in reply.iter_mut().zip(&got) {
+            *to = *from;
+        }
+        Ok((answer.words, got.len()))
+    }
+}
+
+/// Un protocole d'octets envoyé à l'aiguillage.
+#[derive(Clone, Copy, Debug)]
+pub struct SwitchWire {
+    /// Le tampon de messages du fil.
+    pub buffer: Buffer,
+    /// Point d'appel de l'aiguillage.
+    pub endpoint: u64,
+}
+
+impl Wire for SwitchWire {
+    fn exchange(
+        &mut self,
+        label: u32,
+        request: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<u32, Unanswered> {
+        let len = self.buffer.put(request);
+        let info = message_info(len as u64, 0, label, false);
+        let answer = call(self.endpoint, info, [0; 4]).map_err(|_| Unanswered)?;
+        out.clear();
+        self.buffer.take(data_len(answer.info), out);
+        self.buffer.wipe();
+        Ok(label_of(answer.info))
+    }
+}
+
+/// Une demande reçue par un service.
+#[derive(Debug)]
+pub struct Received {
+    /// L'étiquette de la poignée de l'appelant (son rang au manifeste).
+    pub caller: u64,
+    /// L'étiquette du protocole.
+    pub label: u32,
+    /// Les octets joints.
+    pub bytes: Vec<u8>,
+}
+
+/// La prochaine demande sur `endpoint`, attendue jusqu'à `deadline` (ns de
+/// l'horloge monotone, `u64::MAX` : sans fin) ; `None` à l'échéance, sur un
+/// réveil par notification ou un refus du noyau.
+#[must_use]
+pub fn receive_bytes(buffer: Buffer, endpoint: u64, deadline: u64) -> Option<Received> {
+    let message = receive(endpoint, deadline).ok()?;
+    if message.info & INFO_NOTIFICATION != 0 {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    buffer.take(data_len(message.info), &mut bytes);
+    Some(Received {
+        caller: message.label,
+        label: label_of(message.info),
+        bytes,
+    })
+}
+
+/// Répond `bytes` (au plus [`MAX_BYTES`]) sous `label` à la dernière
+/// demande reçue ; la demande est d'abord effacée du tampon. Un appelant
+/// mort entre-temps n'attend plus : le refus est ignoré.
+pub fn reply_bytes(buffer: Buffer, label: u32, bytes: &[u8]) {
+    buffer.wipe();
+    let len = buffer.put(bytes);
+    let _ = reply(message_info(len as u64, 0, label, false), [0; 4]);
+}
