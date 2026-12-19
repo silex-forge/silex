@@ -10,9 +10,10 @@ use std::time::Duration;
 use crate::build;
 use crate::disque::{self, Spare};
 use crate::echo::EchoServer;
+use crate::https::{BODY_PREFIX, HttpsServers};
 use crate::image;
 use crate::picture::Picture;
-use crate::qemu::{DISK_IMAGE, GPU_DEVICE, Machine, Rig, vnc_socket};
+use crate::qemu::{DISK_IMAGE, GPU_DEVICE, Machine, NetPorts, Rig, vnc_socket};
 use crate::vnc::{Shape, Vnc};
 
 /// Délai du démarrage jusqu'à la première image du bureau : sans KVM,
@@ -1955,6 +1956,69 @@ fn network_timeout(rig: &Rig) -> Duration {
     Duration::from_secs(if rig.kvm { 60 } else { 180 })
 }
 
+/// Les serveurs d'essai de l'hôte du scénario du réseau : l'écho TCP et
+/// les trois serveurs HTTPS.
+struct TestServers {
+    echo: EchoServer,
+    https: HttpsServers,
+}
+
+impl TestServers {
+    fn start() -> io::Result<Self> {
+        Ok(Self {
+            echo: EchoServer::start()?,
+            https: HttpsServers::start()?,
+        })
+    }
+
+    fn ports(&self) -> NetPorts {
+        NetPorts {
+            echo: self.echo.port(),
+            https: self.https.ports(),
+        }
+    }
+
+    /// Les deux bouts jugés : ce que les serveurs ont reçu, et la page de
+    /// la partie (son jeton) lue par la sonde, dite au journal du premier
+    /// démarrage.
+    fn check(&self, dir: &Path) -> io::Result<()> {
+        self.echo.check()?;
+        self.https.check()?;
+        let log = fs::read_to_string(dir.join("serial-1.log"))?;
+        let page = format!("{BODY_PREFIX}{}", self.https.token());
+        let line = format!("{HTTPS_PAGE}{} bytes: {page}", page.len() + 1);
+        check(log.contains(&line), || {
+            format!("« {line} » absent du journal : la page de la partie n'a pas été lue")
+        })
+    }
+}
+
+/// Ce que la sonde écrit quand la page est lue, avant sa taille et sa
+/// première ligne.
+const HTTPS_PAGE: &str = "reseau: https 10.0.2.100:443 (essai.silex): answer 200, ";
+/// Écart toléré entre l'heure de l'hôte et celle que voit Silex.
+const CLOCK_SLACK_SECS: u64 = 600;
+
+/// L'heure de Silex dite par la sonde est-elle celle de l'hôte ?
+fn clock_checked(log: &str) -> io::Result<()> {
+    let host = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let guest = log
+        .lines()
+        .find_map(|line| line.split("reseau: clock utc ").nth(1))
+        .and_then(|rest| rest.trim().parse::<u64>().ok());
+    match guest {
+        Some(guest) if guest.abs_diff(host) <= CLOCK_SLACK_SECS => Ok(()),
+        Some(guest) => Err(refuse(format!(
+            "Silex est à {guest} s, l'hôte à {host} s : écart de plus de {CLOCK_SLACK_SECS} s"
+        ))),
+        None => Err(refuse(format!(
+            "heure de Silex absente du journal :\n{log}"
+        ))),
+    }
+}
+
 /// Ce que dit le gestionnaire de réseau sur une machine sans carte virtio.
 const NO_NETWORK_CARD: &str = "reseau: no network card";
 /// Ce que la sonde dit une fois l'écho revenu, octet pour octet.
@@ -1984,6 +2048,26 @@ fn network(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(!log.contains("reseau: probe FAILED"), || {
         format!("la sonde a échoué :\n{log}")
     })?;
+    // HTTPS : l'heure de l'hôte, la racine d'essai seule, la page lue après
+    // la poignée de main, l'expiré et l'autre autorité refusés.
+    machine.wait_for("reseau: https probe done", network_timeout(rig))?;
+    let log = machine.log();
+    clock_checked(&log)?;
+    for line in [
+        "reseau: https trusts the test root only (",
+        "reseau: https 10.0.2.100:443 (essai.silex): handshake done, TLS 1.3, certificate accepted",
+        HTTPS_PAGE,
+        "reseau: https 10.0.2.100:444 (essai.silex): refused (CertificateExpired)",
+        "reseau: https 10.0.2.100:445 (essai.silex): refused (UnknownIssuer)",
+    ] {
+        check(log.contains(line), || {
+            format!("« {line} » absent du journal :\n{log}")
+        })?;
+    }
+    check(
+        !log.contains("https probe FAILED") && !log.contains(": probe FAILED"),
+        || format!("la sonde HTTPS a échoué :\n{log}"),
+    )?;
     // Réglages, panneau Réseau (premier de la barre, touche Début) : connecté,
     // l'adresse montrée ; le service l'écrit au journal. Sans disque, réseaux
     // enregistrés et réglages vivent en mémoire, et chacun le dit.
@@ -2585,18 +2669,18 @@ pub fn run(
                 }
                 None => None,
             };
-            let echo = if scenario.net {
-                Some(EchoServer::start()?)
+            let servers = if scenario.net {
+                Some(TestServers::start()?)
             } else {
                 None
             };
             let rig = &Rig {
-                net: echo.as_ref().map(EchoServer::port),
+                net: servers.as_ref().map(TestServers::ports),
                 ..*rig
             };
             let mut result = play(scenario, &esp, &dir, rig, before.as_deref());
-            if let (Ok(()), Some(echo)) = (&result, &echo) {
-                result = echo.check();
+            if let (Ok(()), Some(servers)) = (&result, &servers) {
+                result = servers.check(&dir);
             }
             match result {
                 Ok(()) => println!("{title} : ok"),
@@ -2609,7 +2693,28 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::{Rig, announced_screen, failed, failures, launcher_steps, panicked};
+    use super::{
+        CLOCK_SLACK_SECS, Rig, announced_screen, clock_checked, failed, failures, launcher_steps,
+        panicked,
+    };
+
+    fn host_now() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    }
+
+    #[test]
+    fn the_clock_of_silex_must_be_the_one_of_the_host() {
+        let now = host_now();
+        assert!(clock_checked(&format!("x\nreseau: clock utc {now}\n")).is_ok());
+        let late = now - CLOCK_SLACK_SECS - 60;
+        let err = clock_checked(&format!("reseau: clock utc {late}\n")).unwrap_err();
+        assert!(err.to_string().contains("écart"), "{err}");
+        assert!(clock_checked("reseau: clock utc unknown\n").is_err());
+        assert!(clock_checked("").is_err());
+    }
 
     #[test]
     fn keys_are_cut_after_the_launcher_key_when_more_follow() {

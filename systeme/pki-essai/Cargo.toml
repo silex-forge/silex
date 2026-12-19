@@ -1,0 +1,20 @@
+[package]
+name = "silex-pki-essai"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Autorité de certification d'essai de Silex, sur l'hôte seulement : clés Ed25519, certificats X.509 v3 faits à la volée (valables, expirés, d'une autre autorité) et serveur HTTPS sans entrée-sortie, pour les essais de TLS et le scénario QEMU ; jamais dans une image"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# Les mêmes que l'essai de `tourmaline-tls` : `rustls` avec `std` côté
+# serveur, le fournisseur d'Onyx, et une clé Ed25519.
+ed25519-dalek = { version = "=3.0.0", default-features = false, features = ["fast", "zeroize"] }
+onyx-crypto = { path = "../../freres/onyx/crates/onyx-crypto", default-features = false }
+onyx-rustls = { path = "../../freres/onyx/crates/onyx-rustls" }
+rustls = { version = "=0.23.49", default-features = false, features = ["std"] }

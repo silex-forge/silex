@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.38.0 — 2026-12-19 · « Le HTTPS dans l'assemblage »
+
+- L'assemblage adopte Tourmaline 0.6.0 (`706ddb1`, client TLS 1.3
+  `tourmaline-tls`), Onyx 0.16.1 (`d9b3149`, publié) et Basalte 0.26.0
+  (`465fcb0`, publié ; heure murale depuis la 0.20.0). Onyx devient un
+  projet frère épinglé (`systeme/epinglage.toml`, `outils/freres.sh`,
+  `outils/cle-recente.sh`, CI) : le `[patch]` de `Cargo.toml` remplace
+  l'Onyx que Tourmaline prend par `git` (0.16.0) par sa copie épinglée,
+  une seule révision d'Onyx dans l'assemblage. Jaspe, Quartz, Ardoise et
+  Galet inchangés.
+- **TLS 1.3 dans `reseau`** : module `silex_reseau::https` — `trusting`
+  (une configuration qui ne croit que la racine donnée, à l'heure donnée,
+  cryptographie d'Onyx) et la sonde `Https` (session de `tourmaline-tls`
+  sur le TCP de la pile, demande `GET /` une fois le certificat accepté,
+  réponse lue jusqu'au `close_notify`, refus dit avec sa raison). Les
+  moteurs logiciels d'Onyx de la cible nue de Tourmaline (Poly1305,
+  ChaCha20, POLYVAL, SHA-2, Curve25519) s'ajoutent à ceux de WPA2 dans
+  `RESEAU_RUSTFLAGS` et la CI.
+- **Hasard** : pas de service d'entropie. Le seul générateur de la machine
+  est celui du processeur (`rdrand`), que tout processus lit sans
+  capacité ; un service n'y ajouterait aucune source, seulement un appel.
+  La sonde le lit directement (`SharedEntropy` sur `hardware_random`), sans
+  repli : sans `rdrand`, elle ne se fait pas et le dit.
+- **Heure** : pas de service de l'heure non plus, aucune capacité `clock`
+  donnée. L'heure UTC que le chargeur lit dans l'horloge de la machine est
+  publiée par Basalte (`clock_utc`) ; les certificats se jugent contre elle
+  (`SecondsClock`), et sans elle tout certificat est refusé. Les machines
+  des scénarios ont `-rtc base=utc`.
+- **Racine d'essai dans l'image d'essai seulement** : l'autorité d'essai
+  (crate d'hôte `silex-pki-essai` : clés Ed25519, certificats X.509 v3
+  valables, expirés ou d'une autre autorité, serveur HTTPS sans
+  entrée-sortie) est tirée à la première construction d'une image d'essai
+  dans `target/silex/tls/`, jamais commitée ; seule sa racine entre dans
+  l'image d'essai (entrée `reseau-racine-essai`, essai de `build.rs` : pas
+  dans l'image livrée).
+- **Scénario `reseau`** : trois serveurs HTTPS de l'hôte derrière
+  `guestfwd` (10.0.2.100:443, 444, 445), comme l'écho TCP. La sonde dit
+  l'heure de Silex (à moins de 600 s de celle de l'hôte), lit la page au
+  certificat valable (poignée de main finie, réponse 200 portant le jeton
+  tiré pour la partie, demande `GET /` reçue par le serveur) et refuse le
+  certificat expiré (`CertificateExpired`) et celui d'une autre autorité
+  (`UnknownIssuer`), sans poignée de main finie ni demande côté serveur.
+- Écart relevé pour Tourmaline : un certificat refusé ferme la connexion
+  sans alerte TLS (`bad_certificate`, `unknown_ca`) ; le scénario n'exige
+  donc pas l'alerte côté serveur.
+- Porte verte : trente scénarios en 1360 × 768 et 2560 × 1600, sous KVM et
+  sans KVM.
+
 ## 0.37.0 — 2026-12-19 · « Le bureau sur la carte »
 
 - L'assemblage adopte Quartz 0.32.0 (`507b3ca`, branche `travail/gpu`,

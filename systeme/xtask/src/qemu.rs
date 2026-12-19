@@ -93,9 +93,9 @@ pub struct Rig {
     /// refus du service de fichiers est attendu au journal.
     pub foreign: bool,
     /// Carte réseau virtio sur le réseau de l'émulateur, dont l'adresse
-    /// 10.0.2.100:7 mène au serveur d'essai de l'hôte, à ce port ; `None` :
-    /// aucune carte réseau.
-    pub net: Option<u16>,
+    /// 10.0.2.100 mène aux serveurs d'essai de l'hôte, à ces ports ;
+    /// `None` : aucune carte réseau.
+    pub net: Option<NetPorts>,
     /// Carte graphique virtio-gpu (`gpu0`) de la définition du mode, à
     /// côté de la carte VGA du micrologiciel, montrée à un client VNC par
     /// la prise `vnc.sock` du dossier de la machine.
@@ -197,6 +197,36 @@ const USB_DEVICES: [&str; 3] = [
 
 /// Adresse et port, vus de Silex, du serveur d'essai de l'hôte.
 pub const GUEST_ECHO: &str = "10.0.2.100:7";
+/// Adresse, vue de Silex, des serveurs HTTPS d'essai de l'hôte.
+const GUEST_SERVER: &str = "10.0.2.100";
+/// Leurs ports, vus de Silex : la page, le certificat expiré, l'autre
+/// autorité.
+pub const GUEST_HTTPS_PORTS: [u16; 3] = [443, 444, 445];
+
+/// Ports de l'hôte des serveurs d'essai du réseau.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NetPorts {
+    /// Le serveur d'écho TCP (10.0.2.100:7).
+    pub echo: u16,
+    /// Les serveurs HTTPS, dans l'ordre de [`GUEST_HTTPS_PORTS`].
+    pub https: [u16; 3],
+}
+
+impl NetPorts {
+    /// Les redirections de l'émulateur : de 10.0.2.100 vers l'hôte.
+    fn forwards(&self) -> String {
+        let mut rules = vec![format!(
+            "guestfwd=tcp:{GUEST_ECHO}-tcp:127.0.0.1:{}",
+            self.echo
+        )];
+        for (guest, host) in GUEST_HTTPS_PORTS.iter().zip(self.https) {
+            rules.push(format!(
+                "guestfwd=tcp:{GUEST_SERVER}:{guest}-tcp:127.0.0.1:{host}"
+            ));
+        }
+        rules.join(",")
+    }
+}
 /// Adresse de la carte réseau des scénarios.
 pub const GUEST_MAC: &str = "52:54:00:12:34:56";
 
@@ -240,6 +270,11 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
         args.extend(["-accel", "kvm"].map(String::from));
     }
     args.extend([
+        // L'horloge de la machine en UTC, à l'heure de l'hôte : le chargeur
+        // la lit, Basalte la publie, et les certificats se jugent contre
+        // elle.
+        "-rtc".to_string(),
+        "base=utc".to_string(),
         "-m".to_string(),
         format!("{}M", rig.memory_mib),
         "-vga".to_string(),
@@ -260,10 +295,11 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
     ]);
     match rig.net {
         // Le réseau de l'émulateur (DHCP et DNS de QEMU) ; ce qui va vers
-        // 10.0.2.100:7 est suivi vers le serveur d'essai de l'hôte.
-        Some(port) => args.extend([
+        // 10.0.2.100 (7, 443, 444, 445) est suivi vers les serveurs d'essai
+        // de l'hôte.
+        Some(ports) => args.extend([
             "-netdev".to_string(),
-            format!("user,id=net0,guestfwd=tcp:{GUEST_ECHO}-tcp:127.0.0.1:{port}"),
+            format!("user,id=net0,{}", ports.forwards()),
             "-device".to_string(),
             format!("virtio-net-pci,disable-legacy=on,netdev=net0,romfile=,mac={GUEST_MAC}"),
         ]),
@@ -611,7 +647,10 @@ mod tests {
             usb: true,
             nvme: true,
             foreign: true,
-            net: Some(40007),
+            net: Some(NetPorts {
+                echo: 40007,
+                https: [40443, 40444, 40445],
+            }),
             gpu: true,
         };
         let a = joined(&rig, Mode::Driven);
@@ -626,7 +665,11 @@ mod tests {
             "-m 256M",
             "VGA,xres=2560,yres=1600,vgamem_mb=16",
             "-drive if=none,id=disque,format=raw,file=/d/disque.img -device nvme,serial=silex,drive=disque",
-            "-netdev user,id=net0,guestfwd=tcp:10.0.2.100:7-tcp:127.0.0.1:40007",
+            "-netdev user,id=net0,guestfwd=tcp:10.0.2.100:7-tcp:127.0.0.1:40007,\
+             guestfwd=tcp:10.0.2.100:443-tcp:127.0.0.1:40443,\
+             guestfwd=tcp:10.0.2.100:444-tcp:127.0.0.1:40444,\
+             guestfwd=tcp:10.0.2.100:445-tcp:127.0.0.1:40445",
+            "-rtc base=utc",
             "-device virtio-net-pci,disable-legacy=on,netdev=net0,romfile=,mac=52:54:00:12:34:56",
             "-device virtio-gpu-pci,id=gpu0,xres=2560,yres=1600 -vnc unix:/d/vnc.sock,display=gpu0",
         ] {

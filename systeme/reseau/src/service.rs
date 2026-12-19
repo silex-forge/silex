@@ -32,7 +32,12 @@
 //! Construit avec `essai-sonde` (image d'essai seulement), il résout
 //! `localhost` une fois connecté et fait passer un écho TCP de 4 096
 //! octets par le serveur d'essai que l'émulateur fait suivre de
-//! 10.0.2.100:7 vers l'hôte ; sur une carte Wi-Fi, il résout
+//! 10.0.2.100:7 vers l'hôte, puis mène trois sondes HTTPS (TLS 1.3 de
+//! Tourmaline, hasard du processeur, heure murale de Basalte) vers les
+//! ports 443, 444 et 445 de 10.0.2.100, en ne croyant que la racine
+//! d'essai de l'image (entrée `reseau-racine-essai`) : la page lue, un
+//! certificat expiré et celui d'une autre autorité refusés ; sur une
+//! carte Wi-Fi, il résout
 //! `example.com` et lui demande `HEAD /` au port 80, à travers Internet.
 #![no_std]
 #![no_main]
@@ -232,9 +237,9 @@ impl NonceSource for Nonces {
     }
 }
 
-/// Le réseau Wi-Fi enregistré dans l'image de démarrage, s'il y en a un :
-/// la mémoire de l'image (capacité `boot-image`) projetée en lecture.
-fn saved_text(handle: u64) -> Option<&'static [u8]> {
+/// L'image de démarrage (capacité `boot-image`), projetée en lecture une
+/// fois pour toutes ; `None` si elle ne l'est pas.
+fn boot_image(handle: u64) -> Option<&'static [u8]> {
     let info = handle_info(handle, 0).ok()?;
     let pages = info.bytes.div_ceil(PAGE);
     // Le noyau projette au plus `MAX_MAP_PAGES` pages par appel.
@@ -252,9 +257,13 @@ fn saved_text(handle: u64) -> Option<&'static [u8]> {
     // SAFETY: l'image vient d'être projetée en lecture à `IMAGE_VA`, sur
     // `bytes` octets, pour la vie du processus ; le noyau l'a scellée,
     // personne n'y écrit.
-    let image = unsafe { core::slice::from_raw_parts(IMAGE_VA as *const u8, bytes) };
+    Some(unsafe { core::slice::from_raw_parts(IMAGE_VA as *const u8, bytes) })
+}
+
+/// L'entrée `name` de l'image de démarrage, s'il y en a une.
+fn image_entry(image: &'static [u8], name: &str) -> Option<&'static [u8]> {
     let parsed = basalte_bootimg::Image::parse(image).ok()?;
-    let entry = parsed.find(SAVED_ENTRY)?;
+    let entry = parsed.find(name)?;
     Some(parsed.bytes(&entry))
 }
 
@@ -279,12 +288,20 @@ mod sonde {
     //! La sonde de l'image d'essai.
 
     use alloc::format;
+    use alloc::string::String;
+    use alloc::sync::Arc;
     use core::net::Ipv4Addr;
 
-    use silex_reseau::{Probe, Report, Target, Web, WebReport};
+    use basalte_sys::{clock_utc, hardware_random};
+    use onyx_rustls::SharedEntropy;
+    use rustls::ClientConfig;
+    use silex_reseau::{
+        Https, HttpsReport, HttpsTarget, Probe, Report, TEST_ROOT_ENTRY, Target, Web, WebReport,
+        trusting,
+    };
     use tourmaline_stack::Stack;
 
-    use super::say;
+    use super::{image_entry, say};
 
     /// Marque lue dans l'image : cette construction n'est pas livrable.
     #[used]
@@ -295,6 +312,155 @@ mod sonde {
         address: Ipv4Addr::new(10, 0, 2, 100),
         port: 7,
     };
+
+    /// Le hasard de TLS : le générateur du processeur (`rdrand`), sans
+    /// repli. Sans lui, la sonde HTTPS ne se fait pas : l'horloge n'est
+    /// pas un hasard.
+    #[derive(Debug)]
+    struct Rdrand;
+
+    impl SharedEntropy for Rdrand {
+        fn fill(&self, out: &mut [u8]) -> Result<(), onyx_crypto::RandomError> {
+            for chunk in out.chunks_mut(8) {
+                let word = hardware_random().ok_or(onyx_crypto::RandomError)?;
+                for (byte, value) in chunk.iter_mut().zip(word.to_le_bytes()) {
+                    *byte = value;
+                }
+            }
+            Ok(())
+        }
+    }
+
+    static RDRAND: Rdrand = Rdrand;
+
+    /// L'heure murale, en secondes depuis 1970 : celle que le chargeur a
+    /// lue (horloge de la machine), publiée par Basalte.
+    fn utc_seconds() -> Option<u64> {
+        clock_utc().ok().map(|ns| ns / 1_000_000_000)
+    }
+
+    /// Le nom que portent les certificats du serveur HTTPS d'essai.
+    const HTTPS_NAME: &str = "essai.silex";
+    /// Les trois serveurs HTTPS de l'hôte que l'émulateur fait suivre de
+    /// 10.0.2.100 : la page (certificat valable de l'autorité d'essai), un
+    /// certificat expiré de la même autorité, un certificat valable d'une
+    /// autre autorité.
+    const HTTPS_PORTS: [u16; 3] = [443, 444, 445];
+
+    /// Les trois sondes HTTPS, l'une après l'autre.
+    pub struct Sequence {
+        config: Arc<ClientConfig>,
+        next: usize,
+        running: Option<Https>,
+    }
+
+    impl Sequence {
+        /// Les sondes HTTPS, qui ne croient que la racine d'essai de
+        /// l'image ; `None` (dit au journal) sans elle, sans hasard ou
+        /// sans heure.
+        pub fn new(image: Option<&'static [u8]>) -> Option<Self> {
+            let Some(root) = image.and_then(|image| image_entry(image, TEST_ROOT_ENTRY)) else {
+                say("https probe FAILED: no test root in the boot image");
+                return None;
+            };
+            if hardware_random().is_none() {
+                say("https probe FAILED: no hardware random numbers");
+                return None;
+            }
+            match utc_seconds() {
+                Some(seconds) => say(&format!("clock utc {seconds}")),
+                None => say("clock utc unknown, every certificate will be refused"),
+            }
+            match trusting(&RDRAND, utc_seconds, root) {
+                Ok(config) => {
+                    say(&format!(
+                        "https trusts the test root only ({} bytes)",
+                        root.len()
+                    ));
+                    Some(Self {
+                        config,
+                        next: 0,
+                        running: None,
+                    })
+                }
+                Err(why) => {
+                    say(&format!("https probe FAILED: test root refused ({why:?})"));
+                    None
+                }
+            }
+        }
+
+        /// Un pas ; vrai une fois les trois finies.
+        pub fn step(&mut self, stack: &mut Stack, now: u64) -> bool {
+            let Some(&port) = HTTPS_PORTS.get(self.next) else {
+                return true;
+            };
+            let target = HttpsTarget {
+                address: Ipv4Addr::new(10, 0, 2, 100),
+                port,
+                name: HTTPS_NAME,
+            };
+            let running = self
+                .running
+                .get_or_insert_with(|| Https::new(target, Arc::clone(&self.config)));
+            let Some(report) = running.poll(stack, now) else {
+                return false;
+            };
+            let at = format!("https {}:{port} ({HTTPS_NAME})", target.address);
+            let finished = match report {
+                HttpsReport::Open => {
+                    say(&format!(
+                        "{at}: handshake done, TLS 1.3, certificate accepted"
+                    ));
+                    false
+                }
+                HttpsReport::Answered { status, body } => {
+                    say(&format!(
+                        "{at}: answer {status}, {} bytes: {}",
+                        body.len(),
+                        printable(&body)
+                    ));
+                    true
+                }
+                HttpsReport::Refused(why) => {
+                    say(&format!("{at}: refused ({why:?})"));
+                    true
+                }
+                HttpsReport::Failed(why) => {
+                    say(&format!("{at}: probe FAILED: {why}"));
+                    true
+                }
+            };
+            if finished {
+                // La sonde finie ferme sa session : un dernier pas pour que
+                // `close_notify` parte, puis la suivante.
+                running.poll(stack, now);
+                self.running = None;
+                self.next = self.next.saturating_add(1);
+                if self.next == HTTPS_PORTS.len() {
+                    say("https probe done");
+                    return true;
+                }
+            }
+            false
+        }
+    }
+
+    /// La première ligne d'un corps, en ASCII imprimable, 80 caractères au
+    /// plus.
+    fn printable(body: &[u8]) -> String {
+        body.iter()
+            .take_while(|&&b| b != b'\n')
+            .take(80)
+            .map(|&b| {
+                if b.is_ascii_graphic() || b == b' ' {
+                    char::from(b)
+                } else {
+                    '.'
+                }
+            })
+            .collect()
+    }
 
     /// Le serveur que la sonde d'Internet interroge.
     pub const WEB: &str = "example.com";
@@ -433,10 +599,14 @@ extern "C" fn basalte_main(word: u64) -> ! {
         Timeouts::default(),
     );
     // Le réseau de l'image (clé d'essai), puis ceux gardés sur le volume.
+    // L'image n'est projetée que s'il faut y lire : le réseau enregistré,
+    // ou la racine d'essai de la sonde HTTPS.
+    let image = (wifi || cfg!(feature = "essai-sonde"))
+        .then(|| block.handle(Cap::BootImage))
+        .flatten()
+        .and_then(|handle| boot_image(u64::from(handle)));
     if wifi {
-        let saved = block
-            .handle(Cap::BootImage)
-            .and_then(|handle| saved_text(u64::from(handle)));
+        let saved = image.and_then(|image| image_entry(image, SAVED_ENTRY));
         match saved.map(saved_network) {
             None => say("no saved wifi network in the boot image"),
             Some(Err(why)) => say(&format!("saved wifi network refused ({why:?})")),
@@ -471,6 +641,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
     let mut probe = (!wifi).then(|| silex_reseau::Probe::new(sonde::TARGET));
     #[cfg(feature = "essai-sonde")]
     let mut web = wifi.then(|| silex_reseau::Web::new(sonde::WEB, 80));
+    #[cfg(feature = "essai-sonde")]
+    let mut https = if wifi {
+        None
+    } else {
+        sonde::Sequence::new(image)
+    };
     let mut tracker = Tracker::default();
     let mut answer = Vec::new();
     let mut shown = None;
@@ -504,6 +680,15 @@ extern "C" fn basalte_main(word: u64) -> ! {
             && sonde::step(running, manager.ip_mut(), now)
         {
             probe = None;
+        }
+        // L'écho vérifié, les sondes HTTPS.
+        #[cfg(feature = "essai-sonde")]
+        if manager.status().address.is_some()
+            && probe.is_none()
+            && let Some(running) = https.as_mut()
+            && running.step(manager.ip_mut(), now)
+        {
+            https = None;
         }
         #[cfg(feature = "essai-sonde")]
         if manager.status().address.is_some()

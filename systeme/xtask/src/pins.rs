@@ -90,7 +90,7 @@ mod tests {
     }
 
     #[test]
-    fn the_six_siblings_are_pinned_to_full_revisions() {
+    fn the_seven_siblings_are_pinned_to_full_revisions() {
         let pins = parse(PINS);
         let names: Vec<&str> = pins.iter().map(|p| p.0).collect();
         assert_eq!(
@@ -100,6 +100,7 @@ mod tests {
                 "basalte",
                 "galet",
                 "jaspe",
+                "onyx",
                 "quartz",
                 "tourmaline"
             ]
@@ -116,7 +117,7 @@ mod tests {
     fn a_copy_is_accepted_only_at_its_pinned_revision() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/silex/test-pins");
         let _ = fs::remove_dir_all(&dir);
-        assert_eq!(stale(&dir).len(), 6);
+        assert_eq!(stale(&dir).len(), 7);
         for (name, rev) in parse(PINS) {
             fs::create_dir_all(dir.join(name)).unwrap();
             fs::write(dir.join(name).join(".revision"), rev).unwrap();
@@ -132,7 +133,7 @@ mod tests {
     #[test]
     fn a_missing_sibling_is_reported() {
         let warnings = warnings(Path::new("/nulle/part"));
-        assert_eq!(warnings.len(), 6);
+        assert_eq!(warnings.len(), 7);
         assert!(warnings[0].contains("ardoise"), "{}", warnings[0]);
     }
 }

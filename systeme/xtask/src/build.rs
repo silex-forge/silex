@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use basalte_image::{KERNEL_RUSTFLAGS, TARGET, USER_RUSTFLAGS};
+use silex_pki_essai::{Authority, ROOT_FILE};
+use silex_reseau::TEST_ROOT_ENTRY;
 
 use crate::image;
 
@@ -168,8 +170,11 @@ const PROBE_FEATURE: &str = "essai-sonde";
 const WIFI_TRIAL_FEATURE: &str = "essai-arret";
 
 /// Drapeaux du gestionnaire de réseau : ceux de tout programme, plus les
-/// moteurs logiciels de SHA-1 et d'AES qu'Onyx exige sur la cible nue
-/// (WPA2, par `tourmaline-wpa`).
+/// moteurs logiciels qu'Onyx exige sur la cible nue (à temps constant,
+/// sans instructions vectorielles ni détection du processeur) — SHA-1 et
+/// AES pour WPA2 (`tourmaline-wpa`), Poly1305, ChaCha20, POLYVAL, SHA-2 et
+/// Curve25519 pour TLS 1.3 (`tourmaline-tls`) ; les options de la cible
+/// nue de Tourmaline 0.6.0.
 const RESEAU_RUSTFLAGS: &[&str] = &[
     "-C",
     "relocation-model=pie",
@@ -179,6 +184,16 @@ const RESEAU_RUSTFLAGS: &[&str] = &[
     "aes_backend=\"soft\"",
     "--cfg",
     "sha1_backend=\"soft\"",
+    "--cfg",
+    "poly1305_backend=\"soft\"",
+    "--cfg",
+    "chacha20_backend=\"soft\"",
+    "--cfg",
+    "polyval_backend=\"soft\"",
+    "--cfg",
+    "sha2_backend=\"soft\"",
+    "--cfg",
+    "curve25519_dalek_backend=\"serial\"",
 ];
 
 /// Entrée de l'image qui porte le micrologiciel de la carte Wi-Fi.
@@ -228,10 +243,34 @@ fn wifi_firmware() -> io::Result<Option<Vec<u8>>> {
     fs::read(&path).map(Some)
 }
 
+/// Dossier de l'autorité de certification d'essai : sa clé et sa racine,
+/// tirées à la première construction d'une image d'essai, gardées sous
+/// `target/` (jamais commitées), relues ensuite par la construction et
+/// par les serveurs HTTPS du scénario du réseau.
+pub fn tls_dir() -> PathBuf {
+    work_dir().join("tls")
+}
+
+/// L'autorité d'essai de `tls_dir()`, tirée et gardée si elle n'y est pas.
+pub fn test_authority() -> io::Result<Authority> {
+    let dir = tls_dir();
+    if dir.join(ROOT_FILE).is_file() {
+        return Authority::load(&dir);
+    }
+    let authority = Authority::new();
+    authority.save(&dir)?;
+    Ok(authority)
+}
+
 /// Les données de l'image : le micrologiciel de la carte Wi-Fi s'il est
-/// là, le réseau enregistré si on l'a désigné.
-fn image_data() -> io::Result<Vec<(&'static str, Vec<u8>)>> {
+/// là, le réseau enregistré si on l'a désigné ; pour l'image d'essai
+/// seulement (`death`), la racine de l'autorité d'essai, que la sonde
+/// HTTPS de `reseau` croit seule.
+fn image_data(death: bool) -> io::Result<Vec<(&'static str, Vec<u8>)>> {
     let mut data = Vec::new();
+    if death {
+        data.push((TEST_ROOT_ENTRY, test_authority()?.root().as_ref().to_vec()));
+    }
     if let Some(firmware) = wifi_firmware()? {
         data.push((FIRMWARE_ENTRY, firmware));
     }
@@ -523,8 +562,9 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("reglagesd", reglages),
         ("aiguillage", aiguillage),
     ];
-    let boot_image = image::boot_image_with_data(&programs, &image_data()?, image::BUREAU_MANIFEST)
-        .map_err(io::Error::other)?;
+    let boot_image =
+        image::boot_image_with_data(&programs, &image_data(death)?, image::BUREAU_MANIFEST)
+            .map_err(io::Error::other)?;
     Ok(Parts {
         loader,
         kernel,
@@ -556,6 +596,22 @@ pub fn write_esp(dir: &Path, parts: &Parts) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// La racine de l'autorité d'essai n'entre que dans l'image d'essai,
+    /// et c'est celle que gardent les serveurs du scénario.
+    #[test]
+    fn only_the_test_image_carries_the_test_root() {
+        let shipped = image_data(false).unwrap();
+        assert!(shipped.iter().all(|(name, _)| *name != TEST_ROOT_ENTRY));
+        let test = image_data(true).unwrap();
+        let root = test
+            .iter()
+            .find(|(name, _)| *name == TEST_ROOT_ENTRY)
+            .map(|(_, bytes)| bytes.clone())
+            .unwrap();
+        assert_eq!(root, test_authority().unwrap().root().as_ref());
+        assert_eq!(fs::read(tls_dir().join(ROOT_FILE)).unwrap(), root);
+    }
 
     #[test]
     fn cargo_never_rewrites_a_lock_file_nor_reaches_the_network() {

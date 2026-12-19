@@ -14,6 +14,7 @@ mod build;
 mod cle;
 mod disque;
 mod echo;
+mod https;
 mod image;
 mod picture;
 mod pins;

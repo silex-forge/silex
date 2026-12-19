@@ -26,3 +26,9 @@ ardoise-core = { path = "../../freres/ardoise/crates/ardoise-core" }
 ardoise-disk = { path = "../../freres/ardoise/crates/ardoise-disk" }
 gres-crc32 = { git = "https://github.com/silex-forge/gres", tag = "v0.4.1" }
 gres-gpt = { git = "https://github.com/silex-forge/gres", tag = "v0.4.1" }
+# Le scénario HTTPS : l'autorité d'essai et ses serveurs (sur l'hôte), le
+# nom de l'entrée de l'image qui porte sa racine.
+onyx-rustls = { path = "../../freres/onyx/crates/onyx-rustls" }
+rustls = { version = "=0.23.49", default-features = false, features = ["std"] }
+silex-pki-essai = { path = "../pki-essai" }
+silex-reseau = { path = "../reseau" }

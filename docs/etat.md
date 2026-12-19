@@ -1,4 +1,4 @@
-# État de la version 0.37.x
+# État de la version 0.38.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -30,6 +30,13 @@ redémarrer, retour au tampon du micrologiciel quand le pilote meurt puis
 reprise de la carte. Sans carte, rien ne change. L'arrêt passe désormais
 par l'aiguillage.
 
+Silex 0.38.0 apporte le **HTTPS**, sous QEMU seulement (Tourmaline 0.6.0,
+Onyx 0.16.1, Basalte 0.26.0) : `reseau` mène TLS 1.3 vers un serveur de
+l'hôte, avec le hasard du processeur et l'heure de la machine, ne croit
+que la racine d'essai que porte l'image d'essai, lit la page et refuse un
+certificat expiré ou d'une autre autorité. L'image livrée ne fait encore
+aucune connexion HTTPS.
+
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
 ci-dessous, toutes publiées. La 0.28.0 pose le volume du service de
@@ -42,12 +49,13 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version | Révision épinglée | Publication |
 |---|---|---|---|
-| Basalte (noyau, `init`) | 0.24.0 | `f55d820` | `main` de Basalte, pas encore publiée (Quartz épingle la 0.22.0, `4cc14b6`, pour ses services ; Ardoise garde la 0.15.0 pour les siens) |
+| Basalte (noyau, `init`) | 0.26.0 | `465fcb0` | étiquette `v0.26.0` (Quartz épingle la 0.22.0, `4cc14b6`, pour ses services ; Ardoise garde la 0.15.0 pour les siens) |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe (bureau, applications) | 0.66.0 | `3854a67` | `main` de Jaspe, pas encore poussée |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.32.0 | `507b3ca` | branche `travail/gpu`, pas encore publiée |
+| Jaspe (bureau, applications) | 0.66.0 | `3854a67` | étiquette `v0.66.0` |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.32.0 | `507b3ca` | étiquette `v0.32.0` |
 | Ardoise (fichiers, ext4) | 0.17.0 | `6680842` | `main` de `silex-forge/ardoise`, poussée, publiée quand sa CI passera ; Basalte 0.15.0 (`5b49db7`) pour ses services ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
-| Tourmaline (réseau) | 0.4.0 | `c1cb99b` | `main` de `silex-forge/tourmaline` |
+| Tourmaline (réseau, TLS) | 0.6.0 | `706ddb1` | étiquette `v0.6.0` |
+| Onyx (cryptographie) | 0.16.1 | `d9b3149` | étiquette `v0.16.1` ; remplace par `[patch]` la 0.16.0 que Tourmaline prend par `git` |
 
 Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
 `gres-crc32`), la bibliothèque commune de Silex, à l'étiquette `v0.4.1`.
@@ -153,6 +161,7 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Hors de la partition d'essai, rien d'écrit | oui (chaque scénario à disque : image identique à l'octet hors de la partition) | **non** |
 | Machine sans disque NVMe : le bureau démarre, volume en mémoire | oui (les scénarios sans disque ; `bureau` l'exige) | — |
 | Bail DHCP, nom résolu, écho TCP de 4 096 octets vers l'hôte | oui (scénario `reseau`, carte virtio-net) | **non** (pas de carte virtio) |
+| HTTPS : heure de Silex celle de l'hôte, page lue après la poignée de main TLS 1.3 (jeton de la partie, demande reçue par le serveur), certificat expiré et autre autorité refusés | oui (`reseau`, serveurs HTTPS de l'hôte derrière `guestfwd`) ; essais de l'hôte dans le réseau simulé de Tourmaline | **non** |
 | Sans carte réseau virtio, `reseau` le dit et finit, le bureau démarre | oui (`bureau` l'exige) | **non** |
 | Thème clair et schéma Ardoise choisis dans Réglages, retrouvés au redémarrage ; `prive/reglages/.reglages` relu sur l'hôte | oui (`reglages`, deux démarrages) | **non** |
 | Panneau Réseau : connecté par câble, adresse 10.0.2.15/24 ; réglages et réseaux enregistrés en mémoire sans disque, dit au journal | oui (`reseau`) | **non** |
@@ -215,8 +224,11 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Le chargeur n'est pas signé : Secure Boot doit être désactivé.
 - Ni comptes, ni shell, ni bibliothèque standard, ni compilateur, ni
   installation d'applications.
-- Réseau : IPv4, un client TCP et des noms résolus, mais aucune
-  application ne s'en sert ; ni TLS. Le panneau Réseau n'est prouvé sous
+- Réseau : IPv4, un client TCP, des noms résolus et TLS 1.3 (0.38.0),
+  mais aucune application ne s'en sert : seule la sonde de l'image d'essai
+  mène HTTPS, contre la racine d'essai ; l'image livrée ne porte aucune
+  racine publique. Un certificat refusé ferme la connexion sans alerte TLS
+  (Tourmaline 0.6.0). Sans `rdrand`, pas de TLS. Le panneau Réseau n'est prouvé sous
   QEMU que sur virtio-net ; le Wi-Fi n'y a été mené que par les essais de
   l'hôte.
 - Les phrases Wi-Fi enregistrées (`prive/reseau/.reseau`) sont à l'abri
@@ -239,10 +251,10 @@ droit de lire le disque.
 
 Linux x86_64, `git`, `rustup`, QEMU (`qemu-system-x86_64`) et OVMF,
 e2fsprogs (`mke2fs`, `e2fsck` : les disques des scénarios), Python
-3.11 ou plus. Les six dépôts côte à côte :
+3.11 ou plus. Les huit dépôts côte à côte :
 
 ```sh
-for p in silex basalte galet jaspe quartz ardoise; do
+for p in silex basalte galet jaspe quartz ardoise tourmaline onyx; do
   git clone https://github.com/silex-forge/$p.git
 done
 cd silex
@@ -251,9 +263,9 @@ cargo fetch --locked --manifest-path freres/basalte/Cargo.toml  # dépendances (
 cargo fetch --locked --manifest-path freres/galet/Cargo.toml  # Galet,
 cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # les services de Quartz,
 cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # ceux d'Ardoise,
-cargo fetch --locked                                          # et l'outil d'assemblage (Grès)
+cargo fetch --locked                                          # et l'assemblage (Grès, smoltcp, rustls, Onyx)
 cargo xtask run                                               # construit tout, lance QEMU dans une fenêtre
-cargo xtask test                                              # les vingt-quatre scénarios (ajouter --tcg sans KVM)
+cargo xtask test                                              # les trente scénarios (ajouter --tcg sans KVM)
 cargo xtask cle --out <dossier>                               # la clé d'essai et son LISEZMOI.md
 ```
 

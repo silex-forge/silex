@@ -49,8 +49,15 @@ silex-pilotes = { path = "../pilotes", optional = true }
 tourmaline-link = { path = "../../freres/tourmaline/crates/tourmaline-link" }
 tourmaline-manager = { path = "../../freres/tourmaline/crates/tourmaline-manager" }
 tourmaline-stack = { path = "../../freres/tourmaline/crates/tourmaline-stack" }
+# TLS 1.3 de la sonde HTTPS : le client de Tourmaline, la configuration de
+# `rustls` qu'il prend, la source d'entropie qu'attend le fournisseur d'Onyx.
+onyx-crypto = { path = "../../freres/onyx/crates/onyx-crypto", default-features = false }
+onyx-rustls = { path = "../../freres/onyx/crates/onyx-rustls" }
+rustls = { version = "=0.23.49", default-features = false }
+tourmaline-tls = { path = "../../freres/tourmaline/crates/tourmaline-tls" }
 tourmaline-wpa = { path = "../../freres/tourmaline/crates/tourmaline-wpa", optional = true }
 
 [dev-dependencies]
+silex-pki-essai = { path = "../pki-essai" }
 tourmaline-sim = { path = "../../freres/tourmaline/crates/tourmaline-sim" }
 tourmaline-wpa = { path = "../../freres/tourmaline/crates/tourmaline-wpa" }

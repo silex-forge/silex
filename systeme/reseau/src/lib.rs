@@ -12,6 +12,9 @@
 //!   bureau ;
 //! - [`Probe`] : la sonde de l'image d'essai — un nom résolu, puis un écho
 //!   TCP vérifié octet par octet ;
+//! - [`Https`] : la sonde HTTPS de l'image d'essai — TLS 1.3 de
+//!   Tourmaline vers un serveur dont on ne croit que la racine donnée
+//!   ([`trusting`]), puis une demande `GET` et la réponse lue ;
 //! - [`Web`] : la sonde d'Internet — un nom résolu, une connexion TCP au
 //!   port 80, la ligne d'état d'une réponse à `HEAD`.
 //!
@@ -23,6 +26,7 @@
 
 extern crate alloc;
 
+mod https;
 pub mod kept;
 mod panel;
 mod port;
@@ -30,6 +34,12 @@ mod probe;
 mod saved;
 mod web;
 
+/// Entrée de l'image de démarrage qui porte la racine de l'autorité de
+/// certification d'essai (DER) : image d'essai seulement ; la sonde HTTPS
+/// ne croit qu'elle.
+pub const TEST_ROOT_ENTRY: &str = "reseau-racine-essai";
+
+pub use https::{Https, HttpsReport, HttpsTarget, get_request, trusting};
 pub use panel::{Panel, Tracker};
 pub use port::{OpenError, Port, Window};
 pub use probe::{PAYLOAD_BYTES, Probe, Report, Target, payload};

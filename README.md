@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.37.0 — le premier bureau, dont les fichiers et les réglages restent, un premier réseau, le Wi-Fi, et l'affichage par une carte graphique virtio-gpu : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.8.1 et Tourmaline 0.4.0, publiés, Ardoise 0.17.0 (poussée, publiée quand sa CI passera), Jaspe 0.66.0, Basalte 0.24.0 et Quartz 0.32.0, pas encore publiés ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par trente scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.38.0 — le premier bureau, dont les fichiers et les réglages restent, un premier réseau, le Wi-Fi, l'affichage par une carte graphique virtio-gpu et le HTTPS : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.8.1, Basalte 0.26.0, Jaspe 0.66.0, Quartz 0.32.0, Tourmaline 0.6.0 et Onyx 0.16.1, publiés, et Ardoise 0.17.0 (poussée, publiée quand sa CI passera) ; sous QEMU, `reseau` mène TLS 1.3 (Tourmaline, cryptographie d'Onyx) vers un serveur de l'hôte, lit sa page et refuse un certificat expiré ou d'une autre autorité ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par trente scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -477,6 +477,25 @@ ses huit capacités, l'arrêt passe désormais par l'aiguillage. Scénarios
 `carte-curseur`, `carte-taille` (2560 × 1600 demandé par VNC) et
 `carte-mort`.
 
+**Le HTTPS** (Tourmaline 0.6.0, Onyx 0.16.1, Basalte 0.26.0, depuis la
+0.38.0) : `reseau` porte le client TLS 1.3 de Tourmaline (`rustls` sans
+entrée-sortie sur le fournisseur d'Onyx), par le module
+`silex_reseau::https` : une configuration qui ne croit que la racine
+donnée (`trusting`), et une sonde qui mène la poignée de main sur le TCP
+de la pile, demande `GET /` et lit la réponse. Le hasard est celui du
+processeur (`rdrand`, lu sans capacité ; pas de service d'entropie, qui
+n'aurait pas d'autre source) ; l'heure est celle que le chargeur lit dans
+l'horloge de la machine, publiée par Basalte (pas de service de l'heure,
+aucune capacité `clock` donnée) ; sans l'un ou l'autre, rien n'est
+accepté. Scénario `reseau` : trois serveurs HTTPS que `xtask` ouvre sur
+l'hôte, derrière `guestfwd` (10.0.2.100:443, 444, 445), avec une autorité
+d'essai tirée dans `target/silex/tls/` (jamais commitée) dont seule
+l'image d'essai porte la racine (entrée `reseau-racine-essai`) ; la page
+au certificat valable est lue (jeton de la partie), le certificat expiré
+et celui d'une autre autorité sont refusés, vérifié des deux côtés. Rien
+de cela sur matériel réel, et l'image livrée ne fait encore aucune
+connexion HTTPS.
+
 **Le Wi-Fi** (Quartz 0.29.0, depuis la 0.30.0) : le pilote `quartz-wifid`
 (puce RTL8851B, porté de `rtw89` de Linux sous BSD-3-Clause) reçoit sa
 carte du gestionnaire de périphériques (classe 02.80), lit le
@@ -504,17 +523,18 @@ inutilisable), la carte peut encore écrire partout en mémoire, et les
 interruptions ne sont pas remappées : à n'essayer sur une machine réelle
 qu'en connaissance de cause.
 
-Révisions assemblées par la 0.37.0 (source :
+Révisions assemblées par la 0.38.0 (source :
 [`systeme/epinglage.toml`](systeme/epinglage.toml)) :
 
 | Projet | Version | Révision | Publication |
 |---|---|---|---|
-| Basalte | 0.24.0 | `f55d820` | `main` de Basalte, pas encore publiée |
+| Basalte | 0.26.0 | `465fcb0` | étiquette `v0.26.0` |
 | Galet | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe | 0.66.0 | `3854a67` | `main` de Jaspe, pas encore poussée |
-| Quartz | 0.32.0 | `507b3ca` | branche `travail/gpu`, pas encore publiée |
+| Jaspe | 0.66.0 | `3854a67` | étiquette `v0.66.0` |
+| Quartz | 0.32.0 | `507b3ca` | étiquette `v0.32.0` |
 | Ardoise | 0.17.0 | `6680842` | `main` de `silex-forge/ardoise`, poussée, publiée quand sa CI passera |
-| Tourmaline | 0.4.0 | `c1cb99b` | `main` de `silex-forge/tourmaline` |
+| Tourmaline | 0.6.0 | `706ddb1` | étiquette `v0.6.0` |
+| Onyx | 0.16.1 | `d9b3149` | étiquette `v0.16.1` (Tourmaline prend la 0.16.0 par `git` ; le `[patch]` de `Cargo.toml` la remplace par la copie épinglée) |
 
 ```sh
 outils/freres.sh                  # copies épinglées des dépôts frères (une fois, puis à chaque épinglage)
@@ -522,7 +542,7 @@ cargo fetch --locked --manifest-path freres/basalte/Cargo.toml # crates.io, pour
 cargo fetch --locked --manifest-path freres/galet/Cargo.toml   # dépendances git de Galet (en ligne, une fois par épinglage)
 cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # Grès, pour le relais d'écriture
 cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # Grès, pour ardoise-disk
-cargo fetch --locked              # Grès, pour l'outil d'assemblage ; smoltcp et Onyx, pour reseau
+cargo fetch --locked              # Grès, pour l'outil d'assemblage ; smoltcp, rustls et ce que prend Onyx, pour reseau
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau

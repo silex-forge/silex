@@ -14,19 +14,32 @@ members = [
     "systeme/messages",
     "systeme/reglages",
     "systeme/aiguillage",
+    "systeme/pki-essai",
 ]
 # `bureau`, `racine`, `arret`, `messages`, `reglages` et `aiguillage` ne se
 # construisent que pour la cible nue (par `cargo xtask`).
-default-members = ["systeme/xtask", "systeme/pilotes", "systeme/reseau"]
+default-members = [
+    "systeme/xtask",
+    "systeme/pilotes",
+    "systeme/reseau",
+    "systeme/pki-essai",
+]
 # Les copies gardent chacune leur espace de travail.
 exclude = ["freres"]
 
 [workspace.package]
-version = "0.37.0"
+version = "0.38.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/silex-forge/silex"
 rust-version = "1.96"
+
+# Onyx, que Tourmaline prend par `git` (0.16.0), pris dans sa copie
+# épinglée (`systeme/epinglage.toml`, 0.16.1) : une seule révision
+# d'Onyx dans l'assemblage, celle qu'il nomme.
+[patch."https://github.com/silex-forge/onyx"]
+onyx-crypto = { path = "freres/onyx/crates/onyx-crypto" }
+onyx-rustls = { path = "freres/onyx/crates/onyx-rustls" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
