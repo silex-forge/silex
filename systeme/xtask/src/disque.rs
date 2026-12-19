@@ -84,6 +84,66 @@ pub enum Spare {
     Wiped,
     /// Un volume ext4 : la partition de quelqu'un d'autre.
     Foreign,
+    /// Un volume d'Ardoise tel que Silex 0.35.0 le laissait : les réseaux
+    /// enregistrés ([`LEGACY_RESEAU`]) et les réglages
+    /// ([`LEGACY_REGLAGES`]) dans `home`, partagé par tous les clients.
+    Legacy,
+}
+
+impl Spare {
+    /// Rang du disque de ce genre dans ce que rend [`make`].
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Wiped => 0,
+            Self::Foreign => 1,
+            Self::Legacy => 2,
+        }
+    }
+}
+
+/// Les réseaux enregistrés d'un volume d'avant Ardoise 0.17.0, dans
+/// `home/.reseau` : une phrase d'essai, qui ne protège rien.
+pub const LEGACY_RESEAU: &[u8] = b"ssid=Ancien\npsk=phrase-d-essai-ancienne\n";
+/// Les réglages du même volume, dans `home/.reglages` : thème clair.
+pub const LEGACY_REGLAGES: &[u8] = b"# reglages 1\nbureau.theme=clair\n";
+
+/// Le volume d'Ardoise de la partition d'essai tel que Silex 0.35.0 le
+/// laissait : `home` (avec les deux fichiers des services, à côté de ce
+/// qu'`ardoised` pose à la création) et `system/version`.
+fn legacy_volume() -> io::Result<Vec<u8>> {
+    use ardoise_core::{BuildOptions, Dir, Entry, build};
+    let mut home = Dir::new();
+    home.entries.insert(
+        b"Bienvenue.txt".to_vec(),
+        Entry::File(b"Bienvenue dans Silex.\n".to_vec()),
+    );
+    home.entries
+        .insert(b"Documents".to_vec(), Entry::Dir(Dir::new()));
+    home.entries
+        .insert(b".reseau".to_vec(), Entry::File(LEGACY_RESEAU.to_vec()));
+    home.entries
+        .insert(b".reglages".to_vec(), Entry::File(LEGACY_REGLAGES.to_vec()));
+    let mut system = Dir::new();
+    system
+        .entries
+        .insert(b"version".to_vec(), Entry::File(b"0.15.0".to_vec()));
+    let mut root = Dir::new();
+    root.entries.insert(b"home".to_vec(), Entry::Dir(home));
+    root.entries.insert(b"system".to_vec(), Entry::Dir(system));
+    let blocks = SPARE_SECTORS * SECTOR / 4096;
+    let mut device = MemDevice::new(blocks);
+    let options = BuildOptions {
+        total_blocks: blocks,
+        uuid: *b"SILEX-ANCIEN-035",
+        time: 1_797_379_200,
+        reserved_blocks: None,
+    };
+    build(&mut device, &root, &options).map_err(|e| io::Error::other(format!("{e:?}")))?;
+    let mut volume = vec![0u8; at(SPARE_SECTORS * SECTOR)];
+    ardoise_core::read_bytes(&device, 0, &mut volume)
+        .map_err(|e| io::Error::other(format!("{e:?}")))?;
+    Ok(volume)
 }
 
 /// Une partition de la table.
@@ -256,12 +316,14 @@ fn ext4(
     run("e2fsck", &["-fn", &format!("{path}?offset={offset}")])
 }
 
-/// Fabrique dans `dir` l'arbre de la racine puis les deux disques des
-/// scénarios : `vierge.img`, la partition d'essai vidée par `wipefs`, et
+/// Fabrique dans `dir` l'arbre de la racine puis les trois disques des
+/// scénarios : `vierge.img`, la partition d'essai vidée par `wipefs`,
 /// `etrangere.img`, la même où `mke2fs` a fait un volume ext4 dans la
-/// partition d'essai. Rend leurs chemins, dans cet ordre. Les volumes ext4
-/// sont vérifiés par `e2fsck`, sans rien y écrire.
-pub fn make(dir: &Path) -> io::Result<[PathBuf; 2]> {
+/// partition d'essai, et `ancien.img`, la même où la partition porte un
+/// volume d'Ardoise de Silex 0.35.0 ([`Spare::Legacy`]). Rend leurs
+/// chemins, dans l'ordre de [`Spare::index`]. Les volumes ext4 sont
+/// vérifiés par `e2fsck`, sans rien y écrire.
+pub fn make(dir: &Path) -> io::Result<[PathBuf; 3]> {
     if dir.exists() {
         fs::remove_dir_all(dir)?;
     }
@@ -300,7 +362,11 @@ pub fn make(dir: &Path) -> io::Result<[PathBuf; 2]> {
         FOREIGN_UUID,
         None,
     )?;
-    for image in [&wiped, &foreign] {
+    let legacy = dir.join("ancien.img");
+    let mut disk = fs::read(&wiped)?;
+    put(&mut disk, SPARE_FIRST * SECTOR, &legacy_volume()?);
+    fs::write(&legacy, disk)?;
+    for image in [&wiped, &foreign, &legacy] {
         let bytes = fs::metadata(image)?.len();
         if bytes != SECTORS * SECTOR {
             return Err(io::Error::other(format!(
@@ -310,7 +376,7 @@ pub fn make(dir: &Path) -> io::Result<[PathBuf; 2]> {
             )));
         }
     }
-    Ok([wiped, foreign])
+    Ok([wiped, foreign, legacy])
 }
 
 /// Les octets de la partition d'essai.
@@ -458,7 +524,7 @@ mod tests {
     #[test]
     fn the_disk_is_made_without_privileges_and_keeps_its_table() {
         let dir = crate::build::work_dir().join("test-disque");
-        let [wiped, foreign] = make(&dir).unwrap();
+        let [wiped, foreign, legacy] = make(&dir).unwrap();
         let disk = fs::read(&wiped).unwrap();
         // `mke2fs` a écrit dans la partition, pas dans la table.
         assert_eq!(disk[..2 * 512], gpt_disk(SECTORS, &parts())[..2 * 512]);
@@ -484,6 +550,16 @@ mod tests {
             examine(&MemDevice::from_bytes(spare(&foreign))),
             Ok(Content::Foreign(_))
         ));
+        // Le volume d'avant : dans la partition d'essai seulement, sain, ses
+        // deux fichiers dans `home`.
+        let legacy = fs::read(&legacy).unwrap();
+        assert_eq!(changed_outside_spare(&disk, &legacy), None);
+        assert_eq!(spare_file(&legacy, "home/.reseau").unwrap(), LEGACY_RESEAU);
+        assert_eq!(
+            spare_file(&legacy, "home/.reglages").unwrap(),
+            LEGACY_REGLAGES
+        );
+        assert_eq!(spare_file(&legacy, "system/version").unwrap(), b"0.15.0");
         fs::remove_dir_all(&dir).unwrap();
     }
 

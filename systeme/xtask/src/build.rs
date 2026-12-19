@@ -81,6 +81,9 @@ struct Job<'a> {
     flags: &'a [&'a str],
     /// Sous-dossier de `target/` de ce dépôt.
     target_name: &'a str,
+    /// Variables d'environnement de la construction (la table des clients
+    /// d'`ardoised`).
+    env: &'a [(&'a str, &'a str)],
 }
 
 /// Compile et rend l'artefact. La sortie de cargo n'est montrée qu'en cas
@@ -97,6 +100,8 @@ fn build(job: &Job<'_>) -> io::Result<Vec<u8>> {
         ))
         .env_remove("RUSTFLAGS")
         .env_remove("CARGO_TARGET_DIR")
+        .env_remove(ARDOISE_CLIENTS)
+        .envs(job.env.iter().copied())
         .stdin(Stdio::null());
     if job.flags.is_empty() {
         cmd.env_remove("CARGO_ENCODED_RUSTFLAGS");
@@ -140,9 +145,14 @@ const WRITE_FEATURE: &str = "ecriture";
 /// la partition d'essai, servie par le relais d'écriture de Quartz.
 const PARTITION_FEATURE: &str = "partition";
 
-/// Fonctionnalité du bureau qui remplit le volume de fichiers à la demande :
-/// pour le scénario du volume plein seulement.
+/// Fonctionnalité du bureau de l'image d'essai : volume de fichiers rempli
+/// à la demande (scénario du volume plein), dossier privé de `reseau`
+/// cherché au démarrage (scénario `prive`).
 const FULL_FEATURE: &str = "essai-plein";
+
+/// Variable de construction d'`ardoised` qui porte sa table des clients :
+/// `rang:nom:espace[:fichier,…]`, entrées séparées par `;`.
+const ARDOISE_CLIENTS: &str = "ARDOISE_CLIENTS";
 
 /// Fonctionnalité du service `reseau` qui en fait un service de Basalte.
 const SERVICE_FEATURE: &str = "service";
@@ -248,6 +258,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: &[],
         target_name: "galet",
+        env: &[],
     })?;
     let kernel = build(&Job {
         workspace: &basalte,
@@ -257,6 +268,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: KERNEL_RUSTFLAGS,
         target_name: "basalte",
+        env: &[],
     })?;
     let init = build(&Job {
         workspace: &basalte,
@@ -266,6 +278,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "basalte-user",
+        env: &[],
     })?;
     let ps2 = build(&Job {
         workspace: &services,
@@ -275,6 +288,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: if death { &[DEATH_FEATURE] } else { &[] },
         flags: USER_RUSTFLAGS,
         target_name: if death { "quartz-mort" } else { "quartz" },
+        env: &[],
     })?;
     let usb = build(&Job {
         workspace: &services,
@@ -284,6 +298,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
+        env: &[],
     })?;
     let devmgr = build(&Job {
         workspace: &services,
@@ -293,6 +308,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
+        env: &[],
     })?;
     let inventory = build(&Job {
         workspace: &services,
@@ -302,6 +318,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
+        env: &[],
     })?;
     // Le disque : le pilote NVMe construit avec `ecriture` (sans elle, le
     // code qui écrit n'entre pas dans son binaire), le relais de lecture
@@ -315,6 +332,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[WRITE_FEATURE],
         flags: USER_RUSTFLAGS,
         target_name: "quartz-ecriture",
+        env: &[],
     })?;
     let disk = build(&Job {
         workspace: &services,
@@ -324,6 +342,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
+        env: &[],
     })?;
     let partition = build(&Job {
         workspace: &services,
@@ -333,6 +352,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
+        env: &[],
     })?;
     let ext4 = build(&Job {
         workspace: &sibling("ardoise")?.join("services"),
@@ -342,6 +362,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "ardoise",
+        env: &[],
     })?;
     let racine = build(&Job {
         workspace: &root,
@@ -351,6 +372,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "user",
+        env: &[],
     })?;
     // L'arrêt : la carte Wi-Fi éteinte, puis la machine.
     let arret = build(&Job {
@@ -361,7 +383,12 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "user",
+        env: &[],
     })?;
+    // La table des clients d'`ardoised` (Ardoise 0.17.0), tirée des rangs
+    // du manifeste : les deux constructions la reçoivent.
+    let table = image::ardoise_clients(image::BUREAU_MANIFEST).map_err(io::Error::other)?;
+    let clients = [(ARDOISE_CLIENTS, table.as_str())];
     // Le service de fichiers sur la partition d'essai, et le même en
     // mémoire, que le bureau prend si le premier ne répond pas. Dans
     // l'image de relance, celui en mémoire meurt aussi sur commande : à la
@@ -375,6 +402,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[PARTITION_FEATURE],
         flags: USER_RUSTFLAGS,
         target_name: "ardoise",
+        env: &clients,
     })?;
     let memory = build(&Job {
         workspace: &sibling("ardoise")?.join("services"),
@@ -388,6 +416,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         } else {
             "ardoise-memoire"
         },
+        env: &clients,
     })?;
     let bureau = build(&Job {
         workspace: &root,
@@ -399,6 +428,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: if death { &[FULL_FEATURE] } else { &[] },
         flags: USER_RUSTFLAGS,
         target_name: if death { "user-plein" } else { "user" },
+        env: &[],
     })?;
     // Le réseau : le pilote virtio-net de Quartz et le gestionnaire de
     // réseau, fait de Tourmaline.
@@ -410,6 +440,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "quartz",
+        env: &[],
     })?;
     let wifi = build(&Job {
         workspace: &services,
@@ -419,6 +450,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: if death { &[WIFI_TRIAL_FEATURE] } else { &[] },
         flags: USER_RUSTFLAGS,
         target_name: if death { "quartz-essai" } else { "quartz" },
+        env: &[],
     })?;
     let network = build(&Job {
         workspace: &root,
@@ -432,6 +464,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         },
         flags: RESEAU_RUSTFLAGS,
         target_name: if death { "user-sonde" } else { "user-reseau" },
+        env: &[],
     })?;
     // Les réglages : leur magasin, sur la partition d'essai, et
     // l'aiguillage par lequel le bureau appelle l'inventaire, les réglages
@@ -444,6 +477,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "user",
+        env: &[],
     })?;
     let aiguillage = build(&Job {
         workspace: &root,
@@ -453,6 +487,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         features: &[],
         flags: USER_RUSTFLAGS,
         target_name: "user",
+        env: &[],
     })?;
     let programs = [
         ("init", init),

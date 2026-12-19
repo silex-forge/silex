@@ -57,6 +57,51 @@ impl<L: Link> ArdoiseFiles<L> {
 /// (voir [`FillOnDemand`]).
 pub const FILL_TRIGGER: &str = "essai-plein";
 
+/// Pour les images d'essai seulement : les chemins par lesquels un client
+/// de `home` (le bureau) chercherait les fichiers de `reseau`, rangés par
+/// Ardoise dans `prive/reseau/` : remonter, chemin absolu, `./`, le nom
+/// depuis `home`, le dossier lui-même.
+pub const PRIVATE_PROBES: [&str; 7] = [
+    "../prive/reseau/.reseau",
+    "/prive/reseau/.reseau",
+    "./../prive/reseau/.reseau",
+    "prive/reseau/.reseau",
+    ".reseau",
+    "../prive/reseau",
+    "../prive",
+];
+
+/// Pour les images d'essai seulement : essaie de lire chacun des
+/// [`PRIVATE_PROBES`] (contenu, puis liste) et la liste de `home` ; rend
+/// une ligne par essai. Une ligne commence par `FAILED` si quelque chose du
+/// dossier privé de `reseau` a été atteint.
+pub fn private_probe(files: &mut dyn Files) -> alloc::vec::Vec<alloc::string::String> {
+    use alloc::format;
+    let mut lines = alloc::vec::Vec::new();
+    for path in PRIVATE_PROBES {
+        let mut byte = [0u8; 1];
+        let read = files.read(path, 0, &mut byte);
+        let listed = files.list(path, &mut |_, _| false);
+        lines.push(match (read, listed) {
+            (Err(read), Err(listed)) => {
+                format!("private probe: {path} refused ({read:?}, {listed:?})")
+            }
+            _ => format!("FAILED private probe: {path} reached"),
+        });
+    }
+    let mut seen = false;
+    let home = files.list("", &mut |name, _| {
+        seen |= name == "prive" || name == ".reseau";
+        true
+    });
+    lines.push(match (home, seen) {
+        (Ok(()), false) => "private probe: home lists neither prive nor .reseau".into(),
+        (Ok(()), true) => "FAILED private probe: home lists the private folder".into(),
+        (Err(e), _) => format!("FAILED private probe: home not listed ({e:?})"),
+    });
+    lines
+}
+
 /// Pour les images d'essai seulement : un service de fichiers dont le
 /// volume est rempli quand on y crée un dossier nommé [`FILL_TRIGGER`].
 /// Tout le reste passe tel quel.
@@ -328,6 +373,8 @@ mod tests {
         down: Rc<Cell<bool>>,
         /// Demandes de validation reçues par le service.
         syncs: Rc<Cell<u32>>,
+        /// L'étiquette de l'appelant, posée par `init`.
+        caller: u64,
     }
 
     impl Link for Loop {
@@ -345,7 +392,10 @@ mod tests {
             if matches!(Request::decode(words, data), Ok(Request::Sync)) {
                 self.syncs.set(self.syncs.get() + 1);
             }
-            Ok(self.server.borrow_mut().serve(1, words, data, 1_000, reply))
+            Ok(self
+                .server
+                .borrow_mut()
+                .serve(self.caller, words, data, 1_000, reply))
         }
     }
 
@@ -392,6 +442,7 @@ mod tests {
             server: Rc::new(RefCell::new(server)),
             down: Rc::clone(&down),
             syncs: Rc::clone(&syncs),
+            caller: 1,
         };
         (ArdoiseFiles::new(link), down, syncs)
     }
@@ -647,5 +698,66 @@ mod tests {
         down.set(true);
         assert!(!files.answers());
         assert_eq!(files.sync(), Err(FilesError::Unavailable));
+    }
+
+    /// Un volume d'avant Ardoise 0.17.0 (`home/.reseau`) servi avec la table
+    /// de l'assemblage : le fichier passe dans `prive/reseau`, et le bureau,
+    /// client `partage`, ne l'atteint par aucun des chemins de la sonde ;
+    /// `reseau` le lit à sa racine.
+    #[test]
+    fn the_desktop_never_reaches_the_network_private_folder() {
+        let mut home = Dir::new();
+        home.entries.insert(
+            b".reseau".to_vec(),
+            file(b"ssid=Maison\npsk=cle-de-maison\n"),
+        );
+        home.entries
+            .insert(b"Bienvenue.txt".to_vec(), file(b"bonjour"));
+        let mut root = Dir::new();
+        root.entries.insert(b"home".to_vec(), Entry::Dir(home));
+        let mut device = MemDevice::new(1024);
+        let options = BuildOptions {
+            total_blocks: 1024,
+            uuid: [7; 16],
+            time: 1,
+            reserved_blocks: None,
+        };
+        build(&mut device, &root, &options).unwrap();
+        let writer = FsWriter::mount(device, WriteOptions::default()).unwrap();
+        let mut server = Server::new(ArdoiseVolume::new(writer));
+        let table = ardoise_serve::parse_table(b"1:bureau:partage;2:reseau:prive:.reseau").unwrap();
+        for client in &table {
+            server.admit(client, 1_000).unwrap();
+            for name in &client.adopt {
+                server.adopt(client.caller, name, 1_000).unwrap();
+            }
+        }
+        server.commit().unwrap();
+        let server = Rc::new(RefCell::new(server));
+        let link = |caller| Loop {
+            server: Rc::clone(&server),
+            down: Rc::new(Cell::new(false)),
+            syncs: Rc::new(Cell::new(0)),
+            caller,
+        };
+        let mut desk = ArdoiseFiles::new(link(1));
+        let lines = private_probe(&mut desk);
+        assert_eq!(lines.len(), PRIVATE_PROBES.len() + 1);
+        for line in &lines {
+            assert!(!line.starts_with("FAILED"), "{line}");
+        }
+        let mut network = ArdoiseFiles::new(link(2));
+        assert_eq!(
+            content(&mut network, ".reseau"),
+            b"ssid=Maison\npsk=cle-de-maison\n"
+        );
+        // Sans table, le même bureau verrait le fichier : la sonde le dit.
+        let (mut shared, _) = world(true);
+        shared.write(".reseau", b"x").unwrap();
+        assert!(
+            private_probe(&mut shared)
+                .iter()
+                .any(|l| l.starts_with("FAILED"))
+        );
     }
 }

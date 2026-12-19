@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.36.0 — 2026-12-19 · « À chacun son dossier »
+
+- L'assemblage adopte Ardoise 0.17.0 (`6680842`, poussée sur
+  `silex-forge/ardoise`, publiée quand sa CI passera ; ses services
+  gardent Basalte 0.15.0 `5b49db7` et Quartz 0.20.0) : un dossier privé
+  par service. Défaut corrigé : en 0.35.0, le bureau, `reglagesd` et
+  `reseau` partageaient `home`, et le bureau pouvait lire les phrases
+  Wi-Fi de `home/.reseau`.
+- Manifeste : `[fs]` et `[memoire]` passent à `receive+tag` ; ils
+  reconnaissent chaque client à l'étiquette qu'`init` pose sur sa poignée
+  (son rang), qu'il ne peut ni changer ni forger.
+- **Table des clients tirée du manifeste** : `image::FILES_CLIENTS`
+  (bureau `partage` ; `reseau` `prive`, reprend `.reseau` ; `reglages`
+  `prive`, reprend `.reglages`) et `image::ardoise_clients`, qui prend
+  les rangs dans le manifeste compris (ordre de lancement) ; `Job` porte
+  des variables d'environnement, et les deux constructions d'`ardoised`
+  (partition, mémoire, y compris celle de l'image de relance) reçoivent
+  `ARDOISE_CLIENTS` (`17:bureau:partage;14:reseau:prive:.reseau;
+  15:reglages:prive:.reglages`).
+- **Essais du manifeste** : la table suit les rangs ; `fs` et `memoire`
+  ont `+tag` ; tout appelant d'un service de fichiers est dans la table, et
+  seulement eux ; le bureau n'a aucun moyen d'atteindre `prive/reseau`
+  (rang à lui, `partage` ; personne ne donne `endpoint:fs+give` ni
+  `endpoint:memoire+give` ; `reseau` ne donne rien ; l'aiguillage
+  n'appelle aucun service de fichiers ; le bureau n'appelle `reseau` que
+  par l'aiguillage).
+- **Sonde de l'image d'essai** (`silex_pilotes::files::private_probe`,
+  bureau construit avec `essai-plein`) : sept chemins d'un client de
+  `home` vers les fichiers de `reseau` (`..`, chemin absolu, `./..`, nom
+  depuis `home`, le dossier lui-même) et la liste de `home`, une ligne au
+  journal par essai, `FAILED` si quelque chose est atteint. Essai de
+  l'hôte contre le vrai serveur d'Ardoise : avec la table, tout refusé et
+  `reseau` lit son fichier ; sans table, la sonde voit le fichier.
+- **Scénario `prive`**, nouveau : disque `ancien.img`, dont la partition
+  d'essai porte un volume de la 0.35.0 fait sur l'hôte (`home/.reseau`,
+  `home/.reglages` au thème clair) ; `ardoised` reprend les deux fichiers
+  dans `prive/reseau` et `prive/reglages`, le bureau naît clair, refuse
+  ses sept chemins (`BadName` ou `NotFound`) et ne liste ni `prive` ni
+  `.reseau` ; relus sur l'hôte, les fichiers sont à l'octet dans leur
+  dossier privé et absents de `home`.
+- Scénarios adaptés : `fs: serving home` devient `fs: serving 3 clients
+  of the table, private folders under prive/` (de même `memoire:`), et
+  `reglages` relit `prive/reglages/.reglages`.
+- **Limite** : les phrases Wi-Fi sont à l'abri des autres services, pas
+  du disque : en clair au repos dans `prive/reseau/.reseau`, lisibles par
+  `ardoised` et par qui lit la partition ; chiffrement à venir avec
+  Obsidienne et Onyx.
+- Porte verte ; vingt-six scénarios en 1360 × 768 et 2560 × 1600 sous
+  KVM et sans KVM.
+- README, page d'état, manuel (utilisateur, administrateur, développeur)
+  et CHANGELOG à jour.
+
 ## 0.35.0 — 2026-12-19 · « Des réglages qui restent »
 
 - L'assemblage adopte Jaspe 0.65.0 (`937da5c`, poussée, publiée quand sa

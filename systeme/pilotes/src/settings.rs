@@ -23,8 +23,8 @@ use jaspe_reglages::file::MAX_FILE;
 use jaspe_reglages::silex::{DESKTOP, SCHEMAS, SETTINGS_APP};
 use jaspe_reglages::{Access, Backend, BackendError, Keeping, Service, Store};
 
-/// Nom du fichier des réglages, dans le dossier personnel que le service
-/// de fichiers donne à ses clients.
+/// Nom du fichier des réglages, à la racine que le service de fichiers
+/// donne à son client (pour `reglagesd`, son dossier privé).
 pub const SETTINGS_FILE: &str = ".reglages";
 
 /// Le service des réglages : le magasin des schémas de Silex, où
@@ -59,7 +59,7 @@ pub struct FileBackend {
 }
 
 impl FileBackend {
-    /// Le fichier `name` du dossier personnel de `files`.
+    /// Le fichier `name`, à la racine que `files` donne.
     pub fn new(files: Rc<RefCell<dyn Files>>, name: &'static str) -> Self {
         Self { files, name }
     }

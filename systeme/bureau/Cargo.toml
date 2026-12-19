@@ -19,7 +19,9 @@ bench = false
 
 [features]
 # Image d'essai seulement : créer un dossier « essai-plein » dans
-# l'explorateur remplit le volume du service de fichiers.
+# l'explorateur remplit le volume du service de fichiers ; au démarrage, le
+# bureau cherche les fichiers de `reseau` par chaque chemin d'un client de
+# `home` et écrit au journal ce qu'Ardoise en refuse.
 essai-plein = []
 
 [dependencies]

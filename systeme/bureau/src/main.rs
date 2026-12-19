@@ -98,6 +98,7 @@ const ARRET_SERVICE: u64 = 8;
 #[cfg(feature = "essai-plein")]
 #[used]
 static TEST_BUILD: [u8; 36] = *b"SILEX-TEST-BUILD: bureau essai-plein";
+/// Point d'appel vers l'aiguillage (`endpoint:aiguillage`) : poignée 6.
 const SWITCH_SERVICE: u64 = 6;
 /// Délai de sûreté laissé aux pilotes, au démarrage, pour dire ce qu'ils
 /// ont trouvé : l'attente cesse dès qu'un pilote a quelque chose ou que
@@ -691,6 +692,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
     #[cfg(feature = "essai-plein")]
     let files = {
         say_parts(&[b"TEST BUILD: ", TEST_BUILD.get(18..).unwrap_or_default()]);
+        // Image d'essai : le bureau cherche les fichiers de `reseau` par
+        // chaque chemin d'un client de `home` ; Ardoise doit tout refuser.
+        let mut files = files;
+        for line in silex_pilotes::files::private_probe(&mut files) {
+            say(line.as_bytes());
+        }
         silex_pilotes::files::FillOnDemand::new(files)
     };
     let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));

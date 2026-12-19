@@ -20,7 +20,8 @@
 //! réception, que seul l'aiguillage du bureau appelle : état, réseaux vus,
 //! balayage, connexion, phrase secrète, déconnexion, oubli. La phrase
 //! passe du message au gestionnaire sans être copiée ailleurs ni écrite.
-//! Les réseaux enregistrés sont gardés dans le fichier `.reseau` du volume
+//! Les réseaux enregistrés sont gardés dans le fichier `.reseau` de son
+//! dossier privé (`prive/reseau/`, que seul `reseau` atteint) sur le volume
 //! d'Ardoise de la partition d'essai (`endpoint:fs`) quand il répond, en
 //! mémoire sinon : le journal dit lequel au démarrage, et chaque écriture
 //! (jamais son contenu).

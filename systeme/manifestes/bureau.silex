@@ -118,11 +118,17 @@ restart = 5/30s
 # est sur la partition d'essai, et il n'appelle que le relais d'écriture
 # (`endpoint:partition`), jamais le pilote. Partition vierge : formatée ;
 # volume Ardoise : monté ; tout le reste : refusé sans une écriture, et le
-# service s'arrête sans être relancé.
+# service s'arrête sans être relancé. `receive+tag` (Ardoise 0.17.0) : il
+# reconnaît chaque client à l'étiquette qu'`init` pose sur sa poignée (son
+# rang ici) et lui donne ce que sa table dit — `home` au bureau, son seul
+# dossier privé `prive/<nom>` à `reseau` et à `reglagesd`, rien à un
+# autre. La table est tirée de ce manifeste par `cargo xtask`
+# (`ARDOISE_CLIENTS`) ; personne ne reçoit `endpoint:fs+give`, qui
+# donnerait l'identité.
 [fs]
 source = boot:ardoised
 after = [partition]
-caps = [receive, endpoint:partition, log]
+caps = [receive+tag, endpoint:partition, log]
 quota = 24M
 priority = service
 restart = 5/30s
@@ -132,7 +138,7 @@ restart = 5/30s
 # ne s'en sert que si le service de la partition ne répond pas.
 [memoire]
 source = boot:ardoised-memoire
-caps = [receive, log]
+caps = [receive+tag, log]
 quota = 24M
 priority = service
 restart = 5/30s
@@ -222,7 +228,7 @@ restart = 5/30s
 # quand on la lui donne), son point de réception, où l'aiguillage seul
 # l'appelle (panneau Réseau de Réglages), et le service de fichiers de la
 # partition d'essai, où il garde les réseaux enregistrés (fichier
-# `.reseau`). Sans carte, il le dit et finit. Son quota : son tas (4 Mio),
+# `.reseau` de son dossier privé `prive/reseau`, que nul autre n'atteint). Sans carte, il le dit et finit. Son quota : son tas (4 Mio),
 # la fenêtre et le binaire.
 [reseau]
 source = boot:reseau
@@ -233,7 +239,7 @@ priority = service
 restart = 5/30s
 
 # Le magasin des réglages (`jaspe-reglages`) : il garde les réglages dans
-# le fichier `.reglages` de la partition d'essai quand son service de
+# `prive/reglages/.reglages` de la partition d'essai quand son service de
 # fichiers répond, en mémoire sinon, et le dit au journal. Il ne reçoit que
 # son point de réception (l'aiguillage seul l'appelle), le droit d'appeler
 # ce service de fichiers et son journal : ni disque, ni périphérique, ni

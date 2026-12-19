@@ -1,8 +1,8 @@
 //! Les réseaux Wi-Fi enregistrés, gardés d'un démarrage à l'autre.
 //!
-//! Le service `reseau` les garde dans le fichier [`SAVED_FILE`] du dossier
-//! personnel du volume d'Ardoise de la partition d'essai quand ce volume
-//! répond, en mémoire seulement sinon (il le dit au journal). Le texte est
+//! Le service `reseau` les garde dans le fichier [`SAVED_FILE`] de son
+//! dossier privé (`prive/reseau/`, sa seule racine chez Ardoise 0.17.0) sur
+//! le volume de la partition d'essai quand ce volume répond, en mémoire seulement sinon (il le dit au journal). Le texte est
 //! celui de l'entrée `reseau-wifi` de l'image ([`crate::saved_network`]),
 //! un bloc par réseau, séparés par une ligne vide :
 //!
@@ -13,9 +13,10 @@
 //! ssid=<réseau ouvert>
 //! ```
 //!
-//! Ce fichier porte les phrases en clair : Ardoise donne le même dossier
-//! personnel à chacun de ses clients (le bureau, `reglagesd`, `reseau`),
-//! et rien d'autre ne le protège avant le coffre d'Obsidienne. Les tampons
+//! Ce dossier, Ardoise ne le donne qu'à l'étiquette de `reseau` : ni le
+//! bureau ni `reglagesd` ne l'atteignent. Les phrases y restent en clair
+//! au repos, lisibles par `ardoised` et par qui lit la partition : le
+//! chiffrement viendra avec Obsidienne et Onyx. Les tampons
 //! qui l'ont porté sont remis à zéro dès qu'ils ne servent plus ; la
 //! phrase n'est jamais écrite au journal.
 
@@ -28,7 +29,8 @@ use tourmaline_manager::{Passphrase, Profile, Profiles, SecretId, SecretStore};
 
 use crate::saved::{SavedError, saved_network};
 
-/// Nom du fichier, dans le dossier personnel.
+/// Nom du fichier, à la racine que le service de fichiers donne à `reseau`
+/// (son dossier privé).
 pub const SAVED_FILE: &str = ".reseau";
 
 /// Remet à zéro des octets qui ont porté une phrase.

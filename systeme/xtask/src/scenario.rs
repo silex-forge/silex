@@ -10,6 +10,7 @@ use std::time::Duration;
 use crate::build;
 use crate::disque::{self, Spare};
 use crate::echo::EchoServer;
+use crate::image;
 use crate::picture::Picture;
 use crate::qemu::{DISK_IMAGE, Machine, Rig};
 
@@ -55,7 +56,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 25] = [
+const SCENARIOS: [Scenario; 26] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -381,6 +382,19 @@ const SCENARIOS: [Scenario; 25] = [
         then: &[settings_read],
         verify: Some(settings_on_disk),
     },
+    Scenario {
+        name: "prive",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Legacy),
+        net: false,
+        play: private_refused,
+        then: &[],
+        verify: Some(private_on_disk),
+    },
 ];
 
 /// Mode que le micrologiciel prend sur la machine du mode sûr : celui du
@@ -606,7 +620,10 @@ const NO_PARTITION: &str = "fs: FAILED no partition granted, nothing written";
 /// Ce qu'il écrit devant la partition d'un autre.
 const FOREIGN: &str = "fs: FAILED foreign partition refused, nothing written";
 /// Le volume en mémoire sert le bureau.
-const MEMORY_SERVING: &str = "memoire: serving home";
+const MEMORY_SERVING: &str =
+    "memoire: serving 3 clients of the table, private folders under prive/";
+/// Le service de la partition d'essai sert les clients de sa table.
+const TABLE_SERVING: &str = "fs: serving 3 clients of the table, private folders under prive/";
 /// Le service de fichiers a formaté la partition d'essai vierge.
 const FORMATTED: &str = "fs: blank partition formatted, generation ";
 /// Le bureau a pris le volume en mémoire.
@@ -761,7 +778,7 @@ fn granted() -> Vec<String> {
             "fs: partition of {} KiB granted for writing",
             disque::SPARE_SECTORS * 512 / 1024
         ),
-        "fs: serving home".to_string(),
+        TABLE_SERVING.to_string(),
         ON_PARTITION.to_string(),
     ]
 }
@@ -1903,7 +1920,7 @@ const OPEN_SETTINGS: [&str; 5] = ["meta_l", "r", "e", "g", "ret"];
 /// partition d'essai.
 const SETTINGS_ON_DISK: &str = "reglages: settings kept on the test partition";
 /// Le fichier des réglages, dans le dossier personnel.
-const SETTINGS_PATH: &str = "home/.reglages";
+const SETTINGS_PATH: &str = "prive/reglages/.reglages";
 
 /// Le fond du bureau est-il clair ? Un point loin du panneau et des
 /// fenêtres, en bas à droite : chacune de ses composantes au-dessus du
@@ -1977,6 +1994,82 @@ fn settings_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
     })
 }
 
+/// Un volume de Silex 0.35.0 (`home/.reseau`, `home/.reglages`), servi par
+/// Ardoise 0.17.0 : chaque fichier passe dans le dossier privé de son
+/// service, et le bureau (image d'essai) cherche celui de `reseau` par
+/// chaque chemin d'un client de `home`, sans rien atteindre ; les réglages
+/// repris s'appliquent, le bureau naît clair.
+fn private_refused(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let table = image::ardoise_clients(image::BUREAU_MANIFEST).map_err(refuse)?;
+    let rank = |name: &str| {
+        table
+            .split(';')
+            .map(|entry| entry.split(':').collect::<Vec<_>>())
+            .find(|fields| fields.get(1) == Some(&name))
+            .and_then(|fields| fields.first().map(|r| (*r).to_string()))
+            .unwrap_or_default()
+    };
+    let mut lines = granted();
+    lines.extend([
+        "fs: Ardoise volume mounted, generation ".to_string(),
+        format!(
+            "fs: client {} bureau shares home, private folder by handle",
+            rank("bureau")
+        ),
+        format!(
+            "fs: client {} reseau in its private folder only",
+            rank("reseau")
+        ),
+        format!(
+            "fs: client {} reglages in its private folder only",
+            rank("reglages")
+        ),
+        "fs: reseau: home/.reseau moved to its private folder".to_string(),
+        "fs: reglages: home/.reglages moved to its private folder".to_string(),
+        SETTINGS_ON_DISK.to_string(),
+        "bureau: private probe: home lists neither prive nor .reseau".to_string(),
+    ]);
+    all_said(machine, rig, &lines)?;
+    // Un refus par chemin de `silex_pilotes::files::PRIVATE_PROBES` ; un
+    // chemin qui atteindrait le dossier écrirait `FAILED`, qu'`all_said`
+    // refuse.
+    let log = machine.log();
+    let refused = log
+        .lines()
+        .filter(|l| l.contains("bureau: private probe: ") && l.contains(" refused ("))
+        .count();
+    check(refused == PRIVATE_PROBES, || {
+        format!("{refused} chemins refusés au lieu de {PRIVATE_PROBES} :\n{log}")
+    })?;
+    check(light_backdrop(&base), || {
+        "le bureau est né sombre : les réglages repris de home ne s'appliquent pas".to_string()
+    })
+}
+
+/// Chemins que la sonde du bureau essaie (`silex_pilotes::files::PRIVATE_PROBES`).
+const PRIVATE_PROBES: usize = 7;
+
+/// Après le démarrage : les deux fichiers sont dans leur dossier privé, à
+/// l'octet, et ne sont plus dans `home`.
+fn private_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
+    for (moved, content) in [
+        ("reseau/.reseau", disque::LEGACY_RESEAU),
+        ("reglages/.reglages", disque::LEGACY_REGLAGES),
+    ] {
+        let path = format!("prive/{moved}");
+        let found = disque::spare_file(after, &path).map_err(refuse)?;
+        check(found == content, || format!("{path} a changé : {found:?}"))?;
+        let left = moved.rsplit('/').next().unwrap_or(moved);
+        check(
+            disque::spare_file(after, &format!("home/{left}")).is_err(),
+            || format!("home/{left} est resté dans home"),
+        )?;
+    }
+    Ok(())
+}
+
 /// Le fichier des réglages est sur la partition, avec ce qui a changé.
 fn settings_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
     let content = disque::spare_file(after, SETTINGS_PATH).map_err(refuse)?;
@@ -2047,7 +2140,7 @@ pub fn run(
     let mut built: [Option<PathBuf>; 2] = [None, None];
     // Les disques des scénarios, fabriqués une fois ; chaque machine reçoit
     // une copie.
-    let mut disks: Option<[PathBuf; 2]> = None;
+    let mut disks: Option<[PathBuf; 3]> = None;
     for (i, rig) in rigs.iter().enumerate() {
         for scenario in &SCENARIOS {
             let name = scenario.name;
@@ -2093,7 +2186,7 @@ pub fn run(
                             .insert(disque::make(&build::work_dir().join("disque"))?)
                             .clone(),
                     };
-                    let pristine = &made[usize::from(spare == Spare::Foreign)];
+                    let pristine = &made[spare.index()];
                     fs::copy(pristine, dir.join(DISK_IMAGE))?;
                     Some(fs::read(pristine)?)
                 }

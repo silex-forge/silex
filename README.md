@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.35.0 — le premier bureau, dont les fichiers et les réglages restent, un premier réseau, et le Wi-Fi : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.8.1, Ardoise 0.15.0 et Tourmaline 0.4.0, publiés, Jaspe 0.65.0 (poussée, publiée quand sa CI passera), Basalte 0.18.0 (IOMMU) et Quartz 0.29.0, pas encore publiés ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt-cinq scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.36.0 — le premier bureau, dont les fichiers et les réglages restent, un premier réseau, et le Wi-Fi : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.8.1 et Tourmaline 0.4.0, publiés, Jaspe 0.65.0 et Ardoise 0.17.0 (poussées, publiées quand leur CI passera), Basalte 0.18.0 (IOMMU) et Quartz 0.29.0, pas encore publiés ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt-six scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -416,7 +416,8 @@ et l'adresse (ci-dessous) ; rien de cela sur matériel réel.
 lanceur. Ses valeurs vivent dans `reglagesd` (`systeme/reglages/`), le
 magasin de `jaspe-reglages`, qui ne reçoit que son point de réception, le
 service de fichiers de la partition d'essai et son journal : il garde le
-fichier `home/.reglages` du volume d'Ardoise quand ce service répond
+fichier `.reglages` de son dossier privé (`prive/reglages/`) sur le
+volume d'Ardoise quand ce service répond
 (`reglages: settings kept on the test partition`), en mémoire sinon
 (`reglages: settings kept in memory, lost at shutdown`), et Réglages le
 dit. Le bureau a déjà ses huit capacités, le plus que Basalte permet :
@@ -428,12 +429,29 @@ protocole de `jaspe_reseau::wire` au panneau Réseau, sur le gestionnaire
 de Tourmaline : réseaux vus, balayage, connexion, phrase secrète,
 déconnexion, oubli. La phrase passe du message au gestionnaire sans être
 copiée ni écrite au journal ; les tampons de messages sont effacés après
-chaque demande. Les réseaux enregistrés vivent dans `home/.reseau` du même
-volume quand il répond (`reseau: saved networks kept on the test
-partition`), en mémoire sinon, et le journal dit lequel. **Ce fichier
-porte les phrases en clair**, et Ardoise donne le même dossier personnel à
-tous ses clients (bureau, `reglagesd`, `reseau`) : rien ne le protège
-avant le coffre d'Obsidienne. Scénarios : `reglages` (deux démarrages sur
+chaque demande. Les réseaux enregistrés vivent dans `prive/reseau/.reseau`
+du même volume quand il répond (`reseau: saved networks kept on the test
+partition`), en mémoire sinon, et le journal dit lequel.
+
+**À chacun son dossier** (Ardoise 0.17.0, depuis la 0.36.0) : `fs` et
+`memoire` reçoivent `receive+tag` et reconnaissent chaque client à
+l'étiquette qu'`init` pose sur sa poignée (son rang dans le manifeste ; le
+client ne peut ni la changer ni la forger). `cargo xtask` tire de ces
+rangs la table des clients (`ARDOISE_CLIENTS`, par exemple
+`17:bureau:partage;14:reseau:prive:.reseau;15:reglages:prive:.reglages`)
+et la donne aux deux constructions d'`ardoised` : le bureau garde `home` ;
+`reseau` et `reglagesd` n'ont que leur dossier `prive/<nom>` ; tout autre
+appelant est refusé. Au premier démarrage d'un volume d'avant,
+`home/.reseau` et `home/.reglages` passent dans ces dossiers (jamais
+par-dessus un fichier déjà là). Un essai du manifeste vérifie que le
+bureau n'a aucun moyen d'atteindre `prive/reseau` (son propre rang,
+personne ne donne `endpoint:fs+give`, l'aiguillage n'appelle aucun
+service de fichiers, `reseau` ne donne rien) ; le scénario `prive` part
+d'un volume de la 0.35.0, voit les fichiers repris et le bureau (image
+d'essai) refusé par sept chemins (`..`, chemin absolu, `./..`, nom depuis
+`home`…). **Limite** : les phrases restent en clair au repos, lisibles
+par `ardoised` et par qui lit la partition ; le chiffrement viendra avec
+Obsidienne et Onyx. Scénarios : `reglages` (deux démarrages sur
 la partition d'essai : thème clair et schéma Ardoise choisis au clavier,
 le bureau renaît clair, le fichier relu sur l'hôte) et `reseau` (le
 panneau Réseau montre « Connecté par câble — adresse 10.0.2.15/24 », que
@@ -466,7 +484,7 @@ inutilisable), la carte peut encore écrire partout en mémoire, et les
 interruptions ne sont pas remappées : à n'essayer sur une machine réelle
 qu'en connaissance de cause.
 
-Révisions assemblées par la 0.35.0 (source :
+Révisions assemblées par la 0.36.0 (source :
 [`systeme/epinglage.toml`](systeme/epinglage.toml)) :
 
 | Projet | Version | Révision | Publication |
@@ -475,7 +493,7 @@ Révisions assemblées par la 0.35.0 (source :
 | Galet | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
 | Jaspe | 0.65.0 | `937da5c` | `main` de Jaspe, poussée, publiée quand sa CI passera |
 | Quartz | 0.29.0 | `c446ad5` | branche `travail/wifi`, pas encore publiée |
-| Ardoise | 0.15.0 | `3495d31` | étiquette `v0.15.0` |
+| Ardoise | 0.17.0 | `6680842` | `main` de `silex-forge/ardoise`, poussée, publiée quand sa CI passera |
 | Tourmaline | 0.4.0 | `c1cb99b` | `main` de `silex-forge/tourmaline` |
 
 ```sh

@@ -4,6 +4,43 @@
 /// Manifeste du premier bureau.
 pub const BUREAU_MANIFEST: &str = include_str!("../../manifestes/bureau.silex");
 
+/// Les clients des services de fichiers d'Ardoise (0.17.0), par leur nom
+/// au manifeste : espace (`partage` : `home`, et un dossier privé par
+/// poignée ; `prive` : son dossier `prive/<nom>` seulement) et fichiers que
+/// le service reprend de `home` dans ce dossier au premier démarrage d'un
+/// volume d'avant. Un service qui appelle `fs` ou `memoire` sans être ici
+/// est refusé par Ardoise ; les essais du manifeste l'exigent.
+pub const FILES_CLIENTS: [(&str, &str, &[&str]); 3] = [
+    ("bureau", "partage", &[]),
+    ("reseau", "prive", &[".reseau"]),
+    ("reglages", "prive", &[".reglages"]),
+];
+
+/// La table des clients d'`ardoised` (`ARDOISE_CLIENTS`) : pour chaque
+/// client de [`FILES_CLIENTS`], `rang:nom:espace[:fichier,…]`, entrées
+/// séparées par `;`. Le rang est la place du service dans le manifeste
+/// compris (ordre de lancement, tri de `after`) : l'étiquette qu'`init`
+/// pose sur sa poignée `endpoint:fs`, que le client ne peut ni changer ni
+/// forger. Jamais écrite à la main : elle suit le manifeste.
+pub fn ardoise_clients(text: &str) -> Result<String, String> {
+    let manifest = basalte_manifest::text::parse(text).map_err(|e| format!("manifeste : {e:?}"))?;
+    let services = manifest.services();
+    let mut entries = Vec::new();
+    for (name, space, files) in FILES_CLIENTS {
+        let rank = services
+            .iter()
+            .position(|s| s.name() == name)
+            .ok_or_else(|| format!("table des clients : service {name} absent du manifeste"))?;
+        let mut entry = format!("{rank}:{name}:{space}");
+        if !files.is_empty() {
+            entry.push(':');
+            entry.push_str(&files.join(","));
+        }
+        entries.push(entry);
+    }
+    Ok(entries.join(";"))
+}
+
 /// Image de démarrage : `programs` (`init` d'abord) puis le manifeste
 /// `text` compilé contre eux.
 pub fn boot_image(programs: &[(&str, Vec<u8>)], text: &str) -> Result<Vec<u8>, String> {
@@ -380,6 +417,95 @@ mod tests {
             }
             assert_eq!(calls(aiguillage), name == "bureau", "{name}");
         }
+    }
+
+    /// La table des clients d'Ardoise suit le manifeste : le rang de chaque
+    /// client est sa place dans le manifeste compris ; les deux services de
+    /// fichiers posent eux-mêmes ces étiquettes (`receive+tag`) ; tout
+    /// service qui les appelle est dans la table, et seulement eux.
+    #[test]
+    fn the_files_table_follows_the_manifest() {
+        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+        let services = manifest.services();
+        let index = by_name(services);
+        let table = ardoise_clients(BUREAU_MANIFEST).unwrap();
+        let [bureau, reseau, reglages] = ["bureau", "reseau", "reglages"].map(&index);
+        assert_eq!(
+            table,
+            format!(
+                "{bureau}:bureau:partage;{reseau}:reseau:prive:.reseau;\
+                 {reglages}:reglages:prive:.reglages"
+            )
+        );
+        // La valeur calculée à la main par Ardoise pour ce manifeste.
+        assert_eq!(
+            table,
+            "17:bureau:partage;14:reseau:prive:.reseau;15:reglages:prive:.reglages"
+        );
+        let [files, memory] = ["fs", "memoire"].map(&index);
+        for server in [files, memory] {
+            let s = &services[usize::from(server)];
+            assert!(s.tags(), "{} sans receive+tag", s.name());
+        }
+        for s in services {
+            let calls = |t: u8| s.caps().contains(&Cap::Endpoint(t));
+            let listed = FILES_CLIENTS.iter().any(|(name, ..)| *name == s.name());
+            assert_eq!(calls(files) || calls(memory), listed, "{}", s.name());
+        }
+        assert!(ardoise_clients("[a]\nsource = boot:a\n").is_err());
+    }
+
+    /// Le bureau n'a aucun moyen d'atteindre `prive/reseau` : Ardoise ne
+    /// donne ce dossier qu'à l'étiquette de `reseau`, que seul `init` pose et
+    /// qui ne se transmet que par `endpoint:fs+give`, que personne ne tient ;
+    /// le bureau a son propre rang, `partage` (`home`) ; et ses autres
+    /// chemins vers `reseau` (l'aiguillage) ne portent pas de fichiers :
+    /// l'aiguillage n'appelle aucun service de fichiers, et `reseau` ne
+    /// donne rien.
+    #[test]
+    fn the_desktop_has_no_way_to_the_network_private_folder() {
+        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+        let services = manifest.services();
+        let index = by_name(services);
+        let [files, memory, bureau, reseau, aiguillage] =
+            ["fs", "memoire", "bureau", "reseau", "aiguillage"].map(&index);
+        let table = ardoise_clients(BUREAU_MANIFEST).unwrap();
+        let entries: Vec<Vec<&str>> = table.split(';').map(|e| e.split(':').collect()).collect();
+        let rank_of = |name: &str| {
+            entries
+                .iter()
+                .find(|e| e[1] == name)
+                .map(|e| e[0].parse::<u8>().unwrap())
+        };
+        // Un rang par client, chacun le sien.
+        assert_eq!(rank_of("reseau"), Some(reseau));
+        assert_eq!(rank_of("bureau"), Some(bureau));
+        assert_ne!(bureau, reseau);
+        let space = |name: &str| entries.iter().find(|e| e[1] == name).unwrap()[2];
+        assert_eq!(space("reseau"), "prive");
+        assert_eq!(space("bureau"), "partage");
+        for s in services {
+            for server in [files, memory] {
+                // L'identité ne se transmet pas : personne ne donne sa
+                // poignée d'un service de fichiers.
+                assert!(!s.gives(Cap::Endpoint(server)), "{}", s.name());
+            }
+        }
+        // `reseau` ne donne rien ; l'aiguillage n'appelle aucun service de
+        // fichiers ; le bureau n'appelle `reseau` que par l'aiguillage.
+        let service = |i: u8| &services[usize::from(i)];
+        assert!(
+            service(reseau)
+                .caps()
+                .iter()
+                .all(|c| !service(reseau).gives(*c)),
+            "reseau donne une capacité"
+        );
+        for server in [files, memory] {
+            assert!(!service(aiguillage).caps().contains(&Cap::Endpoint(server)));
+        }
+        assert!(!service(bureau).caps().contains(&Cap::Endpoint(reseau)));
+        assert!(!service(bureau).caps().contains(&Cap::Receive));
     }
 
     /// Les données (micrologiciel, réseau enregistré) entrent dans l'image

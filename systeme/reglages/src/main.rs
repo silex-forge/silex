@@ -12,8 +12,9 @@
 //! les écrit. Il ne tient aucun droit sur le disque, aucun périphérique,
 //! aucun autre service.
 //!
-//! Les réglages sont gardés dans le fichier `.reglages` du dossier
-//! personnel quand le volume de la partition d'essai répond ; sinon (pas
+//! Les réglages sont gardés dans le fichier `.reglages` de son dossier
+//! privé (`prive/reglages/`, sa seule racine chez Ardoise 0.17.0) quand le
+//! volume de la partition d'essai répond ; sinon (pas
 //! de partition, partition refusée), en mémoire seulement. Il le dit au
 //! journal au démarrage, et Réglages le dit à l'écran.
 #![no_std]
