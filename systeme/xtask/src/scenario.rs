@@ -12,7 +12,8 @@ use crate::disque::{self, Spare};
 use crate::echo::EchoServer;
 use crate::image;
 use crate::picture::Picture;
-use crate::qemu::{DISK_IMAGE, Machine, Rig};
+use crate::qemu::{DISK_IMAGE, GPU_DEVICE, Machine, Rig, vnc_socket};
+use crate::vnc::{Shape, Vnc};
 
 /// Délai du démarrage jusqu'à la première image du bureau : sans KVM,
 /// tout est émulé.
@@ -42,6 +43,9 @@ struct Scenario {
     /// serveur d'écho tourne sur l'hôte le temps du scénario, et doit avoir
     /// reçu les octets de la sonde (`silex_reseau::payload`).
     net: bool,
+    /// Machine à carte graphique virtio-gpu de la définition du mode,
+    /// montrée à un client VNC (voir [`Rig::gpu`]).
+    gpu: bool,
     /// Premier démarrage.
     play: Play,
     /// Démarrages suivants, sur le même disque.
@@ -56,7 +60,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 26] = [
+const SCENARIOS: [Scenario; 30] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -66,6 +70,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: desktop,
         then: &[],
         verify: None,
@@ -79,6 +84,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: keyboard,
         then: &[],
         verify: None,
@@ -92,6 +98,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: keyboard_only,
         then: &[],
         verify: None,
@@ -105,6 +112,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: mouse,
         then: &[],
         verify: None,
@@ -118,6 +126,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: power_off,
         then: &[],
         verify: None,
@@ -131,6 +140,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: no_controller,
         then: &[],
         verify: None,
@@ -144,6 +154,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: true,
         disk: None,
         net: false,
+        gpu: false,
         play: usb_mouse,
         then: &[],
         verify: None,
@@ -157,6 +168,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: true,
         disk: None,
         net: false,
+        gpu: false,
         play: usb_keyboard,
         then: &[],
         verify: None,
@@ -170,6 +182,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: files,
         then: &[],
         verify: None,
@@ -183,6 +196,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
+        gpu: false,
         play: disk_read,
         then: &[],
         verify: None,
@@ -196,6 +210,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: notes,
         then: &[],
         verify: None,
@@ -209,6 +224,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: notes_question,
         then: &[],
         verify: None,
@@ -222,6 +238,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: notes_full,
         then: &[],
         verify: None,
@@ -235,6 +252,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: hardware,
         then: &[],
         verify: None,
@@ -248,6 +266,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: files_death,
         then: &[],
         verify: None,
@@ -261,6 +280,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: large_screen,
         then: &[],
         verify: None,
@@ -274,6 +294,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: safe_mode,
         then: &[],
         verify: None,
@@ -287,6 +308,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: diagnostic,
         then: &[],
         verify: None,
@@ -300,6 +322,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: chosen_mode,
         then: &[],
         verify: None,
@@ -313,6 +336,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: false,
+        gpu: false,
         play: driver_death,
         then: &[],
         verify: None,
@@ -326,6 +350,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
+        gpu: false,
         play: kept_written,
         then: &[kept_read],
         verify: Some(kept_on_disk),
@@ -339,6 +364,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
+        gpu: false,
         play: cut_written,
         then: &[cut_read],
         verify: Some(cut_on_disk),
@@ -352,6 +378,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: Some(Spare::Foreign),
         net: false,
+        gpu: false,
         play: foreign_refused,
         then: &[],
         verify: None,
@@ -365,6 +392,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: None,
         net: true,
+        gpu: false,
         play: network,
         then: &[],
         verify: None,
@@ -378,6 +406,7 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
+        gpu: false,
         play: settings_written,
         then: &[settings_read],
         verify: Some(settings_on_disk),
@@ -391,9 +420,66 @@ const SCENARIOS: [Scenario; 26] = [
         usb: false,
         disk: Some(Spare::Legacy),
         net: false,
+        gpu: false,
         play: private_refused,
         then: &[],
         verify: Some(private_on_disk),
+    },
+    Scenario {
+        name: "carte",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: true,
+        play: card,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "carte-curseur",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: true,
+        play: card_cursor,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "carte-taille",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: true,
+        play: card_size,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "carte-mort",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: true,
+        play: card_death,
+        then: &[],
+        verify: None,
     },
 ];
 
@@ -662,7 +748,16 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     // disent, et ce dernier finit sans être relancé.
     machine.wait_for("init: reseau ended", network_timeout(rig))?;
     let log = machine.log();
-    for line in ["net: no virtio-net card, serving none", NO_NETWORK_CARD] {
+    // Sans carte graphique virtio-gpu, le pilote le dit et reste en vie ;
+    // le bureau reste sur le tampon du micrologiciel, comme avant.
+    check(!log.contains(ON_CARD), || {
+        "le bureau dit composer sur une carte absente".to_string()
+    })?;
+    for line in [
+        "net: no virtio-net card, serving none",
+        NO_NETWORK_CARD,
+        NO_GPU_CARD,
+    ] {
         check(log.contains(line), || {
             format!("« {line} » absent du journal")
         })?;
@@ -2082,6 +2177,303 @@ fn settings_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
     )
 }
 
+/// Ce que dit le pilote virtio-gpu sans carte.
+const NO_GPU_CARD: &str = "gpu: no virtio-gpu card, serving none";
+/// La première image composée dans l'image de la carte (suivie de la
+/// définition et de ce qui a été présenté).
+const ON_CARD: &str = "bureau: first frame on the card";
+/// Le curseur matériel montré, suivi de sa place.
+const CURSOR_SHOWN: &str = "bureau: hardware cursor 64x64 shown at ";
+/// Le bureau perd la carte.
+const CARD_LOST: &str = "bureau: card lost, back to the firmware screen";
+
+/// Nombre de fois que `needle` est dans le journal.
+fn said(machine: &Machine, needle: &str) -> usize {
+    machine.log().matches(needle).count()
+}
+
+/// Attend que `needle` soit dit `count` fois au moins.
+fn wait_count(
+    machine: &mut Machine,
+    needle: &str,
+    count: usize,
+    timeout: Duration,
+) -> io::Result<()> {
+    let end = std::time::Instant::now() + timeout;
+    while said(machine, needle) < count {
+        check(std::time::Instant::now() < end, || {
+            format!(
+                "« {needle} » dit {} fois au lieu de {count} après {} s :\n{}",
+                said(machine, needle),
+                timeout.as_secs(),
+                machine.log()
+            )
+        })?;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+/// La dernière place du curseur matériel dite au journal.
+fn cursor_place(machine: &Machine) -> io::Result<(u32, u32)> {
+    let log = machine.log();
+    let place = log
+        .lines()
+        .filter_map(|line| line.split(CURSOR_SHOWN).nth(1))
+        .next_back()
+        .and_then(|at| {
+            let (x, y) = at.trim().split_once(',')?;
+            Some((x.parse().ok()?, y.trim().parse().ok()?))
+        });
+    place.ok_or_else(|| refuse(format!("place du curseur matériel absente :\n{log}")))
+}
+
+/// Le bureau sur la carte : sa première image, le curseur matériel montré,
+/// puis l'image de la carte au repos, de la définition du mode.
+fn card_shown(machine: &mut Machine, rig: &Rig, count: usize) -> io::Result<Picture> {
+    // QEMU qui finit avant est dit tel.
+    machine.wait_for(ON_CARD, boot_timeout(rig))?;
+    wait_count(machine, ON_CARD, count, boot_timeout(rig))?;
+    wait_count(machine, CURSOR_SHOWN, count, boot_timeout(rig))?;
+    let picture = machine.settled_of(Some(GPU_DEVICE))?;
+    check(
+        (picture.width, picture.height) == (rig.width, rig.height),
+        || {
+            format!(
+                "carte de {} × {} au lieu de {} × {}",
+                picture.width, picture.height, rig.width, rig.height
+            )
+        },
+    )?;
+    Ok(picture)
+}
+
+/// La forme du curseur que QEMU montre : celle d'une carte, 64 × 64,
+/// point actif en haut à gauche, une flèche (quelques centaines de points
+/// montrés), pointe montrée.
+fn hardware_cursor(vnc: &mut Vnc) -> io::Result<Shape> {
+    let shape = vnc.shape()?;
+    let shown = shape.shown.iter().filter(|s| **s).count();
+    check(
+        (shape.hot, shape.width, shape.height) == ((0, 0), 64, 64)
+            && shape.shown[0]
+            && (100..2_000).contains(&shown),
+        || {
+            format!(
+                "curseur {}x{}, point actif {:?}, {shown} points montrés",
+                shape.width, shape.height, shape.hot
+            )
+        },
+    )?;
+    Ok(shape)
+}
+
+/// L'image de la carte avec le curseur que QEMU montre par-dessus, à sa
+/// place : ce que l'écran montre.
+fn with_cursor(picture: &Picture, shape: &Shape, (x, y): (u32, u32)) -> Picture {
+    let mut shown = picture.clone();
+    for (i, (pixel, on)) in shape.pixels.iter().zip(&shape.shown).enumerate() {
+        let (dx, dy) = (i % usize::from(shape.width), i / usize::from(shape.width));
+        let (px, py) = (x as usize + dx, y as usize + dy);
+        if !on || px >= picture.width as usize || py >= picture.height as usize {
+            continue;
+        }
+        let at = (py * picture.width as usize + px) * 3;
+        shown.rgb[at..at + 3].copy_from_slice(&pixel.to_be_bytes()[1..]);
+    }
+    shown
+}
+
+/// L'écran du micrologiciel n'a que ce qui précède la première image (le
+/// fond uni et, en bas, le bandeau du démarrage) : le bureau n'y a jamais
+/// composé (ni panneau ni fenêtre dans les trois quarts du haut).
+fn firmware_untouched(machine: &mut Machine, dir: &Path) -> io::Result<Picture> {
+    let gop = machine.screenshot()?;
+    save(dir, "micrologiciel", &gop)?;
+    let ground = gop.pixel(0, 0);
+    let top = gop.height / 4 * 3;
+    let composed = (0..top)
+        .flat_map(|y| (0..gop.width).map(move |x| (x, y)))
+        .filter(|&(x, y)| gop.pixel(x, y) != ground)
+        .count();
+    check(composed == 0, || {
+        format!(
+            "le tampon du micrologiciel a {composed} points hors du fond : le bureau y a composé"
+        )
+    })?;
+    Ok(gop)
+}
+
+/// Aucun échec ni panique au journal, sauf `allowed` échecs attendus.
+fn clean(machine: &Machine, rig: &Rig, allowed: usize) -> io::Result<()> {
+    let log = machine.log();
+    check(failures(&log, rig) == allowed && !panicked(&log), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
+/// Le bureau sur une carte virtio-gpu : la carte montre, au pixel près,
+/// ce que montre le tampon du micrologiciel d'une machine sans carte —
+/// l'image composée par le bureau, curseur matériel posé à sa place (sa
+/// forme lue par VNC) contre curseur dessiné ; seule l'image entière est
+/// présentée au premier tour ; le micrologiciel ne reçoit rien.
+fn card(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let picture = card_shown(machine, rig, 1)?;
+    save(dir, "1-carte", &picture)?;
+    let whole = u64::from(rig.width) * u64::from(rig.height);
+    let first = format!(
+        "{ON_CARD} {}x{}, presented 1 rects {whole} pixels",
+        rig.width, rig.height
+    );
+    check(machine.log().contains(&first), || {
+        format!("« {first} » absent du journal :\n{}", machine.log())
+    })?;
+    let mut vnc = Vnc::connect(&vnc_socket(dir))?;
+    let shape = hardware_cursor(&mut vnc)?;
+    let shown = with_cursor(&picture, &shape, cursor_place(machine)?);
+    save(dir, "2-carte-et-curseur", &shown)?;
+    firmware_untouched(machine, dir)?;
+    clean(machine, rig, 0)?;
+    machine.kill()?;
+    // La même machine sans carte : le bureau sur le micrologiciel.
+    let gop_dir = dir.join("sans-carte");
+    fs::create_dir_all(&gop_dir)?;
+    let plain = Rig { gpu: false, ..*rig };
+    let mut reference = Machine::start(machine.esp(), &gop_dir, &plain)?;
+    let gop = desktop_shown(&mut reference, &plain)?;
+    save(dir, "3-micrologiciel", &gop)?;
+    check(!reference.log().contains(ON_CARD), || {
+        "sans carte, le bureau dit composer sur une carte".to_string()
+    })?;
+    let differ = shown.changed(&gop).unwrap_or(u64::MAX);
+    check(differ == 0, || {
+        format!("la carte et le micrologiciel diffèrent en {differ} points")
+    })
+}
+
+/// Le curseur matériel : sa forme est celle du bureau ; la souris le
+/// déplace sans que l'image de la carte change d'un point ni que sa forme
+/// soit redonnée ; le micrologiciel ne reçoit rien.
+fn card_cursor(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let before = card_shown(machine, rig, 1)?;
+    save(dir, "1-carte", &before)?;
+    let mut vnc = Vnc::connect(&vnc_socket(dir))?;
+    let shape = hardware_cursor(&mut vnc)?;
+    let start = cursor_place(machine)?;
+    for (dx, dy) in [(40, 30), (-100, 25), (7, -60)] {
+        machine.mouse_move(dx, dy)?;
+    }
+    let after = machine.settled_of(Some(GPU_DEVICE))?;
+    save(dir, "2-curseur-deplace", &after)?;
+    let differ = after.changed(&before).unwrap_or(u64::MAX);
+    check(differ == 0, || {
+        format!("le curseur déplacé a changé {differ} points de l'image : pas matériel")
+    })?;
+    check(vnc.shape()? == shape, || {
+        "la forme du curseur a changé en le déplaçant".to_string()
+    })?;
+    check(said(machine, CURSOR_SHOWN) == 1, || {
+        "la forme du curseur a été redonnée à chaque mouvement".to_string()
+    })?;
+    save(dir, "3-curseur", &with_cursor(&after, &shape, start))?;
+    firmware_untouched(machine, dir)?;
+    clean(machine, rig, 0)
+}
+
+/// La définition change sans redémarrer : un client VNC demande
+/// 2560 × 1600 (`SetDesktopSize`, que QEMU fait suivre à la carte) ; le
+/// pilote montre une nouvelle image, le bureau la reprend, s'y recompose
+/// à l'échelle 2 et remontre le curseur (deux fois plus grand) ; ni le
+/// pilote ni le bureau ne redémarrent.
+fn card_size(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let small = card_shown(machine, rig, 1)?;
+    save(dir, "1-1360x768", &small)?;
+    let mut vnc = Vnc::connect(&vnc_socket(dir))?;
+    let small_cursor = hardware_cursor(&mut vnc)?;
+    let (width, height) = (2560, 1600);
+    vnc.resize(width as u16, height as u16)?;
+    vnc.drain(Duration::from_secs(1))?;
+    machine.wait_for("gpu: display changed", boot_timeout(rig))?;
+    let large_rig = Rig {
+        width,
+        height,
+        ..*rig
+    };
+    let large = card_shown(machine, &large_rig, 2)?;
+    save(dir, "2-2560x1600", &large)?;
+    let first = format!(
+        "{ON_CARD} {width}x{height}, presented 1 rects {} pixels",
+        width * height
+    );
+    let log = machine.log();
+    check(
+        log.contains(&format!("bureau: card {width}x{height} taken again")) && log.contains(&first),
+        || format!("image de {width} × {height} non reprise :\n{log}"),
+    )?;
+    let colors = large.colors(64);
+    check(colors >= 64, || {
+        format!("la grande image n'a que {colors} couleurs : pas un bureau")
+    })?;
+    let large_cursor = hardware_cursor(&mut vnc)?;
+    let count = |s: &Shape| s.shown.iter().filter(|x| **x).count();
+    let (a, b) = (count(&small_cursor), count(&large_cursor));
+    check(b >= 3 * a, || {
+        format!("curseur de {a} points puis {b} : pas à l'échelle 2")
+    })?;
+    for line in ["gpu: virtio-gpu at", "bureau: screen mapped"] {
+        let n = said(machine, line);
+        check(n == 1, || {
+            format!("« {line} » {n} fois : quelque chose a redémarré")
+        })?;
+    }
+    clean(machine, rig, 0)
+}
+
+/// Le pilote meurt (`quartz-gpud/essai-mort` : à sa deuxième
+/// présentation, sans répondre) : le bureau revient au tampon du
+/// micrologiciel et y compose tout, curseur dessiné ; `init` relance le
+/// pilote, le bureau reprend la carte, y recompose tout et remontre le
+/// curseur. Le micrologiciel garde l'image composée pendant la mort ; la
+/// carte reprise, curseur posé, la montre au point près.
+fn card_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let first = card_shown(machine, rig, 1)?;
+    save(dir, "1-carte", &first)?;
+    // Le lanceur s'ouvre : la deuxième présentation, où le pilote meurt.
+    machine.key("meta_l")?;
+    machine.wait_for("gpu: FAILED killed by the scenario", boot_timeout(rig))?;
+    machine.wait_for(CARD_LOST, boot_timeout(rig))?;
+    wait_count(machine, "gpu: virtio-gpu at", 2, boot_timeout(rig))?;
+    let again = card_shown(machine, rig, 2)?;
+    save(dir, "3-carte-reprise", &again)?;
+    let log = machine.log();
+    let retaken = format!("bureau: card {}x{} taken again", rig.width, rig.height);
+    check(log.contains(&retaken), || {
+        format!("« {retaken} » absent du journal :\n{log}")
+    })?;
+    let gop = machine.screenshot()?;
+    save(dir, "2-micrologiciel", &gop)?;
+    let colors = gop.colors(64);
+    check(colors >= 64, || {
+        format!("pendant la mort du pilote, le micrologiciel n'a que {colors} couleurs")
+    })?;
+    let changed = again.changed(&first).unwrap_or(0);
+    check(changed > 10_000, || {
+        format!("le lanceur n'a changé que {changed} points de la carte")
+    })?;
+    let mut vnc = Vnc::connect(&vnc_socket(dir))?;
+    let shape = hardware_cursor(&mut vnc)?;
+    let shown = with_cursor(&again, &shape, cursor_place(machine)?);
+    save(dir, "4-carte-et-curseur", &shown)?;
+    let differ = shown.changed(&gop).unwrap_or(u64::MAX);
+    check(differ == 0, || {
+        format!("la carte reprise et le micrologiciel diffèrent en {differ} points")
+    })?;
+    check(said(machine, "gpu: FAILED") == 1, || {
+        "le pilote relancé a échoué".to_string()
+    })?;
+    clean(machine, rig, 1)
+}
+
 fn play(
     scenario: &Scenario,
     esp: &Path,
@@ -2161,6 +2553,7 @@ pub fn run(
                 nvme: scenario.disk.is_some(),
                 foreign: scenario.disk == Some(Spare::Foreign),
                 net: None,
+                gpu: scenario.gpu,
                 width,
                 height,
                 ..*rig

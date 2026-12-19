@@ -161,10 +161,11 @@ mod tests {
         let bureau = service("bureau");
         assert_eq!(bureau.source(), "bureau");
         // L'écran, les deux pilotes d'entrées, le service de fichiers,
-        // l'aiguillage (inventaire, réglages, réseau), son journal, le
-        // service `arret`, puis le volume en mémoire : ni port ni
-        // interruption, ni périphérique, ni disque, ni l'arrêt lui-même. Ces
-        // places sont les poignées 2 à 9 de `systeme/bureau/src/main.rs`.
+        // l'aiguillage (inventaire, réglages, réseau, arrêt), son journal,
+        // le pilote de la carte graphique, puis le volume en mémoire : ni
+        // port ni interruption, ni périphérique, ni disque, ni l'arrêt
+        // lui-même. Ces places sont les poignées 2 à 9 de
+        // `systeme/bureau/src/main.rs`.
         assert_eq!(
             bureau.caps(),
             [
@@ -174,14 +175,14 @@ mod tests {
                 Cap::Endpoint(index("fs")),
                 Cap::Endpoint(index("aiguillage")),
                 Cap::Log,
-                Cap::Endpoint(index("arret")),
+                Cap::Endpoint(index("gpu")),
                 Cap::Endpoint(index("memoire")),
             ]
         );
         assert_eq!(bureau.band, Band::Session);
         // `arret` : son point d'appel, l'arrêt, le pilote Wi-Fi (poignée 4
         // de `systeme/arret/src/main.rs`) et son journal ; il est seul à
-        // tenir l'arrêt, et seul le bureau l'appelle.
+        // tenir l'arrêt, et seul l'aiguillage l'appelle, pour le bureau.
         let arret = service("arret");
         assert_eq!(arret.source(), "arret");
         assert_eq!(
@@ -202,7 +203,7 @@ mod tests {
             );
             assert_eq!(
                 s.caps().contains(&Cap::Endpoint(index("arret"))),
-                s.name() == "bureau",
+                s.name() == "aiguillage",
                 "{}",
                 s.name()
             );
@@ -384,8 +385,15 @@ mod tests {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
         let services = manifest.services();
         let index = by_name(services);
-        let [files, inventory, reglages, reseau, aiguillage] =
-            ["fs", "inventory", "reglages", "reseau", "aiguillage"].map(&index);
+        let [files, inventory, reglages, reseau, aiguillage, arret] = [
+            "fs",
+            "inventory",
+            "reglages",
+            "reseau",
+            "aiguillage",
+            "arret",
+        ]
+        .map(&index);
         let service = |i: u8| &services[usize::from(i)];
         assert_eq!(service(reglages).source(), "reglagesd");
         assert_eq!(
@@ -403,19 +411,53 @@ mod tests {
                 Cap::Endpoint(reglages),
                 Cap::Endpoint(reseau),
                 Cap::Log,
+                Cap::Endpoint(arret),
             ]
         );
         assert_eq!(
             service(aiguillage).after,
-            (1 << inventory) | (1 << reglages)
+            (1 << inventory) | (1 << reglages) | (1 << arret)
         );
         for s in services {
             let calls = |target: u8| s.caps().contains(&Cap::Endpoint(target));
             let name = s.name();
-            for target in [inventory, reglages, reseau] {
+            for target in [inventory, reglages, reseau, arret] {
                 assert_eq!(calls(target), name == "aiguillage", "{name}");
             }
             assert_eq!(calls(aiguillage), name == "bureau", "{name}");
+        }
+    }
+
+    /// La carte graphique : son pilote la reçoit seul du gestionnaire
+    /// (classe 0x03, masque 0x8) — un autre service qui tiendrait
+    /// `registry:0x8` pourrait la réclamer avant lui — et seul le bureau,
+    /// le compositeur, l'appelle.
+    #[test]
+    fn only_the_gpu_driver_claims_the_card_and_only_the_desktop_calls_it() {
+        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+        let services = manifest.services();
+        let index = by_name(services);
+        let [gpu, devmgr] = ["gpu", "devmgr"].map(&index);
+        let driver = &services[usize::from(gpu)];
+        assert_eq!(driver.source(), "quartz-gpud");
+        assert_eq!(
+            driver.caps(),
+            [Cap::Receive, Cap::Registry(devmgr, 0x8), Cap::Log]
+        );
+        assert_eq!(driver.after, 1 << devmgr);
+        assert_eq!(driver.band, Band::Service);
+        for s in services {
+            let claims = s
+                .caps()
+                .iter()
+                .any(|c| matches!(c, Cap::Registry(_, mask) if mask & 0x8 != 0));
+            assert_eq!(claims, s.name() == "gpu", "{}", s.name());
+            assert_eq!(
+                s.caps().contains(&Cap::Endpoint(gpu)),
+                s.name() == "bureau",
+                "{}",
+                s.name()
+            );
         }
     }
 
@@ -440,7 +482,7 @@ mod tests {
         // La valeur calculée à la main par Ardoise pour ce manifeste.
         assert_eq!(
             table,
-            "17:bureau:partage;14:reseau:prive:.reseau;15:reglages:prive:.reglages"
+            "18:bureau:partage;15:reseau:prive:.reseau;16:reglages:prive:.reglages"
         );
         let [files, memory] = ["fs", "memoire"].map(&index);
         for server in [files, memory] {

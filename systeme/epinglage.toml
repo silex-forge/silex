@@ -4,8 +4,8 @@
 # `cargo xtask` prévient quand la tête d'un dépôt frère n'est plus celle
 # notée ici. Mettre ce fichier à jour après avoir rejoué `cargo xtask test`.
 ardoise = "66808424821349dec39349fbad885c4d1286a4e4" # 0.17.0
-basalte = "1dd5c032fc1ea0fadd0c19f05f21e05474e7382a" # 0.18.0
+basalte = "f55d820a9b854633be81ff7757274b15b6c7dcf4" # 0.24.0
 galet = "fe285e5cd191b81b193976ae0458dc1fc04598c1" # 0.8.1
-jaspe = "937da5c055b375f79552d1c96a2e89728fa17927" # 0.65.0
-quartz = "c446ad58d1dd7649ee5661d0fc3b140d5824aca4" # 0.29.0
+jaspe = "3854a679c85b7bbdb2ef7ac8cfdabf83e2197a64" # 0.66.0
+quartz = "507b3caa63fd4bc6259eada7a2b6b7aa420eec04" # 0.32.0
 tourmaline = "c1cb99b080e4132d3fa466e90ea0daada2797501" # 0.4.0

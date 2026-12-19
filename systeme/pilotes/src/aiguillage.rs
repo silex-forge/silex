@@ -3,7 +3,8 @@
 //!
 //! Un service de Basalte a huit capacités au plus, et le bureau les a
 //! toutes. Le processus `aiguillage` tient à sa place les points d'appel
-//! vers l'inventaire de Quartz, vers `reglagesd` et vers `reseau`, et fait
+//! vers l'inventaire de Quartz, vers `reglagesd`, vers `reseau` et vers
+//! `arret` (le bouton d'arrêt du panneau), et fait
 //! suivre chaque appel tel quel (mots, octets, étiquette) au service de son
 //! protocole ; la réponse revient telle quelle. Il ne lit ni n'écrit rien
 //! du contenu : la phrase secrète d'un réseau Wi-Fi y passe sans être
@@ -31,6 +32,8 @@ pub enum Route {
     Reglages,
     /// Le gestionnaire de réseau.
     Reseau,
+    /// L'arrêt de la machine.
+    Arret,
 }
 
 /// Le service du protocole `label` ; `None` pour un protocole inconnu.
@@ -40,6 +43,7 @@ pub const fn route(label: u32) -> Option<Route> {
         quartz_wire::inventory::LABEL => Some(Route::Inventory),
         REGLAGES_LABEL => Some(Route::Reglages),
         RESEAU_LABEL => Some(Route::Reseau),
+        crate::arret::LABEL => Some(Route::Arret),
         _ => None,
     }
 }
@@ -120,6 +124,7 @@ mod tests {
         assert_eq!(route(quartz_wire::inventory::LABEL), Some(Route::Inventory));
         assert_eq!(route(REGLAGES_LABEL), Some(Route::Reglages));
         assert_eq!(route(RESEAU_LABEL), Some(Route::Reseau));
+        assert_eq!(route(crate::arret::LABEL), Some(Route::Arret));
         assert_eq!(route(ardoise_proto::LABEL), None);
         assert_eq!(route(UNREACHABLE), None);
         assert_eq!(route(0), None);

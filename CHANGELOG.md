@@ -1,5 +1,73 @@
 # Changelog
 
+## 0.37.0 — 2026-12-19 · « Le bureau sur la carte »
+
+- L'assemblage adopte Quartz 0.32.0 (`507b3ca`, branche `travail/gpu`,
+  pas encore publiée : pilote virtio-gpu `quartz-gpud`, protocole
+  `quartz_wire::gpu`), Jaspe 0.66.0 (`3854a67`, pas encore poussée :
+  crate `jaspe-gpu`, conduite de l'écran `Output`) et Basalte 0.24.0
+  (`f55d820`, `main` de Basalte, pas encore publiée) ; Galet, Ardoise et
+  Tourmaline inchangés.
+- **Le bureau sur une carte graphique virtio-gpu** : le bureau compose
+  toujours sur le processeur, opaque et sans effet (règle : pas d'effet
+  sans rendu accéléré), puis recopie zone par zone dans l'image que le
+  pilote lui prête et ne présente que les zones abîmées ; le curseur est
+  celui de la carte (forme 64 × 64 envoyée une fois, puis seulement sa
+  place). Une génération nouvelle (définition changée, pilote relancé)
+  fait reprendre l'image et tout recomposer ; un pilote mort fait revenir
+  au tampon du micrologiciel, curseur dessiné, puis reprendre la carte au
+  battement suivant (250 ms) ; sans carte, le bureau reste sur le tampon
+  du micrologiciel, comme avant.
+- `systeme/bureau/src/carte.rs` : `GpuCard`, le `Card` de Jaspe sur
+  `quartz_wire::gpu` (`hello`, `acquire`, image prêtée projetée dans le
+  bureau et vérifiée objet mémoire, `present`, `cursor_image`,
+  `cursor_set`, `cursor_move`, `cursor_hide` ; `STALE` et `NOT_HELD` :
+  image à reprendre, toute autre erreur : carte perdue). Journal :
+  `bureau: card WxH taken|taken again, generation G`, `bureau: first frame
+  on the card WxH, presented R rects P pixels`, `bureau: hardware cursor
+  64x64 shown at X,Y`, `bureau: card lost, back to the firmware screen`.
+- **Manifeste** : section `[gpu]` (`boot:quartz-gpud`, après `devmgr`,
+  `receive`, `registry:0x8`, `log`, quota 24M, relance 5/30s), réserve
+  264M ; le bureau, seul appelant, reçoit `endpoint:gpu` et démarre après
+  le pilote. Le bureau avait déjà ses huit capacités (le maximum de
+  Basalte) : l'arrêt passe désormais par l'aiguillage
+  (`endpoint:arret`, route `Route::Arret` de `silex_pilotes::aiguillage`),
+  et le bureau ne tient plus `endpoint:arret`.
+- **Essais du manifeste** : seul `gpu` a `registry:0x8` (la classe des
+  cartes d'affichage), seul le bureau appelle `gpu` ; seul l'aiguillage
+  appelle `arret`. La table des clients des services de fichiers suit les
+  rangs décalés par `[gpu]` (`18:bureau:partage;15:reseau:prive:.reseau;
+  16:reglages:prive:.reglages`).
+- **Image d'essai** : `quartz-gpud` y est construit avec `essai-mort`
+  (il meurt à sa deuxième présentation, au premier lancement) ; la marque
+  `QUARTZ-TEST-BUILD: gpu essai-mort` qu'il porte fait refuser la clé
+  (essai de `cle.rs`), comme toute marque `-TEST-BUILD: `.
+- **Scénarios** (machine à carte `virtio-gpu-pci` de la définition du
+  mode, montrée à un client VNC par une prise Unix ; capture de la carte
+  par `screendump … gpu0`) :
+  - `carte` : la première image présentée entière, la carte, curseur
+    matériel posé à sa place (forme lue par VNC), identique au pixel au
+    tampon du micrologiciel d'une machine sans carte démarrée sur la même
+    ESP ; le micrologiciel ne reçoit que le fond et le bandeau du
+    démarrage ;
+  - `carte-curseur` : la souris déplace le curseur sans changer un point
+    de l'image ni redonner sa forme ;
+  - `carte-taille` : un client VNC demande 2560 × 1600 (`SetDesktopSize`),
+    le pilote dit `gpu: display changed`, le bureau reprend l'image,
+    recomposé à l'échelle 2, curseur deux fois plus grand ; rien ne
+    redémarre ;
+  - `carte-mort` : le pilote meurt, le bureau revient au micrologiciel et
+    y compose tout ; `init` relance le pilote, le bureau reprend la carte,
+    qui, curseur posé, montre au pixel ce que montre le micrologiciel ;
+  - `bureau` (sans carte) exige `gpu: no virtio-gpu card, serving none`
+    et aucune image sur une carte.
+- `xtask` : client VNC minimal (`vnc.rs` : RFB 3.8 sans sécurité, forme
+  du curseur, `SetDesktopSize`) ; prise VNC relative au dossier courant
+  (un chemin de prise Unix tient en 108 octets).
+- Porte verte : trente scénarios en 1360 × 768 et 2560 × 1600, sous KVM
+  et sans KVM. Rien sur matériel réel : la carte virtio-gpu n'existe que
+  sous QEMU.
+
 ## 0.36.0 — 2026-12-19 · « À chacun son dossier »
 
 - L'assemblage adopte Ardoise 0.17.0 (`6680842`, poussée sur

@@ -1,4 +1,4 @@
-# État de la version 0.36.x
+# État de la version 0.37.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -22,6 +22,14 @@ Silex 0.36.0 adopte Ardoise 0.17.0 : **chaque service a son dossier
 privé** ; `reseau` et `reglagesd` ne voient que le leur, et le bureau,
 qui garde `home`, n'atteint ni l'un ni l'autre.
 
+Silex 0.37.0 affiche le bureau par une **carte graphique virtio-gpu**,
+sous QEMU seulement (Quartz 0.32.0, Jaspe 0.66.0) : rendu toujours sur le
+processeur et opaque, recopié dans l'image prêtée par le pilote, zones
+abîmées seules présentées, curseur matériel, définition suivie sans
+redémarrer, retour au tampon du micrologiciel quand le pilote meurt puis
+reprise de la carte. Sans carte, rien ne change. L'arrêt passe désormais
+par l'aiguillage.
+
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
 ci-dessous, toutes publiées. La 0.28.0 pose le volume du service de
@@ -34,10 +42,10 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version | Révision épinglée | Publication |
 |---|---|---|---|
-| Basalte (noyau, `init`) | 0.18.0 | `1dd5c03` | `main` de Basalte, pas encore publiée (Quartz l'épingle ; Ardoise garde la 0.11.0 pour ses services) |
+| Basalte (noyau, `init`) | 0.24.0 | `f55d820` | `main` de Basalte, pas encore publiée (Quartz épingle la 0.22.0, `4cc14b6`, pour ses services ; Ardoise garde la 0.15.0 pour les siens) |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe (bureau, applications) | 0.65.0 | `937da5c` | `main` de Jaspe, poussée, publiée quand sa CI passera |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi) | 0.29.0 | `c446ad5` | branche `travail/wifi`, pas encore publiée |
+| Jaspe (bureau, applications) | 0.66.0 | `3854a67` | `main` de Jaspe, pas encore poussée |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.32.0 | `507b3ca` | branche `travail/gpu`, pas encore publiée |
 | Ardoise (fichiers, ext4) | 0.17.0 | `6680842` | `main` de `silex-forge/ardoise`, poussée, publiée quand sa CI passera ; Basalte 0.15.0 (`5b49db7`) pour ses services ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
 | Tourmaline (réseau) | 0.4.0 | `c1cb99b` | `main` de `silex-forge/tourmaline` |
 
@@ -150,10 +158,15 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Panneau Réseau : connecté par câble, adresse 10.0.2.15/24 ; réglages et réseaux enregistrés en mémoire sans disque, dit au journal | oui (`reseau`) | **non** |
 | Dossiers privés : un volume de la 0.35.0 repris (`home/.reseau` et `home/.reglages` passés dans `prive/reseau` et `prive/reglages`, à l'octet, absents de `home`, réglages appliqués) ; le bureau refusé par sept chemins vers `prive/reseau` ; ne liste ni `prive` ni `.reseau` | oui (`prive` ; essai du manifeste : aucun moyen du bureau vers `prive/reseau`) | **non** |
 | Wi-Fi depuis le panneau Réseau (liste, phrase secrète, connexion, oubli) | essais de l'hôte seulement (vrai gestionnaire de Tourmaline, faux pilote Wi-Fi) ; le Wi-Fi réel ne se prouve pas en CI | **non** |
+| Bureau sur une carte virtio-gpu : image identique au pixel à celle du micrologiciel, curseur matériel posé | oui (`carte`) | **non** (pas de carte virtio) |
+| Curseur matériel déplacé sans toucher à l'image ni redonner sa forme | oui (`carte-curseur`) | **non** |
+| Définition changée sans redémarrer (2560 × 1600 demandé par VNC, échelle 2) | oui (`carte-taille`) | **non** |
+| Pilote de la carte mort : bureau sur le micrologiciel, puis carte reprise après la relance | oui (`carte-mort`) | **non** |
+| Sans carte graphique virtio, le pilote le dit, le bureau reste sur le micrologiciel | oui (`bureau` l'exige) | tout démarrage réel le montre (aucune carte gérée) |
 | Sans contrôleur PS/2, sans clavier ni souris | oui (`sans-ps2`) | pas essayé |
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
-Chaque version est jouée trois fois avant d'être dite prête : vingt-six
+Chaque version est jouée trois fois avant d'être dite prête : trente
 scénarios en 1360 × 768 et en 2560 × 1600 sous KVM, puis sans KVM. En
 ligne, la CI rejoue la porte du code, les scénarios sans KVM et la
 fabrication de la clé.

@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.36.0 — le premier bureau, dont les fichiers et les réglages restent, un premier réseau, et le Wi-Fi : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.8.1 et Tourmaline 0.4.0, publiés, Jaspe 0.65.0 et Ardoise 0.17.0 (poussées, publiées quand leur CI passera), Basalte 0.18.0 (IOMMU) et Quartz 0.29.0, pas encore publiés ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par vingt-six scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.37.0 — le premier bureau, dont les fichiers et les réglages restent, un premier réseau, le Wi-Fi, et l'affichage par une carte graphique virtio-gpu : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.8.1 et Tourmaline 0.4.0, publiés, Ardoise 0.17.0 (poussée, publiée quand sa CI passera), Jaspe 0.66.0, Basalte 0.24.0 et Quartz 0.32.0, pas encore publiés ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par trente scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -175,8 +175,9 @@ encore les tables et la racine des périphériques.
 **Écran** (décision du 2026-12-13) : le tampon d'écran hérité du
 micrologiciel est tenu par le compositeur lui-même, par la capacité
 `framebuffer` de son manifeste ; il n'y a pas de processus pilote d'écran,
-un relais n'ajouterait aucune isolation. Un pilote d'écran en processus
-viendra avec virtio-gpu ou une vraie carte graphique.
+un relais n'ajouterait aucune isolation. Depuis la 0.37.0, une carte
+virtio-gpu a son pilote en processus (`quartz-gpud`) : le bureau s'en sert
+quand elle répond et garde le tampon du micrologiciel sinon.
 
 **Clé d'essai** (`cargo xtask cle --out <dossier>`) : l'arborescence à
 copier sur une partition FAT32 (`EFI/BOOT/BOOTX64.EFI`, `silex/kernel.elf`,
@@ -438,7 +439,8 @@ partition`), en mémoire sinon, et le journal dit lequel.
 l'étiquette qu'`init` pose sur sa poignée (son rang dans le manifeste ; le
 client ne peut ni la changer ni la forger). `cargo xtask` tire de ces
 rangs la table des clients (`ARDOISE_CLIENTS`, par exemple
-`17:bureau:partage;14:reseau:prive:.reseau;15:reglages:prive:.reglages`)
+`18:bureau:partage;15:reseau:prive:.reseau;16:reglages:prive:.reglages`
+depuis la 0.37.0)
 et la donne aux deux constructions d'`ardoised` : le bureau garde `home` ;
 `reseau` et `reglagesd` n'ont que leur dossier `prive/<nom>` ; tout autre
 appelant est refusé. Au premier démarrage d'un volume d'avant,
@@ -456,6 +458,24 @@ la partition d'essai : thème clair et schéma Ardoise choisis au clavier,
 le bureau renaît clair, le fichier relu sur l'hôte) et `reseau` (le
 panneau Réseau montre « Connecté par câble — adresse 10.0.2.15/24 », que
 `reseau` écrit aussi au journal). Le Wi-Fi réel ne se prouve pas en CI.
+
+**Le bureau sur la carte** (Quartz 0.32.0, Jaspe 0.66.0, depuis la
+0.37.0) : `quartz-gpud`, seul à tenir la classe des cartes d'affichage
+(`registry:0x8`), prête au bureau, seul à l'appeler (`endpoint:gpu`), une
+image de balayage. Le bureau compose toujours sur le processeur, opaque et
+sans effet, recopie zone par zone dans l'image prêtée et ne présente que
+les zones abîmées ; le curseur est celui de la carte. Définition changée
+ou pilote relancé : l'image est reprise et tout recomposé ; pilote mort :
+retour au tampon du micrologiciel, puis la carte reprise au battement
+suivant. Journal : `bureau: card 1360x768 taken, generation …`,
+`bureau: first frame on the card …`, `bureau: hardware cursor 64x64 shown
+at X,Y`, `bureau: card lost, back to the firmware screen`. Sans carte
+(toute machine réelle à ce jour) : `gpu: no virtio-gpu card, serving none`,
+et le bureau reste sur le tampon du micrologiciel. Le bureau ayant déjà
+ses huit capacités, l'arrêt passe désormais par l'aiguillage. Scénarios
+`carte` (image de la carte identique au pixel à celle du micrologiciel),
+`carte-curseur`, `carte-taille` (2560 × 1600 demandé par VNC) et
+`carte-mort`.
 
 **Le Wi-Fi** (Quartz 0.29.0, depuis la 0.30.0) : le pilote `quartz-wifid`
 (puce RTL8851B, porté de `rtw89` de Linux sous BSD-3-Clause) reçoit sa
@@ -484,15 +504,15 @@ inutilisable), la carte peut encore écrire partout en mémoire, et les
 interruptions ne sont pas remappées : à n'essayer sur une machine réelle
 qu'en connaissance de cause.
 
-Révisions assemblées par la 0.36.0 (source :
+Révisions assemblées par la 0.37.0 (source :
 [`systeme/epinglage.toml`](systeme/epinglage.toml)) :
 
 | Projet | Version | Révision | Publication |
 |---|---|---|---|
-| Basalte | 0.18.0 | `1dd5c03` | `main` de Basalte, pas encore publiée |
+| Basalte | 0.24.0 | `f55d820` | `main` de Basalte, pas encore publiée |
 | Galet | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe | 0.65.0 | `937da5c` | `main` de Jaspe, poussée, publiée quand sa CI passera |
-| Quartz | 0.29.0 | `c446ad5` | branche `travail/wifi`, pas encore publiée |
+| Jaspe | 0.66.0 | `3854a67` | `main` de Jaspe, pas encore poussée |
+| Quartz | 0.32.0 | `507b3ca` | branche `travail/gpu`, pas encore publiée |
 | Ardoise | 0.17.0 | `6680842` | `main` de `silex-forge/ardoise`, poussée, publiée quand sa CI passera |
 | Tourmaline | 0.4.0 | `c1cb99b` | `main` de `silex-forge/tourmaline` |
 

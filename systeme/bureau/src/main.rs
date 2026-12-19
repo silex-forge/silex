@@ -6,16 +6,27 @@
 //! Le manifeste ne confie à ce processus que le tampon d'écran, les points
 //! d'appel vers les deux pilotes, vers le service de fichiers d'Ardoise
 //! (`ardoised`) et vers l'aiguillage (poignées 2 à 6, dans l'ordre de
-//! `caps`), son journal et le service `arret`. Aucun port, aucune ligne
-//! d'interruption, aucun périphérique. L'aiguillage mène chaque appel au
-//! service de son protocole : l'inventaire de Quartz (« Matériel »),
-//! `reglagesd` (Réglages) et `reseau` (son panneau Réseau). Le tampon d'écran hérité du
-//! micrologiciel est tenu par le compositeur lui-même (décision du
-//! 2026-12-13 : un processus relais n'ajouterait aucune isolation).
+//! `caps`), son journal, le pilote de la carte graphique et le service de
+//! fichiers en mémoire. Aucun port, aucune ligne d'interruption, aucun
+//! périphérique. L'aiguillage mène chaque appel au service de son
+//! protocole : l'inventaire de Quartz (« Matériel »), `reglagesd`
+//! (Réglages), `reseau` (son panneau Réseau) et `arret`. Le tampon d'écran
+//! hérité du micrologiciel est tenu par le compositeur lui-même (décision
+//! du 2026-12-13 : un processus relais n'ajouterait aucune isolation).
+//!
+//! Une carte graphique (pilote virtio-gpu de Quartz, `quartz_wire::gpu`)
+//! prend le relais dès qu'elle répond (`carte`, conduite par
+//! `jaspe_gpu::Output` dans la session de Jaspe) : le bureau, toujours
+//! composé sur processeur et opaque, est recopié dans l'image qu'elle
+//! prête, seules les zones changées sont présentées, le curseur est
+//! matériel ; à une autre définition ou un pilote relancé, tout est
+//! recomposé ; quand elle se tait, le bureau revient au tampon du
+//! micrologiciel et la reprend quand elle répond de nouveau.
 //!
 //! Ses lignes d'état passent par le journal de service de Basalte
 //! (capacité `log`) : elles s'écrivent aussi sous un noyau livré. Le bouton
-//! d'arrêt du panneau éteint la machine par le service `arret`, qui fait
+//! d'arrêt du panneau éteint la machine par le service `arret` (par
+//! l'aiguillage), qui fait
 //! d'abord éteindre la carte Wi-Fi (`silex_pilotes::arret`).
 //!
 //! Le bureau s'affiche toujours. Chaque pilote dit ce qu'il a trouvé
@@ -29,6 +40,8 @@
 #![no_main]
 
 extern crate alloc;
+
+mod carte;
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -47,11 +60,13 @@ use basalte_sys::{
     clock_now, debug_write, handle_close, handle_duplicate, handle_info, log_write, memory_map,
     message_info, notification_create, process_exit, wait,
 };
+use carte::GpuCard;
 use jaspe_bureau::{
     ABOUT, DeviceEvent, Files, Layout, Look, Platform, Request, Screen, Services, Setup, Time,
     scale_for,
 };
 use jaspe_geom::{Rect, Size};
+use jaspe_gpu::Card;
 use jaspe_raster::Pixels;
 use jaspe_reglages::Settings;
 use quartz_fb::Geometry;
@@ -89,9 +104,9 @@ const FILES_SERVICE: u64 = 5;
 /// (`endpoint:memoire`), dernière capacité du manifeste : pris si celui de
 /// la partition ne répond pas.
 const MEMORY_SERVICE: u64 = 9;
-/// Point d'appel vers le service `arret` (`endpoint:arret`), à la place
-/// de la capacité d'arrêt elle-même : poignée 8.
-const ARRET_SERVICE: u64 = 8;
+/// Point d'appel vers le pilote de la carte graphique (`endpoint:gpu`) :
+/// poignée 8. L'arrêt passe par l'aiguillage.
+const GPU_SERVICE: u64 = 8;
 
 /// Marque d'une image d'essai, lisible dans le binaire et dite au journal :
 /// jamais dans l'image d'une clé.
@@ -388,6 +403,8 @@ struct Desk {
     /// Le service de fichiers de la partition d'essai, s'il est celui du
     /// bureau : l'arrêt lui fait valider ce qu'il tient avant d'éteindre.
     keeper: Option<ArdoiseFiles<FilesWire>>,
+    /// La carte graphique : le bureau y compose quand elle répond.
+    gpu: GpuCard,
 }
 
 impl Desk {
@@ -502,6 +519,10 @@ impl Platform for Desk {
         &mut self.display
     }
 
+    fn card(&mut self) -> Option<&mut dyn Card> {
+        Some(&mut self.gpu)
+    }
+
     /// Horloge monotone du noyau, en millisecondes ; pas d'horloge murale
     /// offerte à un service : le panneau ne montre pas l'heure.
     fn time(&mut self) -> Time {
@@ -547,7 +568,7 @@ impl Platform for Desk {
                 // `arret` éteint la carte Wi-Fi puis la machine ; il ne
                 // répond que si la machine ne s'éteint pas.
                 let info = message_info(0, 0, arret::LABEL, false);
-                let refusal = match call(ARRET_SERVICE, info, arret::request()) {
+                let refusal = match call(SWITCH_SERVICE, info, arret::request()) {
                     Ok(answer) => {
                         Error::from_code(answer.words[0]).unwrap_or(Error::InvalidArgument)
                     }
@@ -620,6 +641,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         started: false,
         notification,
         keeper: None,
+        gpu: GpuCard::new(GPU_SERVICE, messages),
     };
     // Premier échange avec les pilotes : abonnement, puis un délai borné
     // pour qu'un clavier ou une souris se présente.

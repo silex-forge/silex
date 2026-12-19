@@ -38,6 +38,8 @@ static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
 const INVENTORY_SERVICE: u64 = 3;
 const REGLAGES_SERVICE: u64 = 4;
 const RESEAU_SERVICE: u64 = 5;
+/// Après `log` (poignée 6) : le service d'arrêt.
+const ARRET_SERVICE: u64 = 7;
 /// Code de sortie : bloc de départ illisible ou capacité absente.
 const FAILED_BLOCK: u64 = 0xA2_0001;
 /// Ce qui suit d'un mot `info` : la longueur des octets (bits 0 à 8) et
@@ -85,6 +87,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             Some(Route::Inventory) => Some(INVENTORY_SERVICE),
             Some(Route::Reglages) => Some(REGLAGES_SERVICE),
             Some(Route::Reseau) => Some(RESEAU_SERVICE),
+            Some(Route::Arret) => Some(ARRET_SERVICE),
             None => None,
         };
         // Les octets de la demande sont déjà dans le tampon : ils repartent

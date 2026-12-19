@@ -458,7 +458,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
 }
 
 /// Marque que porte dans son binaire tout programme construit pour un essai
-/// (`ARDOISE-TEST-BUILD: …`, `SILEX-TEST-BUILD: …`).
+/// (`ARDOISE-TEST-BUILD: …`, `SILEX-TEST-BUILD: …`, `QUARTZ-TEST-BUILD: …`,
+/// dont le pilote de la carte graphique qui meurt sur commande).
 const TEST_MARK: &[u8] = b"-TEST-BUILD: ";
 
 /// L'image porte-t-elle un programme d'essai ?
@@ -589,5 +590,23 @@ mod tests {
         assert!(write(&dir, &parts, "9.8.7").is_err());
         assert!(!dir.join("silex/boot.img").exists());
         assert!(!holds_test_build(b"un essai sans la marque TEST-BUILD"));
+    }
+
+    /// Le pilote de la carte graphique de l'image d'essai, qui meurt à sa
+    /// deuxième présentation, n'entre jamais dans une clé.
+    #[test]
+    fn the_dying_gpu_driver_makes_no_key() {
+        let dir = build::work_dir().join("test-cle-gpu-mort");
+        let _ = fs::remove_dir_all(&dir);
+        let mut boot_image = vec![7; 64];
+        boot_image.extend_from_slice(b"QUARTZ-TEST-BUILD: gpu essai-mort\n");
+        boot_image.extend_from_slice(&[0; 16]);
+        let parts = Parts {
+            loader: b"abc".to_vec(),
+            kernel: vec![2; 10],
+            boot_image,
+        };
+        assert!(write(&dir, &parts, "9.8.7").is_err());
+        assert!(!dir.join("silex/boot.img").exists());
     }
 }

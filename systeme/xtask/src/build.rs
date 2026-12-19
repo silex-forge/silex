@@ -442,6 +442,18 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         target_name: "quartz",
         env: &[],
     })?;
+    // La carte graphique : dans l'image d'essai, le pilote meurt à sa
+    // deuxième présentation, puis `init` le relance (scénario carte-mort).
+    let gpu = build(&Job {
+        workspace: &services,
+        package: "quartz-gpud",
+        artifact: "quartz-gpud",
+        target: TARGET,
+        features: if death { &[DEATH_FEATURE] } else { &[] },
+        flags: USER_RUSTFLAGS,
+        target_name: if death { "quartz-mort" } else { "quartz" },
+        env: &[],
+    })?;
     let wifi = build(&Job {
         workspace: &services,
         package: "quartz-wifid",
@@ -506,6 +518,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("arret", arret),
         ("quartz-netd", net),
         ("quartz-wifid", wifi),
+        ("quartz-gpud", gpu),
         ("reseau", network),
         ("reglagesd", reglages),
         ("aiguillage", aiguillage),

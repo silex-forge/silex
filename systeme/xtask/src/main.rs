@@ -19,6 +19,7 @@ mod picture;
 mod pins;
 mod qemu;
 mod scenario;
+mod vnc;
 
 use std::env;
 use std::fs;

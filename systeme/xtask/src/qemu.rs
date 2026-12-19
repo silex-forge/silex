@@ -96,6 +96,10 @@ pub struct Rig {
     /// 10.0.2.100:7 mène au serveur d'essai de l'hôte, à ce port ; `None` :
     /// aucune carte réseau.
     pub net: Option<u16>,
+    /// Carte graphique virtio-gpu (`gpu0`) de la définition du mode, à
+    /// côté de la carte VGA du micrologiciel, montrée à un client VNC par
+    /// la prise `vnc.sock` du dossier de la machine.
+    pub gpu: bool,
 }
 
 impl Rig {
@@ -111,6 +115,7 @@ impl Rig {
         nvme: false,
         foreign: false,
         net: None,
+        gpu: false,
     };
 
     /// Nom court, pour les dossiers et les verdicts : `1280x800`, suivi de
@@ -140,6 +145,9 @@ impl Rig {
         }
         if self.net.is_some() {
             label.push_str("-reseau");
+        }
+        if self.gpu {
+            label.push_str("-carte");
         }
         label
     }
@@ -194,6 +202,22 @@ pub const GUEST_MAC: &str = "52:54:00:12:34:56";
 
 /// Nom de l'image du disque NVMe, dans le dossier de la machine.
 pub const DISK_IMAGE: &str = "disque.img";
+/// Nom de la prise VNC de la carte graphique, dans le dossier de la
+/// machine.
+const VNC_SOCKET: &str = "vnc.sock";
+
+/// La prise VNC de la machine du dossier `dir`, relative au dossier
+/// courant quand elle peut l'être : le chemin d'une prise Unix tient en
+/// 108 octets, et celui des dossiers de scénarios est plus long.
+pub fn vnc_socket(dir: &Path) -> PathBuf {
+    let path = dir.join(VNC_SOCKET);
+    env::current_dir()
+        .ok()
+        .and_then(|here| path.strip_prefix(here).ok().map(Path::to_path_buf))
+        .unwrap_or(path)
+}
+/// Nom de la carte graphique virtio-gpu pour le moniteur.
+pub const GPU_DEVICE: &str = "gpu0";
 
 /// Arguments de QEMU ; `dir` : dossier de la machine (journal série,
 /// image du disque).
@@ -263,6 +287,17 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
             "nvme,serial=silex,drive=disque".to_string(),
         ]);
     }
+    if rig.gpu {
+        args.extend([
+            "-device".to_string(),
+            format!(
+                "virtio-gpu-pci,id={GPU_DEVICE},xres={},yres={}",
+                rig.width, rig.height
+            ),
+            "-vnc".to_string(),
+            format!("unix:{},display={GPU_DEVICE}", vnc_socket(dir).display()),
+        ]);
+    }
     match mode {
         Mode::Window => args.extend(["-serial", "stdio"].map(String::from)),
         Mode::Driven => args.extend([
@@ -312,6 +347,7 @@ pub struct Machine {
     child: Child,
     monitor: ChildStdin,
     dir: PathBuf,
+    esp: PathBuf,
 }
 
 impl Machine {
@@ -332,7 +368,13 @@ impl Machine {
             child,
             monitor,
             dir: dir.to_path_buf(),
+            esp: esp.to_path_buf(),
         })
+    }
+
+    /// L'ESP démarrée : une autre machine peut la démarrer aussi.
+    pub fn esp(&self) -> &Path {
+        &self.esp
     }
 
     /// Journal du noyau écrit jusqu'ici (borné).
@@ -425,13 +467,21 @@ impl Machine {
         Ok(())
     }
 
-    /// Capture l'écran.
+    /// Capture l'écran (celui du micrologiciel, la carte VGA).
     pub fn screenshot(&mut self) -> io::Result<Picture> {
+        self.screenshot_of(None)
+    }
+
+    /// Capture l'écran de la carte `device` (`None` : la carte VGA).
+    pub fn screenshot_of(&mut self, device: Option<&str>) -> io::Result<Picture> {
         let path = self.dir.join("screen.ppm");
         if path.exists() {
             fs::remove_file(&path)?;
         }
-        self.monitor(&format!("screendump {}", path.display()))?;
+        match device {
+            Some(device) => self.monitor(&format!("screendump {} {device}", path.display()))?,
+            None => self.monitor(&format!("screendump {}", path.display()))?,
+        }
         let end = Instant::now() + Duration::from_secs(10);
         loop {
             sleep(STEP);
@@ -448,10 +498,15 @@ impl Machine {
     /// Capture l'écran une fois qu'il ne change plus (deux captures de
     /// suite identiques).
     pub fn settled(&mut self) -> io::Result<Picture> {
-        let mut last = self.screenshot()?;
+        self.settled_of(None)
+    }
+
+    /// Capture l'écran de la carte `device` une fois qu'il ne change plus.
+    pub fn settled_of(&mut self, device: Option<&str>) -> io::Result<Picture> {
+        let mut last = self.screenshot_of(device)?;
         for _ in 0..40 {
             sleep(Duration::from_millis(150));
-            let next = self.screenshot()?;
+            let next = self.screenshot_of(device)?;
             if next == last {
                 return Ok(next);
             }
@@ -557,11 +612,13 @@ mod tests {
             nvme: true,
             foreign: true,
             net: Some(40007),
+            gpu: true,
         };
         let a = joined(&rig, Mode::Driven);
         let ordinary = joined(&Rig::DEFAULT, Mode::Driven);
         assert!(!ordinary.contains("xhci") && !ordinary.contains("nvme"));
         assert!(ordinary.contains("-nic none") && !ordinary.contains("netdev"));
+        assert!(!ordinary.contains("virtio-gpu") && !ordinary.contains("-vnc"));
         assert!(!a.contains("-nic none"), "{a}");
         for part in [
             "-machine q35,i8042=off",
@@ -571,12 +628,13 @@ mod tests {
             "-drive if=none,id=disque,format=raw,file=/d/disque.img -device nvme,serial=silex,drive=disque",
             "-netdev user,id=net0,guestfwd=tcp:10.0.2.100:7-tcp:127.0.0.1:40007",
             "-device virtio-net-pci,disable-legacy=on,netdev=net0,romfile=,mac=52:54:00:12:34:56",
+            "-device virtio-gpu-pci,id=gpu0,xres=2560,yres=1600 -vnc unix:/d/vnc.sock,display=gpu0",
         ] {
             assert!(a.contains(part), "{part} absent de {a}");
         }
         assert_eq!(
             rig.label(),
-            "2560x1600-tcg-256M-sans-ps2-usb-nvme-etrangere-reseau"
+            "2560x1600-tcg-256M-sans-ps2-usb-nvme-etrangere-reseau-carte"
         );
         assert_eq!(Rig::DEFAULT.label(), "1360x768");
         let safe = Rig {

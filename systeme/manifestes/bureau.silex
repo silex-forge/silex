@@ -8,7 +8,9 @@
 # (`quartz-wifid`) et le gestionnaire de réseau `reseau`, fait de
 # Tourmaline, seul client de l'un et de l'autre. Les réglages : leur
 # magasin `reglagesd`, sur la partition d'essai, et `aiguillage`, par qui le
-# bureau appelle l'inventaire, `reglagesd` et `reseau`.
+# bureau appelle l'inventaire, `reglagesd`, `reseau` et `arret`. L'écran :
+# le pilote virtio-gpu de Quartz (`quartz-gpud`), dont le bureau est le seul
+# client.
 #
 # Un pilote = un processus isolé : le pilote PS/2 (`quartz-ps2d`) reçoit
 # seul les deux ports de l'i8042 et les lignes du clavier (1) et de la
@@ -21,15 +23,16 @@
 #
 # Écran, décision du 2026-12-13 : le tampon d'écran hérité du micrologiciel
 # est tenu par le compositeur lui-même (`framebuffer`) ; il n'y a pas de
-# processus pilote d'écran, un relais n'ajouterait aucune isolation. Un
-# pilote d'écran en processus viendra avec virtio-gpu ou une vraie carte
-# graphique.
+# processus pilote pour lui, un relais n'ajouterait aucune isolation. Une
+# carte graphique a son pilote en processus (`[gpu]`) : le bureau y compose
+# quand elle répond, et revient au tampon du micrologiciel quand elle se
+# tait.
 #
 # L'ordre de `caps` fixe les poignées de chaque service (à partir de 2) :
 # le garder en accord avec `systeme/bureau/src/main.rs` et avec
 # `services/ps2/src/main.rs` de Quartz.
 [system]
-reserve = 240M
+reserve = 264M
 
 # Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
 # secondes : le bureau le dit alors par un bandeau. Sans contrôleur, le
@@ -145,14 +148,15 @@ restart = 5/30s
 
 [bureau]
 source = boot:bureau
-after = [ps2, xhci, aiguillage, fs, memoire]
+after = [ps2, xhci, aiguillage, fs, memoire, gpu]
 # `log` : ses lignes d'état au journal du noyau, noyau livré compris ;
-# `endpoint:arret` : le bouton d'arrêt du panneau fait éteindre la machine
-# par `arret` (huit capacités, le plus permis : l'arrêt et le pilote Wi-Fi
-# sont chez `arret`) ; `endpoint:aiguillage` : « Matériel », Réglages et
-# son panneau Réseau, par un seul point d'appel. Des fichiers, il n'appelle
-# que les deux services d'Ardoise : aucun droit sur le disque.
-caps = [framebuffer, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:aiguillage, log, endpoint:arret, endpoint:memoire]
+# `endpoint:aiguillage` : « Matériel », Réglages et son panneau Réseau, et
+# le bouton d'arrêt du panneau (l'arrêt et le pilote Wi-Fi sont chez
+# `arret`), par un seul point d'appel ; `endpoint:gpu` : la carte
+# graphique, dont il est le seul client (huit capacités, le plus permis).
+# Des fichiers, il n'appelle que les deux services d'Ardoise : aucun droit
+# sur le disque.
+caps = [framebuffer, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:aiguillage, log, endpoint:gpu, endpoint:memoire]
 # Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
 # débité de ce quota ; plus le binaire (polices et icônes) et la marge.
 quota = 152M
@@ -193,6 +197,21 @@ caps = [endpoint:ext4, log]
 quota = 1M
 priority = service
 restart = never
+
+# Pilote virtio-gpu de Quartz : il reçoit sa carte du gestionnaire (classe
+# 0x03, affichage, masque 0x8), prête au bureau l'image qu'il montre (ses
+# pages épinglées pour la carte) et tient le curseur. Aucun autre service
+# ne tient `registry:0x8` : il ne pourrait que réclamer la carte avant lui.
+# Sans carte virtio-gpu, il le dit et offre « rien » ; le bureau reste sur
+# le tampon du micrologiciel. Son quota : l'image de balayage (une
+# définition de 2560 × 1600 et sa marge) et le binaire.
+[gpu]
+source = boot:quartz-gpud
+after = [devmgr]
+caps = [receive, registry:0x8, log]
+quota = 24M
+priority = service
+restart = 5/30s
 
 # Pilote virtio-net de Quartz : il reçoit sa carte du gestionnaire (classe
 # 0x02, réseau, masque 0x4) et sert ses trames à un seul client, par une
@@ -254,14 +273,14 @@ restart = 5/30s
 
 # L'aiguillage du bureau : un service de Basalte a huit capacités au plus,
 # et le bureau les a toutes. Il tient à sa place les points d'appel de
-# l'inventaire, de `reglagesd` et de `reseau`, et fait suivre chaque appel
+# l'inventaire, de `reglagesd`, de `reseau` et d'`arret`, et fait suivre chaque appel
 # tel quel au service de son protocole, sans en lire le contenu ni en
 # écrire au journal. Seul le bureau l'appelle. Son quota : un morceau de
 # tas (2 Mio) et le binaire.
 [aiguillage]
 source = boot:aiguillage
-after = [inventory, reglages]
-caps = [receive, endpoint:inventory, endpoint:reglages, endpoint:reseau, log]
+after = [inventory, reglages, arret]
+caps = [receive, endpoint:inventory, endpoint:reglages, endpoint:reseau, log, endpoint:arret]
 quota = 3M
 priority = service
 restart = 5/30s

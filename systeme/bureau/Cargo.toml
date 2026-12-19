@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Processus du premier bureau de Silex : le bureau de Jaspe dessiné dans le tampon d'écran reçu de Basalte, clavier et souris lus auprès du pilote PS/2 de Quartz, un autre processus, par le protocole des entrées"
+description = "Processus du premier bureau de Silex : le bureau de Jaspe dessiné dans le tampon d'écran reçu de Basalte ou dans l'image d'une carte graphique (pilote virtio-gpu de Quartz), clavier et souris lus auprès du pilote PS/2 de Quartz, un autre processus, par le protocole des entrées"
 publish = false
 
 [lints]
@@ -31,6 +31,7 @@ basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
 basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
 jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
 jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
+jaspe-gpu = { path = "../../freres/jaspe/crates/jaspe-gpu" }
 jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
 jaspe-reglages = { path = "../../freres/jaspe/crates/jaspe-reglages" }
 jaspe-reseau = { path = "../../freres/jaspe/crates/jaspe-reseau" }
