@@ -2,13 +2,13 @@
 //!
 //! Un message porte quatre mots et, dans le tampon de messages du fil (une
 //! page qu'`init` projette pour la vie du processus), 256 octets au plus.
-//! Ce module est le seul endroit des processus `reglagesd`, `aiguillage`,
-//! `reseau` et `bureau` qui lit et écrit ces octets :
+//! Ce module est le seul endroit des processus `reglagesd`, `reseau` et
+//! `bureau` qui lit et écrit ces octets :
 //!
 //! - [`FilesWire`] : le point d'appel d'un service de fichiers d'Ardoise
 //!   (`ardoise_proto::Link`) ;
-//! - [`SwitchWire`] : un protocole d'octets envoyé à l'aiguillage
-//!   (`silex_pilotes::aiguillage::Wire`) ;
+//! - [`BytesWire`] : un protocole d'octets envoyé à un service
+//!   (`silex_pilotes::octets::Wire`) ;
 //! - [`Received`], [`receive_bytes`] et [`reply_bytes`] : le côté service
 //!   d'un protocole d'octets.
 #![no_std]
@@ -19,7 +19,7 @@ use alloc::vec::Vec;
 
 use basalte_abi::{BUFFER_DATA, MESSAGE_MAX_BYTES};
 use basalte_sys::{Error, INFO_NOTIFICATION, call, message_info, receive, reply};
-use silex_pilotes::aiguillage::{Unanswered, Wire};
+use silex_pilotes::octets::{Unanswered, Wire};
 
 /// Octets d'un message, au plus.
 pub const MAX_BYTES: usize = MESSAGE_MAX_BYTES as usize;
@@ -112,29 +112,32 @@ impl ardoise_proto::Link for FilesWire {
     }
 }
 
-/// Un protocole d'octets envoyé à l'aiguillage.
+/// Un protocole d'octets envoyé à un service.
 #[derive(Clone, Copy, Debug)]
-pub struct SwitchWire {
+pub struct BytesWire {
     /// Le tampon de messages du fil.
     pub buffer: Buffer,
-    /// Point d'appel de l'aiguillage.
+    /// Point d'appel du service.
     pub endpoint: u64,
 }
 
-impl Wire for SwitchWire {
+impl Wire for BytesWire {
     fn exchange(
         &mut self,
         label: u32,
         request: &[u8],
         out: &mut Vec<u8>,
-    ) -> Result<u32, Unanswered> {
+    ) -> Result<(), Unanswered> {
         let len = self.buffer.put(request);
         let info = message_info(len as u64, 0, label, false);
-        let answer = call(self.endpoint, info, [0; 4]).map_err(|_| Unanswered)?;
+        let answer = call(self.endpoint, info, [0; 4]).map_err(|_| Unanswered);
         out.clear();
-        self.buffer.take(data_len(answer.info), out);
+        if let Ok(answer) = answer {
+            self.buffer.take(data_len(answer.info), out);
+        }
+        // Rien d'un message (une phrase secrète) ne reste dans le tampon.
         self.buffer.wipe();
-        Ok(label_of(answer.info))
+        answer.map(|_| ())
     }
 }
 

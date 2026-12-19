@@ -94,6 +94,9 @@ fn pack_with_data(
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::Path;
+
     use basalte_manifest::{Band, Cap, Service, text};
 
     use super::*;
@@ -160,29 +163,32 @@ mod tests {
         assert_eq!(usb.band, Band::Service);
         let bureau = service("bureau");
         assert_eq!(bureau.source(), "bureau");
-        // L'écran, les deux pilotes d'entrées, le service de fichiers,
-        // l'aiguillage (inventaire, réglages, réseau, arrêt), son journal,
-        // le pilote de la carte graphique, puis le volume en mémoire : ni
-        // port ni interruption, ni périphérique, ni disque, ni l'arrêt
-        // lui-même. Ces places sont les poignées 2 à 9 de
-        // `systeme/bureau/src/main.rs`.
+        // L'écran, son journal, les deux pilotes d'entrées, les deux
+        // services de fichiers, le pilote de la carte graphique,
+        // l'inventaire, les réglages, le réseau et l'arrêt : ni port ni
+        // interruption, ni périphérique, ni disque, ni l'arrêt lui-même.
+        // Onze capacités, lues par leur capacité (`Handles` de
+        // `systeme/bureau/src/main.rs`) : l'ordre ne fixe plus rien.
         assert_eq!(
             bureau.caps(),
             [
                 Cap::Framebuffer,
+                Cap::Log,
                 Cap::Endpoint(index("ps2")),
                 Cap::Endpoint(index("xhci")),
                 Cap::Endpoint(index("fs")),
-                Cap::Endpoint(index("aiguillage")),
-                Cap::Log,
-                Cap::Endpoint(index("gpu")),
                 Cap::Endpoint(index("memoire")),
+                Cap::Endpoint(index("gpu")),
+                Cap::Endpoint(index("inventory")),
+                Cap::Endpoint(index("reglages")),
+                Cap::Endpoint(index("reseau")),
+                Cap::Endpoint(index("arret")),
             ]
         );
         assert_eq!(bureau.band, Band::Session);
-        // `arret` : son point d'appel, l'arrêt, le pilote Wi-Fi (poignée 4
-        // de `systeme/arret/src/main.rs`) et son journal ; il est seul à
-        // tenir l'arrêt, et seul l'aiguillage l'appelle, pour le bureau.
+        // `arret` : son point d'appel, l'arrêt, le pilote Wi-Fi et son
+        // journal ; il est seul à tenir l'arrêt, et seul le bureau
+        // l'appelle.
         let arret = service("arret");
         assert_eq!(arret.source(), "arret");
         assert_eq!(
@@ -203,7 +209,7 @@ mod tests {
             );
             assert_eq!(
                 s.caps().contains(&Cap::Endpoint(index("arret"))),
-                s.name() == "aiguillage",
+                s.name() == "bureau",
                 "{}",
                 s.name()
             );
@@ -375,25 +381,17 @@ mod tests {
     }
 
     /// Les réglages : `reglagesd` n'a que son point de réception, le
-    /// service de fichiers de la partition d'essai (poignée 3 de
-    /// `systeme/reglages/src/main.rs`) et son journal. L'aiguillage tient
-    /// les points d'appel de l'inventaire, de `reglagesd` et de `reseau`
-    /// (poignées 3 à 5 de `systeme/aiguillage/src/main.rs`), et lui seul ;
-    /// seul le bureau l'appelle.
+    /// service de fichiers de la partition d'essai et son journal. Le
+    /// bureau tient lui-même les points d'appel de l'inventaire, de
+    /// `reglagesd`, de `reseau` et d'`arret`, et lui seul : aucun processus
+    /// entre lui et ces services.
     #[test]
-    fn settings_and_the_switch_hold_the_least() {
+    fn settings_hold_the_least_and_only_the_desktop_calls_its_services() {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
         let services = manifest.services();
         let index = by_name(services);
-        let [files, inventory, reglages, reseau, aiguillage, arret] = [
-            "fs",
-            "inventory",
-            "reglages",
-            "reseau",
-            "aiguillage",
-            "arret",
-        ]
-        .map(&index);
+        let [files, inventory, reglages, reseau, arret] =
+            ["fs", "inventory", "reglages", "reseau", "arret"].map(&index);
         let service = |i: u8| &services[usize::from(i)];
         assert_eq!(service(reglages).source(), "reglagesd");
         assert_eq!(
@@ -402,30 +400,169 @@ mod tests {
         );
         assert_eq!(service(reglages).after, 1 << files);
         assert_eq!(service(reglages).band, Band::Service);
-        assert_eq!(service(aiguillage).source(), "aiguillage");
-        assert_eq!(
-            service(aiguillage).caps(),
-            [
-                Cap::Receive,
-                Cap::Endpoint(inventory),
-                Cap::Endpoint(reglages),
-                Cap::Endpoint(reseau),
-                Cap::Log,
-                Cap::Endpoint(arret),
-            ]
-        );
-        assert_eq!(
-            service(aiguillage).after,
-            (1 << inventory) | (1 << reglages) | (1 << arret)
-        );
+        assert!(services.iter().all(|s| s.name() != "aiguillage"));
         for s in services {
             let calls = |target: u8| s.caps().contains(&Cap::Endpoint(target));
             let name = s.name();
             for target in [inventory, reglages, reseau, arret] {
-                assert_eq!(calls(target), name == "aiguillage", "{name}");
+                assert_eq!(calls(target), name == "bureau", "{name}");
             }
-            assert_eq!(calls(aiguillage), name == "bureau", "{name}");
         }
+    }
+
+    /// Les processus de Silex lisent leurs poignées par leur capacité :
+    /// l'indice qu'ils calculent pour chaque service, à la compilation
+    /// (`silex_pilotes::manifeste`), est celui que Basalte lui donne.
+    #[test]
+    fn processes_find_each_service_where_basalte_puts_it() {
+        use silex_pilotes::manifeste::{MANIFEST, index_in};
+        assert_eq!(MANIFEST, BUREAU_MANIFEST);
+        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+        for (at, s) in manifest.services().iter().enumerate() {
+            assert_eq!(
+                index_in(MANIFEST, s.name()),
+                Some(u8::try_from(at).unwrap()),
+                "{}",
+                s.name()
+            );
+        }
+        assert_eq!(index_in(MANIFEST, "system"), None);
+        assert_eq!(index_in(MANIFEST, "aiguillage"), None);
+    }
+
+    /// Les capacités qu'un processus de Silex lit dans son bloc de départ,
+    /// relevées dans ses sources (commentaires exclus) : `Cap::<genre>`,
+    /// et `service("<nom>")` pour un point d'appel.
+    fn caps_read_by(dir: &str, services: &[Service]) -> Vec<Cap> {
+        let index = by_name(services);
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join(dir)
+            .join("src");
+        let mut code = String::new();
+        let mut pending = vec![root];
+        while let Some(path) = pending.pop() {
+            if path.is_dir() {
+                pending.extend(fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                for line in fs::read_to_string(&path).unwrap().lines() {
+                    code.push_str(line.split("//").next().unwrap_or(""));
+                    code.push('\n');
+                }
+            }
+        }
+        let word = |rest: &str| -> String {
+            rest.chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect()
+        };
+        let mut read = Vec::new();
+        for (at, _) in code.match_indices("Cap::") {
+            let cap = match word(&code[at + 5..]).as_str() {
+                // Le point d'appel : relevé par le nom du service.
+                "Endpoint" => continue,
+                "Receive" => Cap::Receive,
+                "Log" => Cap::Log,
+                "Framebuffer" => Cap::Framebuffer,
+                "Power" => Cap::Power,
+                "BootImage" => Cap::BootImage,
+                other => panic!("{dir} : capacité {other} à relever"),
+            };
+            read.push(cap);
+        }
+        for (at, _) in code.match_indices("service(\"") {
+            let before = code[..at].chars().next_back();
+            if before.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_') {
+                continue;
+            }
+            let rest = &code[at + 9..];
+            let name = &rest[..rest.find('"').unwrap()];
+            read.push(Cap::Endpoint(index(name)));
+        }
+        read.sort_by_key(|c| format!("{c:?}"));
+        read.dedup();
+        read
+    }
+
+    /// Chaque service n'a que ce qu'il utilise. Un processus de Silex :
+    /// exactement les capacités que son code lit ([`caps_read_by`]). Un
+    /// service de Quartz ou d'Ardoise, qui prend ses poignées par leur
+    /// rang : celles que son code prend, dites ici une fois. Un service
+    /// qui n'est ni l'un ni l'autre, ou une capacité de plus, fait échouer
+    /// l'essai ; l'autorité totale est comptée (75 capacités en 19
+    /// processus avec l'aiguillage, en 0.38.0).
+    #[test]
+    fn each_service_holds_only_what_it_uses() {
+        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+        let services = manifest.services();
+        let index = by_name(services);
+        let devmgr = index("devmgr");
+        let to = |name: &str| Cap::Endpoint(index(name));
+        let registry = |mask| Cap::Registry(devmgr, mask);
+        let foreign: Vec<(&str, Vec<Cap>)> = vec![
+            (
+                "ps2",
+                vec![
+                    Cap::Receive,
+                    Cap::Ports(0x60, 1),
+                    Cap::Ports(0x64, 1),
+                    Cap::Irq(1),
+                    Cap::Irq(12),
+                    Cap::Log,
+                ],
+            ),
+            (
+                "devmgr",
+                vec![
+                    Cap::Receive,
+                    Cap::Acpi,
+                    Cap::DeviceRoot,
+                    Cap::Dma,
+                    Cap::IrqRoot,
+                    Cap::Log,
+                ],
+            ),
+            ("xhci", vec![Cap::Receive, registry(0x1000), Cap::Log]),
+            (
+                "inventory",
+                vec![Cap::Receive, Cap::Acpi, Cap::DeviceRoot, Cap::Log],
+            ),
+            ("nvme", vec![Cap::Receive, registry(0x2), Cap::Log]),
+            ("disk", vec![Cap::Receive, to("nvme"), Cap::Log]),
+            ("partition", vec![Cap::Receive, to("nvme"), Cap::Log]),
+            ("fs", vec![Cap::Receive, to("partition"), Cap::Log]),
+            ("memoire", vec![Cap::Receive, Cap::Log]),
+            ("ext4", vec![Cap::Receive, to("disk"), Cap::Log]),
+            ("gpu", vec![Cap::Receive, registry(0x8), Cap::Log]),
+            ("net", vec![Cap::Receive, registry(0x4), Cap::Log]),
+            (
+                "wifi",
+                vec![Cap::Receive, registry(0x4), Cap::Log, Cap::BootImage],
+            ),
+        ];
+        // Service du manifeste, dossier de ses sources.
+        let silex = [
+            ("bureau", "bureau"),
+            ("reseau", "reseau"),
+            ("reglages", "reglages"),
+            ("arret", "arret"),
+            ("racine", "racine"),
+        ];
+        for s in services {
+            let name = s.name();
+            if let Some((_, caps)) = foreign.iter().find(|(n, _)| *n == name) {
+                assert_eq!(s.caps(), caps.as_slice(), "{name}");
+            } else if let Some((_, dir)) = silex.iter().find(|(n, _)| *n == name) {
+                let mut held = s.caps().to_vec();
+                held.sort_by_key(|c| format!("{c:?}"));
+                assert_eq!(held, caps_read_by(dir, services), "{name}");
+            } else {
+                panic!("{name} : service sans relevé de ce qu'il utilise");
+            }
+        }
+        assert_eq!(services.len(), foreign.len() + silex.len());
+        let total: usize = services.iter().map(|s| s.caps().len()).sum();
+        assert_eq!((total, services.len()), (72, 18));
     }
 
     /// La carte graphique : son pilote la reçoit seul du gestionnaire
@@ -479,10 +616,11 @@ mod tests {
                  {reglages}:reglages:prive:.reglages"
             )
         );
-        // La valeur calculée à la main par Ardoise pour ce manifeste.
+        // La valeur calculée à la main pour ce manifeste : le bureau, qui
+        // suit désormais `reglagesd` et `arret`, est lancé le dernier (17).
         assert_eq!(
             table,
-            "18:bureau:partage;15:reseau:prive:.reseau;16:reglages:prive:.reglages"
+            "17:bureau:partage;15:reseau:prive:.reseau;16:reglages:prive:.reglages"
         );
         let [files, memory] = ["fs", "memoire"].map(&index);
         for server in [files, memory] {
@@ -500,17 +638,15 @@ mod tests {
     /// Le bureau n'a aucun moyen d'atteindre `prive/reseau` : Ardoise ne
     /// donne ce dossier qu'à l'étiquette de `reseau`, que seul `init` pose et
     /// qui ne se transmet que par `endpoint:fs+give`, que personne ne tient ;
-    /// le bureau a son propre rang, `partage` (`home`) ; et ses autres
-    /// chemins vers `reseau` (l'aiguillage) ne portent pas de fichiers :
-    /// l'aiguillage n'appelle aucun service de fichiers, et `reseau` ne
-    /// donne rien.
+    /// le bureau a son propre rang, `partage` (`home`) ; et son point
+    /// d'appel vers `reseau` ne porte pas de fichiers : `reseau` ne donne
+    /// rien.
     #[test]
     fn the_desktop_has_no_way_to_the_network_private_folder() {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
         let services = manifest.services();
         let index = by_name(services);
-        let [files, memory, bureau, reseau, aiguillage] =
-            ["fs", "memoire", "bureau", "reseau", "aiguillage"].map(&index);
+        let [files, memory, bureau, reseau] = ["fs", "memoire", "bureau", "reseau"].map(&index);
         let table = ardoise_clients(BUREAU_MANIFEST).unwrap();
         let entries: Vec<Vec<&str>> = table.split(';').map(|e| e.split(':').collect()).collect();
         let rank_of = |name: &str| {
@@ -533,8 +669,7 @@ mod tests {
                 assert!(!s.gives(Cap::Endpoint(server)), "{}", s.name());
             }
         }
-        // `reseau` ne donne rien ; l'aiguillage n'appelle aucun service de
-        // fichiers ; le bureau n'appelle `reseau` que par l'aiguillage.
+        // `reseau` ne donne rien, et le bureau ne reçoit aucun appel.
         let service = |i: u8| &services[usize::from(i)];
         assert!(
             service(reseau)
@@ -543,10 +678,6 @@ mod tests {
                 .all(|c| !service(reseau).gives(*c)),
             "reseau donne une capacité"
         );
-        for server in [files, memory] {
-            assert!(!service(aiguillage).caps().contains(&Cap::Endpoint(server)));
-        }
-        assert!(!service(bureau).caps().contains(&Cap::Endpoint(reseau)));
         assert!(!service(bureau).caps().contains(&Cap::Receive));
     }
 

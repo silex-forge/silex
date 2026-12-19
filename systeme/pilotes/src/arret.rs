@@ -3,8 +3,8 @@
 //! éteinte, `OP_POWER_DOWN` du protocole des trames de Quartz), puis éteint
 //! la machine par la capacité `power`, qu'il est seul à tenir.
 //!
-//! Le bureau a déjà ses huit capacités, le plus que le manifeste en donne ;
-//! `arret` tient à sa place l'arrêt et le droit d'appeler le pilote Wi-Fi.
+//! Le bureau ne tient ni l'arrêt ni le droit d'appeler le pilote Wi-Fi :
+//! seul `arret` les tient, et ne sert qu'à cela.
 //!
 //! | Demande | Mots | Réponse |
 //! |---|---|---|

@@ -8,8 +8,7 @@
 //! - [`kept`] : les réseaux enregistrés depuis Réglages, gardés sur le
 //!   volume de la partition d'essai ou en mémoire ;
 //! - [`Panel`] : le gestionnaire vu par le panneau Réseau de Réglages
-//!   (`jaspe_reseau::Network`), que le service sert à l'aiguillage du
-//!   bureau ;
+//!   (`jaspe_reseau::Network`), que le service sert au bureau ;
 //! - [`Probe`] : la sonde de l'image d'essai — un nom résolu, puis un écho
 //!   TCP vérifié octet par octet ;
 //! - [`Https`] : la sonde HTTPS de l'image d'essai — TLS 1.3 de

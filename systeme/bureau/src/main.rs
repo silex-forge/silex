@@ -3,14 +3,14 @@
 //! pilotes de Quartz — PS/2 (`quartz-ps2d`) et USB (`quartz-xhcid`), un
 //! processus chacun — par le protocole des entrées (`quartz_wire::input`).
 //!
-//! Le manifeste ne confie à ce processus que le tampon d'écran, les points
-//! d'appel vers les deux pilotes, vers le service de fichiers d'Ardoise
-//! (`ardoised`) et vers l'aiguillage (poignées 2 à 6, dans l'ordre de
-//! `caps`), son journal, le pilote de la carte graphique et le service de
-//! fichiers en mémoire. Aucun port, aucune ligne d'interruption, aucun
-//! périphérique. L'aiguillage mène chaque appel au service de son
-//! protocole : l'inventaire de Quartz (« Matériel »), `reglagesd`
-//! (Réglages), `reseau` (son panneau Réseau) et `arret`. Le tampon d'écran
+//! Le manifeste ne confie à ce processus que le tampon d'écran, son
+//! journal et des points d'appel : les deux pilotes d'entrées, les deux
+//! services de fichiers d'Ardoise (`ardoised` sur la partition d'essai, et
+//! en mémoire), le pilote de la carte graphique, l'inventaire de Quartz
+//! (« Matériel »), `reglagesd` (Réglages), `reseau` (son panneau Réseau) et
+//! `arret`. Chaque poignée est lue par sa capacité ([`Handles`]), jamais
+//! par son rang. Aucun port, aucune ligne d'interruption, aucun
+//! périphérique. Le tampon d'écran
 //! hérité du micrologiciel est tenu par le compositeur lui-même (décision
 //! du 2026-12-13 : un processus relais n'ajouterait aucune isolation).
 //!
@@ -25,8 +25,7 @@
 //!
 //! Ses lignes d'état passent par le journal de service de Basalte
 //! (capacité `log`) : elles s'écrivent aussi sous un noyau livré. Le bouton
-//! d'arrêt du panneau éteint la machine par le service `arret` (par
-//! l'aiguillage), qui fait
+//! d'arrêt du panneau éteint la machine par le service `arret`, qui fait
 //! d'abord éteindre la carte Wi-Fi (`silex_pilotes::arret`).
 //!
 //! Le bureau s'affiche toujours. Chaque pilote dit ce qu'il a trouvé
@@ -72,13 +71,14 @@ use jaspe_reglages::Settings;
 use quartz_fb::Geometry;
 use quartz_wire::Words;
 use quartz_wire::input::{Client, Event, Link, Presence};
-use silex_messages::{Buffer, FilesWire, SwitchWire};
-use silex_pilotes::aiguillage::{Bytes, REGLAGES_LABEL, RESEAU_LABEL};
+use silex_messages::{Buffer, BytesWire, FilesWire};
 use silex_pilotes::arret;
 use silex_pilotes::files::ArdoiseFiles;
 use silex_pilotes::input::{Found, Translator};
 use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts};
+use silex_pilotes::manifeste::service;
 use silex_pilotes::notice;
+use silex_pilotes::octets::{Bytes, REGLAGES_LABEL, RESEAU_LABEL};
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
 use silex_pilotes::settings::about_lines;
 
@@ -88,33 +88,14 @@ const HEAP_BYTES: usize = 128 << 20;
 
 #[global_allocator]
 static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
-/// Capacités du manifeste, dans l'ordre de `caps`.
-const FRAMEBUFFER: u64 = 2;
 /// Nombre de pilotes d'entrées.
 const SOURCES: usize = 2;
-/// Les pilotes d'entrées : nom au journal, point d'appel (poignées 3 et 4,
-/// dans l'ordre de `caps`), bit levé dans la notification du bureau.
-const INPUTS: [(&[u8], u64, u64); SOURCES] = [(b"ps2", 3, 1), (b"usb", 4, 2)];
-/// Point d'appel vers le service de fichiers d'Ardoise sur la partition
-/// d'essai (`endpoint:fs`), puis vers l'aiguillage (`endpoint:aiguillage` :
-/// inventaire de Quartz, réglages, réseau) : les poignées qui suivent
-/// celles des pilotes d'entrées.
-const FILES_SERVICE: u64 = 5;
-/// Point d'appel vers le service de fichiers en mémoire
-/// (`endpoint:memoire`), dernière capacité du manifeste : pris si celui de
-/// la partition ne répond pas.
-const MEMORY_SERVICE: u64 = 9;
-/// Point d'appel vers le pilote de la carte graphique (`endpoint:gpu`) :
-/// poignée 8. L'arrêt passe par l'aiguillage.
-const GPU_SERVICE: u64 = 8;
 
 /// Marque d'une image d'essai, lisible dans le binaire et dite au journal :
 /// jamais dans l'image d'une clé.
 #[cfg(feature = "essai-plein")]
 #[used]
 static TEST_BUILD: [u8; 36] = *b"SILEX-TEST-BUILD: bureau essai-plein";
-/// Point d'appel vers l'aiguillage (`endpoint:aiguillage`) : poignée 6.
-const SWITCH_SERVICE: u64 = 6;
 /// Délai de sûreté laissé aux pilotes, au démarrage, pour dire ce qu'ils
 /// ont trouvé : l'attente cesse dès qu'un pilote a quelque chose ou que
 /// tous ont parlé (le pilote USB ne parle qu'après sa première passe) ; ce
@@ -181,16 +162,62 @@ fn fail(why: &[u8], code: u64) -> ! {
     say_parts(&[b"FAILED ", why]);
     process_exit(code)
 }
-/// Le point d'appel vers le service d'inventaire, par l'aiguillage
-/// (modèle : `quartz_rt::InventoryLink`) : l'étiquette du protocole le
-/// mène à l'inventaire.
-struct InventoryWire;
+/// Les poignées du bureau, chacune lue dans le bloc de départ par sa
+/// capacité, jamais par son rang ; 0 pour une capacité que le manifeste
+/// ne donne pas : l'appel est refusé et le service se dit absent.
+#[derive(Clone, Copy)]
+struct Handles {
+    /// Le tampon d'écran hérité du micrologiciel (`framebuffer`).
+    framebuffer: u64,
+    /// Les pilotes d'entrées : nom au journal, point d'appel, bit levé dans
+    /// la notification du bureau.
+    inputs: [(&'static [u8], u64, u64); SOURCES],
+    /// Le service de fichiers d'Ardoise sur la partition d'essai.
+    files: u64,
+    /// Le service de fichiers en mémoire, pris si le premier ne répond pas.
+    memory: u64,
+    /// Le pilote de la carte graphique.
+    gpu: u64,
+    /// L'inventaire de Quartz (« Matériel »).
+    inventory: u64,
+    /// Le magasin des réglages.
+    reglages: u64,
+    /// Le gestionnaire de réseau (panneau Réseau).
+    reseau: u64,
+    /// L'arrêt de la machine.
+    arret: u64,
+}
+
+impl Handles {
+    fn read(block: &StartBlock) -> Self {
+        let cap = |cap: Cap| block.handle(cap).map_or(0, u64::from);
+        let endpoint = |index: u8| cap(Cap::Endpoint(index));
+        Self {
+            framebuffer: cap(Cap::Framebuffer),
+            inputs: [
+                (b"ps2", endpoint(service("ps2")), 1),
+                (b"usb", endpoint(service("xhci")), 2),
+            ],
+            files: endpoint(service("fs")),
+            memory: endpoint(service("memoire")),
+            gpu: endpoint(service("gpu")),
+            inventory: endpoint(service("inventory")),
+            reglages: endpoint(service("reglages")),
+            reseau: endpoint(service("reseau")),
+            arret: endpoint(service("arret")),
+        }
+    }
+}
+
+/// Le point d'appel vers le service d'inventaire (modèle :
+/// `quartz_rt::InventoryLink`).
+struct InventoryWire(u64);
 
 impl quartz_wire::inventory::Link for InventoryWire {
     type Error = Error;
 
     fn call(&mut self, label: u32, words: Words) -> Result<Words, Error> {
-        call(SWITCH_SERVICE, message_info(0, 0, label, false), words).map(|reply| reply.words)
+        call(self.0, message_info(0, 0, label, false), words).map(|reply| reply.words)
     }
 }
 
@@ -339,11 +366,11 @@ impl Screen for Display {
 
 /// Vérifie la géométrie annoncée contre l'objet reçu et projette tout le
 /// tampon.
-fn map_screen(block: &StartBlock) -> Display {
+fn map_screen(block: &StartBlock, framebuffer: u64) -> Display {
     let Some(g) = block.framebuffer else {
         fail(b"no screen", FAILED_NO_SCREEN);
     };
-    let info = handle_info(FRAMEBUFFER, 0).unwrap_or_else(|_| fail(b"screen", FAILED_GEOMETRY));
+    let info = handle_info(framebuffer, 0).unwrap_or_else(|_| fail(b"screen", FAILED_GEOMETRY));
     let geometry = geometry(g.width, g.height, g.stride, g.format, info.bytes)
         .unwrap_or_else(|_| fail(b"screen geometry", FAILED_GEOMETRY));
     let bytes = u64::from(geometry.bytes());
@@ -353,7 +380,7 @@ fn map_screen(block: &StartBlock) -> Display {
         let n = (pages - done).min(MAX_MAP_PAGES);
         if memory_map(
             u64::from(INIT_SELF),
-            FRAMEBUFFER,
+            framebuffer,
             SCREEN_VA + done * 4096,
             done,
             n,
@@ -405,6 +432,8 @@ struct Desk {
     keeper: Option<ArdoiseFiles<FilesWire>>,
     /// La carte graphique : le bureau y compose quand elle répond.
     gpu: GpuCard,
+    /// Point d'appel du service d'arrêt.
+    arret: u64,
 }
 
 impl Desk {
@@ -568,7 +597,7 @@ impl Platform for Desk {
                 // `arret` éteint la carte Wi-Fi puis la machine ; il ne
                 // répond que si la machine ne s'éteint pas.
                 let info = message_info(0, 0, arret::LABEL, false);
-                let refusal = match call(SWITCH_SERVICE, info, arret::request()) {
+                let refusal = match call(self.arret, info, arret::request()) {
                     Ok(answer) => {
                         Error::from_code(answer.words[0]).unwrap_or(Error::InvalidArgument)
                     }
@@ -585,25 +614,49 @@ impl Platform for Desk {
     }
 }
 
-/// L'aiguillage, pour un protocole d'octets.
-const fn switch(buffer: Buffer) -> SwitchWire {
-    SwitchWire {
-        buffer,
-        endpoint: SWITCH_SERVICE,
-    }
-}
-
-/// Les réglages servis par `reglagesd`, par l'aiguillage, s'il répond ;
-/// sinon `None`, et le bureau les garde en mémoire (Réglages le dit).
-fn settings(buffer: Buffer) -> Option<Rc<RefCell<dyn Settings>>> {
-    let mut client = jaspe_reglages::Client::new(Bytes::new(switch(buffer), REGLAGES_LABEL));
+/// Les réglages servis par `reglagesd` (point d'appel `endpoint`), s'il
+/// répond ; sinon `None`, et le bureau les garde en mémoire (Réglages le
+/// dit).
+fn settings(buffer: Buffer, endpoint: u64) -> Option<Rc<RefCell<dyn Settings>>> {
+    let wire = BytesWire { buffer, endpoint };
+    let mut client = jaspe_reglages::Client::new(Bytes::new(wire, REGLAGES_LABEL));
     if client.keeping().is_ok() {
         say(b"settings served by reglagesd");
+        #[cfg(feature = "essai-plein")]
+        measure_round_trips(&mut client);
         Some(Rc::new(RefCell::new(client)))
     } else {
         say(b"reglagesd does not answer, settings kept by the desktop, in memory");
         None
     }
+}
+
+/// Allers-retours mesurés au démarrage d'une image d'essai.
+#[cfg(feature = "essai-plein")]
+const MEASURED_ROUND_TRIPS: u64 = 256;
+
+/// Image d'essai : la durée d'un aller-retour vers `reglagesd` (demande
+/// d'état), moyenne et plus courte sur [`MEASURED_ROUND_TRIPS`] appels,
+/// dite au journal.
+#[cfg(feature = "essai-plein")]
+fn measure_round_trips(client: &mut impl Settings) {
+    let mut total = 0u64;
+    let mut shortest = u64::MAX;
+    for _ in 0..MEASURED_ROUND_TRIPS {
+        let before = clock_now(0).unwrap_or(0);
+        if client.keeping().is_err() {
+            say(b"settings round trip: reglagesd stopped answering");
+            return;
+        }
+        let spent = clock_now(0).unwrap_or(0).saturating_sub(before);
+        total = total.saturating_add(spent);
+        shortest = shortest.min(spent);
+    }
+    say(format!(
+        "settings round trip: {MEASURED_ROUND_TRIPS} calls, mean {} ns, shortest {shortest} ns",
+        total / MEASURED_ROUND_TRIPS
+    )
+    .as_bytes());
 }
 
 #[unsafe(no_mangle)]
@@ -621,7 +674,8 @@ extern "C" fn basalte_main(word: u64) -> ! {
         block.handle(Cap::Log).map_or(0, u64::from),
         Ordering::Relaxed,
     );
-    let mut display = map_screen(&block);
+    let handles = Handles::read(&block);
+    let mut display = map_screen(&block, handles.framebuffer);
     say(b"screen mapped");
     // L'écran n'attend pas les entrées : fond et bandeau tout de suite.
     display.clear();
@@ -632,7 +686,8 @@ extern "C" fn basalte_main(word: u64) -> ! {
     let inputs = Rc::new(Cell::new([None; SOURCES]));
     let mut desk = Desk {
         display,
-        sources: INPUTS
+        sources: handles
+            .inputs
             .map(|(name, endpoint, bit)| Source::new(name, endpoint, bit, notification, messages)),
         found: Found::new(),
         inputs: Rc::clone(&inputs),
@@ -641,7 +696,8 @@ extern "C" fn basalte_main(word: u64) -> ! {
         started: false,
         notification,
         keeper: None,
-        gpu: GpuCard::new(GPU_SERVICE, messages),
+        gpu: GpuCard::new(handles.gpu, messages),
+        arret: handles.arret,
     };
     // Premier échange avec les pilotes : abonnement, puis un délai borné
     // pour qu'un clavier ou une souris se présente.
@@ -699,15 +755,15 @@ extern "C" fn basalte_main(word: u64) -> ! {
     // autre, abîmée) il s'est arrêté, et le volume en mémoire le remplace.
     say(b"asking the files service of the test partition");
     let wire = |endpoint| FilesWire { buffer, endpoint };
-    let mut files = ArdoiseFiles::new(wire(FILES_SERVICE));
+    let mut files = ArdoiseFiles::new(wire(handles.files));
     let (files, files_note) = if files.answers() {
         say(b"files on the test partition, kept across restarts");
-        desk.keeper = Some(ArdoiseFiles::new(wire(FILES_SERVICE)));
+        desk.keeper = Some(ArdoiseFiles::new(wire(handles.files)));
         (files, notice::PARTITION_VOLUME)
     } else {
         say(b"files in memory, nothing survives a restart");
         (
-            ArdoiseFiles::new(wire(MEMORY_SERVICE)),
+            ArdoiseFiles::new(wire(handles.memory)),
             notice::MEMORY_VOLUME,
         )
     };
@@ -726,18 +782,24 @@ extern "C" fn basalte_main(word: u64) -> ! {
     let services = Services {
         files: Some(files),
         inventory: Some(Box::new(MachineInventory::new(
-            InventoryWire,
+            InventoryWire(handles.inventory),
             facts,
             inputs,
         ))),
         files_note: Some(String::from(files_note)),
-        settings: settings(buffer),
+        settings: settings(buffer, handles.reglages),
         about: about_lines(
             include_str!("../../epinglage.toml"),
             env!("CARGO_PKG_VERSION"),
         ),
         network: Some(Rc::new(RefCell::new(jaspe_reseau::Client::new(
-            Bytes::new(switch(buffer), RESEAU_LABEL),
+            Bytes::new(
+                BytesWire {
+                    buffer,
+                    endpoint: handles.reseau,
+                },
+                RESEAU_LABEL,
+            ),
         )))),
     };
     match jaspe_bureau::run_with(&mut desk, setup, services) {

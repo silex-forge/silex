@@ -1,8 +1,6 @@
 //! Jonction entre les pilotes de Quartz et le bureau de Jaspe, sans
 //! matériel : tout se teste sur l'hôte.
 //!
-//! - [`aiguillage`] : un seul point d'appel du bureau vers l'inventaire,
-//!   `reglagesd` et `reseau`, choisi par l'étiquette du protocole ;
 //! - [`arret`] : l'arrêt de la machine par le service `arret`, carte Wi-Fi
 //!   éteinte d'abord ;
 //! - [`disk`] : la racine d'un volume du disque, servi en lecture seule par
@@ -15,6 +13,11 @@
 //!   événements du bureau (`jaspe_desktop::DeviceEvent`) ;
 //! - [`settings`] : le magasin des réglages que sert `reglagesd`, un
 //!   fichier entier sur Ardoise et les lignes d'« À propos » ;
+//! - [`manifeste`] : l'indice de chaque service du manifeste de
+//!   l'assemblage, par lequel un processus lit ses poignées par leur
+//!   capacité ;
+//! - [`octets`] : les protocoles d'octets du bureau vers `reglagesd` et
+//!   `reseau`, chacun droit à son service ;
 //! - [`notice`] : le bandeau qui dit à l'écran que le pilote des entrées ne répond pas ;
 //! - [`screen`] : l'image du bureau recopiée, zone par zone, vers un tampon
 //!   d'écran dont la géométrie a été vérifiée par `quartz-fb`.
@@ -26,12 +29,13 @@
 
 extern crate alloc;
 
-pub mod aiguillage;
 pub mod arret;
 pub mod disk;
 pub mod files;
 pub mod input;
 pub mod inventory;
+pub mod manifeste;
 pub mod notice;
+pub mod octets;
 pub mod screen;
 pub mod settings;

@@ -1,4 +1,4 @@
-# État de la version 0.38.x
+# État de la version 0.39.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -27,8 +27,7 @@ sous QEMU seulement (Quartz 0.32.0, Jaspe 0.66.0) : rendu toujours sur le
 processeur et opaque, recopié dans l'image prêtée par le pilote, zones
 abîmées seules présentées, curseur matériel, définition suivie sans
 redémarrer, retour au tampon du micrologiciel quand le pilote meurt puis
-reprise de la carte. Sans carte, rien ne change. L'arrêt passe désormais
-par l'aiguillage.
+reprise de la carte. Sans carte, rien ne change.
 
 Silex 0.38.0 apporte le **HTTPS**, sous QEMU seulement (Tourmaline 0.6.0,
 Onyx 0.16.1, Basalte 0.26.0) : `reseau` mène TLS 1.3 vers un serveur de
@@ -36,6 +35,13 @@ l'hôte, avec le hasard du processeur et l'heure de la machine, ne croit
 que la racine d'essai que porte l'image d'essai, lit la page et refuse un
 certificat expiré ou d'une autre autorité. L'image livrée ne fait encore
 aucune connexion HTTPS.
+
+Silex 0.39.0 **supprime l'aiguillage** (Basalte 0.27.0 : 32 capacités par
+service) : le bureau appelle lui-même l'inventaire, `reglagesd`, `reseau`
+et `arret`, chaque processus de Silex lit ses poignées par leur capacité,
+et chaque service n'a que ce qu'il utilise (72 capacités en 18
+processus, contre 75 en 19). Un aller-retour vers `reglagesd` passe
+d'environ 77 µs à 42 µs sans KVM.
 
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
@@ -49,7 +55,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version | Révision épinglée | Publication |
 |---|---|---|---|
-| Basalte (noyau, `init`) | 0.26.0 | `465fcb0` | étiquette `v0.26.0` (Quartz épingle la 0.22.0, `4cc14b6`, pour ses services ; Ardoise garde la 0.15.0 pour les siens) |
+| Basalte (noyau, `init`) | 0.27.0 | `6a7ecff` | étiquette `v0.27.0` (Quartz épingle la 0.22.0, `4cc14b6`, pour ses services ; Ardoise garde la 0.15.0 pour les siens) |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
 | Jaspe (bureau, applications) | 0.66.0 | `3854a67` | étiquette `v0.66.0` |
 | Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.32.0 | `507b3ca` | étiquette `v0.32.0` |
@@ -68,8 +74,8 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
   horloge et touche Silex, appliqués tout de suite (thème et schéma joués
   par le scénario `reglages`) ; `reglagesd` les garde dans `prive/reglages/.reglages` du
   volume de la partition d'essai quand il répond, en mémoire sinon, et
-  Réglages le dit. Le bureau, qui a déjà ses huit capacités, l'appelle par
-  `aiguillage`, comme l'inventaire et `reseau`.
+  Réglages le dit. Le bureau l'appelle directement, comme l'inventaire,
+  `reseau` et `arret` (de la 0.35.0 à la 0.38.0, par `aiguillage`).
 
 - **Panneau Réseau** (0.35.0) : `reseau` sert le protocole de
   `jaspe_reseau::wire` sur le gestionnaire de Tourmaline : état et adresse,
@@ -93,13 +99,14 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
   carte prêtée ; pas de remappage des interruptions.
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
-  développement), `init` qui lance et relance douze services isolés
+  développement), `init` qui lance et relance dix-huit services isolés
   (pilote PS/2, gestionnaire de périphériques, pilote USB xHCI, inventaire,
   pilote NVMe, relais de lecture seule, relais d'écriture, service de
   fichiers sur la partition d'essai, service de fichiers en mémoire,
-  bureau, `ext4d`, `racine`, `arret`, puis le réseau et, depuis la 0.35.0,
-  `reglagesd` et `aiguillage`), chacun avec les seules capacités de son
-  manifeste.
+  bureau, `ext4d`, `racine`, `arret`, le pilote de la carte graphique,
+  puis le réseau et, depuis la 0.35.0, `reglagesd`), chacun avec les
+  seules capacités qu'il utilise, vérifié service par service sur le
+  manifeste (pour les processus de Silex, contre ce que leur code lit).
 - **Bureau** : panneau, lanceur (touche Silex), Alt-Tab, fenêtres déplacées,
   redimensionnées, agrandies, réduites et fermées à la souris ou au clavier
   seul ; échelle entière sur les écrans denses ; arrêt de la machine par le
@@ -172,6 +179,7 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Définition changée sans redémarrer (2560 × 1600 demandé par VNC, échelle 2) | oui (`carte-taille`) | **non** |
 | Pilote de la carte mort : bureau sur le micrologiciel, puis carte reprise après la relance | oui (`carte-mort`) | **non** |
 | Sans carte graphique virtio, le pilote le dit, le bureau reste sur le micrologiciel | oui (`bureau` l'exige) | tout démarrage réel le montre (aucune carte gérée) |
+| Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient onze capacités) | — (même image) |
 | Sans contrôleur PS/2, sans clavier ni souris | oui (`sans-ps2`) | pas essayé |
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 

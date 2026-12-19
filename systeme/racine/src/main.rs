@@ -1,8 +1,9 @@
 //! `racine` : liste la racine du volume ext4 du disque et l'écrit au
 //! journal du noyau, puis finit.
 //!
-//! Le manifeste ne lui donne que le droit d'appeler `ext4d` (poignée 2,
-//! `endpoint:ext4`) et son journal (`log`). `ext4d` sert le volume en
+//! Le manifeste ne lui donne que le droit d'appeler `ext4d`
+//! (`endpoint:ext4`) et son journal (`log`), chaque poignée lue par sa
+//! capacité. `ext4d` sert le volume en
 //! lecture seule ; il ne tient lui-même que le point d'appel du relais de
 //! lecture seule de Quartz, jamais celui du pilote : rien sur ce chemin ne
 //! sait écrire le disque.
@@ -21,6 +22,7 @@ use basalte_manifest::{Cap, StartWord};
 use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{Error, call, debug_write, log_write, message_info, process_exit};
 use silex_pilotes::disk::list_root;
+use silex_pilotes::manifeste::service;
 
 /// Borne du tas (un morceau de 2 Mio, l'unité de Basalte) : il ne grandit
 /// qu'à la demande et rien n'est alloué ici, mais une bibliothèque liée
@@ -29,9 +31,6 @@ const HEAP_BYTES: usize = 2 << 20;
 
 #[global_allocator]
 static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
-
-/// Point d'appel vers `ext4d` (première de `caps`).
-const EXT4_SERVICE: u64 = 2;
 
 /// Noms de la racine écrits au journal, au plus.
 const SHOWN: u64 = 12;
@@ -63,6 +62,8 @@ fn say(text: &[u8]) {
 struct Ext4Wire {
     /// Page du tampon de messages du fil.
     messages: u64,
+    /// Point d'appel d'`ext4d`.
+    endpoint: u64,
 }
 
 impl ardoise_proto::Link for Ext4Wire {
@@ -83,7 +84,7 @@ impl ardoise_proto::Link for Ext4Wire {
             unsafe { ((self.messages + offset) as *mut u8).write_volatile(*byte) };
         }
         let info = message_info(data.len() as u64, 0, ardoise_proto::LABEL, false);
-        let answer = call(EXT4_SERVICE, info, words)?;
+        let answer = call(self.endpoint, info, words)?;
         // Longueur des données de la réponse : bits 0 à 8 du mot `info`.
         let len = ((answer.info & 0x1FF) as usize).min(ardoise_proto::DATA_MAX);
         for (offset, byte) in (BUFFER_DATA..).zip(reply.iter_mut().take(len)) {
@@ -113,7 +114,10 @@ extern "C" fn basalte_main(word: u64) -> ! {
         block.handle(Cap::Log).map_or(0, u64::from),
         Ordering::Relaxed,
     );
-    let mut client = Client::new(Ext4Wire { messages });
+    let endpoint = block
+        .handle(Cap::Endpoint(service("ext4")))
+        .map_or(0, u64::from);
+    let mut client = Client::new(Ext4Wire { messages, endpoint });
     match list_root(&mut client, SHOWN, &mut say) {
         Ok(_) => process_exit(0),
         Err(FsError::Refused(_)) => say(b"no root listed: refused by the ext4 service"),

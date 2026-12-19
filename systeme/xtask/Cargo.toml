@@ -31,4 +31,7 @@ gres-gpt = { git = "https://github.com/silex-forge/gres", tag = "v0.4.1" }
 onyx-rustls = { path = "../../freres/onyx/crates/onyx-rustls" }
 rustls = { version = "=0.23.49", default-features = false, features = ["std"] }
 silex-pki-essai = { path = "../pki-essai" }
+# L'indice de chaque service, tel que les processus de Silex le calculent
+# pour lire leurs poignées (vérifié contre celui de Basalte).
+silex-pilotes = { path = "../pilotes" }
 silex-reseau = { path = "../reseau" }

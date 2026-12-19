@@ -97,7 +97,7 @@ fn listed(net: &mut Client<Wire>) -> Vec<jaspe_reseau::Visible> {
 }
 
 /// Le lien du client : chaque demande servie par `jaspe_reseau::serve`
-/// devant le [`Panel`], comme le service le fait à l'aiguillage.
+/// devant le [`Panel`], comme le service le fait au bureau.
 struct Wire(Rc<RefCell<Service>>);
 
 impl Link for Wire {

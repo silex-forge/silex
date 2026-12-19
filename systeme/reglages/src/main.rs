@@ -5,12 +5,12 @@
 //! ```
 //!
 //! Le manifeste ne lui donne que son point de réception, le droit
-//! d'appeler le service de fichiers de la partition d'essai (`ardoised`,
-//! poignée 3) et son journal. Il sert le protocole de `jaspe_reglages::wire`
-//! (étiquette [`REGLAGES_LABEL`]) : son seul appelant est l'aiguillage du
-//! bureau, où vivent le bureau, qui suit les réglages, et Réglages, qui
-//! les écrit. Il ne tient aucun droit sur le disque, aucun périphérique,
-//! aucun autre service.
+//! d'appeler le service de fichiers de la partition d'essai (`ardoised`)
+//! et son journal, chaque poignée lue par sa capacité. Il sert le protocole
+//! de `jaspe_reglages::wire` (étiquette [`REGLAGES_LABEL`]) : son seul
+//! appelant est le bureau, où vivent le bureau, qui suit les réglages, et
+//! Réglages, qui les écrit. Il ne tient aucun droit sur le disque, aucun
+//! périphérique, aucun autre service.
 //!
 //! Les réglages sont gardés dans le fichier `.reglages` de son dossier
 //! privé (`prive/reglages/`, sa seule racine chez Ardoise 0.17.0) quand le
@@ -34,8 +34,9 @@ use basalte_sys::{debug_write, log_write, process_exit};
 use jaspe_bureau::Files;
 use jaspe_reglages::Backend;
 use silex_messages::{Buffer, FilesWire, receive_bytes, reply_bytes};
-use silex_pilotes::aiguillage::REGLAGES_LABEL;
 use silex_pilotes::files::ArdoiseFiles;
+use silex_pilotes::manifeste::service;
+use silex_pilotes::octets::REGLAGES_LABEL;
 use silex_pilotes::settings::{FileBackend, SETTINGS_FILE, keeping_line, settings_service};
 
 /// Borne du tas (un morceau de 2 Mio, l'unité de Basalte) : le magasin,
@@ -45,8 +46,6 @@ const HEAP_BYTES: usize = 2 << 20;
 #[global_allocator]
 static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
 
-/// Point d'appel du service de fichiers (deuxième de `caps`).
-const FILES_SERVICE: u64 = 3;
 /// Identité sous laquelle le magasin sert son appelant : le bureau, où
 /// Réglages s'exécute aussi.
 const CALLER: &str = jaspe_reglages::silex::DESKTOP;
@@ -85,9 +84,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
     };
     // Le volume de la partition d'essai : il répond une fois monté ou
     // formaté ; s'il a refusé la partition, il s'est arrêté.
+    let files_service = block
+        .handle(Cap::Endpoint(service("fs")))
+        .map_or(0, u64::from);
     let mut files = ArdoiseFiles::new(FilesWire {
         buffer,
-        endpoint: FILES_SERVICE,
+        endpoint: files_service,
     });
     let backend = files.answers().then(|| {
         let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));

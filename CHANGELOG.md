@@ -1,5 +1,59 @@
 # Changelog
 
+## 0.39.0 — 2026-12-19 · « Sans aiguillage »
+
+- L'assemblage adopte Basalte 0.27.0 (`6a7ecff`, publié) : un service
+  reçoit jusqu'à 32 capacités (bloc de départ en version 3 au-delà de
+  huit, inchangé à l'octet en deçà : Quartz et Ardoise, épinglés sur un
+  Basalte plus ancien, n'ont rien à changer). Galet, Jaspe, Quartz,
+  Ardoise, Tourmaline et Onyx inchangés.
+- **L'aiguillage est supprimé** : le processus `aiguillage`
+  (`systeme/aiguillage/`), sa section du manifeste, son quota et
+  `silex_pilotes::aiguillage::route` disparaissent avec l'étiquette
+  `UNREACHABLE`. Le bureau tient lui-même ses onze capacités (écran,
+  journal, pilotes PS/2 et USB, les deux services de fichiers, pilote de
+  la carte, inventaire, `reglagesd`, `reseau`, `arret`) et appelle chacun
+  directement ; il est lancé après eux (`after`), donc le dernier.
+  `silex_pilotes::octets` garde les étiquettes, `Wire` et `Bytes` ;
+  `silex_messages::SwitchWire` devient `BytesWire`, qui efface le tampon
+  de messages après chaque échange, même sans réponse.
+- **Chaque poignée lue par sa capacité, jamais par son rang** : le bureau,
+  `reseau`, `reglagesd`, `arret` et `racine` lisent `Cap::Endpoint(service("…"))`,
+  `Cap::Log`, etc. dans leur bloc de départ. Nouveau module
+  `silex_pilotes::manifeste` : `service(nom)` calcule à la compilation,
+  depuis `systeme/manifestes/bureau.silex`, l'indice que Basalte donne au
+  service — l'ordre de lancement (tri topologique de `after`, le plus
+  petit indice écrit d'abord), pas l'ordre écrit ; un nom absent arrête la
+  compilation. Le bureau rassemble les siennes dans `Handles`.
+- **Autorité réduite et vérifiée** : 72 capacités en 18 processus, contre
+  75 en 19 ; réserve du système de 264M à 261M (le quota de l'aiguillage).
+  Nouveaux essais du manifeste : `each_service_holds_only_what_it_uses`
+  (pour un processus de Silex, les capacités du manifeste sont exactement
+  celles que ses sources lisent, `Cap::…` et `service("…")`, commentaires
+  exclus ; pour un service de Quartz ou d'Ardoise, une liste exacte ; un
+  service sans relevé fait échouer ; total compté) et
+  `processes_find_each_service_where_basalte_puts_it` (l'indice calculé
+  contre `text::parse`, service par service). L'inventaire, `reglagesd`,
+  `reseau` et `arret` ne sont appelés que par le bureau ; le bureau ne
+  reçoit aucun appel. La table des clients d'Ardoise suit le nouveau rang
+  du bureau : `17:bureau:partage;15:reseau:prive:.reseau;16:reglages:prive:.reglages`.
+- **Latence mesurée** : l'image d'essai écrit
+  `bureau: settings round trip: 256 calls, mean … ns, shortest … ns`
+  (256 demandes d'état à `reglagesd`, au démarrage). Scénario `prive` en
+  1360 × 768, sans KVM, trois passes chacune, même mesure ajoutée à la
+  0.38.0 pour l'avant :
+
+  | Chemin | Moyenne (ns) | Plus court (ns) |
+  |---|---|---|
+  | 0.38.0, bureau → `aiguillage` → `reglagesd` | 77 115 / 76 120 / 77 891 | 68 532 / 70 305 / 73 280 |
+  | 0.39.0, bureau → `reglagesd` | 42 012 / 41 640 / 41 355 | 38 289 / 38 709 / 38 186 |
+
+  Environ 46 % de moins par aller-retour : un appel et une commutation de
+  processus en moins. Sans KVM, ces durées sont celles de l'émulation, pas
+  d'une machine réelle ; seul le rapport compte.
+- CI, `Cargo.toml` (membre retiré), README, `docs/etat.md` et manuel
+  (administrateur, développeur) à jour.
+
 ## 0.38.0 — 2026-12-19 · « Le HTTPS dans l'assemblage »
 
 - L'assemblage adopte Tourmaline 0.6.0 (`706ddb1`, client TLS 1.3

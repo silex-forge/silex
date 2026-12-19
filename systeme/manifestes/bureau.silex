@@ -7,8 +7,8 @@
 # réseau : le pilote virtio-net de Quartz (`quartz-netd`), son pilote Wi-Fi
 # (`quartz-wifid`) et le gestionnaire de réseau `reseau`, fait de
 # Tourmaline, seul client de l'un et de l'autre. Les réglages : leur
-# magasin `reglagesd`, sur la partition d'essai, et `aiguillage`, par qui le
-# bureau appelle l'inventaire, `reglagesd`, `reseau` et `arret`. L'écran :
+# magasin `reglagesd`, sur la partition d'essai. Le bureau appelle lui-même
+# l'inventaire, `reglagesd`, `reseau` et `arret`. L'écran :
 # le pilote virtio-gpu de Quartz (`quartz-gpud`), dont le bureau est le seul
 # client.
 #
@@ -28,11 +28,14 @@
 # quand elle répond, et revient au tampon du micrologiciel quand elle se
 # tait.
 #
-# L'ordre de `caps` fixe les poignées de chaque service (à partir de 2) :
-# le garder en accord avec `systeme/bureau/src/main.rs` et avec
-# `services/ps2/src/main.rs` de Quartz.
+# L'ordre de `caps` fixe les poignées de chaque service (à partir de 2).
+# Les processus de Silex (bureau, reseau, reglagesd, arret, racine) lisent
+# chacune par sa capacité, jamais par son rang (`silex_pilotes::manifeste`) ;
+# ceux de Quartz et d'Ardoise par leur rang : garder leurs `caps` en accord
+# avec leur code (`services/ps2/src/main.rs` de Quartz, …). Chaque service
+# n'a que ce qu'il utilise : `cargo xtask` le vérifie service par service.
 [system]
-reserve = 264M
+reserve = 261M
 
 # Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
 # secondes : le bureau le dit alors par un bandeau. Sans contrôleur, le
@@ -148,15 +151,16 @@ restart = 5/30s
 
 [bureau]
 source = boot:bureau
-after = [ps2, xhci, aiguillage, fs, memoire, gpu]
+after = [ps2, xhci, fs, memoire, gpu, inventory, reglages, arret]
 # `log` : ses lignes d'état au journal du noyau, noyau livré compris ;
-# `endpoint:aiguillage` : « Matériel », Réglages et son panneau Réseau, et
-# le bouton d'arrêt du panneau (l'arrêt et le pilote Wi-Fi sont chez
-# `arret`), par un seul point d'appel ; `endpoint:gpu` : la carte
-# graphique, dont il est le seul client (huit capacités, le plus permis).
+# `endpoint:inventory` : « Matériel » ; `endpoint:reglages` : Réglages ;
+# `endpoint:reseau` : son panneau Réseau ; `endpoint:arret` : le bouton
+# d'arrêt du panneau (l'arrêt et le pilote Wi-Fi sont chez `arret`) ;
+# `endpoint:gpu` : la carte graphique, dont il est le seul client. Onze
+# capacités (Basalte 0.27.0 en permet 32), chacune lue par sa capacité.
 # Des fichiers, il n'appelle que les deux services d'Ardoise : aucun droit
 # sur le disque.
-caps = [framebuffer, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:aiguillage, log, endpoint:gpu, endpoint:memoire]
+caps = [framebuffer, log, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:memoire, endpoint:gpu, endpoint:inventory, endpoint:reglages, endpoint:reseau, endpoint:arret]
 # Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
 # débité de ce quota ; plus le binaire (polices et icônes) et la marge.
 quota = 152M
@@ -244,7 +248,7 @@ restart = 5/30s
 # adresse par DHCP, résolveur DNS, TCP. Il reçoit le droit d'appeler les
 # deux pilotes, son journal, l'image de démarrage, où il ne lit que le
 # réseau Wi-Fi enregistré (entrée `reseau-wifi`, posée par `cargo xtask`
-# quand on la lui donne), son point de réception, où l'aiguillage seul
+# quand on la lui donne), son point de réception, où le bureau seul
 # l'appelle (panneau Réseau de Réglages), et le service de fichiers de la
 # partition d'essai, où il garde les réseaux enregistrés (fichier
 # `.reseau` de son dossier privé `prive/reseau`, que nul autre n'atteint). Sans carte, il le dit et finit. Son quota : son tas (4 Mio),
@@ -260,27 +264,13 @@ restart = 5/30s
 # Le magasin des réglages (`jaspe-reglages`) : il garde les réglages dans
 # `prive/reglages/.reglages` de la partition d'essai quand son service de
 # fichiers répond, en mémoire sinon, et le dit au journal. Il ne reçoit que
-# son point de réception (l'aiguillage seul l'appelle), le droit d'appeler
+# son point de réception (le bureau seul l'appelle), le droit d'appeler
 # ce service de fichiers et son journal : ni disque, ni périphérique, ni
 # réseau. Son quota : son tas (un morceau de 2 Mio) et le binaire.
 [reglages]
 source = boot:reglagesd
 after = [fs]
 caps = [receive, endpoint:fs, log]
-quota = 3M
-priority = service
-restart = 5/30s
-
-# L'aiguillage du bureau : un service de Basalte a huit capacités au plus,
-# et le bureau les a toutes. Il tient à sa place les points d'appel de
-# l'inventaire, de `reglagesd`, de `reseau` et d'`arret`, et fait suivre chaque appel
-# tel quel au service de son protocole, sans en lire le contenu ni en
-# écrire au journal. Seul le bureau l'appelle. Son quota : un morceau de
-# tas (2 Mio) et le binaire.
-[aiguillage]
-source = boot:aiguillage
-after = [inventory, reglages, arret]
-caps = [receive, endpoint:inventory, endpoint:reglages, endpoint:reseau, log, endpoint:arret]
 quota = 3M
 priority = service
 restart = 5/30s

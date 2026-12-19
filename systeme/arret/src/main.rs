@@ -2,9 +2,10 @@
 //! éteindre la carte Wi-Fi.
 //!
 //! Le manifeste lui donne son point d'appel (`receive`), la capacité
-//! d'arrêt (`power`), le droit d'appeler le pilote Wi-Fi (poignée 4,
-//! `endpoint:wifi`) et son journal (`log`). Le bureau, qui a déjà ses huit
-//! capacités, l'appelle à la place de tenir l'arrêt lui-même.
+//! d'arrêt (`power`), le droit d'appeler le pilote Wi-Fi
+//! (`endpoint:wifi`) et son journal (`log`), chaque poignée lue par sa
+//! capacité. Le bureau l'appelle à la place de tenir l'arrêt lui-même :
+//! l'arrêt n'est qu'à ce service, qui ne fait rien d'autre.
 //!
 //! La carte doit être éteinte avant la machine : DMA arrêté, MAC éteinte.
 //! Sinon, prêtée à QEMU, elle reste dans un état que Linux ne sait pas
@@ -24,6 +25,7 @@ use basalte_sys::{
 };
 use quartz_wire::{Call, Words, frames};
 use silex_pilotes::arret::{self, Machine};
+use silex_pilotes::manifeste::service;
 
 /// Borne du tas (un morceau de 2 Mio, l'unité de Basalte) : il ne grandit
 /// qu'à la demande et rien n'est alloué ici, mais une bibliothèque liée
@@ -32,9 +34,6 @@ const HEAP_BYTES: usize = 2 << 20;
 
 #[global_allocator]
 static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
-
-/// Point d'appel vers le pilote Wi-Fi (troisième de `caps`).
-const WIFI_SERVICE: u64 = 4;
 
 /// Code de sortie : bloc de départ illisible ou capacité absente.
 const FAILED_BLOCK: u64 = 0xA1_0001;
@@ -52,12 +51,14 @@ fn say(log: u64, text: &[u8]) {
 /// Le pilote Wi-Fi et la machine, par les appels au noyau.
 struct Basalte {
     power: u64,
+    /// Point d'appel du pilote Wi-Fi.
+    wifi: u64,
 }
 
 impl Machine for Basalte {
     fn wifi_power_down(&mut self) -> Option<Words> {
         let info = message_info(0, 0, frames::LABEL, false);
-        call(WIFI_SERVICE, info, frames::power_down_request())
+        call(self.wifi, info, frames::power_down_request())
             .ok()
             .map(|answer| answer.words)
     }
@@ -91,6 +92,9 @@ extern "C" fn basalte_main(word: u64) -> ! {
     };
     let mut machine = Basalte {
         power: u64::from(power),
+        wifi: block
+            .handle(Cap::Endpoint(service("wifi")))
+            .map_or(0, u64::from),
     };
     loop {
         let message = match receive(u64::from(endpoint), u64::MAX) {

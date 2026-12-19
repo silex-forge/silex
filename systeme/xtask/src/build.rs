@@ -517,23 +517,12 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         target_name: if death { "user-sonde" } else { "user-reseau" },
         env: &[],
     })?;
-    // Les réglages : leur magasin, sur la partition d'essai, et
-    // l'aiguillage par lequel le bureau appelle l'inventaire, les réglages
-    // et le réseau.
+    // Les réglages : leur magasin, sur la partition d'essai, que le bureau
+    // appelle directement.
     let reglages = build(&Job {
         workspace: &root,
         package: "silex-reglages",
         artifact: "reglagesd",
-        target: TARGET,
-        features: &[],
-        flags: USER_RUSTFLAGS,
-        target_name: "user",
-        env: &[],
-    })?;
-    let aiguillage = build(&Job {
-        workspace: &root,
-        package: "silex-aiguillage",
-        artifact: "aiguillage",
         target: TARGET,
         features: &[],
         flags: USER_RUSTFLAGS,
@@ -560,7 +549,6 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("quartz-gpud", gpu),
         ("reseau", network),
         ("reglagesd", reglages),
-        ("aiguillage", aiguillage),
     ];
     let boot_image =
         image::boot_image_with_data(&programs, &image_data(death)?, image::BUREAU_MANIFEST)

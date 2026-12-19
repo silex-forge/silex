@@ -99,40 +99,40 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "basalte-abi"
-version = "0.26.0"
+version = "0.27.0"
 
 [[package]]
 name = "basalte-arch"
-version = "0.26.0"
+version = "0.27.0"
 
 [[package]]
 name = "basalte-boot-info"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-bootimg"
-version = "0.26.0"
+version = "0.27.0"
 
 [[package]]
 name = "basalte-elf"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-heap"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-image"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "basalte-boot-info",
  "basalte-bootimg",
@@ -142,14 +142,14 @@ dependencies = [
 
 [[package]]
 name = "basalte-manifest"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "basalte-abi",
 ]
 
 [[package]]
 name = "basalte-sys"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "basalte-abi",
  "basalte-heap",
@@ -1137,18 +1137,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "silex-aiguillage"
-version = "0.38.0"
-dependencies = [
- "basalte-manifest",
- "basalte-sys",
- "silex-messages",
- "silex-pilotes",
-]
-
-[[package]]
 name = "silex-arret"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1158,7 +1148,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1178,7 +1168,7 @@ dependencies = [
 
 [[package]]
 name = "silex-messages"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1188,7 +1178,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
@@ -1208,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pki-essai"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "ed25519-dalek",
  "onyx-crypto",
@@ -1218,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "silex-racine"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1229,7 +1219,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reglages"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1241,7 +1231,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reseau"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "basalte-abi",
  "basalte-bootimg",
@@ -1525,7 +1515,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.38.0"
+version = "0.39.0"
 dependencies = [
  "ardoise-core",
  "ardoise-disk",
@@ -1537,6 +1527,7 @@ dependencies = [
  "gres-gpt",
  "onyx-rustls",
  "rustls",
+ "silex-pilotes",
  "silex-pki-essai",
  "silex-reseau",
 ]

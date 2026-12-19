@@ -17,7 +17,7 @@
 //!
 //! Il sert le panneau Réseau de Réglages par le protocole de
 //! `jaspe_reseau::wire` (étiquette `RESEAU_LABEL`), à son point de
-//! réception, que seul l'aiguillage du bureau appelle : état, réseaux vus,
+//! réception, que seul le bureau appelle : état, réseaux vus,
 //! balayage, connexion, phrase secrète, déconnexion, oubli. La phrase
 //! passe du message au gestionnaire sans être copiée ailleurs ni écrite.
 //! Les réseaux enregistrés sont gardés dans le fichier `.reseau` de son
@@ -28,6 +28,9 @@
 //!
 //! Sans carte (les deux pilotes répondent « carte en panne »), il le dit et
 //! finit proprement, sans relance : le bureau n'en dépend pas.
+//!
+//! Chaque poignée est lue dans le bloc de départ par sa capacité, jamais
+//! par son rang.
 //!
 //! Construit avec `essai-sonde` (image d'essai seulement), il résout
 //! `localhost` une fois connecté et fait passer un écho TCP de 4 096
@@ -67,8 +70,9 @@ use jaspe_reseau::Network;
 use quartz_wire::Words;
 use quartz_wire::frames::{self, WINDOW_BYTES};
 use silex_messages::{Buffer, FilesWire, receive_bytes, reply_bytes};
-use silex_pilotes::aiguillage::RESEAU_LABEL;
 use silex_pilotes::files::ArdoiseFiles;
+use silex_pilotes::manifeste::service;
+use silex_pilotes::octets::RESEAU_LABEL;
 use silex_pilotes::settings::FileBackend;
 use silex_reseau::kept::{Keeper, SAVED_FILE, Saved, profile, wipe};
 use silex_reseau::{OpenError, Panel, Port, Tracker, Window, saved_network};
@@ -88,13 +92,6 @@ const HEAP_BYTES: usize = 4 << 20;
 #[global_allocator]
 static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
 
-/// Point d'appel du pilote virtio-net (première de `caps`).
-const NET_SERVICE: u64 = 2;
-/// Point d'appel du pilote Wi-Fi (deuxième de `caps`).
-const WIFI_SERVICE: u64 = 3;
-/// Point d'appel du service de fichiers de la partition d'essai (sixième
-/// de `caps`).
-const FILES_SERVICE: u64 = 7;
 /// Où la fenêtre est projetée.
 const WINDOW_VA: u64 = 380 << 30;
 /// Où l'image de démarrage est projetée, en lecture.
@@ -562,9 +559,13 @@ extern "C" fn basalte_main(word: u64) -> ! {
         process_exit(NO_CARD);
     };
     // La carte virtio d'abord, puis la carte Wi-Fi.
-    let wire = |service| NetWire { messages, service };
-    let port = match Port::open(wire(NET_SERVICE), Page, memory) {
-        Err(OpenError::Describe) => Port::open(wire(WIFI_SERVICE), Page, memory),
+    let endpoint = |index: u8| block.handle(Cap::Endpoint(index)).map_or(0, u64::from);
+    let wire = |driver| NetWire {
+        messages,
+        service: driver,
+    };
+    let port = match Port::open(wire(endpoint(service("net"))), Page, memory) {
+        Err(OpenError::Describe) => Port::open(wire(endpoint(service("wifi"))), Page, memory),
         other => other,
     };
     let port = match port {
@@ -618,7 +619,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
     }
     let mut files = ArdoiseFiles::new(FilesWire {
         buffer,
-        endpoint: FILES_SERVICE,
+        endpoint: endpoint(service("fs")),
     });
     let backend = files.answers().then(|| {
         let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));

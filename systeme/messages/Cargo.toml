@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Les messages de Basalte vus par les processus de Silex : octets du tampon de messages, appel d'un service de fichiers d'Ardoise, protocoles d'octets à travers l'aiguillage, demandes reçues et réponses"
+description = "Les messages de Basalte vus par les processus de Silex : octets du tampon de messages, appel d'un service de fichiers d'Ardoise, protocoles d'octets vers un service, demandes reçues et réponses"
 publish = false
 
 [lints]
