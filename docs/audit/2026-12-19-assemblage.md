@@ -1,0 +1,165 @@
+# Revue de sécurité de l'assemblage — 2026-12-19
+
+Version relue : Silex 0.39.0 (`0a134fc`) ; corrections dans la 0.40.0, qui
+adopte aussi Tourmaline 0.7.0 (`8216d9a`). Frères épinglés : Basalte 0.27.0,
+Galet 0.8.1, Jaspe 0.66.0, Quartz 0.32.0, Ardoise 0.17.0, Tourmaline 0.7.0,
+Onyx 0.16.1.
+
+Question posée pour chaque service du manifeste
+([`systeme/manifestes/bureau.silex`](../../systeme/manifestes/bureau.silex)) :
+quelles capacités et quel quota il tient, et ce qu'il fait d'une entrée
+hostile venue d'un autre service — tailles, chemins, noms de fichiers dans
+`prive/`, messages de réglages, réseau Wi-Fi enregistré. Le code relu est
+celui de ce dépôt (`systeme/`) ; celui des frères n'est relu qu'au point
+où l'assemblage s'appuie sur lui, et ses limites sont renvoyées au frère.
+
+Modèle d'attaque : un service compromis (par exemple un pilote qui lit des
+trames radio hostiles, ou `ext4d` devant une partition forgée) cherche à
+lire ou à écrire ce qui ne lui est pas confié, à faire planter ou geler un
+autre service, ou à fausser ce qu'il garde. Le noyau et `init` sont hors du
+champ (revue de Basalte).
+
+## Défauts corrigés (chacun avec un essai rouge sur la 0.39.0)
+
+| # | Service | Défaut | Correction | Essai |
+|---|---|---|---|---|
+| A1 | `reseau` | Le fichier des réseaux gardés (`prive/reseau/.reseau`) était lu en partie quand il dépassait la borne des fichiers de réglages (64 Kio) : `FileBackend` en rend `MAX_FILE + 1` octets, et `Keeper::open` les décodait. Le dernier bloc coupé pouvait faire adopter un réseau à la **phrase tronquée** (encore valable dès huit caractères), puis la réécrire telle quelle. | `Keeper::open` refuse en entier un fichier plus grand que `MAX_FILE` (`SavedError::TooLarge`, dit au journal), ne lit aucun réseau, et ne réécrit jamais ce fichier (`Keeping::DiskFailed`). | `kept::tests::a_file_beyond_the_bound_is_refused_whole_and_kept` : 2 897 réseaux lus et la victime adoptée sur la 0.39.0. |
+| A2 | `reseau` | Rien ne bornait ce qui était écrit : assez de profils (un par réseau retenu depuis le panneau ; `Profiles` de Tourmaline n'a pas de borne) produisaient un fichier plus grand que ce qui se relit, d'où A1 au démarrage suivant. | `Keeper::update` n'écrit rien au-delà de `MAX_FILE` (`Saved::TooLarge`, dit au journal) : le fichier d'avant reste. | `kept::tests::networks_beyond_the_bound_are_not_written` : 2 000 profils écrits sur la 0.39.0. |
+| A3 | essai | Le scénario `reseau` n'exigeait pas que le client refuse un mauvais certificat par une alerte : le client de Tourmaline 0.6.0 fermait sans rien dire (défaut T1 de Tourmaline, corrigé en 0.7.0). | Les serveurs d'essai gardent l'alerte reçue ; le scénario exige `certificate_expired` du serveur au certificat expiré et `unknown_ca` de celui d'une autre autorité. | `https::tests::a_refusal_without_an_alert_fails_the_check` : un client qui ferme sans alerte passait le contrôle de la 0.39.0. |
+
+## Service par service
+
+Capacités et quotas tels que le manifeste les donne ; un essai de
+`cargo xtask` (`each_service_holds_only_what_it_uses`) vérifie que chacun
+n'a que ce qu'il utilise, et pour les processus de Silex exactement ce que
+leur code lit. Total : 72 capacités en 18 processus.
+
+### Processus de Silex
+
+**`bureau`** — `framebuffer`, `log`, points d'appel de `ps2`, `xhci`, `fs`,
+`memoire`, `gpu`, `inventory`, `reglages`, `reseau`, `arret` ; 152 Mio
+(tas de 128 Mio au plus) ; jamais relancé. Il ne reçoit aucun appel et
+n'accepte aucune poignée, sauf de la carte (l'image de balayage et celle
+du curseur).
+
+- Octets reçus : `silex_messages::Buffer::take` borne toute réponse à
+  256 octets, quelle que soit la longueur annoncée (9 bits, jusqu'à 511).
+- Fichiers (`ArdoiseFiles`) : noms bornés à `NAME_MAX`, texte non UTF-8
+  sauté ; une lecture ne rend jamais plus que demandé (le client
+  d'Ardoise refuse une réponse trop longue) ; métadonnées d'un autre
+  genre non montrées.
+- Inventaire : le client de Quartz borne le nombre de lignes (96), leur
+  longueur (96 octets) et exige de l'ASCII imprimable.
+- Carte graphique : la mémoire reçue est vérifiée par `handle_info`
+  (genre « mémoire », taille réelle au moins pas × hauteur) avant d'être
+  projetée ; chaque écriture est bornée à cette taille. Voir la limite L5.
+- Réglages et réseau : les réponses sont décodées par `jaspe_reglages` et
+  `jaspe_reseau`, qui bornent chaque champ au message de 256 octets.
+- Journal : il n'écrit au journal aucun texte reçu d'un autre service
+  sans l'avoir composé lui-même (lignes de la sonde des dossiers privés,
+  de la carte, des fichiers).
+
+**`reseau`** — points d'appel de `net`, `wifi` et `fs`, `log`, `boot-image`,
+`receive` ; 8 Mio (tas de 4 Mio) ; relancé 5/30 s. Seul le bureau
+l'appelle.
+
+- Demandes du panneau : seule l'étiquette `RESEAU_LABEL` est servie ; le
+  texte de la demande (qui peut porter une phrase) est effacé après
+  chaque réponse, et le tampon de messages avant elle. Une connexion
+  n'est permise que vers un réseau vu au dernier balayage ; une phrase
+  doit être de 8 à 63 caractères imprimables (ou 64 chiffres
+  hexadécimaux) : elle ne peut contenir ni saut de ligne ni retour
+  chariot, et ne peut donc pas forger une ligne de `.reseau`.
+- Réseaux gardés (`prive/reseau/.reseau`) : un nom de réseau qui porte
+  `\n` ou `\r` n'est pas écrit ; un bloc abîmé est sauté et dit sans la
+  phrase ; au-delà de 64 Kio, voir A1 et A2.
+- Réseau de l'image (`reseau-wifi`) : deux lignes au plus, chacune une
+  fois, nom de 1 à 32 octets, phrase comme ci-dessus.
+- Pilotes : la fenêtre partagée est lue et écrite par `Window::load` et
+  `store`, bornées à la page ; une trame reçue plus longue que le tampon
+  est perdue, jamais copiée ; 64 réseaux balayés au plus.
+- Journal : les noms de réseau passent par l'affichage de Tourmaline, qui
+  écrit tout caractère de contrôle en `\xNN` : un point d'accès ne peut
+  pas forger une ligne du journal ; la phrase n'est jamais écrite
+  (`Passphrase` s'affiche `Passphrase(…)`).
+- TLS (image d'essai) : réponse bornée à 64 Kio, et depuis Tourmaline
+  0.7.0 le texte clair en attente à 64 Kio (inondation par le serveur).
+
+**`reglagesd`** — `receive`, point d'appel de `fs`, `log` ; 3 Mio ;
+relancé 5/30 s. Seul le bureau l'appelle, et toute demande est servie
+sous l'identité du bureau (`DESKTOP`).
+
+- Demandes : décodées et validées par `jaspe_reglages` (schémas, droits
+  par application, tailles) ; une autre étiquette reçoit une réponse vide.
+- Fichier `prive/reglages/.reglages` : `FileBackend` en lit au plus
+  `MAX_FILE + 1` octets, et `jaspe_reglages` refuse le fichier au-delà de
+  `MAX_FILE` (la faute A1 n'existe pas ici).
+
+**`arret`** — `receive`, `power`, point d'appel de `wifi`, `log` ; 3 Mio.
+Seul le bureau l'appelle. Une demande n'est acceptée que mot pour mot
+(`arret::accepts` : étiquette, quatre mots, aucun octet, aucune poignée).
+Voir la limite L2.
+
+**`racine`** — point d'appel de `ext4`, `log` ; 1 Mio ; jamais relancé.
+Devant un volume ext4 forgé : 4 096 noms parcourus au plus, 12 écrits au
+journal, chaque octet de contrôle remplacé par `?`, ligne bornée à
+300 octets.
+
+### Services des frères (relus au point d'appui)
+
+| Service | Capacités | Quota | Ce dont l'assemblage dépend |
+|---|---|---|---|
+| `ps2` | `receive`, ports 0x60 et 0x64, lignes 1 et 12, `log` | 1 Mio | Protocole des entrées vérifié par le client de Quartz ; le bureau prend au plus 1 024 événements par tour. |
+| `devmgr` | `receive`, `acpi`, `device-root`, `dma`, `irq-root`, `log` | 1 Mio | Seul à tenir les racines du matériel ; ne confie un contrôleur qu'à sa classe (L3). |
+| `xhci` | `receive`, `registry:0x1000`, `log` | 2 Mio | Comme `ps2`. |
+| `inventory` | `receive`, `acpi`, `device-root`, `log` | 1 Mio | Lit lui-même la racine des périphériques (L4). |
+| `nvme` | `receive`, `registry:0x2`, `log` | 1 Mio | Son point d'appel (le droit d'écrire le disque) ne va qu'aux deux relais. |
+| `disk` | `receive`, point d'appel de `nvme`, `log` | 1 Mio | Lecture seule ; seul `ext4d` l'appelle. |
+| `partition` | `receive`, point d'appel de `nvme`, `log` | 1 Mio | N'accorde que la partition d'essai ; seul `fs` l'appelle. |
+| `fs` | `receive+tag`, point d'appel de `partition`, `log` | 24 Mio | Reconnaît chaque client à l'étiquette posée par `init` ; `prive/<nom>` à `reseau` et `reglagesd`, `home` au bureau ; chemins confinés (sept chemins de fuite essayés par l'image d'essai, tous refusés). Voir L6. |
+| `memoire` | `receive+tag`, `log` | 24 Mio | Comme `fs`, en mémoire. |
+| `ext4` | `receive`, point d'appel de `disk`, `log` | 4 Mio | Lit une partition qui peut être forgée ; ne peut rien écrire. |
+| `gpu` | `receive`, `registry:0x8`, `log` | 24 Mio | Seul à tenir la classe des cartes d'affichage ; seul le bureau l'appelle. |
+| `net` | `receive`, `registry:0x4`, `log` | 1 Mio | Seul `reseau` l'appelle. |
+| `wifi` | `receive`, `registry:0x4`, `log`, `boot-image` | 2 Mio | Seuls `reseau` et `arret` l'appellent. Voir L1, L3. |
+
+## Limites connues (non corrigées ici)
+
+- **L1 — `boot-image` donne toute l'image.** Le pilote Wi-Fi ne lit que son
+  micrologiciel, mais la capacité lui ouvre toute l'image de démarrage,
+  donc l'entrée `reseau-wifi` et sa phrase en clair quand la clé en porte
+  une. Un pilote qui décode des trames radio est la surface la plus
+  exposée de la machine. Correction possible : une capacité par entrée de
+  l'image (demande à Basalte), ou ne plus mettre la phrase dans l'image.
+- **L2 — un appel sans échéance.** `call` de Basalte attend sans fin. Un
+  pilote Wi-Fi bloqué (matériel qui ne répond plus) bloque `arret`, et le
+  bureau qui attend `arret` se fige : la machine ne s'éteint pas. Il en va
+  de même de chaque appel du bureau à un service vivant qui ne répond pas.
+  Correction : une échéance sur `call` (demande à Basalte), puis dans
+  `arret` et le bureau.
+- **L3 — classe PCI entière.** `net` et `wifi` tiennent tous deux
+  `registry:0x4` : le pilote Wi-Fi ne réclame que les contrôleurs
+  « réseau, autres » par son propre code, rien ne l'empêche de réclamer la
+  carte filaire. Correction : une sous-classe dans le registre (Quartz).
+- **L4 — inventaire.** `inventory` lit lui-même les tables ACPI et la racine
+  des périphériques au lieu de les recevoir du gestionnaire (Quartz).
+- **L5 — fenêtres du bureau.** L'image de la carte est projetée à 352 Gio,
+  celle du curseur à 353 Gio : une image de plus de 1 Gio déborderait sur
+  la suivante. Le quota du pilote (24 Mio) l'interdit aujourd'hui ; une
+  borne dans le bureau la rendrait indépendante du quota.
+- **L6 — un volume partagé sans quota par client.** `home` du bureau,
+  `prive/reseau` et `prive/reglages` vivent sur le même volume : le bureau
+  peut le remplir, et `reseau` ou `reglagesd` ne peuvent plus écrire
+  (ils le disent au journal et gardent en mémoire). Correction : un quota
+  par espace dans la table des clients (Ardoise).
+- **L7 — secrets au repos.** Les phrases Wi-Fi sont en clair dans
+  `prive/reseau/.reseau` et, sur une clé qui en porte une, dans l'image ;
+  l'ancien contenu d'un fichier remplacé n'est pas effacé du disque. Le
+  chiffrement viendra avec Obsidienne et Onyx.
+- **L8 — une seule identité dans le bureau.** `reglagesd` sert toute
+  demande sous l'identité du bureau, et le service de fichiers donne
+  `home` entier au bureau : toute application qui vivra dans ce processus
+  (Terminal, à venir) aura les mêmes droits. Les droits par application
+  demandent des applications en processus à part.
+- **L9 — pas d'IOMMU** sur une machine sans IOMMU Intel utilisable : chaque
+  pilote qui fait du DMA peut écrire partout en mémoire.

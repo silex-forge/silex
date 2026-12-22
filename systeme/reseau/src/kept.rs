@@ -24,6 +24,7 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use jaspe_reglages::Backend;
+use jaspe_reglages::file::MAX_FILE;
 use tourmaline_link::{Security, Ssid};
 use tourmaline_manager::{Passphrase, Profile, Profiles, SecretId, SecretStore};
 
@@ -156,6 +157,9 @@ pub enum Saved {
     Written,
     /// Le volume a refusé l'écriture.
     Refused,
+    /// Plus que la borne des fichiers de réglages : rien d'écrit, le
+    /// fichier d'avant reste.
+    TooLarge,
 }
 
 /// Le fichier des réseaux : relu au démarrage, réécrit quand le texte
@@ -185,6 +189,16 @@ impl Keeper {
             return (memory(Keeping::DiskFailed), (Vec::new(), Vec::new()));
         };
         let mut text = text.unwrap_or_default();
+        // `FileBackend` rend un octet de plus que la borne d'un fichier
+        // trop grand : lu en partie, il ferait adopter un réseau coupé (une
+        // phrase tronquée). Refusé en entier, et jamais réécrit.
+        if text.len() > MAX_FILE {
+            wipe(&mut text);
+            return (
+                memory(Keeping::DiskFailed),
+                (Vec::new(), alloc::vec![SavedError::TooLarge]),
+            );
+        }
         let read = decode(&text);
         let last = fingerprint(&text);
         wipe(&mut text);
@@ -211,6 +225,9 @@ impl Keeper {
         let now = fingerprint(&text);
         let saved = if now == self.last {
             Saved::Unchanged
+        } else if text.len() > MAX_FILE {
+            // Il ne serait relu qu'en partie : le fichier d'avant reste.
+            Saved::TooLarge
         } else if backend.save(&text).is_ok() {
             self.last = now;
             Saved::Written
@@ -342,6 +359,57 @@ mod tests {
         assert_eq!(broken.keeping(), Keeping::DiskFailed);
         assert_eq!(broken.update(&profiles, &mut secrets), Saved::Unchanged);
         assert_ne!(Keeping::DiskFailed.line(), Keeping::Memory.line());
+    }
+
+    /// Un fichier plus grand que la borne des fichiers de réglages
+    /// (`MAX_FILE`) : `FileBackend` n'en rend que `MAX_FILE + 1` octets.
+    /// Lus tels quels, ils feraient adopter un réseau coupé — ici une
+    /// phrase tronquée qui tient encore dans les huit caractères permis.
+    /// Le fichier est refusé en entier, et jamais réécrit.
+    #[test]
+    fn a_file_beyond_the_bound_is_refused_whole_and_kept() {
+        let mut text = Vec::new();
+        let mut at = 0;
+        while text.len() < MAX_FILE - 40 {
+            text.extend_from_slice(format!("ssid=remplissage-{at}\n\n").as_bytes());
+            at += 1;
+        }
+        let cut = MAX_FILE + 1 - text.len();
+        text.extend_from_slice(b"ssid=Victime\npsk=");
+        let psk_at = text.len();
+        text.extend_from_slice(b"phrase-entiere-de-la-victime\n");
+        assert!(MAX_FILE + 1 - psk_at >= 8, "la coupe tombe dans la phrase");
+        assert!(cut > 0);
+        // Ce que `FileBackend` rend d'un tel fichier.
+        text.truncate(MAX_FILE + 1);
+        let file = File(Rc::new(RefCell::new(Some(text))), Rc::default());
+        let (mut keeper, (found, refused)) = Keeper::open(Some(Box::new(file.clone())));
+        assert!(found.is_empty(), "{} réseaux lus", found.len());
+        assert_eq!(refused, [SavedError::TooLarge]);
+        assert_eq!(keeper.keeping(), Keeping::DiskFailed);
+        let (profiles, mut secrets) = maison();
+        assert_eq!(keeper.update(&profiles, &mut secrets), Saved::Unchanged);
+        assert_eq!(*file.1.borrow(), 0);
+    }
+
+    /// Plus de réseaux que la borne n'en tient : rien n'est écrit, le
+    /// fichier d'avant reste, et la raison est dite.
+    #[test]
+    fn networks_beyond_the_bound_are_not_written() {
+        let file = File::default();
+        let (mut keeper, _) = Keeper::open(Some(Box::new(file.clone())));
+        let (few, mut secrets) = maison();
+        assert_eq!(keeper.update(&few, &mut secrets), Saved::Written);
+        let before = file.0.borrow().clone();
+        let mut many = Profiles::default();
+        for at in 0..2_000 {
+            let name = format!("{at:0>32}");
+            many.add(Profile::wifi(ssid(&name), Security::Open));
+        }
+        assert!(encode(&many, &mut secrets).len() > MAX_FILE);
+        assert_eq!(keeper.update(&many, &mut secrets), Saved::TooLarge);
+        assert_eq!(*file.0.borrow(), before);
+        assert_eq!(*file.1.borrow(), 1);
     }
 
     /// Le profil d'un réseau gardé suit la présence de sa phrase.

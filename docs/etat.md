@@ -1,4 +1,4 @@
-# État de la version 0.39.x
+# État de la version 0.40.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -43,6 +43,12 @@ et chaque service n'a que ce qu'il utilise (72 capacités en 18
 processus, contre 75 en 19). Un aller-retour vers `reglagesd` passe
 d'environ 77 µs à 42 µs sans KVM.
 
+Silex 0.40.0 adopte Tourmaline 0.7.0 (alerte TLS au refus d'un
+certificat, exigée par le scénario `reseau`) et fait une **revue de
+sécurité de l'assemblage**
+([`audit/2026-12-19-assemblage.md`](audit/2026-12-19-assemblage.md)) :
+deux défauts corrigés dans `reseau`, neuf limites connues.
+
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
 ci-dessous, toutes publiées. La 0.28.0 pose le volume du service de
@@ -60,7 +66,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Jaspe (bureau, applications) | 0.66.0 | `3854a67` | étiquette `v0.66.0` |
 | Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.32.0 | `507b3ca` | étiquette `v0.32.0` |
 | Ardoise (fichiers, ext4) | 0.17.0 | `6680842` | `main` de `silex-forge/ardoise`, poussée, publiée quand sa CI passera ; Basalte 0.15.0 (`5b49db7`) pour ses services ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
-| Tourmaline (réseau, TLS) | 0.6.0 | `706ddb1` | étiquette `v0.6.0` |
+| Tourmaline (réseau, TLS) | 0.7.0 | `8216d9a` | étiquette `v0.7.0` |
 | Onyx (cryptographie) | 0.16.1 | `d9b3149` | étiquette `v0.16.1` ; remplace par `[patch]` la 0.16.0 que Tourmaline prend par `git` |
 
 Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
@@ -168,7 +174,7 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Hors de la partition d'essai, rien d'écrit | oui (chaque scénario à disque : image identique à l'octet hors de la partition) | **non** |
 | Machine sans disque NVMe : le bureau démarre, volume en mémoire | oui (les scénarios sans disque ; `bureau` l'exige) | — |
 | Bail DHCP, nom résolu, écho TCP de 4 096 octets vers l'hôte | oui (scénario `reseau`, carte virtio-net) | **non** (pas de carte virtio) |
-| HTTPS : heure de Silex celle de l'hôte, page lue après la poignée de main TLS 1.3 (jeton de la partie, demande reçue par le serveur), certificat expiré et autre autorité refusés | oui (`reseau`, serveurs HTTPS de l'hôte derrière `guestfwd`) ; essais de l'hôte dans le réseau simulé de Tourmaline | **non** |
+| HTTPS : heure de Silex celle de l'hôte, page lue après la poignée de main TLS 1.3 (jeton de la partie, demande reçue par le serveur), certificat expiré et autre autorité refusés, le serveur recevant l'alerte `certificate_expired` puis `unknown_ca` (0.40.0) | oui (`reseau`, serveurs HTTPS de l'hôte derrière `guestfwd`) ; essais de l'hôte dans le réseau simulé de Tourmaline | **non** |
 | Sans carte réseau virtio, `reseau` le dit et finit, le bureau démarre | oui (`bureau` l'exige) | **non** |
 | Thème clair et schéma Ardoise choisis dans Réglages, retrouvés au redémarrage ; `prive/reglages/.reglages` relu sur l'hôte | oui (`reglages`, deux démarrages) | **non** |
 | Panneau Réseau : connecté par câble, adresse 10.0.2.15/24 ; réglages et réseaux enregistrés en mémoire sans disque, dit au journal | oui (`reseau`) | **non** |
@@ -206,6 +212,14 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 
 ## Limites connues
 
+- Revue de sécurité de l'assemblage
+  ([`audit/2026-12-19-assemblage.md`](audit/2026-12-19-assemblage.md)),
+  limites L1 à L9 : la capacité `boot-image` ouvre toute l'image au
+  pilote Wi-Fi (phrase de la clé comprise) ; `call` n'a pas d'échéance,
+  un pilote Wi-Fi bloqué empêche l'arrêt et fige le bureau ; `net` et
+  `wifi` tiennent la même classe PCI ; le volume de la partition d'essai
+  n'a pas de quota par client.
+
 - Les fichiers ne restent que sur la partition d'essai `silex-essai` (type
   et identifiant fixés par Quartz) ; ailleurs, volume en mémoire, perdu à
   l'arrêt. Une partition d'essai qui porte autre chose est refusée, jamais
@@ -235,8 +249,7 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Réseau : IPv4, un client TCP, des noms résolus et TLS 1.3 (0.38.0),
   mais aucune application ne s'en sert : seule la sonde de l'image d'essai
   mène HTTPS, contre la racine d'essai ; l'image livrée ne porte aucune
-  racine publique. Un certificat refusé ferme la connexion sans alerte TLS
-  (Tourmaline 0.6.0). Sans `rdrand`, pas de TLS. Le panneau Réseau n'est prouvé sous
+  racine publique. Sans `rdrand`, pas de TLS. Le panneau Réseau n'est prouvé sous
   QEMU que sur virtio-net ; le Wi-Fi n'y a été mené que par les essais de
   l'hôte.
 - Les phrases Wi-Fi enregistrées (`prive/reseau/.reseau`) sont à l'abri

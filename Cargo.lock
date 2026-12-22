@@ -1138,7 +1138,7 @@ dependencies = [
 
 [[package]]
 name = "silex-arret"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1148,7 +1148,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1168,7 +1168,7 @@ dependencies = [
 
 [[package]]
 name = "silex-messages"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1178,7 +1178,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
@@ -1198,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pki-essai"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "ed25519-dalek",
  "onyx-crypto",
@@ -1208,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "silex-racine"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1219,7 +1219,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reglages"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1231,7 +1231,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reseau"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "basalte-abi",
  "basalte-bootimg",
@@ -1335,11 +1335,11 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-link"
-version = "0.6.0"
+version = "0.7.0"
 
 [[package]]
 name = "tourmaline-manager"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "onyx-crypto",
  "tourmaline-link",
@@ -1347,7 +1347,7 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-sim"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "heapless",
  "onyx-crypto",
@@ -1359,7 +1359,7 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-stack"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "smoltcp",
  "tourmaline-link",
@@ -1368,7 +1368,7 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-tls"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "onyx-rustls",
  "rustls",
@@ -1378,11 +1378,12 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-wpa"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "onyx-crypto",
  "tourmaline-link",
  "tourmaline-manager",
+ "zeroize",
 ]
 
 [[package]]
@@ -1515,7 +1516,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.39.0"
+version = "0.40.0"
 dependencies = [
  "ardoise-core",
  "ardoise-disk",

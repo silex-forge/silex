@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.40.0 — 2026-12-19 · « Une revue de sécurité de l'assemblage »
+
+- L'assemblage adopte Tourmaline 0.7.0 (`8216d9a`, publié) : alerte TLS
+  fatale envoyée au refus d'un certificat, texte clair en attente borné à
+  64 Kio (un serveur qui inonde ne remplit plus la mémoire), compteur de
+  rejeu WPA2 retenu seulement après un MIC vérifié, copies de clés WPA2
+  effacées. Basalte, Galet, Jaspe, Quartz, Ardoise et Onyx inchangés.
+- **Le scénario `reseau` exige les alertes** : les serveurs HTTPS d'essai
+  gardent l'alerte reçue, et le contrôle demande `certificate_expired` au
+  serveur au certificat expiré, `unknown_ca` à celui d'une autre autorité
+  (`xtask/src/https.rs`, `REFUSALS`). Essai
+  `a_refusal_without_an_alert_fails_the_check` : un client qui ferme sans
+  alerte passait le contrôle de la 0.39.0, il échoue désormais.
+- **Revue de sécurité de l'assemblage** :
+  [`docs/audit/2026-12-19-assemblage.md`](docs/audit/2026-12-19-assemblage.md).
+  Pour chaque service : capacités, quota, et ce qu'il fait d'une entrée
+  hostile venue d'un autre service (tailles, chemins et noms dans
+  `prive/`, messages de réglages, réseau Wi-Fi enregistré).
+- **Corrigé (A1)** : `reseau` lisait en partie un fichier
+  `prive/reseau/.reseau` plus grand que 64 Kio (`FileBackend` en rend
+  `MAX_FILE + 1` octets) ; le dernier bloc coupé pouvait faire adopter un
+  réseau à la phrase tronquée, encore valable dès huit caractères. Le
+  fichier est désormais refusé en entier (`SavedError::TooLarge`, dit au
+  journal), aucun réseau n'en est lu et il n'est jamais réécrit. Essai
+  `a_file_beyond_the_bound_is_refused_whole_and_kept` (2 897 réseaux lus
+  et la victime adoptée sur la 0.39.0).
+- **Corrigé (A2)** : rien ne bornait ce que `reseau` écrivait ; au-delà de
+  64 Kio il n'écrit plus rien et le fichier d'avant reste
+  (`Saved::TooLarge`, `reseau: FAILED: saved networks not written, beyond
+  the file bound`). Essai `networks_beyond_the_bound_are_not_written`
+  (2 000 profils écrits sur la 0.39.0).
+- **Limites connues** (L1 à L9 du rapport, renvoyées aux frères) : la
+  capacité `boot-image` ouvre toute l'image au pilote Wi-Fi, phrase d'une
+  clé comprise (une capacité par entrée, Basalte) ; `call` n'a pas
+  d'échéance, un pilote Wi-Fi bloqué empêche l'arrêt et fige le bureau
+  (Basalte) ; `net` et `wifi` tiennent la même classe PCI (Quartz) ;
+  `inventory` lit lui-même la racine des périphériques (Quartz) ; volume
+  sans quota par client (Ardoise) ; fenêtres de 1 Gio du bureau pour la
+  carte, tenues aujourd'hui par le quota du pilote ; secrets au repos en
+  clair ; une seule identité dans le bureau ; pas d'IOMMU sur certaines
+  machines.
+- README, `docs/etat.md`, CHANGELOG et manuel (administrateur,
+  développeur) à jour.
+
 ## 0.39.0 — 2026-12-19 · « Sans aiguillage »
 
 - L'assemblage adopte Basalte 0.27.0 (`6a7ecff`, publié) : un service

@@ -9,7 +9,8 @@
 //! - un certificat valable d'une autre autorité, tirée pour la partie.
 //!
 //! Chaque serveur garde ce qu'il a vu, pour que le scénario juge aussi
-//! l'autre bout : connexions, poignée de main finie, demande reçue.
+//! l'autre bout : connexions, poignée de main finie, demande reçue, alerte
+//! du client qui refuse.
 
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -26,6 +27,12 @@ use crate::build;
 pub const NAME: &str = "essai.silex";
 /// Début du corps de la page ; le jeton de la partie suit.
 pub const BODY_PREFIX: &str = "silex https test token ";
+/// Les alertes que le client doit envoyer en refusant les deux mauvais
+/// certificats (RFC 8446, § 6.2), vues par `rustls` côté serveur.
+const REFUSALS: [(usize, &str, &str); 2] = [
+    (1, "expiré", "AlertReceived(CertificateExpired)"),
+    (2, "d'une autre autorité", "AlertReceived(UnknownCA)"),
+];
 /// Nom de l'autre autorité.
 const STRANGER: &str = "Autre autorite d'essai";
 /// Délai d'une lecture, au-delà duquel une connexion est abandonnée.
@@ -37,6 +44,8 @@ struct Seen {
     connections: usize,
     handshaken: bool,
     request: Vec<u8>,
+    /// L'alerte reçue du client, telle que `rustls` la nomme.
+    alert: Option<String>,
 }
 
 /// Les trois serveurs.
@@ -99,8 +108,9 @@ impl HttpsServers {
     /// Ce que les serveurs ont vu est-il ce qu'il faut ? La page : une
     /// poignée de main finie et la demande `GET /` au nom d'essai. Les deux
     /// autres : une connexion, aucune poignée de main finie, aucune
-    /// demande. L'alerte du client n'est pas exigée : le client de
-    /// Tourmaline 0.6.0 ferme la connexion sans l'envoyer.
+    /// demande, et l'alerte fatale du client qui refuse —
+    /// `certificate_expired` puis `unknown_ca` (Tourmaline 0.7.0 ; la 0.6.0
+    /// fermait sans rien dire).
     pub fn check(&self) -> io::Result<()> {
         let page = self.seen(0);
         let asked = format!("GET / HTTP/1.1\r\nHost: {NAME}\r\n");
@@ -109,11 +119,16 @@ impl HttpsServers {
                 "le serveur de la page n'a pas servi la demande : {page:?}"
             )));
         }
-        for (index, what) in [(1, "expiré"), (2, "d'une autre autorité")] {
+        for (index, what, alert) in REFUSALS {
             let seen = self.seen(index);
             if seen.connections == 0 || seen.handshaken || !seen.request.is_empty() {
                 return Err(io::Error::other(format!(
                     "le serveur au certificat {what} n'a pas été refusé : {seen:?}"
+                )));
+            }
+            if seen.alert.as_deref() != Some(alert) {
+                return Err(io::Error::other(format!(
+                    "le serveur au certificat {what} n'a pas reçu l'alerte {alert} : {seen:?}"
                 )));
             }
         }
@@ -140,6 +155,9 @@ fn serve(mut stream: TcpStream, served: &Served, body: &str, seen: &Mutex<Seen>)
         seen.connections += 1;
         seen.handshaken |= responder.handshaken();
         seen.request.extend_from_slice(responder.request());
+        if let Some(alert) = responder.alert() {
+            seen.alert = Some(alert.to_owned());
+        }
     }
 }
 
@@ -192,6 +210,19 @@ mod tests {
         settle();
         servers.check().unwrap();
         assert_eq!(servers.token().len(), 16);
+    }
+
+    /// Un client qui ferme sans alerte (Tourmaline 0.6.0) ne suffit plus.
+    #[test]
+    fn a_refusal_without_an_alert_fails_the_check() {
+        let servers = HttpsServers::start().unwrap();
+        fetch(servers.ports()[0]).unwrap();
+        for port in &servers.ports()[1..] {
+            drop(TcpStream::connect(("127.0.0.1", *port)).unwrap());
+        }
+        settle();
+        let err = servers.check().unwrap_err().to_string();
+        assert!(err.contains("CertificateExpired"), "{err}");
     }
 
     #[test]

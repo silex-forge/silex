@@ -739,6 +739,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
                 Saved::Refused => {
                     say("FAILED: saved networks not written, the volume refused them")
                 }
+                Saved::TooLarge => say("FAILED: saved networks not written, beyond the file bound"),
             }
         }
     }

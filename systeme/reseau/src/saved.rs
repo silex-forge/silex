@@ -20,6 +20,9 @@ pub enum SavedError {
     Repeated,
     /// Une ligne qui n'est ni `ssid=` ni `psk=`.
     UnknownLine,
+    /// Le fichier des réseaux gardés dépasse la borne des fichiers de
+    /// réglages : refusé en entier, jamais lu en partie.
+    TooLarge,
 }
 
 /// Le nom du réseau enregistré et sa phrase secrète (aucune : réseau

@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.39.0 — le premier bureau, dont les fichiers et les réglages restent, un premier réseau, le Wi-Fi, l'affichage par une carte graphique virtio-gpu et le HTTPS : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.8.1, Basalte 0.27.0, Jaspe 0.66.0, Quartz 0.32.0, Tourmaline 0.6.0 et Onyx 0.16.1, publiés, et Ardoise 0.17.0 (poussée, publiée quand sa CI passera) ; le bureau appelle lui-même chaque service, sans aiguillage, chaque poignée lue par sa capacité ; sous QEMU, `reseau` mène TLS 1.3 (Tourmaline, cryptographie d'Onyx) vers un serveur de l'hôte, lit sa page et refuse un certificat expiré ou d'une autre autorité ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par trente scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.40.0 — le premier bureau, dont les fichiers et les réglages restent, un premier réseau, le Wi-Fi, l'affichage par une carte graphique virtio-gpu et le HTTPS : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.8.1, Basalte 0.27.0, Jaspe 0.66.0, Quartz 0.32.0, Tourmaline 0.7.0 et Onyx 0.16.1, publiés, et Ardoise 0.17.0 (poussée, publiée quand sa CI passera) ; le bureau appelle lui-même chaque service, sans aiguillage, chaque poignée lue par sa capacité ; sous QEMU, `reseau` mène TLS 1.3 (Tourmaline, cryptographie d'Onyx) vers un serveur de l'hôte, lit sa page et refuse, par l'alerte TLS qui convient, un certificat expiré ou d'une autre autorité ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par trente scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -361,6 +361,7 @@ exister, dans
 | [`docs/etat.md`](docs/etat.md) | État de la version : ce qui marche, où c'est prouvé, limites, prochaine étape, construction sur une machine neuve. |
 | [`docs/README.md`](docs/README.md) | Index de la documentation et table « quelle étape vit où ». |
 | [`docs/plans/`](docs/plans/) | Plans proposés des jalons des étapes 2 ([`etape-2/`](docs/plans/etape-2/00-decoupage.md)) et 3 ([`etape-3/`](docs/plans/etape-3/00-decoupage.md)). |
+| [`docs/audit/`](docs/audit/) | Revues de sécurité de l'assemblage (la première : 2026-12-19, Silex 0.39.0). |
 | [`docs/design/`](docs/design/) | Conception d'ensemble (fait foi pour ce qui traverse les projets), décisions transversales, conceptions des étapes 2, 3, 6 et 7 (avec écarts, questions et, pour l'étape 3, modèle de menace, état de l'art d'Ardoise et inventaire de rustty), renvois pour les étapes 4 et 5, reste de l'atelier des maquettes du bureau. |
 | [`docs/manual/`](docs/manual/index.html) | Le manuel du système, en HTML : utilisateur, administrateur, développeur d'applications. |
 | [`systeme/`](systeme/) | L'assemblage : `bureau/` (le processus du premier bureau), `racine/` (le processus qui écrit au journal la racine du volume ext4 du disque), `arret/` (le processus qui éteint la carte Wi-Fi puis la machine, à la demande du bureau), `reseau/` (le gestionnaire de réseau, fait de Tourmaline, qui sert aussi le panneau Réseau), `reglages/` (`reglagesd`, le magasin des réglages), `messages/` (les octets des messages de Basalte, pour ces processus), `pilotes/` (jonction sans matériel entre Quartz, Ardoise et Jaspe, testée sur l'hôte), `xtask/` (construction, ESP, QEMU, captures, scénarios), `manifestes/` (ce qu'`init` lance), `epinglage.toml` (révisions des dépôts frères). |
@@ -489,9 +490,20 @@ l'hôte, derrière `guestfwd` (10.0.2.100:443, 444, 445), avec une autorité
 d'essai tirée dans `target/silex/tls/` (jamais commitée) dont seule
 l'image d'essai porte la racine (entrée `reseau-racine-essai`) ; la page
 au certificat valable est lue (jeton de la partie), le certificat expiré
-et celui d'une autre autorité sont refusés, vérifié des deux côtés. Rien
-de cela sur matériel réel, et l'image livrée ne fait encore aucune
-connexion HTTPS.
+et celui d'une autre autorité sont refusés, vérifié des deux côtés
+(depuis la 0.40.0, Tourmaline 0.7.0 : le serveur reçoit l'alerte
+`certificate_expired`, puis `unknown_ca`). Rien de cela sur matériel
+réel, et l'image livrée ne fait encore aucune connexion HTTPS.
+
+**Revue de sécurité** (0.40.0) :
+[`docs/audit/2026-12-19-assemblage.md`](docs/audit/2026-12-19-assemblage.md)
+passe chaque service en revue (capacités, quota, entrée hostile venue
+d'un autre service). Défauts corrigés : le fichier des réseaux gardés
+n'est plus lu en partie au-delà de 64 Kio (un réseau à la phrase
+tronquée pouvait être adopté) ni écrit au-delà ; le scénario `reseau`
+exige les alertes TLS. Limites renvoyées aux frères : `boot-image` ouvre
+toute l'image au pilote Wi-Fi, `call` n'a pas d'échéance, classe PCI
+entière, volume sans quota par client.
 
 **Sans aiguillage** (Basalte 0.27.0, depuis la 0.39.0) : un service de
 Basalte reçoit jusqu'à 32 capacités. Le bureau en tient onze — l'écran,
@@ -535,7 +547,7 @@ inutilisable), la carte peut encore écrire partout en mémoire, et les
 interruptions ne sont pas remappées : à n'essayer sur une machine réelle
 qu'en connaissance de cause.
 
-Révisions assemblées par la 0.39.0 (source :
+Révisions assemblées par la 0.40.0 (source :
 [`systeme/epinglage.toml`](systeme/epinglage.toml)) :
 
 | Projet | Version | Révision | Publication |
@@ -545,7 +557,7 @@ Révisions assemblées par la 0.39.0 (source :
 | Jaspe | 0.66.0 | `3854a67` | étiquette `v0.66.0` |
 | Quartz | 0.32.0 | `507b3ca` | étiquette `v0.32.0` |
 | Ardoise | 0.17.0 | `6680842` | `main` de `silex-forge/ardoise`, poussée, publiée quand sa CI passera |
-| Tourmaline | 0.6.0 | `706ddb1` | étiquette `v0.6.0` |
+| Tourmaline | 0.7.0 | `8216d9a` | étiquette `v0.7.0` |
 | Onyx | 0.16.1 | `d9b3149` | étiquette `v0.16.1` (Tourmaline prend la 0.16.0 par `git` ; le `[patch]` de `Cargo.toml` la remplace par la copie épinglée) |
 
 ```sh
