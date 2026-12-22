@@ -61,7 +61,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 30] = [
+const SCENARIOS: [Scenario; 31] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -479,6 +479,20 @@ const SCENARIOS: [Scenario; 30] = [
         net: false,
         gpu: true,
         play: card_death,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "terminal",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: false,
+        play: terminal,
         then: &[],
         verify: None,
     },
@@ -2095,6 +2109,114 @@ const PANEL_CONNECTED: &str = "reseau: settings panel shown Connected, address 1
 
 /// « Réglages » ouvert du lanceur, cherché par son nom.
 const OPEN_SETTINGS: [&str; 5] = ["meta_l", "r", "e", "g", "ret"];
+
+/// Ouvre « Terminal » depuis le lanceur : « nal » ne se trouve que dans
+/// son nom (« ter » est aussi dans « Matériel », la recherche ignorant les
+/// accents) ; clavier lu en AZERTY, la touche Q donne « a ».
+const OPEN_TERMINAL: [&str; 5] = ["meta_l", "n", "q", "l", "ret"];
+
+/// Une cellule du Terminal, en points à l'échelle 1 (Jaspe 0.67.0 :
+/// JetBrains Mono 13/20, avance de 8 points).
+const TERMINAL_CELL: (u32, u32) = (8, 20);
+
+/// « Terminal » (Jaspe 0.67.0), ouvert du lanceur, dans sa session d'écho
+/// (provisoire : Basalte n'a ni pty ni interpréteur de commandes), vérifié
+/// au pixel près. Taper `s` puis `i` dessine chaque lettre et avance le
+/// curseur ; les retaper deux cellules plus loin redessine exactement les
+/// mêmes points décalés de deux cellules (8 points à l'échelle) ; effacer
+/// rend exactement l'image d'avant ; Entrée ouvre la ligne suivante avec
+/// une invite identique, au point près, à celle du dessus, une ligne
+/// (20 points à l'échelle) plus bas.
+fn terminal(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let open = after_keys(machine, dir, &OPEN_TERMINAL, "2-terminal")?;
+    let window = open
+        .changed_box(&base)
+        .ok_or_else(|| refuse("ouvrir Terminal n'a rien changé".into()))?;
+    let (s, (w, h)) = (scale(rig), TERMINAL_CELL);
+    let (w, h) = (w * s, h * s);
+    check(
+        window.2 - window.0 > 80 * w && window.3 - window.1 > 24 * h,
+        || format!("fenêtre {window:?} : pas une fenêtre de 80 × 24 cellules de {w} × {h}"),
+    )?;
+    let typed = |machine: &mut Machine, key: &str, name: &str, before: &Picture| {
+        let after = after_keys(machine, dir, &[key], name)?;
+        let changed = after
+            .changed_box(before)
+            .ok_or_else(|| refuse(format!("la touche {key} n'a rien changé")))?;
+        Ok::<_, io::Error>((after, changed))
+    };
+    let (one, first) = typed(machine, "s", "3-s", &open)?;
+    let (two, second) = typed(machine, "i", "4-si", &one)?;
+    let (three, third) = typed(machine, "s", "5-sis", &two)?;
+    let (four, fourth) = typed(machine, "i", "6-sisi", &three)?;
+    // Une lettre et le curseur : au plus deux cellules d'une ligne, dans
+    // la fenêtre.
+    for (key, b) in [("s", first), ("i", second)] {
+        check(
+            b.2 - b.0 <= 2 * w
+                && b.3 - b.1 <= h
+                && b.0 >= window.0
+                && b.2 <= window.2
+                && b.1 >= window.1
+                && b.3 <= window.3,
+            || {
+                format!(
+                    "taper {key} a changé {b:?}, plus qu'une lettre et le curseur dans {window:?}"
+                )
+            },
+        )?;
+    }
+    // Les mêmes lettres, deux cellules plus loin : les mêmes points.
+    let shift = i64::from(2 * w);
+    let moved = |b: (u32, u32, u32, u32)| (b.0 + 2 * w, b.1, b.2 + 2 * w, b.3);
+    check(third == moved(first) && fourth == moved(second), || {
+        format!("{third:?} et {fourth:?} : pas {first:?} et {second:?} deux cellules plus loin")
+    })?;
+    for (a, b, region, what) in [
+        (&open, &two, first, "avant le premier s"),
+        (&one, &three, first, "le s"),
+        (&one, &three, second, "avant le premier i"),
+        (&two, &four, second, "le i"),
+    ] {
+        let n = a.moved_differs(b, region, shift, 0);
+        check(n == 0, || {
+            format!("{what} : {n} points diffèrent deux cellules plus loin")
+        })?;
+    }
+    // Effacer la dernière lettre : exactement la fenêtre d'avant.
+    let erased = after_keys(machine, dir, &["backspace"], "7-efface")?;
+    let n = erased.changed_in(&three, window).unwrap_or(u64::MAX);
+    check(n == 0, || {
+        format!("après l'effacement, {n} points diffèrent de « sis »")
+    })?;
+    // Entrée : la ligne suivante, une invite au point près celle du
+    // dessus, une ligne plus bas.
+    let entered = after_keys(machine, dir, &["ret"], "8-entree")?;
+    let prompt = (first.0.saturating_sub(2 * w), first.1, first.2, first.3);
+    let drawn = (prompt.1..prompt.3)
+        .flat_map(|y| (prompt.0..prompt.2).map(move |x| (x, y)))
+        .any(|(x, y)| open.pixel(x, y) != open.pixel(prompt.0, prompt.1));
+    check(drawn && prompt.0 >= window.0, || {
+        format!("invite {prompt:?} : rien de dessiné")
+    })?;
+    let n = open.moved_differs(&entered, prompt, 0, i64::from(h));
+    check(n == 0, || {
+        format!("l'invite de la ligne suivante diffère de {n} points de celle du dessus")
+    })?;
+    let line = entered
+        .changed_box(&erased)
+        .ok_or_else(|| refuse("Entrée n'a rien changé".into()))?;
+    check(
+        line.3 - line.1 <= 2 * h && line.1 >= first.1.saturating_sub(h),
+        || format!("Entrée a changé {line:?}, plus que deux lignes"),
+    )?;
+    let log = machine.log();
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
 /// Ce que `reglagesd` dit quand le fichier des réglages est sur la
 /// partition d'essai.
 const SETTINGS_ON_DISK: &str = "reglages: settings kept on the test partition";
@@ -2211,6 +2333,24 @@ fn private_refused(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
         "bureau: private probe: home lists neither prive nor .reseau".to_string(),
     ]);
     all_said(machine, rig, &lines)?;
+    // Les comptes de la table (Ardoise 0.18.0) : `home` et le dossier
+    // privé du bureau ensemble, chaque dossier privé de service à part,
+    // sa place gardée.
+    let log = machine.log();
+    for (name, kib, files, kept) in [
+        ("home", 2 << 20, 200_000, ""),
+        ("reseau", 256, 32, ", room kept"),
+        ("reglages", 256, 32, ", room kept"),
+    ] {
+        let said = log.lines().any(|l| {
+            l.contains(&format!("fs: quota of {name}: "))
+                && l.contains(&format!(" KiB of {kib} KiB, "))
+                && l.trim_end().ends_with(&format!(" of {files} files{kept}"))
+        });
+        check(said, || {
+            format!("compte de {name} ({kib} Kio, {files} fichiers) absent du journal :\n{log}")
+        })?;
+    }
     // Un refus par chemin de `silex_pilotes::files::PRIVATE_PROBES` ; un
     // chemin qui atteindrait le dossier écrirait `FAILED`, qu'`all_said`
     // refuse.

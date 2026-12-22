@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.41.0 — 2026-12-22 · « Un terminal, chacun sa part »
+
+- L'assemblage adopte **Jaspe 0.67.0** (`174fa75`, application Terminal),
+  **Ardoise 0.18.0** (`05caa75`, un quota par client) et **Basalte
+  0.29.0** (`a204be8`, `boot-entry:`, et refus de toute mémoire à la fois
+  écrivable et exécutable, défaut critique de la 0.28.0 corrigé), tous
+  publiés. Galet, Quartz, Tourmaline et Onyx inchangés.
+- **Terminal, provisoire** : six applications au lanceur. Le bureau
+  donne `Services { terminal: None, journal: None }` : Basalte n'a ni
+  pseudo-terminal ni interpréteur, et aucun appel pour relire le
+  journal ; chaque fenêtre est donc la session d'écho de Jaspe, qui
+  répète la ligne tapée et ne lance rien. Le manuel, le README et l'état
+  le disent.
+- **Scénario `terminal`** (trente et unième) : Terminal ouvert du
+  lanceur (« nal », Entrée : « ter » ouvrait « Matériel », la recherche
+  ignorant les accents), `s`, `i`, `s`, `i` tapés, une lettre effacée,
+  Entrée. Vérifié au point près, en 1360 × 768 (cellule de 8 × 20) et en
+  2560 × 1600 (16 × 40) : chaque frappe ne change qu'une lettre et le
+  curseur ; la même lettre retapée deux cellules plus loin redonne
+  exactement les mêmes points décalés (`Picture::moved_differs`,
+  nouvelle, avec son essai) ; l'effacement rend exactement la fenêtre
+  d'avant ; l'invite de la ligne suivante est, au point près, celle du
+  dessus une ligne plus bas. Vu rouge sur une mauvaise paire d'images
+  (160 points différents).
+- **Quotas** (Ardoise 0.18.0) : `image::FILES_CLIENTS` porte un quota par
+  client, et la table devient
+  `17:bureau:partage:2G/200000;15:reseau:prive:256K/32:.reseau;16:reglages:prive:256K/32:.reglages`
+  (essai rouge d'abord sur l'ancienne table). La place des dossiers
+  privés de `reseau` et `reglagesd` (deux fois 256 Kio chacun) est
+  gardée : le bureau qui remplit la partition ne les empêche plus
+  d'enregistrer (limite L6 de la revue levée). Le scénario `prive` exige
+  les comptes au journal (`fs: quota of home: … of 2097152 KiB, … of
+  200000 files`, puis `reseau` et `reglages` avec `room kept`) ; son
+  volume de la 0.35.0 est repris dans les comptes au premier démarrage.
+  Une partition d'essai écrite par la 0.41.0 n'est plus qu'en lecture
+  pour une Silex plus ancienne.
+- **`reseau` ne lit plus que son entrée de l'image** (Basalte 0.29.0) :
+  `boot-entry:reseau-wifi` remplace `boot-image` ; `reseau` projette
+  l'entrée par `StartBlock::entry` (longueur exacte) et ne voit ni la
+  table de l'image, ni le micrologiciel, ni les autres entrées. L'entrée
+  est toujours posée par `cargo xtask` (le réseau de
+  `SILEX_WIFI_RESEAU`, sinon `silex_reseau::NO_SAVED_NETWORK`, une ligne
+  vide que `saved_entry` lit comme « aucun réseau ») : Basalte refuse
+  une entrée absente ou vide. L'image d'essai, seule à porter la racine
+  d'essai, donne aussi `boot-entry:reseau-racine-essai` à la sonde HTTPS
+  (`image::manifest(true)`). `basalte-bootimg` n'est plus une
+  dépendance de `reseau`. Essais : `the_network_manager_reads_only_its_entry_of_the_boot_image`
+  (seul le pilote Wi-Fi tient `boot-image`), `the_saved_network_entry_is_always_there`,
+  `an_entry_without_a_network_says_none` ; le relevé des capacités lues
+  par le code compte `block.entry(CONSTANTE)`. **Reste ouvert** : le
+  pilote Wi-Fi garde `boot-image` jusqu'à Quartz 0.33.0 (noté dans le
+  rapport de la revue, L1).
+- **W^X** : aucun appel de l'assemblage ni des frères ne demande une
+  mémoire exécutable, et aucun des 40 programmes de la cible nue n'a de
+  segment chargé à la fois écrivable et exécutable ; rien ne dépendait
+  de l'ancien comportement.
+- Rapport de la revue (`docs/audit/2026-12-19-assemblage.md`, section
+  Suivi), README, `docs/etat.md` et manuel HTML (utilisateur : Terminal,
+  ses raccourcis et sa limite, quotas ; administration : capacités de
+  `reseau`, table des clients et comptes ; développement : `TermSession`
+  à venir, `boot-entry:`, scénario `terminal`) à jour.
+
 ## 0.40.0 — 2026-12-19 · « Une revue de sécurité de l'assemblage »
 
 - L'assemblage adopte Tourmaline 0.7.0 (`8216d9a`, publié) : alerte TLS

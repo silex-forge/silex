@@ -725,7 +725,10 @@ mod tests {
         build(&mut device, &root, &options).unwrap();
         let writer = FsWriter::mount(device, WriteOptions::default()).unwrap();
         let mut server = Server::new(ArdoiseVolume::new(writer));
-        let table = ardoise_serve::parse_table(b"1:bureau:partage;2:reseau:prive:.reseau").unwrap();
+        let table = ardoise_serve::parse_table(
+            b"1:bureau:partage:2G/200000;2:reseau:prive:256K/32:.reseau",
+        )
+        .unwrap();
         for client in &table {
             server.admit(client, 1_000).unwrap();
             for name in &client.adopt {

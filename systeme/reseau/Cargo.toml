@@ -23,7 +23,6 @@ bench = false
 [features]
 service = [
     "dep:basalte-abi",
-    "dep:basalte-bootimg",
     "dep:basalte-manifest",
     "dep:basalte-sys",
     "dep:jaspe-bureau",
@@ -37,7 +36,6 @@ essai-sonde = ["service"]
 
 [dependencies]
 basalte-abi = { path = "../../freres/basalte/lib/abi", optional = true }
-basalte-bootimg = { path = "../../freres/basalte/lib/bootimg", optional = true }
 basalte-manifest = { path = "../../freres/basalte/lib/manifest", optional = true }
 basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"], optional = true }
 jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau", optional = true }

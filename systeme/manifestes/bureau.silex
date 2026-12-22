@@ -246,9 +246,10 @@ restart = 5/30s
 
 # Le gestionnaire de réseau : balayage et WPA2-Personnel pour le Wi-Fi,
 # adresse par DHCP, résolveur DNS, TCP. Il reçoit le droit d'appeler les
-# deux pilotes, son journal, l'image de démarrage, où il ne lit que le
-# réseau Wi-Fi enregistré (entrée `reseau-wifi`, posée par `cargo xtask`
-# quand on la lui donne), son point de réception, où le bureau seul
+# deux pilotes, son journal, la seule entrée `reseau-wifi` de l'image de
+# démarrage (le réseau Wi-Fi enregistré, posé par `cargo xtask` quand on
+# le lui donne, une ligne vide sinon : Basalte 0.29.0, il ne voit ni la
+# table de l'image ni les autres entrées), son point de réception, où le bureau seul
 # l'appelle (panneau Réseau de Réglages), et le service de fichiers de la
 # partition d'essai, où il garde les réseaux enregistrés (fichier
 # `.reseau` de son dossier privé `prive/reseau`, que nul autre n'atteint). Sans carte, il le dit et finit. Son quota : son tas (4 Mio),
@@ -256,7 +257,7 @@ restart = 5/30s
 [reseau]
 source = boot:reseau
 after = [net, wifi, fs]
-caps = [endpoint:net, endpoint:wifi, log, boot-image, receive, endpoint:fs]
+caps = [endpoint:net, endpoint:wifi, log, boot-entry:reseau-wifi, receive, endpoint:fs]
 quota = 8M
 priority = service
 restart = 5/30s

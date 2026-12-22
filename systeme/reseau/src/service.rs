@@ -1,13 +1,14 @@
 //! `reseau` : le gestionnaire de réseau de Silex, service de Basalte.
 //!
 //! ```text
-//! caps = [endpoint:net, endpoint:wifi, log, boot-image, receive, endpoint:fs]
+//! caps = [endpoint:net, endpoint:wifi, log, boot-entry:reseau-wifi, receive, endpoint:fs]
 //! ```
 //!
 //! Le manifeste ne lui donne que les points d'appel des pilotes des cartes
 //! (`quartz-netd`, virtio-net, puis `quartz-wifid`, Wi-Fi ; protocole des
-//! trames), son journal et l'image de démarrage, qu'il ne lit que pour y
-//! trouver le réseau Wi-Fi enregistré (entrée `reseau-wifi`). Il prend la
+//! trames), son journal et la seule entrée `reseau-wifi` de l'image de
+//! démarrage, le réseau Wi-Fi enregistré (Basalte 0.29.0 : ni la table de
+//! l'image ni ses autres entrées). Il prend la
 //! première carte décrite, lui confie une fenêtre d'une page, puis mène le
 //! gestionnaire de Tourmaline : balayage, association et WPA2-Personnel
 //! (supplicant de Tourmaline, clés posées dans la carte) pour le Wi-Fi,
@@ -61,8 +62,8 @@ use basalte_manifest::{Cap, StartWord};
 use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{
     ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, LOG_LINE_MAX, MAX_MAP_PAGES, Rights, call,
-    clock_now, debug_write, handle_close, handle_duplicate, handle_info, hardware_random,
-    log_write, memory_create, memory_map, message_info, process_exit,
+    clock_now, debug_write, handle_close, handle_duplicate, hardware_random, log_write,
+    memory_create, memory_map, message_info, process_exit,
 };
 use jaspe_bureau::Files;
 use jaspe_reglages::Backend;
@@ -75,7 +76,7 @@ use silex_pilotes::manifeste::service;
 use silex_pilotes::octets::RESEAU_LABEL;
 use silex_pilotes::settings::FileBackend;
 use silex_reseau::kept::{Keeper, SAVED_FILE, Saved, profile, wipe};
-use silex_reseau::{OpenError, Panel, Port, Tracker, Window, saved_network};
+use silex_reseau::{OpenError, Panel, Port, SAVED_ENTRY, Tracker, Window, saved_entry};
 use tourmaline_link::{Instant, Link, LinkKind, Ssid};
 use tourmaline_manager::machine::{Phase, Timeouts};
 use tourmaline_manager::{
@@ -94,10 +95,8 @@ static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
 
 /// Où la fenêtre est projetée.
 const WINDOW_VA: u64 = 380 << 30;
-/// Où l'image de démarrage est projetée, en lecture.
-const IMAGE_VA: u64 = 381 << 30;
-/// Entrée de l'image qui porte le réseau Wi-Fi enregistré.
-const SAVED_ENTRY: &str = "reseau-wifi";
+/// Où l'entrée du réseau enregistré est projetée, en lecture.
+const SAVED_VA: u64 = 381 << 30;
 /// Octets d'une page.
 const PAGE: u64 = 4096;
 /// Un tour du gestionnaire toutes les 5 ms.
@@ -234,34 +233,30 @@ impl NonceSource for Nonces {
     }
 }
 
-/// L'image de démarrage (capacité `boot-image`), projetée en lecture une
-/// fois pour toutes ; `None` si elle ne l'est pas.
-fn boot_image(handle: u64) -> Option<&'static [u8]> {
-    let info = handle_info(handle, 0).ok()?;
-    let pages = info.bytes.div_ceil(PAGE);
+/// L'entrée de l'image de démarrage que le manifeste donne
+/// (`boot-entry:<name>`, Basalte 0.29.0), projetée en lecture à `va` une
+/// fois pour toutes, sur sa longueur exacte ; `None` si elle ne l'est pas.
+fn boot_entry(block: &StartBlock, name: &str, va: u64) -> Option<&'static [u8]> {
+    let grant = block.entry(name)?;
+    let handle = u64::from(grant.handle?);
+    let bytes = u64::from(grant.bytes);
+    let pages = bytes.div_ceil(PAGE);
     // Le noyau projette au plus `MAX_MAP_PAGES` pages par appel.
     let mut done = 0;
     while done < pages {
         let count = pages.saturating_sub(done).min(MAX_MAP_PAGES);
-        let at = IMAGE_VA.saturating_add(done.saturating_mul(PAGE));
+        let at = va.saturating_add(done.saturating_mul(PAGE));
         if memory_map(u64::from(INIT_SELF), handle, at, done, count, ACCESS_READ).is_err() {
-            say("boot image not mapped");
+            say("boot entry not mapped");
             return None;
         }
         done = done.saturating_add(count);
     }
-    let bytes = usize::try_from(info.bytes).ok()?;
-    // SAFETY: l'image vient d'être projetée en lecture à `IMAGE_VA`, sur
-    // `bytes` octets, pour la vie du processus ; le noyau l'a scellée,
-    // personne n'y écrit.
-    Some(unsafe { core::slice::from_raw_parts(IMAGE_VA as *const u8, bytes) })
-}
-
-/// L'entrée `name` de l'image de démarrage, s'il y en a une.
-fn image_entry(image: &'static [u8], name: &str) -> Option<&'static [u8]> {
-    let parsed = basalte_bootimg::Image::parse(image).ok()?;
-    let entry = parsed.find(name)?;
-    Some(parsed.bytes(&entry))
+    let bytes = usize::try_from(bytes).ok()?;
+    // SAFETY: l'entrée vient d'être projetée en lecture à `va`, sur ses
+    // pages entières, dont `bytes` octets sont les siens, pour la vie du
+    // processus ; le noyau a scellé l'image, personne n'y écrit.
+    Some(unsafe { core::slice::from_raw_parts(va as *const u8, bytes) })
 }
 
 /// Millisecondes de l'horloge monotone.
@@ -298,7 +293,12 @@ mod sonde {
     };
     use tourmaline_stack::Stack;
 
-    use super::{image_entry, say};
+    use basalte_manifest::start::StartBlock;
+
+    use super::{boot_entry, say};
+
+    /// Où l'entrée de la racine d'essai est projetée, en lecture.
+    const ROOT_VA: u64 = 382 << 30;
 
     /// Marque lue dans l'image : cette construction n'est pas livrable.
     #[used]
@@ -355,8 +355,8 @@ mod sonde {
         /// Les sondes HTTPS, qui ne croient que la racine d'essai de
         /// l'image ; `None` (dit au journal) sans elle, sans hasard ou
         /// sans heure.
-        pub fn new(image: Option<&'static [u8]>) -> Option<Self> {
-            let Some(root) = image.and_then(|image| image_entry(image, TEST_ROOT_ENTRY)) else {
+        pub fn new(block: &StartBlock) -> Option<Self> {
+            let Some(root) = boot_entry(block, TEST_ROOT_ENTRY, ROOT_VA) else {
                 say("https probe FAILED: no test root in the boot image");
                 return None;
             };
@@ -600,15 +600,10 @@ extern "C" fn basalte_main(word: u64) -> ! {
         Timeouts::default(),
     );
     // Le réseau de l'image (clé d'essai), puis ceux gardés sur le volume.
-    // L'image n'est projetée que s'il faut y lire : le réseau enregistré,
-    // ou la racine d'essai de la sonde HTTPS.
-    let image = (wifi || cfg!(feature = "essai-sonde"))
-        .then(|| block.handle(Cap::BootImage))
-        .flatten()
-        .and_then(|handle| boot_image(u64::from(handle)));
+    // L'entrée n'est projetée que pour le Wi-Fi.
     if wifi {
-        let saved = image.and_then(|image| image_entry(image, SAVED_ENTRY));
-        match saved.map(saved_network) {
+        let saved = boot_entry(&block, SAVED_ENTRY, SAVED_VA).and_then(saved_entry);
+        match saved {
             None => say("no saved wifi network in the boot image"),
             Some(Err(why)) => say(&format!("saved wifi network refused ({why:?})")),
             Some(Ok((ssid, passphrase))) => {
@@ -646,7 +641,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
     let mut https = if wifi {
         None
     } else {
-        sonde::Sequence::new(image)
+        sonde::Sequence::new(&block)
     };
     let mut tracker = Tracker::default();
     let mut answer = Vec::new();

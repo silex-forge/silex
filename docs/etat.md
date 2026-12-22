@@ -49,6 +49,16 @@ sécurité de l'assemblage**
 ([`audit/2026-12-19-assemblage.md`](audit/2026-12-19-assemblage.md)) :
 deux défauts corrigés dans `reseau`, neuf limites connues.
 
+Silex 0.41.0 adopte Jaspe 0.67.0, Ardoise 0.18.0 et Basalte 0.29.0 :
+**Terminal** au lanceur, encore sans programme (session d'écho :
+Basalte n'a ni pseudo-terminal ni interpréteur, et ne laisse pas relire
+le journal) ; **un quota par client** du service de fichiers, la place
+des dossiers privés de `reseau` et `reglagesd` gardée (limite L6
+levée) ; `reseau` ne reçoit plus que l'entrée `reseau-wifi` de l'image
+(`boot-entry:`), le pilote Wi-Fi garde `boot-image` jusqu'à Quartz
+0.33.0 (limite L1, ouverte pour lui seul) ; aucune mémoire à la fois
+écrivable et exécutable, que Basalte 0.29.0 refuse désormais.
+
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
 ci-dessous, toutes publiées. La 0.28.0 pose le volume du service de
@@ -61,11 +71,11 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version | Révision épinglée | Publication |
 |---|---|---|---|
-| Basalte (noyau, `init`) | 0.27.0 | `6a7ecff` | étiquette `v0.27.0` (Quartz épingle la 0.22.0, `4cc14b6`, pour ses services ; Ardoise garde la 0.15.0 pour les siens) |
+| Basalte (noyau, `init`) | 0.29.0 | `a204be8` | étiquette `v0.29.0` (Quartz épingle la 0.22.0, `4cc14b6`, pour ses services ; Ardoise la 0.28.0, `b77e720`, pour les siens : bibliothèques seulement, le noyau de l'image est la 0.29.0) |
 | Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe (bureau, applications) | 0.66.0 | `3854a67` | étiquette `v0.66.0` |
+| Jaspe (bureau, applications) | 0.67.0 | `174fa75` | étiquette `v0.67.0` |
 | Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.32.0 | `507b3ca` | étiquette `v0.32.0` |
-| Ardoise (fichiers, ext4) | 0.17.0 | `6680842` | `main` de `silex-forge/ardoise`, poussée, publiée quand sa CI passera ; Basalte 0.15.0 (`5b49db7`) pour ses services ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
+| Ardoise (fichiers, ext4) | 0.18.0 | `05caa75` | étiquette `v0.18.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle (`89c5507`, Quartz 0.20.0) |
 | Tourmaline (réseau, TLS) | 0.7.0 | `8216d9a` | étiquette `v0.7.0` |
 | Onyx (cryptographie) | 0.16.1 | `d9b3149` | étiquette `v0.16.1` ; remplace par `[patch]` la 0.16.0 que Tourmaline prend par `git` |
 
@@ -75,6 +85,17 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 `LISEZMOI.md` de chaque clé redit les révisions de son image.
 
 ## Ce qui marche
+
+- **Terminal** (0.41.0, Jaspe 0.67.0) : ouvert du lanceur, plusieurs
+  fenêtres, grille JetBrains Mono 80 × 24, sélection, copie et collage
+  (presse-papiers des terminaux), historique de 2 000 lignes. **Provisoire** :
+  chaque fenêtre est une session d'écho, qui répète la ligne tapée et ne
+  lance rien ; ni pseudo-terminal, ni interpréteur, ni lecture du journal
+  dans Basalte.
+- **Quotas** (0.41.0, Ardoise 0.18.0) : bureau 2 Gio et 200 000
+  fichiers, `reseau` et `reglagesd` 256 Kio et 32 fichiers chacun, leur
+  place gardée ; comptes dits au journal (`fs: quota of …`), gardés sur
+  le volume.
 
 - **Réglages** (0.35.0) : thème, schéma, échelle, disposition du clavier,
   horloge et touche Silex, appliqués tout de suite (thème et schéma joués
@@ -186,10 +207,12 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Pilote de la carte mort : bureau sur le micrologiciel, puis carte reprise après la relance | oui (`carte-mort`) | **non** |
 | Sans carte graphique virtio, le pilote le dit, le bureau reste sur le micrologiciel | oui (`bureau` l'exige) | tout démarrage réel le montre (aucune carte gérée) |
 | Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient onze capacités) | — (même image) |
+| Terminal ouvert du lanceur, lettres tapées, effacées, validées, vérifiées au point près (même lettre deux cellules plus loin, effacement qui rend l'image d'avant, invite de la ligne suivante) | oui (`terminal`, 1360 × 768 et 2560 × 1600) | pas essayé |
+| Un compte par client du service de fichiers, place des dossiers privés gardée, volume d'avant repris dans les comptes | oui (`prive` exige les lignes `fs: quota of …` des deux volumes) ; remplissage par un client, essais d'Ardoise 0.18.0 | **non** |
 | Sans contrôleur PS/2, sans clavier ni souris | oui (`sans-ps2`) | pas essayé |
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
-Chaque version est jouée trois fois avant d'être dite prête : trente
+Chaque version est jouée trois fois avant d'être dite prête : trente et un
 scénarios en 1360 × 768 et en 2560 × 1600 sous KVM, puis sans KVM. En
 ligne, la CI rejoue la porte du code, les scénarios sans KVM et la
 fabrication de la clé.
@@ -215,10 +238,14 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Revue de sécurité de l'assemblage
   ([`audit/2026-12-19-assemblage.md`](audit/2026-12-19-assemblage.md)),
   limites L1 à L9 : la capacité `boot-image` ouvre toute l'image au
-  pilote Wi-Fi (phrase de la clé comprise) ; `call` n'a pas d'échéance,
-  un pilote Wi-Fi bloqué empêche l'arrêt et fige le bureau ; `net` et
-  `wifi` tiennent la même classe PCI ; le volume de la partition d'essai
-  n'a pas de quota par client.
+  pilote Wi-Fi (phrase de la clé comprise ; `reseau` n'a plus que son
+  entrée depuis la 0.41.0, le pilote attend Quartz 0.33.0) ; `call` n'a
+  pas d'échéance, un pilote Wi-Fi bloqué empêche l'arrêt et fige le
+  bureau ; `net` et `wifi` tiennent la même classe PCI. Le quota par
+  client (L6) est levé en 0.41.0.
+- Terminal ne lance aucun programme (session d'écho) ; F1, F3 à F12 et
+  Insert ne parviennent pas aux programmes ; pas de presse-papiers du
+  système.
 
 - Les fichiers ne restent que sur la partition d'essai `silex-essai` (type
   et identifiant fixés par Quartz) ; ailleurs, volume en mémoire, perdu à
@@ -244,7 +271,7 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   processus par application.
 - Un seul cœur ordonnancé ; 256 Mio de mémoire au moins.
 - Le chargeur n'est pas signé : Secure Boot doit être désactivé.
-- Ni comptes, ni shell, ni bibliothèque standard, ni compilateur, ni
+- Ni comptes, ni shell (Terminal sans programme), ni bibliothèque standard, ni compilateur, ni
   installation d'applications.
 - Réseau : IPv4, un client TCP, des noms résolus et TLS 1.3 (0.38.0),
   mais aucune application ne s'en sert : seule la sonde de l'image d'essai
@@ -256,7 +283,9 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   des autres services (dossier privé, 0.36.0), pas du disque : en clair au
   repos, lisibles par `ardoised` et par qui lit la partition ; chiffrement
   à venir avec Obsidienne et Onyx. La table des clients d'Ardoise suit le
-  manifeste à la construction ; pas de quota par dossier privé.
+  manifeste à la construction ; la place gardée des dossiers privés
+  (Ardoise 0.18.0) n'est pas écrite sur le volume, elle est redite à
+  chaque démarrage depuis la table.
 - Sur le seul portable essayé, l'écran reste en 800 × 600.
 
 ## Prochaine étape : les fichiers sur le portable

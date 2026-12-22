@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 
 use basalte_image::{KERNEL_RUSTFLAGS, TARGET, USER_RUSTFLAGS};
 use silex_pki_essai::{Authority, ROOT_FILE};
-use silex_reseau::TEST_ROOT_ENTRY;
+use silex_reseau::{NO_SAVED_NETWORK, SAVED_ENTRY, TEST_ROOT_ENTRY};
 
 use crate::image;
 
@@ -198,8 +198,6 @@ const RESEAU_RUSTFLAGS: &[&str] = &[
 
 /// Entrée de l'image qui porte le micrologiciel de la carte Wi-Fi.
 pub const FIRMWARE_ENTRY: &str = "rtw8851b_fw";
-/// Entrée de l'image qui porte le réseau Wi-Fi enregistré.
-pub const SAVED_ENTRY: &str = "reseau-wifi";
 /// Variable qui désigne le micrologiciel (`.bin`, ou `.zst` décompressé
 /// par `zstd`) ; à défaut, celui que Linux installe.
 pub const FIRMWARE_VAR: &str = "SILEX_WIFI_FW";
@@ -263,7 +261,8 @@ pub fn test_authority() -> io::Result<Authority> {
 }
 
 /// Les données de l'image : le micrologiciel de la carte Wi-Fi s'il est
-/// là, le réseau enregistré si on l'a désigné ; pour l'image d'essai
+/// là, le réseau enregistré si on l'a désigné ([`NO_SAVED_NETWORK`]
+/// sinon : l'entrée que `reseau` reçoit est toujours là) ; pour l'image d'essai
 /// seulement (`death`), la racine de l'autorité d'essai, que la sonde
 /// HTTPS de `reseau` croit seule.
 fn image_data(death: bool) -> io::Result<Vec<(&'static str, Vec<u8>)>> {
@@ -274,9 +273,11 @@ fn image_data(death: bool) -> io::Result<Vec<(&'static str, Vec<u8>)>> {
     if let Some(firmware) = wifi_firmware()? {
         data.push((FIRMWARE_ENTRY, firmware));
     }
-    if let Some(path) = std::env::var_os(SAVED_VAR) {
-        data.push((SAVED_ENTRY, fs::read(path)?));
-    }
+    let saved = match std::env::var_os(SAVED_VAR) {
+        Some(path) => fs::read(path)?,
+        None => NO_SAVED_NETWORK.to_vec(),
+    };
+    data.push((SAVED_ENTRY, saved));
     Ok(data)
 }
 
@@ -551,7 +552,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("reglagesd", reglages),
     ];
     let boot_image =
-        image::boot_image_with_data(&programs, &image_data(death)?, image::BUREAU_MANIFEST)
+        image::boot_image_with_data(&programs, &image_data(death)?, &image::manifest(death))
             .map_err(io::Error::other)?;
     Ok(Parts {
         loader,
@@ -599,6 +600,22 @@ mod tests {
             .unwrap();
         assert_eq!(root, test_authority().unwrap().root().as_ref());
         assert_eq!(fs::read(tls_dir().join(ROOT_FILE)).unwrap(), root);
+    }
+
+    /// L'entrée du réseau enregistré est toujours là, pour la clé comme
+    /// pour l'essai : sans réseau désigné, une ligne vide, qui n'en dit
+    /// aucun (Basalte refuserait de lancer `reseau` sans elle).
+    #[test]
+    fn the_saved_network_entry_is_always_there() {
+        if std::env::var_os(SAVED_VAR).is_some() {
+            return;
+        }
+        for death in [false, true] {
+            let data = image_data(death).unwrap();
+            let saved: Vec<_> = data.iter().filter(|(n, _)| *n == SAVED_ENTRY).collect();
+            assert_eq!(saved.len(), 1);
+            assert_eq!(saved[0].1, NO_SAVED_NETWORK);
+        }
     }
 
     #[test]

@@ -4,20 +4,47 @@
 /// Manifeste du premier bureau.
 pub const BUREAU_MANIFEST: &str = include_str!("../../manifestes/bureau.silex");
 
+/// Capacités de `reseau` dans le manifeste du dépôt : l'entrée du réseau
+/// enregistré, seule (`boot-entry:`, Basalte 0.29.0).
+const RESEAU_ENTRY: &str = "boot-entry:reseau-wifi,";
+
+/// Le manifeste de l'image : celui du dépôt pour la clé ; pour l'image
+/// d'essai (`test`), `reseau` reçoit en plus l'entrée de la racine de
+/// l'autorité d'essai, que sa sonde HTTPS croit seule, et qui n'est que
+/// dans cette image.
+pub fn manifest(test: bool) -> String {
+    if !test {
+        return BUREAU_MANIFEST.to_string();
+    }
+    let with_root = format!(
+        "{RESEAU_ENTRY} boot-entry:{},",
+        silex_reseau::TEST_ROOT_ENTRY
+    );
+    assert_eq!(BUREAU_MANIFEST.matches(RESEAU_ENTRY).count(), 1);
+    BUREAU_MANIFEST.replacen(RESEAU_ENTRY, &with_root, 1)
+}
+
 /// Les clients des services de fichiers d'Ardoise (0.17.0), par leur nom
 /// au manifeste : espace (`partage` : `home`, et un dossier privé par
-/// poignée ; `prive` : son dossier `prive/<nom>` seulement) et fichiers que
-/// le service reprend de `home` dans ce dossier au premier démarrage d'un
+/// poignée ; `prive` : son dossier `prive/<nom>` seulement), quota (Ardoise
+/// 0.18.0 : octets et nombre de fichiers et dossiers) et fichiers que le
+/// service reprend de `home` dans ce dossier au premier démarrage d'un
 /// volume d'avant. Un service qui appelle `fs` ou `memoire` sans être ici
 /// est refusé par Ardoise ; les essais du manifeste l'exigent.
-pub const FILES_CLIENTS: [(&str, &str, &[&str]); 3] = [
-    ("bureau", "partage", &[]),
-    ("reseau", "prive", &[".reseau"]),
-    ("reglages", "prive", &[".reglages"]),
+///
+/// Le dossier privé d'un client `prive` est un compte à lui dont Ardoise
+/// garde libre deux fois le quota d'octets : 256 Kio chacun, 1 Mio gardé
+/// en tout, que le bureau, qui remplit le reste, ne prend jamais. Un
+/// remplacement tient deux fois la place du fichier : `.reseau` et
+/// `.reglages`, quelques Kio, en sont loin.
+pub const FILES_CLIENTS: [(&str, &str, &str, &[&str]); 3] = [
+    ("bureau", "partage", "2G/200000", &[]),
+    ("reseau", "prive", "256K/32", &[".reseau"]),
+    ("reglages", "prive", "256K/32", &[".reglages"]),
 ];
 
 /// La table des clients d'`ardoised` (`ARDOISE_CLIENTS`) : pour chaque
-/// client de [`FILES_CLIENTS`], `rang:nom:espace[:fichier,…]`, entrées
+/// client de [`FILES_CLIENTS`], `rang:nom:espace:quota[:fichier,…]`, entrées
 /// séparées par `;`. Le rang est la place du service dans le manifeste
 /// compris (ordre de lancement, tri de `after`) : l'étiquette qu'`init`
 /// pose sur sa poignée `endpoint:fs`, que le client ne peut ni changer ni
@@ -26,12 +53,12 @@ pub fn ardoise_clients(text: &str) -> Result<String, String> {
     let manifest = basalte_manifest::text::parse(text).map_err(|e| format!("manifeste : {e:?}"))?;
     let services = manifest.services();
     let mut entries = Vec::new();
-    for (name, space, files) in FILES_CLIENTS {
+    for (name, space, quota, files) in FILES_CLIENTS {
         let rank = services
             .iter()
             .position(|s| s.name() == name)
             .ok_or_else(|| format!("table des clients : service {name} absent du manifeste"))?;
-        let mut entry = format!("{rank}:{name}:{space}");
+        let mut entry = format!("{rank}:{name}:{space}:{quota}");
         if !files.is_empty() {
             entry.push(':');
             entry.push_str(&files.join(","));
@@ -97,7 +124,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use basalte_manifest::{Band, Cap, Service, text};
+    use basalte_manifest::{Band, Cap, Service, entry_tag, text};
 
     use super::*;
 
@@ -348,7 +375,7 @@ mod tests {
                 Cap::Endpoint(net),
                 Cap::Endpoint(wifi),
                 Cap::Log,
-                Cap::BootImage,
+                Cap::BootEntry(entry_tag(silex_reseau::SAVED_ENTRY)),
                 Cap::Receive,
                 Cap::Endpoint(files),
             ]
@@ -378,6 +405,47 @@ mod tests {
                 .any(|c| matches!(c, Cap::Registry(_, mask) if mask & 0x4 != 0));
             assert_eq!(network, name == "net" || name == "wifi", "{name}");
         }
+    }
+
+    /// L'image entière (`boot-image`) : au pilote Wi-Fi seul, pour son
+    /// micrologiciel, tant que Quartz ne le prend pas par `boot-entry:`
+    /// (Quartz 0.33.0). `reseau` n'a que l'entrée du réseau enregistré
+    /// (Basalte 0.29.0) : il ne voit ni la table de l'image ni les autres
+    /// entrées ; dans l'image d'essai seulement, aussi la racine de
+    /// l'autorité d'essai de sa sonde HTTPS.
+    #[test]
+    fn the_network_manager_reads_only_its_entry_of_the_boot_image() {
+        for test in [false, true] {
+            let text = manifest(test);
+            let parsed = text::parse(&text).unwrap();
+            let services = parsed.services();
+            for s in services {
+                assert_eq!(
+                    s.caps().contains(&Cap::BootImage),
+                    s.name() == "wifi",
+                    "{}",
+                    s.name()
+                );
+            }
+            let reseau = &services[usize::from(by_name(services)("reseau"))];
+            let entries: Vec<Cap> = reseau
+                .caps()
+                .iter()
+                .copied()
+                .filter(|c| matches!(c, Cap::BootEntry(_)))
+                .collect();
+            let mut wanted = vec![Cap::BootEntry(entry_tag(silex_reseau::SAVED_ENTRY))];
+            if test {
+                wanted.push(Cap::BootEntry(entry_tag(silex_reseau::TEST_ROOT_ENTRY)));
+            }
+            assert_eq!(entries, wanted, "essai : {test}");
+            for s in services {
+                let any = s.caps().iter().any(|c| matches!(c, Cap::BootEntry(_)));
+                assert_eq!(any, s.name() == "reseau", "{}", s.name());
+            }
+        }
+        // Le manifeste de la clé est celui du dépôt, tel quel.
+        assert_eq!(manifest(false), BUREAU_MANIFEST);
     }
 
     /// Les réglages : `reglagesd` n'a que son point de réception, le
@@ -432,7 +500,9 @@ mod tests {
 
     /// Les capacités qu'un processus de Silex lit dans son bloc de départ,
     /// relevées dans ses sources (commentaires exclus) : `Cap::<genre>`,
-    /// et `service("<nom>")` pour un point d'appel.
+    /// `service("<nom>")` pour un point d'appel, et `block.entry(<NOM>)`
+    /// ou `boot_entry(bloc, <NOM>, …)` pour une entrée de l'image
+    /// (`boot-entry:`), `<NOM>` étant une constante `&str` de ses sources.
     fn caps_read_by(dir: &str, services: &[Service]) -> Vec<Cap> {
         let index = by_name(services);
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -479,6 +549,32 @@ mod tests {
             let name = &rest[..rest.find('"').unwrap()];
             read.push(Cap::Endpoint(index(name)));
         }
+        // L'entrée nommée : argument de `block.entry(…)`, ou second
+        // argument d'un appel `boot_entry(bloc, …)` ; un paramètre (en
+        // minuscules) est celui d'une fonction qui transmet, relevée à ses
+        // appels.
+        let mut entries: Vec<String> = Vec::new();
+        for (at, _) in code.match_indices("block.entry(") {
+            entries.push(word(&code[at + 12..]));
+        }
+        for (at, _) in code.match_indices("boot_entry(") {
+            if code[..at].ends_with("fn ") {
+                continue;
+            }
+            let rest = &code[at + 11..];
+            let after = rest[rest.find(',').unwrap() + 1..].trim_start();
+            entries.push(word(after));
+        }
+        for constant in entries {
+            if constant.chars().any(|c| c.is_ascii_lowercase()) {
+                continue;
+            }
+            let declared = format!("const {constant}: &str = \"");
+            let start = code.find(&declared).map(|d| d + declared.len());
+            let start = start.unwrap_or_else(|| panic!("{dir} : constante {constant} introuvable"));
+            let name = &code[start..start + code[start..].find('"').unwrap()];
+            read.push(Cap::BootEntry(entry_tag(name)));
+        }
         read.sort_by_key(|c| format!("{c:?}"));
         read.dedup();
         read
@@ -490,10 +586,16 @@ mod tests {
     /// rang : celles que son code prend, dites ici une fois. Un service
     /// qui n'est ni l'un ni l'autre, ou une capacité de plus, fait échouer
     /// l'essai ; l'autorité totale est comptée (75 capacités en 19
-    /// processus avec l'aiguillage, en 0.38.0).
+    /// processus avec l'aiguillage, en 0.38.0). Relevé sur le manifeste de
+    /// l'image d'essai, dont `reseau` lit aussi la racine d'essai de sa
+    /// sonde ; celui de la clé n'en diffère que par elle.
     #[test]
     fn each_service_holds_only_what_it_uses() {
-        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+        let shipped = text::parse(BUREAU_MANIFEST).unwrap();
+        let shipped: usize = shipped.services().iter().map(|s| s.caps().len()).sum();
+        assert_eq!(shipped, 72);
+        let text = manifest(true);
+        let manifest = text::parse(&text).unwrap();
         let services = manifest.services();
         let index = by_name(services);
         let devmgr = index("devmgr");
@@ -562,7 +664,7 @@ mod tests {
         }
         assert_eq!(services.len(), foreign.len() + silex.len());
         let total: usize = services.iter().map(|s| s.caps().len()).sum();
-        assert_eq!((total, services.len()), (72, 18));
+        assert_eq!((total, services.len()), (73, 18));
     }
 
     /// La carte graphique : son pilote la reçoit seul du gestionnaire
@@ -612,15 +714,16 @@ mod tests {
         assert_eq!(
             table,
             format!(
-                "{bureau}:bureau:partage;{reseau}:reseau:prive:.reseau;\
-                 {reglages}:reglages:prive:.reglages"
+                "{bureau}:bureau:partage:2G/200000;{reseau}:reseau:prive:256K/32:.reseau;\
+                 {reglages}:reglages:prive:256K/32:.reglages"
             )
         );
         // La valeur calculée à la main pour ce manifeste : le bureau, qui
         // suit désormais `reglagesd` et `arret`, est lancé le dernier (17).
         assert_eq!(
             table,
-            "17:bureau:partage;15:reseau:prive:.reseau;16:reglages:prive:.reglages"
+            "17:bureau:partage:2G/200000;15:reseau:prive:256K/32:.reseau;\
+             16:reglages:prive:256K/32:.reglages"
         );
         let [files, memory] = ["fs", "memoire"].map(&index);
         for server in [files, memory] {

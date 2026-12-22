@@ -96,6 +96,30 @@ impl Picture {
         found
     }
 
+    /// Pixels du rectangle `[x0, x1) × [y0, y1)` de cette image qui
+    /// diffèrent de ceux de `other` décalés de `(dx, dy)` : `0` quand le
+    /// motif se retrouve, au pixel près, à son nouvel endroit. Un pixel
+    /// dont le correspondant sort de `other` compte comme différent.
+    pub fn moved_differs(
+        &self,
+        other: &Self,
+        (x0, y0, x1, y1): (u32, u32, u32, u32),
+        dx: i64,
+        dy: i64,
+    ) -> u64 {
+        let mut n = 0;
+        for y in y0..y1.min(self.height) {
+            for x in x0..x1.min(self.width) {
+                let (ox, oy) = (i64::from(x) + dx, i64::from(y) + dy);
+                let inside = (0..i64::from(other.width)).contains(&ox)
+                    && (0..i64::from(other.height)).contains(&oy);
+                let same = inside && self.pixel(x, y) == other.pixel(ox as u32, oy as u32);
+                n += u64::from(!same);
+            }
+        }
+        n
+    }
+
     /// Nombre de couleurs différentes, compté jusqu'à `limit`.
     pub fn colors(&self, limit: usize) -> usize {
         let mut seen = std::collections::BTreeSet::new();
@@ -182,6 +206,19 @@ mod tests {
         let p = two_by_one();
         assert_eq!((p.width, p.height), (2, 1));
         assert_eq!((p.pixel(0, 0), p.pixel(1, 0)), (0x01_02_03, 0x0A_0B_0C));
+    }
+
+    /// Un motif déplacé se retrouve au pixel près : comparé à lui-même à
+    /// son nouvel endroit, rien ne diffère ; un pixel changé se compte ;
+    /// ce qui sortirait de l'image compte comme différent.
+    #[test]
+    fn a_moved_pattern_is_found_pixel_for_pixel() {
+        let a = Picture::from_ppm(b"P6\n3 1\n255\n\x01\x02\x03\x0A\x0B\x0C\x00\x00\x00").unwrap();
+        let b = Picture::from_ppm(b"P6\n3 1\n255\n\x00\x00\x00\x01\x02\x03\x0A\x0B\x0C").unwrap();
+        assert_eq!(a.moved_differs(&b, (0, 0, 2, 1), 1, 0), 0);
+        assert_eq!(a.moved_differs(&b, (0, 0, 2, 1), 0, 0), 2);
+        assert_eq!(a.moved_differs(&b, (0, 0, 3, 1), 1, 0), 1);
+        assert_eq!(b.moved_differs(&a, (1, 0, 3, 1), -1, 0), 0);
     }
 
     #[test]

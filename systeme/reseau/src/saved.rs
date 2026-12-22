@@ -60,3 +60,18 @@ pub fn saved_network(text: &[u8]) -> Result<(Ssid, Option<Passphrase>), SavedErr
         .transpose()?;
     Ok((ssid, passphrase))
 }
+
+/// Ce que `cargo xtask` pose dans l'entrée `reseau-wifi` quand on ne lui
+/// désigne aucun réseau : l'entrée est toujours là (Basalte 0.29.0 refuse
+/// une `boot-entry:` absente ou vide), et ce texte n'en dit aucun.
+pub const NO_SAVED_NETWORK: &[u8] = b"\n";
+
+/// Le réseau de l'entrée `reseau-wifi` : `None` si elle n'en porte aucun
+/// (que des blancs, [`NO_SAVED_NETWORK`]), sinon [`saved_network`].
+#[must_use]
+pub fn saved_entry(text: &[u8]) -> Option<Result<(Ssid, Option<Passphrase>), SavedError>> {
+    if text.iter().all(u8::is_ascii_whitespace) {
+        return None;
+    }
+    Some(saved_network(text))
+}

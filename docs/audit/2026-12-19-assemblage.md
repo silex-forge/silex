@@ -163,3 +163,39 @@ journal, chaque octet de contrôle remplacé par `?`, ligne bornée à
   demandent des applications en processus à part.
 - **L9 — pas d'IOMMU** sur une machine sans IOMMU Intel utilisable : chaque
   pilote qui fait du DMA peut écrire partout en mémoire.
+
+## Suivi (Silex 0.41.0, 2026-12-22)
+
+- **L1 — en partie levée.** Basalte 0.29.0 apporte `boot-entry:<entrée>` :
+  `init` ne donne que les pages de l'entrée nommée, en lecture, sans la
+  table de l'image. `reseau` tient désormais
+  `boot-entry:reseau-wifi` au lieu de `boot-image` (et, dans l'image
+  d'essai seulement, `boot-entry:reseau-racine-essai` pour sa sonde
+  HTTPS) ; l'entrée est toujours dans l'image, une ligne vide sans réseau
+  désigné, car Basalte refuse une entrée absente ou vide. L'essai
+  `the_network_manager_reads_only_its_entry_of_the_boot_image` exige que
+  seul le pilote Wi-Fi tienne `boot-image` et seul `reseau` une
+  `boot-entry:`. **Reste ouvert** : le pilote Wi-Fi (`quartz-wifid`)
+  tient toujours `boot-image`, donc l'image entière, phrase d'une clé qui
+  en porte une comprise, jusqu'à ce que Quartz 0.33.0 lui fasse lire son
+  micrologiciel par `boot-entry:rtw8851b_fw`.
+- **L6 — levée.** Ardoise 0.18.0 : la table des clients porte un quota
+  par client (`17:bureau:partage:2G/200000;15:reseau:prive:256K/32:.reseau;16:reglages:prive:256K/32:.reglages`
+  pour ce manifeste) ; la place des dossiers privés de `reseau` et
+  `reglagesd` (deux fois leur quota) est gardée, le bureau ne la prend
+  pas. Le scénario `prive` exige les comptes au journal des deux
+  volumes ; le remplissage par un client et le refus au-delà du quota
+  sont prouvés par les essais et le scénario d'Ardoise.
+- **L8 — inchangée, précisée.** Terminal (Jaspe 0.67.0) vit dans le
+  processus du bureau, sans capacité de plus ; il ne lance rien (session
+  d'écho) tant que Basalte n'a ni pseudo-terminal ni interpréteur. Le
+  jour où il lancera un programme, ce programme ne devra pas hériter des
+  capacités du bureau.
+- **W^X.** Basalte 0.28.0 et 0.29.0 refusent une projection à la fois en
+  écriture et en exécution (`memory_map`, `memory_protect`) et
+  `memory_attach` en écriture sans `WRITE`. Rien dans l'assemblage n'en
+  dépendait : aucun appel de `systeme/`, de Jaspe, de Quartz, d'Ardoise,
+  de Tourmaline ni d'Onyx ne demande `ACCESS_EXECUTE` ; aucun des 40
+  programmes construits pour la cible nue n'a de segment chargé à la fois
+  écrivable et exécutable (`readelf -lW`) ; le seul `memory_attach`
+  (Quartz, mémoire DMA d'un pilote) passe dans chaque scénario.

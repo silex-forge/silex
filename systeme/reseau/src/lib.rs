@@ -37,10 +37,14 @@ mod web;
 /// certification d'essai (DER) : image d'essai seulement ; la sonde HTTPS
 /// ne croit qu'elle.
 pub const TEST_ROOT_ENTRY: &str = "reseau-racine-essai";
+/// Entrée de l'image de démarrage qui porte le réseau Wi-Fi enregistré
+/// (`ssid=`, `psk=`), toujours là, [`NO_SAVED_NETWORK`] sans réseau :
+/// `reseau` la reçoit seule, par `boot-entry:reseau-wifi` (Basalte 0.29.0).
+pub const SAVED_ENTRY: &str = "reseau-wifi";
 
 pub use https::{Https, HttpsReport, HttpsTarget, get_request, trusting};
 pub use panel::{Panel, Tracker};
 pub use port::{OpenError, Port, Window};
 pub use probe::{PAYLOAD_BYTES, Probe, Report, Target, payload};
-pub use saved::{SavedError, saved_network};
+pub use saved::{NO_SAVED_NETWORK, SavedError, saved_entry, saved_network};
 pub use web::{Web, WebReport, head_request, http_status};

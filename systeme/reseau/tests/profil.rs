@@ -1,7 +1,7 @@
 //! Le réseau enregistré : deux lignes `ssid=` et `psk=`, lues de l'image.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
-use silex_reseau::{SavedError, saved_network};
+use silex_reseau::{NO_SAVED_NETWORK, SavedError, saved_entry, saved_network};
 
 #[test]
 fn two_lines_give_the_network_and_its_passphrase() {
@@ -47,4 +47,23 @@ fn anything_else_is_refused_without_showing_the_secret() {
         assert_eq!(refused, error, "{:?}", String::from_utf8_lossy(bytes));
         assert!(!format!("{refused:?}").contains("cle"));
     }
+}
+
+/// L'entrée `reseau-wifi` est toujours dans l'image (Basalte 0.29.0 refuse
+/// une `boot-entry:` absente ou vide) : sans réseau désigné, `cargo xtask`
+/// y pose [`NO_SAVED_NETWORK`], qui ne dit aucun réseau ; tout autre texte
+/// est lu comme avant.
+#[test]
+fn an_entry_without_a_network_says_none() {
+    assert!(!NO_SAVED_NETWORK.is_empty());
+    assert!(saved_entry(NO_SAVED_NETWORK).is_none());
+    assert!(saved_entry(b"\r\n\n").is_none());
+    let (ssid, _) = saved_entry(b"ssid=Maison\npsk=cle-de-maison\n")
+        .unwrap()
+        .unwrap();
+    assert_eq!(ssid.as_bytes(), b"Maison");
+    assert_eq!(
+        saved_entry(b"x").map(|read| read.err()),
+        Some(Some(SavedError::UnknownLine))
+    );
 }

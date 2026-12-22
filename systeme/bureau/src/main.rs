@@ -801,6 +801,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
                 RESEAU_LABEL,
             ),
         )))),
+        // Provisoire : Basalte n'a ni pty ni interpréteur de commandes, ni
+        // appel pour relire le journal. Sans programme ni journal, chaque
+        // fenêtre de « Terminal » est une session d'écho de Jaspe : elle
+        // répète ce qu'on tape, ligne par ligne, et ne lance rien.
+        terminal: None,
+        journal: None,
     };
     match jaspe_bureau::run_with(&mut desk, setup, services) {
         Ok(()) => fail(b"desktop stopped", FAILED_STOPPED),
