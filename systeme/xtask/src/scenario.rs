@@ -61,7 +61,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 31] = [
+const SCENARIOS: [Scenario; 32] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -241,6 +241,20 @@ const SCENARIOS: [Scenario; 31] = [
         net: false,
         gpu: false,
         play: notes_full,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "copie-quota",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: false,
+        play: copy_quota,
         then: &[],
         verify: None,
     },
@@ -768,15 +782,28 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(!log.contains(ON_CARD), || {
         "le bureau dit composer sur une carte absente".to_string()
     })?;
+    // Le micrologiciel du Wi-Fi n'est lu que par son entrée (Quartz
+    // 0.34.0) : le pilote en dit la longueur exacte, ou dit qu'il n'y en a
+    // pas dans l'image ; sans carte, il le dit aussi. L'inventaire tient son
+    // droit de lister, sinon il se tait sur les fonctions PCI.
+    let firmware = match build::wifi_firmware()? {
+        Some(bytes) => format!("wifi: firmware file, {} bytes", bytes.len()),
+        None => "wifi: no firmware in the boot image".to_string(),
+    };
     for line in [
         "net: no virtio-net card, serving none",
         NO_NETWORK_CARD,
         NO_GPU_CARD,
+        firmware.as_str(),
+        "wifi: no wireless card, serving none",
     ] {
         check(log.contains(line), || {
             format!("« {line} » absent du journal")
         })?;
     }
+    check(!log.contains("inventory: no registry capability"), || {
+        "l'inventaire n'a pas reçu le droit de lister".to_string()
+    })?;
     // Le chargeur dit ce qu'il a vu de l'écran et ce qu'il en a fait.
     for line in [
         "boot: gop: ",
@@ -847,6 +874,9 @@ fn disk_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         ),
         "nvme: block 0 read, boot signature present".to_string(),
         "nvme: GPT header present".to_string(),
+        // Le gestionnaire confie le contrôleur par sa classe PCI exacte
+        // (Quartz 0.33.0).
+        "given to class 01.08.02".to_string(),
         format!("disk: {} blocks of 512 bytes, read-only", disque::SECTORS),
         format!("ext4: ext4 volume of {ext4_kib} KiB, blocks of 4096"),
         "ext4: serving, read-only".to_string(),
@@ -1228,6 +1258,7 @@ fn usb_found(machine: &mut Machine, rig: &Rig) -> io::Result<()> {
     let log = machine.log();
     for line in [
         "xhci: controller at ",
+        "given to class 0c.03.30",
         "xhci: port ",
         ": keyboard",
         ": mouse",
@@ -1674,6 +1705,74 @@ fn files(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     })
 }
 
+/// Une copie qui dépasse la part de place du client (image d'essai :
+/// créer le dossier « essai-quota » l'épuise, `FillOnDemand`) : l'explorateur
+/// dit le refus (la phrase du quota, Jaspe 0.68.0), défait ce qu'il avait
+/// commencé, ne panique pas et répond encore au clavier.
+fn copy_quota(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let changed = |a: &Picture, b: &Picture| a.changed(b).unwrap_or(u64::MAX);
+    let line = "bureau: TEST BUILD: bureau essai-plein";
+    check(machine.log().contains(line), || {
+        format!("« {line} » absent du journal : pas l'image d'essai")
+    })?;
+    let explorer = after_keys(machine, dir, &OPEN_FILES, "2-fichiers")?;
+    // Ctrl + Maj + N, « essai-quota » (clavier lu en AZERTY : « a » est sur
+    // la touche Q, « q » sur la touche A, « - » sur la touche 6), Entrée :
+    // le dossier est créé, et la part de place est épuisée.
+    let name = [
+        "ctrl-shift-n",
+        "e",
+        "s",
+        "s",
+        "q",
+        "i",
+        "6",
+        "a",
+        "u",
+        "o",
+        "t",
+        "q",
+    ];
+    let named = after_keys(machine, dir, &name, "3-nom-du-dossier")?;
+    let created = after_keys(machine, dir, &["ret"], "4-dossier-cree")?;
+    let n = changed(&created, &named);
+    check(n > 20, || {
+        format!("créer le dossier d'essai n'a changé que {n} points : pas dans la liste")
+    })?;
+    let n = changed(&created, &explorer);
+    check(n > 100, || {
+        format!("le dossier d'essai n'a changé que {n} points de la liste")
+    })?;
+    // Le premier dossier choisi (Documents) : copier, coller. La copie crée
+    // « Documents (copie) » ; le service dit que la part est épuisée.
+    let first = after_keys(machine, dir, &["home"], "5-premier")?;
+    machine.key("ctrl-c")?;
+    let pasted = after_keys(machine, dir, &["ctrl-v"], "6-refus")?;
+    let n = changed(&pasted, &first);
+    check(n > 20, || {
+        format!("coller au-delà du quota n'a changé que {n} points : rien n'est dit")
+    })?;
+    // Rien n'est resté de la copie : relire le dossier personnel (entrer
+    // dans le premier dossier, en sortir) rend la liste d'avant.
+    let again = after_keys(machine, dir, &["ret", "backspace", "home"], "7-relu")?;
+    let n = changed(&again, &first);
+    check(n == 0, || {
+        format!("le dossier relu diffère de {n} points : la copie refusée a laissé quelque chose")
+    })?;
+    // L'explorateur répond encore.
+    let alive = after_keys(machine, dir, &["down"], "8-repond")?;
+    let n = changed(&alive, &again);
+    check(n > 0, || {
+        "l'explorateur ne répond plus après le refus".to_string()
+    })?;
+    let log = machine.log();
+    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
 /// « Matériel » au clavier : la fenêtre, sa liste qui défile, et le
 /// service d'inventaire de Quartz qui dit avoir des lignes.
 fn hardware(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
@@ -2049,6 +2148,7 @@ fn network(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let log = machine.log();
     for line in [
         "net: virtio-net at ",
+        "given to class 02.00.00",
         ", address 52:54:00:12:34:56, link up",
         "reseau: network card 52:54:00:12:34:56",
         "reseau: address 10.0.2.15/24, gateway 10.0.2.2, dns 10.0.2.3",
@@ -2551,6 +2651,12 @@ fn card(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     );
     check(machine.log().contains(&first), || {
         format!("« {first} » absent du journal :\n{}", machine.log())
+    })?;
+    check(machine.log().contains("given to class 03.80.00"), || {
+        format!(
+            "la carte graphique n'a pas été confiée par sa classe :\n{}",
+            machine.log()
+        )
     })?;
     let mut vnc = Vnc::connect(&vnc_socket(dir))?;
     let shape = hardware_cursor(&mut vnc)?;

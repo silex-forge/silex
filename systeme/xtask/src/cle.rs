@@ -162,6 +162,21 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          le menu de Galet 0.8.1 qui dit le mode d'écran et pourquoi, ni la\n\
          lecture du disque de la clé 0.27, ni ce que cette clé apporte (des\n\
          fichiers gardés sur le disque) n'y ont tourné.\n\n\
+         ## Ce que la 0.42.0 change : chaque pilote sa classe, le Wi-Fi son entrée\n\n\
+         Quartz 0.34.0 : le gestionnaire de périphériques ne confie plus un\n\
+         contrôleur par un masque de classe de base mais par sa **classe PCI\n\
+         exacte** (USB 0c.03.30, NVMe 01.08.02, Ethernet 02.00.00, réseau « autre »\n\
+         02.80.00, affichage 03.80.00). Dans le film, ses lignes disent\n\
+         `devmgr: <adresse> given to class <classe>` (et non plus `given to mask`) ;\n\
+         le pilote Wi-Fi ne reçoit que la classe 02.80.00, jamais une carte\n\
+         filaire. L'inventaire (Matériel) ne tient plus aucune racine du matériel :\n\
+         s'il écrit `inventory: no registry capability`, la liste du matériel est\n\
+         vide, à noter. Le pilote Wi-Fi ne lit plus l'image entière mais la seule\n\
+         entrée de son micrologiciel : `wifi: firmware file, <N> bytes` (ou\n\
+         `wifi: no firmware in the boot image` si la clé n'en porte pas). Jaspe\n\
+         0.68.0 : Fichiers copie, coupe et colle (Ctrl + C, X, V). **Rien de\n\
+         cela n'a été essayé sur une vraie carte Wi-Fi** ni sur matériel réel ;\n\
+         tout est prouvé sous QEMU, sans carte Wi-Fi.\n\n\
          ## Cette clé : des fichiers qui restent\n\n\
          Pour la première fois, Silex écrit sur le disque NVMe de la machine —\n\
          **seulement dans la partition d'essai `silex-essai`** : celle de type\n\

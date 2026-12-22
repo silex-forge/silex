@@ -1,4 +1,4 @@
-# État de la version 0.40.x
+# État de la version 0.42.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -58,6 +58,17 @@ levée) ; `reseau` ne reçoit plus que l'entrée `reseau-wifi` de l'image
 (`boot-entry:`), le pilote Wi-Fi garde `boot-image` jusqu'à Quartz
 0.33.0 (limite L1, ouverte pour lui seul) ; aucune mémoire à la fois
 écrivable et exécutable, que Basalte 0.29.0 refuse désormais.
+
+Silex 0.42.0 adopte Quartz 0.34.0 et Jaspe 0.68.0 : **chaque pilote ne
+tient que sa classe PCI exacte** (`registry:0x0c0330`, `0x010802`,
+`0x020000`, `0x028000`, `0x038000`, rupture de manifeste de Quartz
+0.33.0) et l'inventaire n'a plus aucune capacité matérielle ; **le pilote
+Wi-Fi ne lit plus que l'entrée de son micrologiciel**
+(`boot-entry:rtw8851b_fw`) : plus aucun service ne tient `boot-image`
+(limites L1, L3 et L4 levées) ; **Fichiers copie, coupe et colle**, et un
+quota épuisé ou un volume en lecture seule ont chacun leur phrase
+(scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
+réelle.
 
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
@@ -209,10 +220,12 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient onze capacités) | — (même image) |
 | Terminal ouvert du lanceur, lettres tapées, effacées, validées, vérifiées au point près (même lettre deux cellules plus loin, effacement qui rend l'image d'avant, invite de la ligne suivante) | oui (`terminal`, 1360 × 768 et 2560 × 1600) | pas essayé |
 | Un compte par client du service de fichiers, place des dossiers privés gardée, volume d'avant repris dans les comptes | oui (`prive` exige les lignes `fs: quota of …` des deux volumes) ; remplissage par un client, essais d'Ardoise 0.18.0 | **non** |
+| Copier-coller refusé par un quota épuisé : la phrase du quota à l'écran, rien ne reste de la copie, l'explorateur répond | oui (`copie-quota`, 1360 × 768 et 2560 × 1600 ; le vrai quota d'Ardoise est joué par un essai de l'hôte) | **non** |
+| Le pilote Wi-Fi ne lit que son entrée ; chaque pilote tient sa classe PCI exacte | essais du manifeste ; `bureau` exige la longueur exacte du micrologiciel au journal, `usb`, `disque`, `reseau` et `carte` leur ligne `given to class …` | **non** (aucune carte Wi-Fi essayée) |
 | Sans contrôleur PS/2, sans clavier ni souris | oui (`sans-ps2`) | pas essayé |
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
-Chaque version est jouée trois fois avant d'être dite prête : trente et un
+Chaque version est jouée trois fois avant d'être dite prête : trente-deux
 scénarios en 1360 × 768 et en 2560 × 1600 sous KVM, puis sans KVM. En
 ligne, la CI rejoue la porte du code, les scénarios sans KVM et la
 fabrication de la clé.
@@ -237,12 +250,12 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 
 - Revue de sécurité de l'assemblage
   ([`audit/2026-12-19-assemblage.md`](audit/2026-12-19-assemblage.md)),
-  limites L1 à L9 : la capacité `boot-image` ouvre toute l'image au
-  pilote Wi-Fi (phrase de la clé comprise ; `reseau` n'a plus que son
-  entrée depuis la 0.41.0, le pilote attend Quartz 0.33.0) ; `call` n'a
-  pas d'échéance, un pilote Wi-Fi bloqué empêche l'arrêt et fige le
-  bureau ; `net` et `wifi` tiennent la même classe PCI. Le quota par
-  client (L6) est levé en 0.41.0.
+  limites L1 à L9 : `call` n'a pas d'échéance (L2), un pilote Wi-Fi
+  bloqué empêche l'arrêt et fige le bureau ; la fenêtre de l'image de la
+  carte, les secrets au repos, l'identité unique du bureau et l'absence
+  d'IOMMU restent (L5, L7, L8, L9). Levées : le quota par client (L6,
+  0.41.0), `boot-image` (L1), la classe PCI partagée (L3) et
+  l'inventaire à racines (L4), en 0.42.0.
 - Terminal ne lance aucun programme (session d'écho) ; F1, F3 à F12 et
   Insert ne parviennent pas aux programmes ; pas de presse-papiers du
   système.

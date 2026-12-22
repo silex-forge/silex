@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.41.0 — le premier bureau, dont les fichiers et les réglages restent, un premier réseau, le Wi-Fi, l'affichage par une carte graphique virtio-gpu, le HTTPS et un Terminal encore sans programme : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.8.1, Basalte 0.29.0, Jaspe 0.67.0, Quartz 0.32.0, Tourmaline 0.7.0, Onyx 0.16.1 et Ardoise 0.18.0, publiés ; Terminal s'ouvre du lanceur, mais ne fait qu'une session d'écho (ni pseudo-terminal ni interpréteur dans Basalte) ; chaque client du service de fichiers a son quota, et la place des dossiers privés de `reseau` et `reglagesd` est gardée ; `reseau` ne reçoit plus que l'entrée `reseau-wifi` de l'image de démarrage ; le bureau appelle lui-même chaque service, sans aiguillage, chaque poignée lue par sa capacité ; sous QEMU, `reseau` mène TLS 1.3 (Tourmaline, cryptographie d'Onyx) vers un serveur de l'hôte, lit sa page et refuse, par l'alerte TLS qui convient, un certificat expiré ou d'une autre autorité ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par trente et un scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.42.0 — le premier bureau, dont les fichiers et les réglages restent, un premier réseau, le Wi-Fi, l'affichage par une carte graphique virtio-gpu, le HTTPS et un Terminal encore sans programme : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.8.1, Basalte 0.29.0, Jaspe 0.68.0, Quartz 0.34.0, Tourmaline 0.7.0, Onyx 0.16.1 et Ardoise 0.18.0, publiés ; Terminal s'ouvre du lanceur, mais ne fait qu'une session d'écho (ni pseudo-terminal ni interpréteur dans Basalte) ; chaque client du service de fichiers a son quota, et la place des dossiers privés de `reseau` et `reglagesd` est gardée ; `reseau` ne reçoit plus que l'entrée `reseau-wifi` de l'image de démarrage et le pilote Wi-Fi que l'entrée de son micrologiciel (plus aucun service ne tient `boot-image`) ; chaque pilote ne tient que sa classe PCI exacte ; le bureau appelle lui-même chaque service, sans aiguillage, chaque poignée lue par sa capacité ; sous QEMU, `reseau` mène TLS 1.3 (Tourmaline, cryptographie d'Onyx) vers un serveur de l'hôte, lit sa page et refuse, par l'alerte TLS qui convient, un certificat expiré ou d'une autre autorité ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par trente-deux scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -168,9 +168,12 @@ pointeur, et le pilote a reçu deux contrôleurs xHCI ; le reste (clavier
 USB seul, branchement à chaud, mort du pilote) n'est vu que sous QEMU. Depuis Quartz 0.16.0 le pilote xHCI ne tient plus aucune racine du
 matériel : `quartz-devmgr`, gestionnaire de périphériques, les tient seul
 (tables ACPI, racine des périphériques, mémoire de transfert, racine des
-interruptions) et ne lui confie que les contrôleurs USB. Limites dites par
-Quartz : IOMMU Intel seulement (depuis la 0.34.0), masque par classe de base, `quartz-inventory` lit
-encore les tables et la racine des périphériques.
+interruptions) et ne lui confie que les contrôleurs USB. Depuis Quartz
+0.33.0 (Silex 0.42.0), `registry:<valeur>` n'est plus un masque par classe
+de base mais une classe PCI exacte (`xhci` 0x0c0330), et `quartz-inventory`
+ne tient plus aucune racine : il demande au gestionnaire, par le droit de
+lister (`registry:0x1000000`), fonctions PCI, tables ACPI et processeurs.
+Limites dites par Quartz : IOMMU Intel seulement (depuis la 0.34.0).
 
 **Écran** (décision du 2026-12-13) : le tampon d'écran hérité du
 micrologiciel est tenu par le compositeur lui-même, par la capacité
@@ -395,7 +398,7 @@ des clones à la clé, sont dans [`docs/etat.md`](docs/etat.md).
 
 **Le réseau** (Quartz 0.21.0, Tourmaline 0.3.0, depuis la 0.29.0) : le
 pilote virtio-net de Quartz, `quartz-netd`, reçoit sa carte du gestionnaire
-de périphériques (classe 0x02, masque `registry:0x4`) et sert ses trames à
+de périphériques (classe PCI exacte `registry:0x020000`, Ethernet ; un masque `registry:0x4` avant la 0.42.0) et sert ses trames à
 un seul client par une fenêtre d'une page (protocole des trames de
 `quartz-wire`). Ce client est `reseau`, processus de l'assemblage
 (`systeme/reseau/`), qui ne reçoit que le point d'appel du pilote et son
@@ -460,7 +463,7 @@ panneau Réseau montre « Connecté par câble — adresse 10.0.2.15/24 », que
 
 **Le bureau sur la carte** (Quartz 0.32.0, Jaspe 0.66.0, depuis la
 0.37.0) : `quartz-gpud`, seul à tenir la classe des cartes d'affichage
-(`registry:0x8`), prête au bureau, seul à l'appeler (`endpoint:gpu`), une
+(`registry:0x038000`), prête au bureau, seul à l'appeler (`endpoint:gpu`), une
 image de balayage. Le bureau compose toujours sur le processeur, opaque et
 sans effet, recopie zone par zone dans l'image prêtée et ne présente que
 les zones abîmées ; le curseur est celui de la carte. Définition changée
@@ -509,10 +512,26 @@ par client (`2G/200000` au bureau, `256K/32` à `reseau` et à
 remplir la partition depuis Fichiers n'empêche plus d'enregistrer
 réseaux et réglages (limite L6 levée). *Entrée de l'image* : `reseau`
 tient `boot-entry:reseau-wifi` au lieu de `boot-image` et ne voit plus
-ni le micrologiciel ni la table de l'image ; le pilote Wi-Fi garde
-`boot-image` jusqu'à Quartz 0.33.0 (limite L1, ouverte pour lui seul).
+ni le micrologiciel ni la table de l'image ; le pilote Wi-Fi a gardé
+`boot-image` jusqu'à la 0.42.0 (Quartz 0.34.0, limite L1 levée).
 Basalte 0.29.0 refuse toute mémoire à la fois écrivable et exécutable :
 rien dans l'assemblage n'en demandait.
+
+**Chacun sa classe, rien que son entrée** (0.42.0 ; Quartz 0.34.0, Jaspe
+0.68.0). *Classes PCI* : le manifeste donne à chaque pilote la classe
+exacte de son contrôleur (`xhci` 0x0c0330, `nvme` 0x010802, `net`
+0x020000, `wifi` 0x028000, `gpu` 0x038000) ; deux services ne tiennent
+jamais la même, et le pilote Wi-Fi ne peut plus réclamer la carte
+filaire. L'inventaire n'a plus de capacité matérielle. Le journal du
+gestionnaire dit `given to class 02.00.00` (et non plus `given to mask`).
+*Micrologiciel* : le pilote Wi-Fi lit le sien par `boot-entry:rtw8851b_fw`
+(le fichier de l'hôte, jamais versé au dépôt) ; sans micrologiciel dans
+l'image (`SILEX_WIFI_FW=` vide, ou rien d'installé), `cargo xtask` retire la capacité et le pilote dit « no firmware
+in the boot image ». Plus aucun service ne tient `boot-image`.
+*Copier-coller* (Jaspe 0.68.0) : Fichiers copie, coupe et colle ; un quota
+épuisé ou un volume en lecture seule ont chacun leur phrase, portée par
+`FilesError::QuotaExceeded` et `ReadOnly` (scénario `copie-quota`).
+Rien de tout cela n'est essayé sur une carte Wi-Fi réelle.
 
 **Revue de sécurité** (0.40.0) :
 [`docs/audit/2026-12-19-assemblage.md`](docs/audit/2026-12-19-assemblage.md)
@@ -520,9 +539,9 @@ passe chaque service en revue (capacités, quota, entrée hostile venue
 d'un autre service). Défauts corrigés : le fichier des réseaux gardés
 n'est plus lu en partie au-delà de 64 Kio (un réseau à la phrase
 tronquée pouvait être adopté) ni écrit au-delà ; le scénario `reseau`
-exige les alertes TLS. Limites renvoyées aux frères : `boot-image` ouvre
-toute l'image au pilote Wi-Fi, `call` n'a pas d'échéance, classe PCI
-entière, volume sans quota par client.
+exige les alertes TLS. Limites renvoyées aux frères : `call` n'a pas d'échéance (L2) ; les
+autres, `boot-image`, classe PCI entière, inventaire à racines, volume
+sans quota par client, sont levées (0.41.0 et 0.42.0).
 
 **Sans aiguillage** (Basalte 0.27.0, depuis la 0.39.0) : un service de
 Basalte reçoit jusqu'à 32 capacités. Le bureau en tient onze — l'écran,
@@ -566,15 +585,15 @@ inutilisable), la carte peut encore écrire partout en mémoire, et les
 interruptions ne sont pas remappées : à n'essayer sur une machine réelle
 qu'en connaissance de cause.
 
-Révisions assemblées par la 0.41.0 (source :
+Révisions assemblées par la 0.42.0 (source :
 [`systeme/epinglage.toml`](systeme/epinglage.toml)) :
 
 | Projet | Version | Révision | Publication |
 |---|---|---|---|
 | Basalte | 0.29.0 | `a204be8` | étiquette `v0.29.0` |
 | Galet | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe | 0.67.0 | `174fa75` | étiquette `v0.67.0` |
-| Quartz | 0.32.0 | `507b3ca` | étiquette `v0.32.0` |
+| Jaspe | 0.68.0 | `95dcca9` | étiquette `v0.68.0` |
+| Quartz | 0.34.0 | `a7ff40d` | étiquette `v0.34.0` |
 | Ardoise | 0.18.0 | `05caa75` | étiquette `v0.18.0` |
 | Tourmaline | 0.7.0 | `8216d9a` | étiquette `v0.7.0` |
 | Onyx | 0.16.1 | `d9b3149` | étiquette `v0.16.1` (Tourmaline prend la 0.16.0 par `git` ; le `[patch]` de `Cargo.toml` la remplace par la copie épinglée) |
@@ -589,7 +608,7 @@ cargo fetch --locked              # Grès, pour l'outil d'assemblage ; smoltcp, 
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
-cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, disque, notes, notes-question, notes-plein, materiel, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort, fichiers-gardes, coupure, partition-etrangere, reseau, reglages, prive, carte, carte-curseur, carte-taille, carte-mort, terminal
+cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, disque, notes, notes-question, notes-plein, materiel, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort, fichiers-gardes, coupure, partition-etrangere, reseau, reglages, prive, carte, carte-curseur, carte-taille, carte-mort, terminal, copie-quota
 cargo xtask cle --out <dossier>   # clé d'essai : ESP, SHA256SUMS, LISEZMOI.md
 outils/cle-recente.sh [--local] [--usb]  # clé avec la dernière version de chaque brique, essayée jusqu'au bureau
 cargo test                        # tests de l'hôte (xtask, silex-pilotes)

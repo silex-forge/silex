@@ -8,20 +8,32 @@ pub const BUREAU_MANIFEST: &str = include_str!("../../manifestes/bureau.silex");
 /// enregistré, seule (`boot-entry:`, Basalte 0.29.0).
 const RESEAU_ENTRY: &str = "boot-entry:reseau-wifi,";
 
+/// Capacités du pilote Wi-Fi dans le manifeste du dépôt : son micrologiciel
+/// par son entrée seule (`boot-entry:`, Quartz 0.34.0), jamais l'image
+/// entière.
+const WIFI_ENTRY: &str = ", boot-entry:rtw8851b_fw]";
+
 /// Le manifeste de l'image : celui du dépôt pour la clé ; pour l'image
 /// d'essai (`test`), `reseau` reçoit en plus l'entrée de la racine de
 /// l'autorité d'essai, que sa sonde HTTPS croit seule, et qui n'est que
-/// dans cette image.
-pub fn manifest(test: bool) -> String {
-    if !test {
-        return BUREAU_MANIFEST.to_string();
+/// dans cette image. Sans micrologiciel dans l'image (`firmware` faux),
+/// le pilote Wi-Fi perd sa capacité d'entrée : l'assemblage refuse une
+/// entrée absente, et le pilote le dit au journal au lieu de lire.
+pub fn manifest(test: bool, firmware: bool) -> String {
+    assert_eq!(BUREAU_MANIFEST.matches(WIFI_ENTRY).count(), 1);
+    let mut text = BUREAU_MANIFEST.to_string();
+    if !firmware {
+        text = text.replacen(WIFI_ENTRY, "]", 1);
     }
-    let with_root = format!(
-        "{RESEAU_ENTRY} boot-entry:{},",
-        silex_reseau::TEST_ROOT_ENTRY
-    );
-    assert_eq!(BUREAU_MANIFEST.matches(RESEAU_ENTRY).count(), 1);
-    BUREAU_MANIFEST.replacen(RESEAU_ENTRY, &with_root, 1)
+    if test {
+        let with_root = format!(
+            "{RESEAU_ENTRY} boot-entry:{},",
+            silex_reseau::TEST_ROOT_ENTRY
+        );
+        assert_eq!(text.matches(RESEAU_ENTRY).count(), 1);
+        text = text.replacen(RESEAU_ENTRY, &with_root, 1);
+    }
+    text
 }
 
 /// Les clients des services de fichiers d'Ardoise (0.17.0), par leur nom
@@ -77,8 +89,8 @@ pub fn boot_image(programs: &[(&str, Vec<u8>)], text: &str) -> Result<Vec<u8>, S
 
 /// Comme [`boot_image`], avec des entrées de données (nom, octets) posées
 /// telles quelles entre les programmes et le manifeste : le micrologiciel
-/// de la carte Wi-Fi, le réseau enregistré. Un service qui tient la
-/// capacité `boot-image` les lit ; aucune ne peut être une `source`.
+/// de la carte Wi-Fi, le réseau enregistré. Un service les lit par la
+/// capacité `boot-entry:` de son entrée ; aucune ne peut être une `source`.
 pub fn boot_image_with_data(
     programs: &[(&str, Vec<u8>)],
     data: &[(&str, Vec<u8>)],
@@ -127,6 +139,16 @@ mod tests {
     use basalte_manifest::{Band, Cap, Service, entry_tag, text};
 
     use super::*;
+    use crate::build::FIRMWARE_ENTRY;
+
+    /// Les classes PCI exactes de `registry:` (Quartz 0.33.0) : classe de
+    /// base, sous-classe, interface ; `LIST` est le droit de lister.
+    const XHCI: u32 = 0x0c_0330;
+    const NVME: u32 = 0x01_0802;
+    const GPU: u32 = 0x03_8000;
+    const ETHERNET: u32 = 0x02_0000;
+    const WIFI: u32 = 0x02_8000;
+    const LIST: u32 = 0x100_0000;
 
     /// Les services du manifeste, cherchés par leur nom ; leur indice est
     /// celui que donnent `endpoint:` et `registry:`.
@@ -143,6 +165,7 @@ mod tests {
         let services = manifest.services();
         let index = by_name(services);
         let service = |name: &str| &services[usize::from(index(name))];
+        let devmgr_index = index("devmgr");
         let (ps2, devmgr, usb, inventory) = (
             service("ps2"),
             service("devmgr"),
@@ -166,8 +189,9 @@ mod tests {
         assert_eq!(inventory.source(), "quartz-inventory");
         assert_eq!(
             inventory.caps(),
-            [Cap::Receive, Cap::Acpi, Cap::DeviceRoot, Cap::Log]
+            [Cap::Receive, Cap::Registry(devmgr_index, LIST), Cap::Log]
         );
+        assert_eq!(inventory.after, 1 << devmgr_index);
         // L'ordre fixe les poignées de chaque processus, à partir de 2.
         assert_eq!(ps2.source(), "quartz-ps2d");
         assert_eq!(
@@ -185,7 +209,7 @@ mod tests {
         assert_eq!(usb.source(), "quartz-xhcid");
         assert!(matches!(
             usb.caps(),
-            [Cap::Receive, Cap::Registry(_, 0x1000), Cap::Log]
+            [Cap::Receive, Cap::Registry(_, XHCI), Cap::Log]
         ));
         assert_eq!(usb.band, Band::Service);
         let bureau = service("bureau");
@@ -270,7 +294,7 @@ mod tests {
         assert_eq!(service(nvme).source(), "quartz-nvmed");
         assert_eq!(
             service(nvme).caps(),
-            [Cap::Receive, Cap::Registry(devmgr, 0x2), Cap::Log]
+            [Cap::Receive, Cap::Registry(devmgr, NVME), Cap::Log]
         );
         for (relay, source) in [(disk, "quartz-diskd"), (partition, "quartz-partd")] {
             assert_eq!(service(relay).source(), source);
@@ -316,14 +340,12 @@ mod tests {
                 "{name}"
             );
             // Le pilote de stockage du gestionnaire : au pilote NVMe seul.
-            let storage = s
-                .caps()
-                .iter()
-                .any(|c| matches!(c, Cap::Registry(_, mask) if mask & 0x2 != 0));
+            let storage = s.caps().iter().any(|c| matches!(c, Cap::Registry(_, NVME)));
             assert_eq!(storage, name == "nvme", "{name}");
             // Ni les racines du matériel, ni la mémoire de transfert hors
-            // du gestionnaire et de l'inventaire.
-            if !["devmgr", "inventory"].contains(&name) {
+            // du gestionnaire (Quartz 0.33.0 : l'inventaire n'en tient
+            // plus aucune).
+            if name != "devmgr" {
                 assert!(
                     !s.caps()
                         .iter()
@@ -337,7 +359,8 @@ mod tests {
     }
 
     /// Le réseau : les pilotes virtio-net et Wi-Fi reçoivent leur carte du
-    /// gestionnaire (classe réseau, masque 0x4) ; leurs points d'appel, qui
+    /// gestionnaire (chacun sa classe PCI exacte, Quartz 0.33.0 : Ethernet
+    /// 0x020000, réseau « autre » 0x028000) ; leurs points d'appel, qui
     /// sont le droit d'envoyer des trames, ne vont qu'au gestionnaire de
     /// réseau, qui ne reçoit rien d'autre que son journal et l'image de
     /// démarrage (le réseau enregistré).
@@ -351,7 +374,7 @@ mod tests {
         assert_eq!(service(net).source(), "quartz-netd");
         assert_eq!(
             service(net).caps(),
-            [Cap::Receive, Cap::Registry(devmgr, 0x4), Cap::Log]
+            [Cap::Receive, Cap::Registry(devmgr, ETHERNET), Cap::Log]
         );
         assert_eq!(service(net).after, 1 << devmgr);
         assert_eq!(service(wifi).source(), "quartz-wifid");
@@ -359,9 +382,9 @@ mod tests {
             service(wifi).caps(),
             [
                 Cap::Receive,
-                Cap::Registry(devmgr, 0x4),
+                Cap::Registry(devmgr, WIFI),
                 Cap::Log,
-                Cap::BootImage
+                Cap::BootEntry(entry_tag(FIRMWARE_ENTRY))
             ]
         );
         assert_eq!(service(wifi).after, 1 << devmgr);
@@ -402,50 +425,92 @@ mod tests {
             let network = s
                 .caps()
                 .iter()
-                .any(|c| matches!(c, Cap::Registry(_, mask) if mask & 0x4 != 0));
+                .any(|c| matches!(c, Cap::Registry(_, ETHERNET | WIFI)));
             assert_eq!(network, name == "net" || name == "wifi", "{name}");
         }
     }
 
-    /// L'image entière (`boot-image`) : au pilote Wi-Fi seul, pour son
-    /// micrologiciel, tant que Quartz ne le prend pas par `boot-entry:`
-    /// (Quartz 0.33.0). `reseau` n'a que l'entrée du réseau enregistré
-    /// (Basalte 0.29.0) : il ne voit ni la table de l'image ni les autres
-    /// entrées ; dans l'image d'essai seulement, aussi la racine de
-    /// l'autorité d'essai de sa sonde HTTPS.
+    /// L'image entière (`boot-image`) : à personne. Le pilote Wi-Fi ne lit
+    /// que l'entrée de son micrologiciel (Quartz 0.34.0), `reseau` que celle
+    /// du réseau enregistré (Basalte 0.29.0) : ni l'un ni l'autre ne voit la
+    /// table de l'image ni les autres entrées ; dans l'image d'essai
+    /// seulement, `reseau` lit aussi la racine de l'autorité d'essai de sa
+    /// sonde HTTPS. Sans micrologiciel dans l'image, le pilote Wi-Fi ne tient
+    /// plus aucune entrée. Joué sur les quatre manifestes possibles.
     #[test]
-    fn the_network_manager_reads_only_its_entry_of_the_boot_image() {
-        for test in [false, true] {
-            let text = manifest(test);
+    fn nobody_holds_the_whole_boot_image_and_each_entry_has_one_reader() {
+        for (test, firmware) in [(false, true), (true, true), (false, false), (true, false)] {
+            let text = manifest(test, firmware);
             let parsed = text::parse(&text).unwrap();
             let services = parsed.services();
+            let which = format!("essai {test}, micrologiciel {firmware}");
             for s in services {
-                assert_eq!(
-                    s.caps().contains(&Cap::BootImage),
-                    s.name() == "wifi",
-                    "{}",
+                assert!(
+                    !s.caps().contains(&Cap::BootImage),
+                    "{} ({which})",
                     s.name()
                 );
             }
-            let reseau = &services[usize::from(by_name(services)("reseau"))];
-            let entries: Vec<Cap> = reseau
-                .caps()
-                .iter()
-                .copied()
-                .filter(|c| matches!(c, Cap::BootEntry(_)))
-                .collect();
+            let entries_of = |name: &str| -> Vec<Cap> {
+                let s = &services[usize::from(by_name(services)(name))];
+                s.caps()
+                    .iter()
+                    .copied()
+                    .filter(|c| matches!(c, Cap::BootEntry(_)))
+                    .collect()
+            };
             let mut wanted = vec![Cap::BootEntry(entry_tag(silex_reseau::SAVED_ENTRY))];
             if test {
                 wanted.push(Cap::BootEntry(entry_tag(silex_reseau::TEST_ROOT_ENTRY)));
             }
-            assert_eq!(entries, wanted, "essai : {test}");
+            assert_eq!(entries_of("reseau"), wanted, "{which}");
+            let firmware_cap = Cap::BootEntry(entry_tag(FIRMWARE_ENTRY));
+            assert_eq!(
+                entries_of("wifi"),
+                if firmware { vec![firmware_cap] } else { vec![] },
+                "{which}"
+            );
             for s in services {
                 let any = s.caps().iter().any(|c| matches!(c, Cap::BootEntry(_)));
-                assert_eq!(any, s.name() == "reseau", "{}", s.name());
+                let reads = s.name() == "reseau" || (s.name() == "wifi" && firmware);
+                assert_eq!(any, reads, "{} ({which})", s.name());
             }
         }
-        // Le manifeste de la clé est celui du dépôt, tel quel.
-        assert_eq!(manifest(false), BUREAU_MANIFEST);
+        // Le manifeste de la clé, avec son micrologiciel, est celui du dépôt.
+        assert_eq!(manifest(false, true), BUREAU_MANIFEST);
+    }
+
+    /// Aucune classe n'est tenue deux fois : chaque pilote est le seul
+    /// demandeur de la sienne (Quartz 0.33.0 : deux services à la même
+    /// valeur seraient le même demandeur) ; le droit de lister, lui, n'est
+    /// que l'inventaire.
+    #[test]
+    fn each_pci_class_has_one_driver_and_listing_is_the_inventory() {
+        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+        let mut seen: Vec<(u32, &str)> = Vec::new();
+        for s in manifest.services() {
+            for c in s.caps() {
+                if let Cap::Registry(_, class) = c {
+                    assert!(
+                        seen.iter().all(|(v, _)| v != class),
+                        "{} : {class:#x}",
+                        s.name()
+                    );
+                    seen.push((*class, s.name()));
+                }
+            }
+        }
+        seen.sort_unstable();
+        let mut wanted = [
+            (NVME, "nvme"),
+            (ETHERNET, "net"),
+            (WIFI, "wifi"),
+            (GPU, "gpu"),
+            (XHCI, "xhci"),
+            (LIST, "inventory"),
+        ];
+        wanted.sort_unstable();
+        assert_eq!(seen, wanted);
     }
 
     /// Les réglages : `reglagesd` n'a que son point de réception, le
@@ -593,8 +658,8 @@ mod tests {
     fn each_service_holds_only_what_it_uses() {
         let shipped = text::parse(BUREAU_MANIFEST).unwrap();
         let shipped: usize = shipped.services().iter().map(|s| s.caps().len()).sum();
-        assert_eq!(shipped, 72);
-        let text = manifest(true);
+        assert_eq!(shipped, 71);
+        let text = manifest(true, true);
         let manifest = text::parse(&text).unwrap();
         let services = manifest.services();
         let index = by_name(services);
@@ -624,22 +689,24 @@ mod tests {
                     Cap::Log,
                 ],
             ),
-            ("xhci", vec![Cap::Receive, registry(0x1000), Cap::Log]),
-            (
-                "inventory",
-                vec![Cap::Receive, Cap::Acpi, Cap::DeviceRoot, Cap::Log],
-            ),
-            ("nvme", vec![Cap::Receive, registry(0x2), Cap::Log]),
+            ("xhci", vec![Cap::Receive, registry(XHCI), Cap::Log]),
+            ("inventory", vec![Cap::Receive, registry(LIST), Cap::Log]),
+            ("nvme", vec![Cap::Receive, registry(NVME), Cap::Log]),
             ("disk", vec![Cap::Receive, to("nvme"), Cap::Log]),
             ("partition", vec![Cap::Receive, to("nvme"), Cap::Log]),
             ("fs", vec![Cap::Receive, to("partition"), Cap::Log]),
             ("memoire", vec![Cap::Receive, Cap::Log]),
             ("ext4", vec![Cap::Receive, to("disk"), Cap::Log]),
-            ("gpu", vec![Cap::Receive, registry(0x8), Cap::Log]),
-            ("net", vec![Cap::Receive, registry(0x4), Cap::Log]),
+            ("gpu", vec![Cap::Receive, registry(GPU), Cap::Log]),
+            ("net", vec![Cap::Receive, registry(ETHERNET), Cap::Log]),
             (
                 "wifi",
-                vec![Cap::Receive, registry(0x4), Cap::Log, Cap::BootImage],
+                vec![
+                    Cap::Receive,
+                    registry(WIFI),
+                    Cap::Log,
+                    Cap::BootEntry(entry_tag(FIRMWARE_ENTRY)),
+                ],
             ),
         ];
         // Service du manifeste, dossier de ses sources.
@@ -664,12 +731,12 @@ mod tests {
         }
         assert_eq!(services.len(), foreign.len() + silex.len());
         let total: usize = services.iter().map(|s| s.caps().len()).sum();
-        assert_eq!((total, services.len()), (73, 18));
+        assert_eq!((total, services.len()), (72, 18));
     }
 
     /// La carte graphique : son pilote la reçoit seul du gestionnaire
-    /// (classe 0x03, masque 0x8) — un autre service qui tiendrait
-    /// `registry:0x8` pourrait la réclamer avant lui — et seul le bureau,
+    /// (classe PCI 0x038000) — un autre service qui tiendrait la même
+    /// classe pourrait la réclamer avant lui — et seul le bureau,
     /// le compositeur, l'appelle.
     #[test]
     fn only_the_gpu_driver_claims_the_card_and_only_the_desktop_calls_it() {
@@ -681,15 +748,12 @@ mod tests {
         assert_eq!(driver.source(), "quartz-gpud");
         assert_eq!(
             driver.caps(),
-            [Cap::Receive, Cap::Registry(devmgr, 0x8), Cap::Log]
+            [Cap::Receive, Cap::Registry(devmgr, GPU), Cap::Log]
         );
         assert_eq!(driver.after, 1 << devmgr);
         assert_eq!(driver.band, Band::Service);
         for s in services {
-            let claims = s
-                .caps()
-                .iter()
-                .any(|c| matches!(c, Cap::Registry(_, mask) if mask & 0x8 != 0));
+            let claims = s.caps().iter().any(|c| matches!(c, Cap::Registry(_, GPU)));
             assert_eq!(claims, s.name() == "gpu", "{}", s.name());
             assert_eq!(
                 s.caps().contains(&Cap::Endpoint(gpu)),

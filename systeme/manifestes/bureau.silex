@@ -50,8 +50,10 @@ restart = 5/30s
 # Gestionnaire de périphériques de Quartz : il tient SEUL les racines du
 # matériel (tables ACPI, racine des périphériques, mémoire de transfert,
 # racine des interruptions) et ne confie à un pilote que les contrôleurs de
-# sa classe (`registry:<classes>`). Limites dites par Quartz : pas d'IOMMU,
-# masque par classe de base, BAR 0 entier.
+# sa classe PCI exacte : `registry:<valeur>` est un droit (Quartz 0.33.0),
+# base << 16 | sous-classe << 8 | interface, ou 0x1000000 pour lister. Une
+# classe n'est tenue que par un service. Limites dites par Quartz : pas
+# d'IOMMU, BAR 0 entier.
 [devmgr]
 source = boot:quartz-devmgr
 caps = [receive, acpi, device-root, dma, irq-root, log]
@@ -61,21 +63,24 @@ restart = 5/30s
 
 # Pilote xHCI de Quartz : claviers et souris USB (ports racine, protocole
 # de démarrage). Plus aucune racine : il reçoit ses contrôleurs USB du
-# gestionnaire de périphériques (classe 0x0c, masque 0x1000).
+# gestionnaire de périphériques (classe 0x0c0330, xHCI).
 [xhci]
 source = boot:quartz-xhcid
 after = [devmgr]
-caps = [receive, registry:0x1000, log]
+caps = [receive, registry:0x0c0330, log]
 quota = 2M
 priority = service
 restart = 5/30s
 
 # Inventaire du matériel par Quartz (processeur, mémoire, périphériques
-# PCI, tables ACPI), lu par l'application « Matériel ». Il lit encore
-# les tables ACPI et la racine des périphériques lui-même.
+# PCI, tables ACPI), lu par l'application « Matériel ». Il ne tient plus
+# aucune capacité matérielle (Quartz 0.33.0) : il demande au gestionnaire,
+# par le droit de lister (`registry:0x1000000`), les fonctions PCI, les
+# tables ACPI et les processeurs.
 [inventory]
 source = boot:quartz-inventory
-caps = [receive, acpi, device-root, log]
+after = [devmgr]
+caps = [receive, registry:0x1000000, log]
 quota = 1M
 priority = service
 restart = 5/30s
@@ -85,13 +90,12 @@ restart = 5/30s
 # n'accorde rien, et le bureau prend le volume en mémoire.
 #
 # Pilote NVMe de Quartz, construit avec sa fonctionnalité `ecriture`. Il
-# reçoit son contrôleur du gestionnaire (classe 0x01, stockage, masque
-# 0x2). Son point de réception est le droit d'écrire le disque : seuls les
+# reçoit son contrôleur du gestionnaire (classe 0x010802, NVMe). Son point de réception est le droit d'écrire le disque : seuls les
 # deux relais en reçoivent le point d'appel.
 [nvme]
 source = boot:quartz-nvmed
 after = [devmgr]
-caps = [receive, registry:0x2, log]
+caps = [receive, registry:0x010802, log]
 quota = 1M
 priority = service
 restart = 5/30s
@@ -203,43 +207,46 @@ priority = service
 restart = never
 
 # Pilote virtio-gpu de Quartz : il reçoit sa carte du gestionnaire (classe
-# 0x03, affichage, masque 0x8), prête au bureau l'image qu'il montre (ses
-# pages épinglées pour la carte) et tient le curseur. Aucun autre service
-# ne tient `registry:0x8` : il ne pourrait que réclamer la carte avant lui.
+# 0x038000, affichage), prête au bureau l'image qu'il montre (ses pages
+# épinglées pour la carte) et tient le curseur. Aucun autre service ne
+# tient `registry:0x038000` : il ne pourrait que réclamer la carte avant lui.
 # Sans carte virtio-gpu, il le dit et offre « rien » ; le bureau reste sur
 # le tampon du micrologiciel. Son quota : l'image de balayage (une
 # définition de 2560 × 1600 et sa marge) et le binaire.
 [gpu]
 source = boot:quartz-gpud
 after = [devmgr]
-caps = [receive, registry:0x8, log]
+caps = [receive, registry:0x038000, log]
 quota = 24M
 priority = service
 restart = 5/30s
 
 # Pilote virtio-net de Quartz : il reçoit sa carte du gestionnaire (classe
-# 0x02, réseau, masque 0x4) et sert ses trames à un seul client, par une
+# 0x020000, Ethernet) et sert ses trames à un seul client, par une
 # fenêtre d'une page. Sans carte virtio, il le dit et répond « en panne ».
 [net]
 source = boot:quartz-netd
 after = [devmgr]
-caps = [receive, registry:0x4, log]
+caps = [receive, registry:0x020000, log]
 quota = 1M
 priority = service
 restart = 5/30s
 
 # Pilote Wi-Fi de Quartz (puce RTL8851B, porté de rtw89) : il reçoit sa
-# carte du gestionnaire (classe 0x02, masque 0x4 ; il ne réclame que les
-# contrôleurs réseau « autres », 02.80) et lit son micrologiciel, que
-# Realtek distribue, dans l'image de démarrage (entrée `rtw8851b_fw`,
-# jamais versée dans un dépôt). Même protocole des trames que virtio-net,
+# carte du gestionnaire (classe 0x028000 : les contrôleurs réseau
+# « autres », jamais la carte filaire) et lit son micrologiciel, que
+# Realtek distribue, par la seule entrée `rtw8851b_fw` de l'image de
+# démarrage (`boot-entry:`, Quartz 0.34.0 : il ne voit ni la table de
+# l'image ni les autres entrées ; jamais versé dans un dépôt). Sans
+# micrologiciel dans l'image, `cargo xtask` retire cette capacité (une
+# entrée absente est refusée) et le pilote le dit. Même protocole des trames que virtio-net,
 # avec balayage, association et clés. Sans carte, il le dit et répond « en
 # panne ». Son quota : le binaire et ses tampons (l'arène DMA vient du
 # gestionnaire).
 [wifi]
 source = boot:quartz-wifid
 after = [devmgr]
-caps = [receive, registry:0x4, log, boot-image]
+caps = [receive, registry:0x028000, log, boot-entry:rtw8851b_fw]
 quota = 2M
 priority = service
 restart = 5/30s

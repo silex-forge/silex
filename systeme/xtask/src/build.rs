@@ -198,7 +198,7 @@ const RESEAU_RUSTFLAGS: &[&str] = &[
 
 /// Entrée de l'image qui porte le micrologiciel de la carte Wi-Fi.
 pub const FIRMWARE_ENTRY: &str = "rtw8851b_fw";
-/// Variable qui désigne le micrologiciel (`.bin`, ou `.zst` décompressé
+/// Variable qui désigne le micrologiciel (vide : aucun ; `.bin`, ou `.zst` décompressé
 /// par `zstd`) ; à défaut, celui que Linux installe.
 pub const FIRMWARE_VAR: &str = "SILEX_WIFI_FW";
 /// Micrologiciel installé par Linux (paquet `linux-firmware`).
@@ -210,17 +210,24 @@ const FIRMWARE_PATHS: [&str; 2] = [
 /// `psk=`) ; sans elle, l'image n'en porte aucun.
 pub const SAVED_VAR: &str = "SILEX_WIFI_RESEAU";
 
+/// Où est le micrologiciel : le fichier que désigne `wanted`
+/// ([`FIRMWARE_VAR`]) ; une variable vide veut une image sans
+/// micrologiciel (la capacité du pilote est alors retirée du manifeste) ;
+/// sinon le premier de `installed` qui existe.
+fn firmware_path(wanted: Option<std::ffi::OsString>, installed: &[PathBuf]) -> Option<PathBuf> {
+    match wanted {
+        Some(path) if path.is_empty() => None,
+        Some(path) => Some(PathBuf::from(path)),
+        None => installed.iter().find(|path| path.is_file()).cloned(),
+    }
+}
+
 /// Le micrologiciel de la carte Wi-Fi, lu là où on l'a désigné ou là où
 /// Linux l'a installé ; `None` s'il n'y en a pas : le pilote le dira.
 /// Jamais versé dans un dépôt : il n'entre que dans l'image.
-fn wifi_firmware() -> io::Result<Option<Vec<u8>>> {
-    let wanted = std::env::var_os(FIRMWARE_VAR).map(PathBuf::from);
-    let found = wanted.or_else(|| {
-        FIRMWARE_PATHS
-            .iter()
-            .map(PathBuf::from)
-            .find(|path| path.is_file())
-    });
+pub fn wifi_firmware() -> io::Result<Option<Vec<u8>>> {
+    let installed: Vec<PathBuf> = FIRMWARE_PATHS.iter().map(PathBuf::from).collect();
+    let found = firmware_path(std::env::var_os(FIRMWARE_VAR), &installed);
     let Some(path) = found else {
         return Ok(None);
     };
@@ -551,8 +558,10 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         ("reseau", network),
         ("reglagesd", reglages),
     ];
+    let data = image_data(death)?;
+    let firmware = data.iter().any(|(name, _)| *name == FIRMWARE_ENTRY);
     let boot_image =
-        image::boot_image_with_data(&programs, &image_data(death)?, &image::manifest(death))
+        image::boot_image_with_data(&programs, &data, &image::manifest(death, firmware))
             .map_err(io::Error::other)?;
     Ok(Parts {
         loader,
@@ -627,6 +636,19 @@ mod tests {
         );
         let args = cargo_args("p", "t", &["a", "b"], Path::new("/x")).join(" ");
         assert!(args.ends_with("--features a,b"), "{args}");
+    }
+
+    #[test]
+    fn the_firmware_is_the_one_asked_for_or_installed_and_empty_means_none() {
+        let here = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let installed = [PathBuf::from("/absent/rtw8851b_fw"), here.clone()];
+        assert_eq!(firmware_path(None, &installed), Some(here));
+        assert_eq!(
+            firmware_path(Some("/mon/fichier.bin".into()), &installed),
+            Some(PathBuf::from("/mon/fichier.bin"))
+        );
+        assert_eq!(firmware_path(Some("".into()), &installed), None);
+        assert_eq!(firmware_path(None, &installed[..1]), None);
     }
 
     #[test]

@@ -1,5 +1,76 @@
 # Changelog
 
+## 0.42.0 — 2026-12-22 · « Chacun sa classe, rien que son entrée »
+
+- L'assemblage adopte **Quartz 0.34.0** (`a7ff40d`) et **Jaspe 0.68.0**
+  (`95dcca9`), tous deux publiés. Basalte reste à **0.29.0** (`a204be8`,
+  le Basalte de Quartz 0.34.0 aussi ; la 0.30.0 n'est pas publiée).
+  Galet, Ardoise, Tourmaline et Onyx inchangés.
+- **Rupture de manifeste de Quartz 0.33.0** : `registry:<valeur>` n'est
+  plus un masque par classe de base mais un droit, une classe PCI exacte.
+  Valeurs relues dans les manifestes et le code de Quartz 0.34.0, puis
+  mises au manifeste : `xhci` 0x0c0330, `nvme` 0x010802, `gpu` 0x038000,
+  `net` 0x020000, `wifi` 0x028000. L'inventaire ne tient plus aucune
+  capacité matérielle : `caps = [receive, registry:0x1000000, log]`,
+  `after = [devmgr]` (il demande au gestionnaire fonctions PCI, tables
+  ACPI et processeurs). Le gestionnaire reste seul à tenir `acpi`,
+  `device-root`, `dma` et `irq-root`. Essais d'abord rouges (anciens
+  masques, inventaire encore armé), puis verts ; l'essai des droits exige
+  en plus qu'aucune classe ne soit tenue par deux services (deux
+  services à la même valeur seraient le même demandeur). L'autorité
+  totale passe de 73 à 72 capacités (71 au manifeste de la clé).
+- **Le pilote Wi-Fi ne tient plus `boot-image`** : `caps = [receive,
+  registry:0x028000, log, boot-entry:rtw8851b_fw]` (Quartz 0.34.0). Il ne
+  voit plus ni la table de l'image ni l'entrée `reseau-wifi` ni la
+  phrase d'une clé. Sans micrologiciel dans l'image, l'assemblage retire
+  la capacité du manifeste (`image::manifest(essai, micrologiciel)`) :
+  Basalte refuse une entrée absente, et le pilote dit « no firmware in
+  the boot image ». L'essai
+  `nobody_holds_the_whole_boot_image_and_each_entry_has_one_reader`, joué
+  sur les quatre manifestes possibles (clé ou essai, avec ou sans
+  micrologiciel), exige que **plus aucun service** ne tienne `boot-image`,
+  que `reseau` tienne l'entrée du réseau enregistré (et celle de la
+  racine d'essai dans l'image d'essai seulement) et que le pilote Wi-Fi
+  tienne la sienne si et seulement si l'image porte le micrologiciel.
+  Limite L1 de la revue de sécurité levée.
+- **Jaspe 0.68.0, copier-coller** : `FilesError` gagne `QuotaExceeded` et
+  `ReadOnly`. Le pont `ardoise-proto::Status` → `FilesError`
+  (`systeme/pilotes/src/files.rs`) les fait correspondre : le quota
+  épuisé ne se confond plus avec le volume plein (`Full`), ni la lecture
+  seule avec l'accès refusé (`Denied`). Essais rouges d'abord (les deux
+  refus arrivaient sous une autre variante), un essai avec le vrai
+  serveur d'Ardoise et un quota réel (douze objets) qui rend
+  `QuotaExceeded` puis lit encore.
+- **Scénario `copie-quota`** (trente-deuxième) : l'image d'essai épuise
+  la part de place du client quand on y crée le dossier `essai-quota`
+  (`FillOnDemand`, `QUOTA_TRIGGER` : créer et écrire refusés par
+  `QuotaExceeded`, lire, renommer et supprimer passent). Fichiers
+  ouvert, dossier créé, Documents copié puis collé : l'écran change, la
+  phrase « Votre part de place est épuisée : supprimez des fichiers, puis
+  recommencez. » est lue sur la capture (non automatiquement : il n'y a pas de
+  lecture de texte à l'écran, la preuve automatique est le changement de
+  l'écran), la liste relue est identique au point près (rien ne reste de
+  la copie), l'explorateur répond encore, aucun échec ni panique au
+  journal.
+- `SILEX_WIFI_FW=` (vide) construit exprès une image sans micrologiciel
+  (essai `the_firmware_is_the_one_asked_for_or_installed_and_empty_means_none`) :
+  c'est ainsi que la porte joue aussi le manifeste sans l'entrée, comme la CI,
+  qui n'a pas `linux-firmware`.
+- **Journal** : `devmgr: … given to class 02.00.00` remplace `given to
+  mask 00000004`. Les scénarios `usb` (0c.03.30), `disque` (01.08.02),
+  `reseau` (02.00.00) et `carte` (03.80.00) exigent la ligne de leur
+  classe ; `bureau` exige que le pilote Wi-Fi dise « firmware file, N
+  bytes » avec la longueur exacte du fichier de l'hôte (ou « no firmware
+  in the boot image » sans lui) et que l'inventaire n'écrive pas
+  « no registry capability ».
+- Documentation : README, état, manuel (utilisateur, administrateur,
+  développeur), notice de la clé et rapport de revue (L1, L3 et L4
+  levées) à jour.
+- **Non prouvé** : rien sur matériel réel. Aucune carte Wi-Fi n'a été
+  utilisée ni prêtée (ni `silex-wifi-pret` ni VFIO) : la lecture du vrai
+  micrologiciel par la fenêtre de `boot-entry:` n'est vue que jusqu'à sa
+  longueur au journal, sans carte.
+
 ## 0.41.0 — 2026-12-22 · « Un terminal, chacun sa part »
 
 - L'assemblage adopte **Jaspe 0.67.0** (`174fa75`, application Terminal),

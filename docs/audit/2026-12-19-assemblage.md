@@ -199,3 +199,33 @@ journal, chaque octet de contrôle remplacé par `?`, ligne bornée à
   programmes construits pour la cible nue n'a de segment chargé à la fois
   écrivable et exécutable (`readelf -lW`) ; le seul `memory_attach`
   (Quartz, mémoire DMA d'un pilote) passe dans chaque scénario.
+
+## Suivi (Silex 0.42.0, 2026-12-22)
+
+Quartz 0.33.0 et 0.34.0, adoptés par la 0.42.0, ferment trois limites.
+
+- **L1 — levée.** Le pilote Wi-Fi tient `boot-entry:rtw8851b_fw` à la
+  place de `boot-image` (Quartz 0.34.0) : il ne lit que les pages de son
+  micrologiciel, ni la table de l'image ni l'entrée `reseau-wifi`. Sans
+  micrologiciel dans l'image, l'assemblage retire la capacité (Basalte
+  refuse une entrée absente) et le pilote le dit. L'essai
+  `nobody_holds_the_whole_boot_image_and_each_entry_has_one_reader` joue
+  les quatre manifestes (clé ou essai, avec ou sans micrologiciel) et exige
+  que plus aucun service ne tienne `boot-image`, que `reseau` tienne
+  l'entrée du réseau enregistré (et celle de la racine d'essai dans
+  l'image d'essai seulement), et que le pilote Wi-Fi tienne la sienne si
+  et seulement si l'image porte le micrologiciel. Reste vrai : une phrase
+  mise dans l'image d'une clé y est en clair (L7).
+- **L3 — levée.** `registry:<valeur>` est une classe PCI exacte :
+  `net` 0x020000, `wifi` 0x028000 (et `xhci` 0x0c0330, `nvme` 0x010802,
+  `gpu` 0x038000). Le pilote Wi-Fi ne peut plus réclamer la carte
+  filaire ; l'essai `each_pci_class_has_one_driver_and_listing_is_the_inventory`
+  exige qu'aucune classe ne soit tenue par deux services.
+- **L4 — levée.** `inventory` tient `registry:0x1000000` (lister) et
+  `after = [devmgr]`, plus aucune capacité matérielle ; `devmgr` reste le
+  seul à tenir `acpi`, `device-root`, `dma` et `irq-root`. L'autorité
+  totale de l'image d'essai passe de 73 à 72 capacités.
+- **Non prouvé sur matériel réel** : ni une carte Wi-Fi réelle ni la
+  lecture du vrai micrologiciel par la fenêtre de `boot-entry:` n'ont été
+  essayées ; le scénario `bureau` ne voit que la longueur exacte du fichier
+  au journal (sans carte).

@@ -57,6 +57,11 @@ impl<L: Link> ArdoiseFiles<L> {
 /// (voir [`FillOnDemand`]).
 pub const FILL_TRIGGER: &str = "essai-plein";
 
+/// Nom de dossier qui, créé dans une image d'essai, épuise la part de
+/// place du client : tout ce qui crée ou écrit est ensuite refusé comme le
+/// ferait le quota d'Ardoise (voir [`FillOnDemand`]).
+pub const QUOTA_TRIGGER: &str = "essai-quota";
+
 /// Pour les images d'essai seulement : les chemins par lesquels un client
 /// de `home` (le bureau) chercherait les fichiers de `reseau`, rangés par
 /// Ardoise dans `prive/reseau/` : remonter, chemin absolu, `./`, le nom
@@ -103,18 +108,34 @@ pub fn private_probe(files: &mut dyn Files) -> alloc::vec::Vec<alloc::string::St
 }
 
 /// Pour les images d'essai seulement : un service de fichiers dont le
-/// volume est rempli quand on y crée un dossier nommé [`FILL_TRIGGER`].
-/// Tout le reste passe tel quel.
+/// volume est rempli quand on y crée un dossier nommé [`FILL_TRIGGER`], et
+/// dont la part de place est épuisée quand on y crée un dossier nommé
+/// [`QUOTA_TRIGGER`] : créer et écrire sont alors refusés par
+/// `QuotaExceeded`, lire, renommer et supprimer passent encore. Tout le
+/// reste passe tel quel.
 #[derive(Debug)]
 pub struct FillOnDemand<F> {
     inner: F,
+    quota_spent: bool,
 }
 
 impl<F: Files> FillOnDemand<F> {
     /// Autour de ce service.
     #[must_use]
     pub const fn new(inner: F) -> Self {
-        Self { inner }
+        Self {
+            inner,
+            quota_spent: false,
+        }
+    }
+
+    /// Refuse, part de place épuisée, ce qui crée ou écrit.
+    const fn spent(&self) -> Result<(), FilesError> {
+        if self.quota_spent {
+            Err(FilesError::QuotaExceeded)
+        } else {
+            Ok(())
+        }
     }
 
     /// Remplit le volume : des fichiers de zéros dans [`FILL_DIR`], de plus
@@ -182,18 +203,26 @@ impl<F: Files> Files for FillOnDemand<F> {
     }
 
     fn write(&mut self, path: &str, data: &[u8]) -> Result<(), FilesError> {
+        self.spent()?;
         self.inner.write(path, data)
     }
 
     fn create_file(&mut self, path: &str) -> Result<(), FilesError> {
+        self.spent()?;
         self.inner.create_file(path)
     }
 
     fn create_dir(&mut self, path: &str) -> Result<(), FilesError> {
-        if path.rsplit('/').next() == Some(FILL_TRIGGER) {
+        self.spent()?;
+        let name = path.rsplit('/').next();
+        if name == Some(FILL_TRIGGER) {
             self.fill();
         }
-        self.inner.create_dir(path)
+        self.inner.create_dir(path)?;
+        if name == Some(QUOTA_TRIGGER) {
+            self.quota_spent = true;
+        }
+        Ok(())
     }
 
     fn rename(&mut self, from: &str, to: &str) -> Result<(), FilesError> {
@@ -215,8 +244,10 @@ fn refusal<E>(error: Error<E>) -> FilesError {
             Status::NotAFile => FilesError::IsDir,
             Status::NotEmpty => FilesError::NotEmpty,
             Status::InvalidName => FilesError::BadName,
-            Status::NoSpace | Status::QuotaExceeded => FilesError::Full,
-            Status::ReadOnly | Status::Denied => FilesError::Denied,
+            Status::NoSpace => FilesError::Full,
+            Status::QuotaExceeded => FilesError::QuotaExceeded,
+            Status::ReadOnly => FilesError::ReadOnly,
+            Status::Denied => FilesError::Denied,
             _ => FilesError::Unavailable,
         },
         // Le chemin ne s'écrit pas dans un message : il n'est pas parti.
@@ -410,8 +441,8 @@ mod tests {
         (files, down)
     }
 
-    /// [`world`], et le compte des validations demandées au service.
-    fn counted(write: bool) -> (ArdoiseFiles<Loop>, Rc<Cell<bool>>, Rc<Cell<u32>>) {
+    /// Le serveur d'un volume en mémoire : `home` et ce qu'il porte.
+    fn volume_server(write: bool) -> Server<ArdoiseVolume<MemDevice>> {
         let mut documents = Dir::new();
         documents
             .entries
@@ -436,6 +467,18 @@ mod tests {
         let writer = FsWriter::mount(device, WriteOptions::default()).unwrap();
         let mut server = Server::new(ArdoiseVolume::new(writer));
         server.grant_others(b"home", write).unwrap();
+        server
+    }
+
+    /// [`world`], et le compte des validations demandées au service.
+    fn counted(write: bool) -> (ArdoiseFiles<Loop>, Rc<Cell<bool>>, Rc<Cell<u32>>) {
+        link_to(volume_server(write))
+    }
+
+    /// Le client ordinaire (étiquette 1) d'un serveur.
+    fn link_to(
+        server: Server<ArdoiseVolume<MemDevice>>,
+    ) -> (ArdoiseFiles<Loop>, Rc<Cell<bool>>, Rc<Cell<u32>>) {
         let down = Rc::new(Cell::new(false));
         let syncs = Rc::new(Cell::new(0));
         let link = Loop {
@@ -660,6 +703,87 @@ mod tests {
         assert_eq!(files.create_dir("Essai"), Err(FilesError::Unavailable));
         down.set(false);
         assert_eq!(names(&mut files, "").len(), 3);
+    }
+
+    /// Chaque refus du service a sa phrase pour l'explorateur : le quota
+    /// épuisé et le volume en lecture seule ne se confondent ni avec le
+    /// volume plein ni avec l'accès refusé (Jaspe 0.68.0).
+    #[test]
+    fn each_refusal_of_the_service_reaches_the_desktop_with_its_own_meaning() {
+        let heard = |status| refusal::<()>(Error::Refused(status));
+        assert_eq!(heard(Status::NoSpace), FilesError::Full);
+        assert_eq!(heard(Status::QuotaExceeded), FilesError::QuotaExceeded);
+        assert_eq!(heard(Status::ReadOnly), FilesError::ReadOnly);
+        assert_eq!(heard(Status::Denied), FilesError::Denied);
+        let texts = [
+            FilesError::Full,
+            FilesError::QuotaExceeded,
+            FilesError::ReadOnly,
+            FilesError::Denied,
+        ]
+        .map(FilesError::text);
+        for (at, text) in texts.iter().enumerate() {
+            assert!(!texts[..at].contains(text), "{text}");
+        }
+    }
+
+    /// Image d'essai : un dossier « essai-quota » épuise la part du
+    /// client ; ce qui crée ou écrit est ensuite refusé par le quota, ce
+    /// qui lit, défait ou renomme passe encore.
+    #[test]
+    fn the_quota_trigger_spends_the_share_without_touching_the_rest() {
+        let (files, _) = world(true);
+        let mut files = FillOnDemand::new(files);
+        assert_eq!(files.create_file("avant.txt"), Ok(()));
+        assert_eq!(files.create_dir(QUOTA_TRIGGER), Ok(()));
+        for refused in [
+            files.create_file("apres.txt"),
+            files.create_dir("Autre"),
+            files.write("avant.txt", b"x"),
+        ] {
+            assert_eq!(refused, Err(FilesError::QuotaExceeded));
+        }
+        assert_eq!(files.stat("apres.txt"), Err(FilesError::NotFound));
+        assert_eq!(files.rename("avant.txt", "renomme.txt"), Ok(()));
+        assert_eq!(files.remove("renomme.txt"), Ok(()));
+        assert_eq!(names(&mut files, "").len(), 4);
+    }
+
+    /// Le quota du vrai service : un client dont la part est épuisée reçoit
+    /// `QuotaExceeded` d'Ardoise, et l'explorateur en tire sa phrase, qui
+    /// n'est ni celle du volume plein ni celle de l'accès refusé.
+    #[test]
+    fn a_real_quota_refusal_reaches_the_desktop_as_its_own_sentence() {
+        use ardoise_serve::{Admission, Quota, Space};
+        let mut server = volume_server(true);
+        let table = [Admission {
+            caller: 1,
+            name: b"bureau",
+            space: Space::Shared,
+            quota: Quota {
+                bytes: 64 * 1024,
+                objects: 12,
+            },
+            adopt: Vec::new(),
+        }];
+        server.admit(&table[0], 2).unwrap();
+        assert_eq!(server.account(&table, 2).len(), 1);
+        server.commit().unwrap();
+        let (mut files, _, _) = link_to(server);
+        let mut last = Ok(());
+        for rank in 0..64 {
+            last = files.create_file(&std::format!("copie-{rank}.txt"));
+            if last.is_err() {
+                break;
+            }
+        }
+        assert_eq!(last, Err(FilesError::QuotaExceeded));
+        assert_eq!(
+            FilesError::QuotaExceeded.text(),
+            "Votre part de place est épuisée : supprimez des fichiers, puis recommencez."
+        );
+        // Une part épuisée ne coupe pas le service : on lit encore.
+        assert_eq!(content(&mut files, "Bienvenue.txt"), b"bonjour");
     }
 
     /// Sur la partition d'essai, ce qu'un client a fait n'est gardé à
