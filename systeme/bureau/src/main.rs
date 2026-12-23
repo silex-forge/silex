@@ -80,13 +80,13 @@ use silex_pilotes::files::{ArdoiseFiles, Probe, VolumeCase};
 use silex_pilotes::input::{Found, Translator};
 use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts};
 use silex_pilotes::journal::{self, Chunk, KernelJournal, LogRead};
-use silex_pilotes::keys::{ArdoiseKeys, Told};
+use silex_pilotes::keys::{ArdoiseKeys, Heard, Locks, Paced, Told, refine};
 use silex_pilotes::manifeste::service;
 use silex_pilotes::mesures::{self, KernelMetrics, PAGE_BYTES, Stats};
 use silex_pilotes::notice;
 use silex_pilotes::octets::{Bytes, REGLAGES_LABEL, RESEAU_LABEL};
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
-use silex_pilotes::settings::about_lines;
+use silex_pilotes::settings::{Ask, LockNotice, LockTold, about_lines};
 
 /// Borne du tas : le tas de processus de Basalte grandit à la demande
 /// jusque-là, débité du quota du manifeste (à garder en accord).
@@ -122,6 +122,15 @@ const POLL_NS: u64 = 200 * NS_PER_MS;
 const KEY_STATE_TRIES: u32 = 3;
 /// Pause entre deux lectures de l'état des clés.
 const KEY_STATE_PAUSE_NS: u64 = 200 * NS_PER_MS;
+/// Image d'essai : le fichier du volume qui rend l'état des clés illisible
+/// au démarrage.
+#[cfg(feature = "essai-plein")]
+const UNREADABLE_MARK: &str = ".essai-cles-illisibles";
+/// Lectures de l'état qui échouent alors : les trois du démarrage et celle
+/// de Jaspe à l'ouverture de la session ; « Réglages › Sécurité » relit
+/// jusqu'à ce qu'une réussisse.
+#[cfg(feature = "essai-plein")]
+const UNREADABLE_READS: u32 = KEY_STATE_TRIES + 1;
 /// Événements pris au pilote par tour : un pilote bavard ne retient pas
 /// le bureau.
 const PUMP_MAX: u32 = 1024;
@@ -455,9 +464,64 @@ struct Desk {
     arret: u64,
     /// Page du tampon de messages du fil (échéance de `call_until`).
     messages: u64,
+    /// Le bandeau « état des clés illisible » est à l'écran.
+    unread_band: bool,
+    /// Une lecture de l'état des clés a réussi depuis le démarrage
+    /// (`silex_pilotes::keys::Heard`).
+    keys_read: Rc<Cell<bool>>,
+    /// Un verrouillage a réussi depuis le dernier tour
+    /// (`silex_pilotes::keys::Locks`).
+    locked_now: Rc<Cell<bool>>,
+    /// L'avis de verrouillage à `reglagesd`, retenté tant qu'il n'a pas
+    /// abouti.
+    lock_notice: LockNotice,
+    /// Le magasin des réglages, partagé avec Jaspe.
+    settings: Option<Rc<RefCell<dyn Settings>>>,
 }
 
 impl Desk {
+    /// Après « Verrouiller maintenant » : `reglagesd` est prié de relire,
+    /// ce qui, le volume fermé, lui fait oublier ce qu'il en a lu
+    /// (`silex_pilotes::settings::forget_when_closed`) jusqu'à la relecture
+    /// qui suit le déverrouillage.
+    fn forget_on_lock(&mut self) {
+        let settings = self.settings.as_ref();
+        let told = self.lock_notice.turn(&self.locked_now, || match settings {
+            None => Ask::NoService,
+            Some(s) => match s.try_borrow_mut() {
+                Err(_) => Ask::Busy,
+                Ok(mut s) => {
+                    if s.reload().is_ok() {
+                        Ask::Forgotten
+                    } else {
+                        Ask::NoAnswer
+                    }
+                }
+            },
+        });
+        let Some(told) = told else {
+            return;
+        };
+        say(match told {
+            LockTold::Forgotten => {
+                b"keys: locked on demand, reglagesd asked to forget the volume".as_slice()
+            }
+            LockTold::GaveUp => b"keys: locked on demand, reglagesd did not answer",
+            LockTold::NoService => b"keys: locked on demand, no settings service to tell",
+        });
+    }
+
+    /// Retire le bandeau « état des clés illisible » dès qu'une lecture de
+    /// l'état réussit (« Réglages › Sécurité » la refait) : la part de
+    /// l'écran revient au bureau, que Jaspe redessine en entier.
+    fn lift_unread_band(&mut self) {
+        if self.unread_band && self.keys_read.get() {
+            self.unread_band = false;
+            self.display.settle(false);
+            say(b"keys: state read again, band lifted");
+        }
+    }
+
     /// Prend à chaque pilote les événements qu'il a, [`PUMP_MAX`] au plus.
     fn pump(&mut self) {
         for rank in 0..SOURCES {
@@ -519,6 +583,7 @@ impl Desk {
         }
         if all == Presence::NONE {
             self.noticed = true;
+            self.unread_band = false;
             self.display.notice(notice::NO_INPUT);
         } else if self.noticed {
             self.display.notice(notice::BACK);
@@ -593,6 +658,8 @@ impl Platform for Desk {
             let _ = wait(self.notification, until);
             self.pump();
         }
+        self.lift_unread_band();
+        self.forget_on_lock();
         true
     }
 
@@ -857,6 +924,11 @@ extern "C" fn basalte_main(word: u64) -> ! {
         gpu: GpuCard::new(handles.gpu, messages),
         arret: handles.arret,
         messages,
+        unread_band: false,
+        keys_read: Rc::new(Cell::new(false)),
+        locked_now: Rc::new(Cell::new(false)),
+        lock_notice: LockNotice::default(),
+        settings: None,
     };
     // Premier échange avec les pilotes : abonnement, puis un délai borné
     // pour qu'un clavier ou une souris se présente.
@@ -898,10 +970,43 @@ extern "C" fn basalte_main(word: u64) -> ! {
     // démarrage, avant tout enregistrement (s'il n'y en a pas déjà un).
     say(b"asking the files service of the test partition");
     let wire = |endpoint| FilesWire { buffer, endpoint };
+    // Le service des clés : celui de la partition, dont le bureau est le
+    // seul client `+cles` (table d'Ardoise). Chaque issue est dite au
+    // journal (`Told`), une lecture réussie de l'état est notée (`Heard` :
+    // le bandeau « état illisible » part), et chaque secret refusé impose
+    // un délai croissant avant l'essai suivant (`Paced`).
+    let ardoise = ArdoiseKeys::new(wire(handles.files));
+    // Image d'essai : un volume qui porte `.essai-cles-illisibles` rend
+    // l'état des clés illisible le temps du démarrage (scénario
+    // `cles-illisibles`) ; Ardoise ne sait pas le faire sur commande.
+    #[cfg(feature = "essai-plein")]
+    let ardoise = silex_pilotes::keys::FailingReads::new(
+        ardoise,
+        if ArdoiseFiles::new(wire(handles.files))
+            .stat(UNREADABLE_MARK)
+            .is_ok()
+        {
+            say(b"TEST BUILD: key state made unreadable for the start");
+            UNREADABLE_READS
+        } else {
+            0
+        },
+    );
+    let keys = Rc::new(RefCell::new(Told::new(
+        Locks::new(
+            Heard::new(
+                Paced::new(ardoise, || clock_now(0).ok().map(|ns| ns / NS_PER_MS)),
+                Rc::clone(&desk.keys_read),
+            ),
+            Rc::clone(&desk.locked_now),
+        ),
+        say,
+    )));
     // Un volume fermé ouvre encore sa racine : l'état des clés tranche.
     // Un état des clés illisible est relu trois fois, 200 ms entre deux :
     // une erreur passagère ne laisse ni bandeau ni volume tenu pour fermé.
-    let probe = ArdoiseKeys::new(wire(handles.files)).refine(
+    let probe = refine(
+        &mut *keys.borrow_mut(),
         ArdoiseFiles::new(wire(handles.files)).probe(),
         KEY_STATE_TRIES,
         || {
@@ -927,6 +1032,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
     {
         desk.display.settle(true);
         desk.display.notice(&band);
+        desk.unread_band = volume == VolumeCase::KeysUnread;
     }
     let screen = desk.display.size();
     say(b"desktop starting");
@@ -973,18 +1079,13 @@ extern "C" fn basalte_main(word: u64) -> ! {
         });
         ArdoiseFiles::new(wire(handles.memory))
     };
-    // Le service des clés : celui de la partition, dont le bureau est le
-    // seul client `+cles` (table d'Ardoise). Jaspe ouvre le dialogue de
-    // déverrouillage devant le bureau quand le volume est fermé, ou encore
-    // en clair (protéger). Sans partition servie, pas de clés : le volume
-    // en mémoire ne se chiffre pas.
-    // Un état des clés illisible reste une erreur pour Jaspe : le dialogue
-    // ne demande rien, et relit l'état à chaque ouverture au lanceur.
+    // Jaspe ouvre le dialogue de déverrouillage devant le bureau quand le
+    // volume est fermé, ou encore en clair (protéger). Sans partition
+    // servie, pas de clés : le volume en mémoire ne se chiffre pas. Un état
+    // des clés illisible reste une erreur pour Jaspe : le dialogue ne
+    // demande rien ; « Réglages › Sécurité » relit l'état.
     let keys: Option<Rc<RefCell<dyn Keys>>> = if volume.on_partition() {
-        Some(Rc::new(RefCell::new(Told::new(
-            ArdoiseKeys::new(wire(handles.files)),
-            say,
-        ))))
+        Some(keys)
     } else {
         say(b"keys: no key service, files in memory");
         None
@@ -1001,6 +1102,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         silex_pilotes::files::FillOnDemand::new(files)
     };
     let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));
+    desk.settings = settings(buffer, handles.reglages);
     let services = Services {
         files: Some(files),
         inventory: Some(Box::new(MachineInventory::new(
@@ -1010,7 +1112,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         ))),
         files_note: Some(files_note),
         keys,
-        settings: settings(buffer, handles.reglages),
+        settings: desk.settings.clone(),
         about: about_lines(
             include_str!("../../../dependances.toml"),
             env!("CARGO_PKG_VERSION"),

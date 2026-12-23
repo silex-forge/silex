@@ -306,3 +306,20 @@ caps = [receive, endpoint:fs, log]
 quota = 3M
 priority = service
 restart = 5/30s
+
+# Le pilote de la carte Wi-Fi Intel AX211 CNVi (Quartz 0.38.0), en dernier :
+# les rangs des autres services, qui sont leurs identités auprès des
+# services de fichiers, ne bougent pas. Il ne reçoit que cette puce (droit
+# n 3 de la classe réseau « autre », table `chip_rights`), l'identifie et
+# la rend ; sans micrologiciel Intel dans
+# l'image (pas d'entrée `iwl_ucode`, Silex 0.46.0), il s'en tient là. Sans
+# carte, il le dit et attend sans rien servir ; jamais relancé. Personne ne
+# l'appelle : il ne sert encore rien. Quota non mesuré avec la carte
+# (Quartz : tables de pages de 4 pages de registres, sans page DMA).
+[iwl]
+source = boot:quartz-iwld
+after = [devmgr]
+caps = [receive, registry:0x03028000, log]
+quota = 512K
+priority = service
+restart = never

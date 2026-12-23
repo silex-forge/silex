@@ -1,5 +1,136 @@
 # Changelog
 
+## 0.46.0 — 2026-12-23 · « Les clés en main »
+
+Les clés se gèrent au bureau : changer la phrase, nouvelle clé de
+secours, verrouiller à la demande ; une phrase fausse retarde la
+suivante ; les réglages sont relus dès le déverrouillage. Quartz apporte
+le service de la carte Wi-Fi Intel.
+
+**« Verrouiller maintenant » n'est pas un verrouillage d'écran** : le
+volume se ferme et la phrase est redemandée, mais ce qui est déjà ouvert
+(un texte dans Notes, une liste dans Fichiers) reste affiché ; la
+fermeture des fenêtres au verrouillage attend Jaspe.
+
+- L'assemblage adopte **Jaspe 0.72.0** (`4bd4335`, étiquette `v0.72.0` :
+  `Keys::start`/`poll`, refus `Busy`, changement de phrase, nouvelle clé
+  de secours, verrouillage depuis « Réglages › Sécurité », requête
+  `Reload` de `reglagesd`, confirmation de l'arrêt, `FilesError::NoEntropy`)
+  et **Quartz 0.38.1** (`cd7220e`, étiquette `v0.38.1` ; 0.38.0 :
+  `quartz-iwld` jusqu'à ALIVE, `Line` à 120 octets ; 0.38.1 : redécoupage
+  de Miri, sans code) et **Ardoise 0.21.6** (`bfa5ae3`, branche `main`,
+  étiquette à venir : l'allocateur d'`ardoised` efface chaque bloc du
+  tas avant de le rendre, +7 % mesuré par Ardoise sur `fichiers` sous
+  KVM ; au verrouillage le trousseau est détruit, clés effacées par
+  Onyx) ; autres frères inchangés.
+  Jaspe 0.72.1 n'est pas publiée.
+- **Service des clés** (`silex_pilotes::keys`) : `ArdoiseKeys` change la
+  phrase (`change_passphrase`, la clé de secours reste), donne une
+  nouvelle clé de secours (Ardoise `rotate` sous la même phrase : clé
+  maîtresse et clé de secours neuves, fichiers rescellés d'un coup, un
+  refus n'écrit rien ; clé brute effacée) et verrouille (`lock`).
+  `Told` dit chaque issue au journal, jamais un secret, et ne redit pas
+  un état relu identique.
+- **Délai croissant entre essais** (`keys::Paced`) : après une phrase ou
+  une clé de secours fausse, 1 s, doublé à chaque échec, 30 s au plus ;
+  remis à zéro par un essai juste ou un redémarrage. Un essai trop tôt
+  est copié (copie effacée après usage), `start` rend `Waiting`, `poll`
+  l'envoie à l'échéance : le bureau ne fige pas. Activer et verrouiller
+  ne sont jamais retardés ; `Busy` tant qu'une demande attend.
+- **Verrouiller à la demande, ce qui suit** (suite de la relecture
+  indépendante, M1) : `keys::Locks` note un verrouillage réussi ; le
+  bureau demande alors à `reglagesd` de relire, et `reglagesd`, le
+  volume fermé, oublie ce qu'il en a lu (`settings::forget_when_closed` :
+  valeurs du schéma, abonnements gardés, fichier intact, relu au
+  déverrouillage ; journal `reglages: settings forgotten, the volume
+  locked: schema values until it opens again`). L'avis à `reglagesd`
+  n'est consommé qu'une fois l'oubli fait : occupé ou muet, il est
+  retenté dix tours, puis dit (`settings::LockNotice`, relecture du
+  correctif, C). `reseau` demande toutes les 2 s l'état du volume au
+  service de fichiers, et seule la réponse « verrouillé » ferme : une
+  panne passagère ne change rien (`kept::Keeper::follow`, `Volume`, A).
+  Fermé, il oublie de sa mémoire les phrases Wi-Fi qu'il tient et
+  n'écrit plus le fichier (`forget_secrets`). Rouvert, après la phrase
+  du démarrage ou un verrouillage, il relit le fichier avant toute
+  écriture, reprend ce qui manque à sa mémoire (`kept::missing` : ce
+  qu'il a appris pendant la fermeture reste) et l'écrit de nouveau ;
+  un fichier relu dont un bloc est refusé n'est plus jamais écrit (B) ;
+  une connexion en cours garde ses clés de session. Scénario
+  `verrouiller` : phrase, « Réglages › Sécurité », « Verrouiller
+  maintenant », oubli de `reglagesd` dit, phrase redemandée, volume
+  rouvert, réglages relus ; il a désormais une carte réseau virtuelle,
+  et `reseau` y dit son fichier relu au déverrouillage, l'oubli au
+  verrouillage et la relecture à la réouverture (E). Il a trouvé trois
+  défauts que l'essai d'hôte ne voyait pas : la sonde empruntait le
+  service de fichiers pendant la relecture (`reseau` mourait au
+  déverrouillage), l'ouverture de la racine répond aussi volume fermé
+  (l'état est donc demandé sur le fichier des réseaux, dont le nom ne
+  se cherche pas sans la clé), et la ligne d'oubli dépassait les 128
+  octets d'une ligne du journal (raccourcie).
+- **Horloge illisible** (relecture, m1) : un refus impose le délai
+  maximal, compté par un compteur de secours (100 ms par consultation) :
+  jamais nul, jamais infini (essai). Ce délai vaut 300 consultations du
+  bureau, dont la cadence n'est pas connue sans horloge : il peut être
+  bien plus court que 30 s, et c'est dit en limite (D).
+- **Réglages relus** : `reglagesd` gardait la mémoire pour toute la
+  session devant un volume fermé (défaut de la 0.45.0, qui aurait rendu
+  `Reload` sans effet) ; il garde son fichier (`settings::keeps_file`) et
+  dit la relecture (`reglages: settings read again once the volume
+  opened, kept on the test partition`).
+- **Bandeau « état des clés illisible »** : il s'efface quand une
+  relecture réussit (`keys::Heard`, `bureau: keys: state read again, band
+  lifted`). Le bandeau et la note de l'explorateur renvoient à
+  « Réglages › Sécurité » : la 0.45.0 renvoyait à une entrée
+  « Déverrouillage » du lanceur, qui n'a jamais existé (corrigé partout,
+  manuels compris).
+- **Pont des refus** : `Status::NoEntropy` → `FilesError::NoEntropy`
+  (Jaspe 0.72.0), et non plus « lecture seule ».
+- **Carte Wi-Fi Intel** : section `[iwl]` du manifeste (dernière, pour ne
+  décaler aucun numéro de client d'`ardoised`), `receive`,
+  `registry:0x03028000`, `log`, quota 512 Kio non mesuré ; ligne
+  `0x03028000 = 8086:7e40` de la table des puces ; binaire `quartz-iwld`
+  construit par xtask. Essais des droits : 79 capacités pour 19 services,
+  personne ne tient la poignée d'`iwl`.
+- **Arrêt confirmé** : Silex + Maj + Q ouvre la confirmation de Jaspe
+  0.71.0 ; les scénarios choisissent « Éteindre » (`ask_power_off` :
+  confirmation attendue à l'écran, Tab, Entrée). Le dialogue
+  « Protéger » de Jaspe 0.72.0 n'a plus qu'un Tab entre la confirmation
+  et la case : scénarios adaptés (pas un défaut de Jaspe).
+- **Scénarios** : `wifi-intel-absente` (le service dit l'absence du
+  micrologiciel et de la carte, ne prend rien), `cles-illisibles` (le
+  bureau de l'image d'essai rend les premières lectures de l'état
+  illisibles sur une image marquée : bandeau, aucune phrase demandée,
+  « Réglages › Sécurité », bandeau effacé) ; `puces` attend deux droits
+  par puce ; `chiffre` exige les réglages relus après le déverrouillage ;
+  `cles-illisibles` vérifie qu'une phrase tapée ne part vers aucun
+  service des clés (relecture, m4) ; `verrouiller`. 50 en tout.
+- **Contrôle des secrets** : une forme de secret d'essai de longueur
+  nulle est refusée avant la recherche (`windows(0)` paniquerait et la
+  trouverait partout).
+- **Limites** : « Verrouiller maintenant » n'est pas un verrouillage
+  d'écran : ce qui est déjà ouvert (texte de Notes, liste de Fichiers)
+  reste affiché, le bureau ne sait pas fermer une fenêtre de Jaspe
+  (demandé à Jaspe) ; les réglages oubliés par `reglagesd` sont rendus
+  à l'allocateur, non mis à zéro (pas des secrets), et le bureau garde
+  sa propre copie de ceux qu'il applique ; l'effacement de la clé
+  maîtresse d'`ardoised` au verrouillage est lu dans son code (trousseau
+  détruit, clés effacées par Onyx), pas prouvé par un essai, et la pile,
+  l'état du générateur d'aléa et la page de messages du noyau ne sont
+  pas effacés ; le quota de
+  `quartz-iwld` (512 Kio) n'est pas mesuré avec une carte ; le
+  micrologiciel Intel n'est pas dans l'image publiée
+  (entrée `iwl_ucode` absente) ; sans lui ni carte, `quartz-iwld` le dit
+  et attend au lieu de s'arrêter ; l'oubli des phrases Wi-Fi par
+  `reseau` n'est prouvé que sur l'hôte (QEMU n'a pas de carte Wi-Fi : le
+  scénario `verrouiller` le voit avec zéro phrase), et il vient au plus
+  2 s après le verrouillage ; sans horloge, le délai entre essais de
+  phrase vaut 300 tours du bureau, d'une durée inconnue, pas 30 s ; la note de l'explorateur reste celle du
+  démarrage quand le bandeau s'efface ; un essai de phrase bloque le
+  bureau le temps d'Argon2id (environ 0,5 s) ; changer la phrase et
+  nouvelle clé de secours sont essayés sur l'hôte seulement (le
+  verrouillage a son scénario) ; l'état illisible est simulé par le bureau d'essai,
+  Ardoise ne sait pas le produire ; rien sur matériel réel.
+
 ## 0.45.1 — 2026-12-23 · « La clé, depuis un arbre neuf »
 
 La 0.45.0 n'a pas été étiquetée : dans un arbre neuf (procédure de

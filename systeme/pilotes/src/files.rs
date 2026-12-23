@@ -122,7 +122,8 @@ pub enum VolumeCase {
     /// La partition d'essai répond, mais l'état de ses clés reste illisible
     /// après quelques lectures : rien n'est traité comme ouvert, le
     /// dialogue ne demande pas de phrase ; un bandeau le dit dès le
-    /// démarrage, « Déverrouillage » au lanceur relit l'état.
+    /// démarrage, « Réglages › Sécurité » relit l'état, et le bandeau part
+    /// dès qu'une lecture réussit.
     KeysUnread,
 }
 
@@ -189,7 +190,7 @@ impl VolumeCase {
                 alloc::format!("Service de la partition d'essai muet : {NOT_KEPT}")
             }
             Self::KeysUnread => alloc::string::String::from(
-                "Partition d'essai tenue pour fermée : l'état de ses clés est illisible. Ouvrez « Déverrouillage » au lanceur pour le relire.",
+                "Partition d'essai tenue pour fermée : l'état de ses clés est illisible. Ouvrez « Réglages › Sécurité » pour le relire.",
             ),
         }
     }
@@ -205,7 +206,7 @@ impl VolumeCase {
                 "Partition d'essai refusée ({reason}) : rien n'est gardé au redémarrage."
             )),
             Self::KeysUnread => Some(alloc::string::String::from(
-                "État des clés illisible au démarrage : partition d'essai tenue pour fermée. « Déverrouillage » au lanceur relit l'état.",
+                "État des clés illisible au démarrage : partition d'essai tenue pour fermée. « Réglages › Sécurité » relit l'état.",
             )),
             Self::Kept | Self::Locked | Self::Missing | Self::Silent => None,
         }
@@ -415,10 +416,11 @@ fn refusal<E>(error: Error<E>) -> FilesError {
             // Au-delà des limites du format : le fichier ne tient pas.
             Status::NoSpace | Status::TooLarge => FilesError::Full,
             Status::QuotaExceeded => FilesError::QuotaExceeded,
-            // Sans aléa matériel, rien de chiffré ne s'écrit : pour le
-            // bureau, le volume est en lecture seule (le service répond, il
-            // n'est pas « muet »). Jaspe n'a pas de cas plus précis.
-            Status::ReadOnly | Status::NoEntropy => FilesError::ReadOnly,
+            Status::ReadOnly => FilesError::ReadOnly,
+            // Sans aléa matériel, rien de chiffré ne s'écrit : un cas à part
+            // depuis Jaspe 0.72.0 (« rien n'a été écrit »), ni lecture
+            // seule ni volume plein.
+            Status::NoEntropy => FilesError::NoEntropy,
             // Un déplacement interdit (dans son propre sous-arbre, vers un
             // autre domaine) ou une phrase fausse : des refus.
             Status::Denied | Status::InvalidMove | Status::BadSecret => FilesError::Denied,
@@ -753,15 +755,20 @@ mod tests {
         assert!(!locked.contains("rien n'est gardé"), "{locked}");
         // L'état des clés illisible : jamais « ouverte » ; la partition
         // reste celle du bureau, un bandeau le dit dès le démarrage, sans
-        // demander de phrase ; le lanceur relit l'état.
+        // demander de phrase ; « Réglages › Sécurité » relit l'état (le
+        // lanceur n'a pas d'entrée « Déverrouillage » : la 0.45.0 y
+        // renvoyait à tort).
         assert_eq!(VolumeCase::of(Probe::KeysUnread, ""), KeysUnread);
         assert!(KeysUnread.on_partition());
         let band = KeysUnread.band().unwrap();
         assert!(band.contains("illisible"), "{band}");
-        assert!(band.contains("Déverrouillage"), "{band}");
+        assert!(band.contains("Réglages › Sécurité"), "{band}");
+        assert!(!band.contains("lanceur"), "{band}");
         assert!(!band.contains("phrase"), "{band}");
         let unread = KeysUnread.note();
         assert!(unread.contains("fermée"), "{unread}");
+        assert!(unread.contains("Réglages › Sécurité"), "{unread}");
+        assert!(!unread.contains("lanceur"), "{unread}");
         assert!(!unread.contains("restent"), "{unread}");
         assert!(Refused("trop petite").note().contains("trop petite"));
         assert!(Missing.note().contains("Pas de partition"));
@@ -1092,7 +1099,7 @@ mod tests {
             (Status::Integrity, FilesError::Unavailable),
             (Status::Corrupted, FilesError::Unavailable),
             (Status::Io, FilesError::Unavailable),
-            (Status::NoEntropy, FilesError::ReadOnly),
+            (Status::NoEntropy, FilesError::NoEntropy),
             (Status::Unsupported, FilesError::Unavailable),
             (Status::Limit, FilesError::Unavailable),
             (Status::TooManyHandles, FilesError::Unavailable),

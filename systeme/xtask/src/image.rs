@@ -159,6 +159,9 @@ mod tests {
     /// 0.35.0 : `n << 24 | classe`), que la table `chip_rights` ouvre à la
     /// seule puce Wi-Fi RTL8851B (`10ec:b851`).
     const WIFI: u32 = 0x0102_8000;
+    /// Le droit par puce n° 3 de la même classe (Quartz 0.37.0), que la
+    /// table ouvre à la seule carte Intel AX211 CNVi (`8086:7e40`).
+    const IWL: u32 = 0x0302_8000;
     const LIST: u32 = 0x100_0000;
 
     /// Les services du manifeste, cherchés par leur nom ; leur indice est
@@ -404,6 +407,21 @@ mod tests {
             ]
         );
         assert_eq!(service(wifi).after, 1 << devmgr);
+        // Le pilote de la carte Intel AX211 (Quartz 0.38.0) : sa puce
+        // seule, après le gestionnaire, jamais relancé, et personne ne
+        // l'appelle (il ne sert encore rien).
+        let iwl = index("iwl");
+        assert_eq!(service(iwl).source(), "quartz-iwld");
+        assert_eq!(
+            service(iwl).caps(),
+            [Cap::Receive, Cap::Registry(devmgr, IWL), Cap::Log]
+        );
+        assert_eq!(service(iwl).after, 1 << devmgr);
+        assert!(
+            services
+                .iter()
+                .all(|s| !s.caps().contains(&Cap::Endpoint(iwl)))
+        );
         assert_eq!(service(reseau).source(), "reseau");
         // Poignées 2 et 3 : les pilotes, 7 : le service de fichiers
         // (`systeme/reseau/src/service.rs`).
@@ -551,6 +569,7 @@ mod tests {
             (NVME, "nvme"),
             (ETHERNET, "net"),
             (WIFI, "wifi"),
+            (IWL, "iwl"),
             (GPU, "gpu"),
             (XHCI, "xhci"),
             (LIST, "inventory"),
@@ -748,6 +767,7 @@ mod tests {
             one("registry:0x1028000", &["wifi"]),
             one("registry:0x10802", &["nvme"]),
             one("registry:0x20000", &["net"]),
+            one("registry:0x3028000", &["iwl"]),
             one("registry:0x38000", &["gpu"]),
             one("registry:0xc0330", &["xhci"]),
         ];
@@ -767,14 +787,15 @@ mod tests {
     /// rang : celles que son code prend, dites ici une fois. Un service
     /// qui n'est ni l'un ni l'autre, ou une capacité de plus, fait échouer
     /// l'essai ; l'autorité totale est comptée (75 capacités en 19
-    /// processus avec l'aiguillage, en 0.38.0). Relevé sur le manifeste de
+    /// processus avec l'aiguillage, en 0.38.0 ; 79 en 19 en 0.46.0, avec
+    /// le pilote de la carte Intel). Relevé sur le manifeste de
     /// l'image d'essai, dont `reseau` lit aussi la racine d'essai de sa
     /// sonde ; celui de la clé n'en diffère que par elle.
     #[test]
     fn each_service_holds_only_what_it_uses() {
         let shipped = text::parse(BUREAU_MANIFEST).unwrap();
         let shipped: usize = shipped.services().iter().map(|s| s.caps().len()).sum();
-        assert_eq!(shipped, 74);
+        assert_eq!(shipped, 77);
         let text = manifest(true, true);
         let manifest = text::parse(&text).unwrap();
         let services = manifest.services();
@@ -816,6 +837,9 @@ mod tests {
             ("ext4", vec![Cap::Receive, to("disk"), Cap::Log]),
             ("gpu", vec![Cap::Receive, registry(GPU), Cap::Log]),
             ("net", vec![Cap::Receive, registry(ETHERNET), Cap::Log]),
+            // Sans micrologiciel Intel dans l'image (0.46.0) : pas
+            // d'entrée `iwl_ucode`, le pilote s'en tient à l'identification.
+            ("iwl", vec![Cap::Receive, registry(IWL), Cap::Log]),
             (
                 "wifi",
                 vec![
@@ -848,7 +872,7 @@ mod tests {
         }
         assert_eq!(services.len(), foreign.len() + silex.len());
         let total: usize = services.iter().map(|s| s.caps().len()).sum();
-        assert_eq!((total, services.len()), (76, 18));
+        assert_eq!((total, services.len()), (79, 19));
     }
 
     /// La carte graphique : son pilote la reçoit seul du gestionnaire

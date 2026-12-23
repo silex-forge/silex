@@ -51,6 +51,130 @@ pub const fn keeping_line(keeping: Keeping) -> &'static [u8] {
     }
 }
 
+/// `reglagesd` garde-t-il ses réglages dans le fichier du volume, d'après
+/// ce que répond le service de fichiers au démarrage ? Oui s'il sert son
+/// volume, et aussi s'il est fermé (ou son état des clés illisible) : le
+/// fichier ne se lit pas encore, il sera relu quand le bureau aura ouvert
+/// le volume (`Reload`), jamais écrasé d'ici là. Non s'il se tait : en
+/// mémoire seulement.
+#[must_use]
+pub const fn keeps_file(probe: crate::files::Probe) -> bool {
+    use crate::files::Probe;
+    match probe {
+        Probe::Answers | Probe::Locked | Probe::KeysUnread => true,
+        Probe::Silent => false,
+    }
+}
+
+/// Le volume s'est fermé (« Verrouiller maintenant ») : `reglagesd`
+/// oublie ce qu'il en a lu. Chaque clé revient à sa valeur du schéma (les
+/// abonnés l'apprennent, leurs abonnements sont gardés), le fichier n'est
+/// pas touché, et le service attend de nouveau le disque : la relecture
+/// qui suit le déverrouillage le relit. `probe` est un accès neuf au même
+/// fichier ; s'il se lit, le volume est ouvert et rien ne change. Rend
+/// `true` quand les réglages ont été oubliés. Les valeurs d'avant sont
+/// rendues à l'allocateur, pas mises à zéro : ce ne sont pas des secrets,
+/// et le magasin de Jaspe n'offre pas d'effacement.
+pub fn forget_when_closed(service: &mut Service, mut probe: Box<dyn Backend>) -> bool {
+    if service.keeping() != Keeping::Disk || probe.load().is_ok() {
+        return false;
+    }
+    let Ok(blank) = Store::new(&SCHEMAS) else {
+        return false;
+    };
+    let mut store = core::mem::replace(service.store_mut(), blank);
+    for schema in SCHEMAS {
+        for def in schema.keys {
+            let _ = store.reset(schema.owner, def.id);
+        }
+    }
+    *service = Service::new(store, Some(probe));
+    true
+}
+
+/// La ligne du journal quand les réglages sont oubliés.
+pub const FORGOTTEN_LINE: &[u8] =
+    b"settings forgotten, the volume locked: schema values until it opens again";
+
+/// Tours du bureau pendant lesquels l'avis de verrouillage à `reglagesd`
+/// est retenté, s'il est occupé ou ne répond pas, avant d'être abandonné
+/// (environ 2 s à la cadence la plus lente du bureau, 200 ms par tour).
+pub const LOCK_TELL_TRIES: u32 = 10;
+
+/// Ce qu'a donné la demande d'oubli à `reglagesd`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// Il a relu, donc oublié.
+    Forgotten,
+    /// Son client est déjà emprunté.
+    Busy,
+    /// Il n'a pas répondu.
+    NoAnswer,
+    /// Aucun service de réglages à prévenir.
+    NoService,
+}
+
+/// Ce que l'avis de verrouillage a fini par donner, à dire au journal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LockTold {
+    /// `reglagesd` a oublié le volume.
+    Forgotten,
+    /// Personne à prévenir.
+    NoService,
+    /// Retenté [`LOCK_TELL_TRIES`] tours en vain.
+    GaveUp,
+}
+
+/// L'avis de verrouillage que le bureau doit à `reglagesd` : `pending`
+/// (posé par `keys::Locks`) n'est remis à faux qu'une fois l'avis abouti,
+/// sans service à prévenir, ou abandonné.
+#[derive(Debug, Default)]
+pub struct LockNotice {
+    tries: u32,
+}
+
+impl LockNotice {
+    /// Un tour du bureau : rien à dire tant que l'avis n'a pas abouti.
+    pub fn turn(
+        &mut self,
+        pending: &core::cell::Cell<bool>,
+        ask: impl FnOnce() -> Ask,
+    ) -> Option<LockTold> {
+        if !pending.get() {
+            return None;
+        }
+        let told = match ask() {
+            Ask::Forgotten => LockTold::Forgotten,
+            Ask::NoService => LockTold::NoService,
+            Ask::Busy | Ask::NoAnswer => {
+                self.tries = self.tries.saturating_add(1);
+                if self.tries < LOCK_TELL_TRIES {
+                    return None;
+                }
+                LockTold::GaveUp
+            }
+        };
+        self.tries = 0;
+        pending.set(false);
+        Some(told)
+    }
+}
+
+/// La ligne du journal quand l'endroit change après une demande (la
+/// relecture qui suit le déverrouillage) ; `None` s'il ne change pas.
+#[must_use]
+pub const fn keeping_change(before: Keeping, after: Keeping) -> Option<&'static [u8]> {
+    match (before, after) {
+        (Keeping::Disk, Keeping::Disk)
+        | (Keeping::Memory, Keeping::Memory)
+        | (Keeping::DiskFailed, Keeping::DiskFailed) => None,
+        (_, Keeping::Disk) => {
+            Some(b"settings read again once the volume opened, kept on the test partition")
+        }
+        (_, other) => Some(keeping_line(other)),
+    }
+}
+
 /// Un fichier entier sur un service de fichiers : relu en entier, remplacé
 /// d'un coup (et validé) à chaque écriture.
 pub struct FileBackend {
@@ -216,6 +340,204 @@ mod tests {
             keeping_line(Keeping::DiskFailed),
             keeping_line(Keeping::Memory)
         );
+    }
+
+    /// Un volume fermé : chaque accès répond `Locked` tant que `locked`.
+    struct Closed {
+        files: Shared,
+        locked: Rc<core::cell::Cell<bool>>,
+    }
+
+    impl Closed {
+        fn open(&self) -> Result<core::cell::RefMut<'_, MemoryFiles>, FilesError> {
+            if self.locked.get() {
+                Err(FilesError::Locked)
+            } else {
+                Ok(self.files.borrow_mut())
+            }
+        }
+    }
+
+    impl Files for Closed {
+        fn list(
+            &mut self,
+            dir: &str,
+            entry: &mut dyn FnMut(&str, jaspe_bureau::Meta) -> bool,
+        ) -> Result<(), FilesError> {
+            self.open()?.list(dir, entry)
+        }
+        fn stat(&mut self, path: &str) -> Result<jaspe_bureau::Meta, FilesError> {
+            self.open()?.stat(path)
+        }
+        fn read(&mut self, path: &str, offset: u64, out: &mut [u8]) -> Result<usize, FilesError> {
+            self.open()?.read(path, offset, out)
+        }
+        fn write(&mut self, path: &str, data: &[u8]) -> Result<(), FilesError> {
+            self.open()?.write(path, data)
+        }
+        fn create_file(&mut self, path: &str) -> Result<(), FilesError> {
+            self.open()?.create_file(path)
+        }
+        fn create_dir(&mut self, path: &str) -> Result<(), FilesError> {
+            self.open()?.create_dir(path)
+        }
+        fn rename(&mut self, from: &str, to: &str) -> Result<(), FilesError> {
+            self.open()?.rename(from, to)
+        }
+        fn remove(&mut self, path: &str) -> Result<(), FilesError> {
+            self.open()?.remove(path)
+        }
+    }
+
+    /// `reglagesd` démarre devant un volume fermé : réglages en mémoire, le
+    /// fichier n'est ni lu ni écrasé. Le volume ouvert, la relecture
+    /// (`Reload`, envoyée par le bureau après le déverrouillage) prend le
+    /// fichier, garde ce qui a été réglé entre-temps, l'écrit, et le journal
+    /// dit le changement d'endroit (une seule fois).
+    #[test]
+    fn a_locked_volume_is_read_again_once_it_opens() {
+        let files = Shared::default();
+        files
+            .borrow_mut()
+            .write(SETTINGS_FILE, b"# reglages 1\nbureau.theme=clair\n")
+            .unwrap();
+        let locked = Rc::new(core::cell::Cell::new(true));
+        let closed: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(Closed {
+            files: Rc::clone(&files),
+            locked: Rc::clone(&locked),
+        }));
+        let backend = Box::new(FileBackend::new(closed, SETTINGS_FILE)) as Box<dyn Backend>;
+        let service = Rc::new(RefCell::new(settings_service(Some(backend)).unwrap()));
+        let mut desk = Client::new(Local::new(Rc::clone(&service), DESKTOP));
+        let before = desk.keeping().unwrap();
+        assert_eq!(before, Keeping::DiskFailed);
+        assert_eq!(keeping_change(before, before), None);
+        desk.set(SCHEME, &Value::Choice("onyx".into())).unwrap();
+        // Toujours fermé : rien ne change.
+        assert_eq!(desk.reload(), Ok(Keeping::DiskFailed));
+        locked.set(false);
+        let after = desk.reload().unwrap();
+        assert_eq!(after, Keeping::Disk);
+        assert_eq!(
+            keeping_change(before, after),
+            Some(
+                b"settings read again once the volume opened, kept on the test partition"
+                    .as_slice()
+            )
+        );
+        assert_eq!(desk.get(THEME), Ok(Value::Choice("clair".into())));
+        assert_eq!(desk.get(SCHEME), Ok(Value::Choice("onyx".into())));
+        let mut again = desk_on(&files);
+        assert_eq!(again.get(THEME), Ok(Value::Choice("clair".into())));
+        assert_eq!(again.get(SCHEME), Ok(Value::Choice("onyx".into())));
+    }
+
+    /// « Verrouiller maintenant » : l'avis à `reglagesd` n'est consommé
+    /// qu'une fois l'oubli fait, ou sans service à prévenir ; occupé ou
+    /// sans réponse, il est retenté aux tours suivants, puis abandonné et
+    /// dit après [`LOCK_TELL_TRIES`] tours.
+    #[test]
+    fn the_lock_notice_is_kept_until_the_settings_are_forgotten() {
+        let pending = core::cell::Cell::new(false);
+        let mut notice = LockNotice::default();
+        assert_eq!(notice.turn(&pending, || panic!("rien à dire")), None);
+        pending.set(true);
+        assert_eq!(notice.turn(&pending, || Ask::Busy), None);
+        assert!(pending.get(), "l'avis a été perdu");
+        assert_eq!(notice.turn(&pending, || Ask::NoAnswer), None);
+        assert!(pending.get());
+        assert_eq!(
+            notice.turn(&pending, || Ask::Forgotten),
+            Some(LockTold::Forgotten)
+        );
+        assert!(!pending.get());
+        pending.set(true);
+        assert_eq!(
+            notice.turn(&pending, || Ask::NoService),
+            Some(LockTold::NoService)
+        );
+        assert!(!pending.get());
+        // Le compte des tours repart de zéro à chaque avis.
+        pending.set(true);
+        for _ in 1..LOCK_TELL_TRIES {
+            assert_eq!(notice.turn(&pending, || Ask::NoAnswer), None);
+        }
+        assert_eq!(notice.turn(&pending, || Ask::Busy), Some(LockTold::GaveUp));
+        assert!(!pending.get());
+        pending.set(true);
+        assert_eq!(notice.turn(&pending, || Ask::Busy), None);
+        assert!(pending.get());
+    }
+
+    /// Verrouillé à la demande : `reglagesd` oublie ce qu'il a lu du
+    /// volume (valeurs du schéma, abonnements gardés), sans toucher au
+    /// fichier, puis le relit à la réouverture. Volume ouvert : rien.
+    #[test]
+    fn a_volume_locked_on_demand_makes_the_settings_forgotten_until_it_opens() {
+        let files = Shared::default();
+        let locked = Rc::new(core::cell::Cell::new(false));
+        let closed = || -> Box<dyn Backend> {
+            let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(Closed {
+                files: Rc::clone(&files),
+                locked: Rc::clone(&locked),
+            }));
+            Box::new(FileBackend::new(files, SETTINGS_FILE))
+        };
+        let service = Rc::new(RefCell::new(settings_service(Some(closed())).unwrap()));
+        let mut desk = Client::new(Local::new(Rc::clone(&service), DESKTOP));
+        desk.set(THEME, &Value::Choice("clair".into())).unwrap();
+        desk.set(SCHEME, &Value::Choice("onyx".into())).unwrap();
+        let content = || {
+            let shared: Rc<RefCell<dyn Files>> = files.clone();
+            FileBackend::new(shared, SETTINGS_FILE).load().unwrap()
+        };
+        let written = content();
+        assert!(written.is_some());
+        let id = service
+            .borrow_mut()
+            .store_mut()
+            .subscribe(DESKTOP, "bureau")
+            .unwrap();
+        // Ouvert : rien n'est oublié.
+        assert!(!forget_when_closed(&mut service.borrow_mut(), closed()));
+        assert_eq!(desk.get(THEME), Ok(Value::Choice("clair".into())));
+        // Fermé : les valeurs du schéma, le fichier intact.
+        locked.set(true);
+        assert!(forget_when_closed(&mut service.borrow_mut(), closed()));
+        let blank = Client::new(Local::new(
+            Rc::new(RefCell::new(settings_service(None).unwrap())),
+            DESKTOP,
+        ))
+        .get(THEME);
+        assert_eq!(desk.get(THEME), blank);
+        assert_ne!(desk.get(SCHEME), Ok(Value::Choice("onyx".into())));
+        assert_eq!(desk.keeping(), Ok(Keeping::DiskFailed));
+        assert!(service.borrow().store().subscribed(DESKTOP, id));
+        // Déjà oublié : rien de plus.
+        assert!(!forget_when_closed(&mut service.borrow_mut(), closed()));
+        locked.set(false);
+        assert_eq!(content(), written);
+        // Rouvert : relu.
+        assert_eq!(desk.reload(), Ok(Keeping::Disk));
+        assert_eq!(desk.get(THEME), Ok(Value::Choice("clair".into())));
+        assert_eq!(desk.get(SCHEME), Ok(Value::Choice("onyx".into())));
+    }
+
+    /// `reglagesd` garde son fichier sur un volume qui répond ou qui est
+    /// fermé (relu après le déverrouillage) ; en mémoire seulement si le
+    /// service se tait. Jusqu'à la 0.45.0, un volume fermé au démarrage
+    /// mettait les réglages en mémoire pour toute la session.
+    #[test]
+    fn a_locked_volume_keeps_the_settings_file_for_later() {
+        use crate::files::Probe;
+        assert!(keeps_file(Probe::Answers));
+        assert!(keeps_file(Probe::Locked));
+        assert!(keeps_file(Probe::KeysUnread));
+        assert!(!keeps_file(Probe::Silent));
+    }
+
+    fn desk_on(files: &Shared) -> impl Settings {
+        desk(settings_service(on(files)).unwrap())
     }
 
     /// Un fichier plus grand que la borne est lu jusqu'à elle plus un

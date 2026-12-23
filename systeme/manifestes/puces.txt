@@ -8,3 +8,7 @@
 # Droit n 1 de la classe reseau "autre" (0x028000) : la seule puce Wi-Fi
 # RTL8851B (Realtek, 10ec:b851), que tient le pilote Wi-Fi.
 0x01028000 = 10ec:b851
+#
+# Droit n 3 de la meme classe (Quartz 0.37.0, servi par quartz-iwld de Quartz 0.38.1) : la seule carte Wi-Fi Intel
+# AX211 CNVi (8086:7e40), que tient le pilote quartz-iwld.
+0x03028000 = 8086:7e40

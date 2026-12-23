@@ -627,6 +627,17 @@ pub fn build_all(death: bool, cut: Option<Cut>) -> io::Result<Parts> {
         target_name: if death { "quartz-essai" } else { "quartz" },
         env: &[],
     })?;
+    // Le pilote de la carte Intel AX211 : le même dans toutes les images.
+    let iwl = build(&Job {
+        workspace: &services,
+        package: "quartz-iwld",
+        artifact: "quartz-iwld",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "quartz",
+        env: &[],
+    })?;
     let network = build(&Job {
         workspace: &root,
         package: "silex-reseau",
@@ -670,6 +681,7 @@ pub fn build_all(death: bool, cut: Option<Cut>) -> io::Result<Parts> {
         ("arret", arret),
         ("quartz-netd", net),
         ("quartz-wifid", wifi),
+        ("quartz-iwld", iwl),
         ("quartz-gpud", gpu),
         ("reseau", network),
         ("reglagesd", reglages),
@@ -786,10 +798,11 @@ mod tests {
     }
 
     /// La table des droits par puce est dans chaque image, telle que Quartz
-    /// 0.35.0 la lit : ASCII seul, un seul droit, celui du pilote Wi-Fi
-    /// (n° 1 de la classe 0x028000) pour la seule puce RTL8851B.
+    /// 0.35.0 la lit : ASCII seul, deux droits, celui du pilote Wi-Fi
+    /// Realtek (n° 1 de la classe 0x028000) pour la seule RTL8851B et
+    /// celui de `quartz-iwld` (n° 3) pour la seule AX211 (0.46.0).
     #[test]
-    fn every_image_carries_the_chip_table_of_one_right() {
+    fn every_image_carries_the_chip_table_of_both_wifi_chips() {
         for death in [false, true] {
             let data = image_data(death).unwrap();
             let tables: Vec<_> = data
@@ -805,7 +818,7 @@ mod tests {
                 .map(str::trim)
                 .filter(|l| !l.is_empty() && !l.starts_with('#'))
                 .collect();
-            assert_eq!(rights, ["0x01028000 = 10ec:b851"]);
+            assert_eq!(rights, ["0x01028000 = 10ec:b851", "0x03028000 = 8086:7e40"]);
         }
     }
 

@@ -70,6 +70,19 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.46.0 adopte Jaspe 0.72.0, Quartz 0.38.1 et Ardoise 0.21.6 (tas d'`ardoised` effacé à chaque libération) : **« Réglages ›
+Sécurité »** change la phrase, donne une nouvelle clé de secours
+(l'ancienne n'ouvre plus rien) et verrouille à la demande ; les réglages
+sont relus dès le déverrouillage ; une phrase ou une clé de secours
+fausse retarde l'essai suivant (1 s doublé, 30 s au plus, sans figer le
+bureau) ; le bandeau « état des clés illisible » s'efface quand une
+relecture réussit (scénario `cles-illisibles`, état rendu illisible par
+le bureau de l'image d'essai) ; Silex + Maj + Q demande confirmation.
+Quartz 0.38.0 apporte `quartz-iwld`, service de la carte Wi-Fi Intel
+AX211, ouvert à sa seule puce (`0x03028000 = 8086:7e40`) ; sans
+micrologiciel dans l'image ni carte, il le dit et attend (scénario
+`wifi-intel-absente`).
+
 Silex 0.45.0 adopte Jaspe 0.70.0, Ardoise 0.21.5 et Quartz 0.35.2 (essais renforcés, échéances dites une fois) : le **chiffrement
 au repos s'active au bureau**, par une phrase secrète, avec une clé de
 secours montrée une fois ; Silex reformate lui-même la partition d'essai,
@@ -77,7 +90,7 @@ chiffrée ; un volume fermé s'ouvre par la phrase ou la clé de secours ;
 une coupure après chacune des cinq étapes de l'activation laisse un
 volume sain (scénarios `chiffre-coupure-<étape>`). Le bureau est le seul
 client des clés ; le service de fichiers a 104 Mio pour Argon2id.
-**L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles avant Silex 0.46.0 (pas de nouvelle clé de secours après une coupure, réseau Wi-Fi enregistré non repris, réglages gardés en mémoire seulement).**
+**L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles (rien sur matériel réel ; réseau Wi-Fi enregistré relu dès le déverrouillage, mais les phrases Wi-Fi qu'il tient ne sont oubliées qu'au plus 2 s après un verrouillage).**
 
 Silex 0.44.0 adopte Ardoise 0.21.1 (suites de sa relecture de sécurité du
 chiffrement) et Galet 0.11.0 (quatre lots d'audit), tient ses dépendances dans le manifeste de Grès 0.5.0
@@ -116,9 +129,9 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 |---|---|---|---|---|
 | Basalte (noyau, `init`) | 0.33.0 | `409cf00` | **0.33.0** (`v0.33.0`) | Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.33.0 |
 | Galet (chargeur) | 0.11.0 | `72749ae` | **0.11.0** (`v0.11.0`) | quatre lots de l'audit clos |
-| Jaspe (bureau, applications) | 0.70.0 | `e8d2da7` | **0.72.0** (`v0.72.0`) | 0.70.0 : dialogue de déverrouillage ; 0.71.0 et 0.72.0 publiées, assemblées avec Silex 0.46.0 |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.35.2 | `9e6094f` | **0.37.1** (`v0.37.1`) | 0.37.x assemblée avec Silex 0.46.0 |
-| Ardoise (fichiers, ext4) | 0.21.5 | `ed46253` | **0.21.5** (`v0.21.5`) | chiffrement au repos, tampons du client effacés ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
+| Jaspe (bureau, applications) | 0.72.0 | `4bd4335` | **0.72.0** (`v0.72.0`) | clés au bureau (phrase, nouvelle clé de secours, verrouillage), relecture des réglages, confirmation de l'arrêt |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.38.1 | `cd7220e` | **0.38.1** (`v0.38.1`) | `quartz-iwld` (Intel AX211) jusqu'à ALIVE ; micrologiciel Intel absent de l'image |
+| Ardoise (fichiers, ext4) | 0.21.6 | `bfa5ae3` | **0.21.5** (`v0.21.5` ; 0.21.6 poussée, étiquette à venir) | chiffrement au repos, tampons du client effacés, tas d'`ardoised` effacé à chaque libération (0.21.6) ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.8.0 | `ae1fe18` | **0.8.0** (`v0.8.0`) | — |
 | Onyx (cryptographie) | 0.17.0 | `a7dd424` | **0.17.0** (`v0.17.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
 | Grès (communs) | révision de 0.5.0 (`gres-gpt`, `gres-crc32`) | `b50220c` | **0.5.2** (`v0.5.2`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.2 (`bac927d`) |
@@ -278,7 +291,7 @@ redit les révisions de son image.
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
 Depuis la 0.45.0, une version est dite prête après une porte courte :
-essais de l'hôte, clippy, et les quarante-sept scénarios sous KVM en
+essais de l'hôte, clippy, et les cinquante scénarios sous KVM en
 1360 × 768, puis la clé fabriquée dans un arbre git neuf
 (`outils/cle-arbre-propre.sh`, depuis la 0.45.1 : la clé de la 0.45.0 ne
 se fabriquait pas sans scénario joué avant). En ligne, la CI rejoue la
@@ -321,11 +334,8 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Révocation : seule la liste de l'autorité d'essai, dans l'image
   d'essai ; aucune liste publique téléchargée ; un certificat qu'aucune
   liste ne couvre est accepté.
-- Chiffrement : L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles avant Silex 0.46.0 (pas de nouvelle clé de secours après une coupure, réseau Wi-Fi enregistré non repris, réglages gardés en mémoire seulement). Verrouiller, c'est redémarrer ; aucune limite au nombre d'essais de phrase, seul le coût d'Argon2id (environ 0,5 s sous QEMU/KVM (0,4 à 0,6 s de la touche Entrée à la réponse au journal, six mesures au dixième de seconde près, scénario `chiffre`) par essai) freine, délai croissant prévu en 0.46.0 ; un état des clés illisible, relu trois fois au démarrage, n'est jamais traité comme ouvert ni ne fait demander de phrase (bandeau pour la session, « Déverrouillage » au lanceur relit) ; ni changement de
-  phrase ni nouvelle clé de secours au bureau ; le dialogue se rouvre à
-  chaque démarrage tant que le volume est en clair ; `rdrand` est la seule
-  source d'aléa ; une mémoire flash peut garder d'anciens blocs en clair ;
-  rien n'est essayé sur la partition d'un vrai disque.
+- Chiffrement : L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles. Le réseau Wi-Fi enregistré est relu dès le déverrouillage, comme les réglages (depuis la 0.46.0) ; au verrouillage, `reseau` oublie ses phrases au plus 2 s après, et une connexion en cours reste. Le délai entre essais de phrase est compté par le bureau, en mémoire : il repart de zéro au redémarrage ; un essai coûte en plus environ 0,5 s d'Argon2id (0,4 à 0,6 s sous QEMU/KVM, scénario `chiffre`), pendant lesquels le bureau ne répond pas. Un état des clés illisible n'est jamais traité comme ouvert ni ne fait demander de phrase ; « Réglages › Sécurité » le relit et le bandeau s'efface quand la relecture réussit, mais la note de l'explorateur reste celle du démarrage. Le dialogue se rouvre à chaque démarrage tant que le volume est en clair ; `rdrand` est la seule source d'aléa ; une mémoire flash peut garder d'anciens blocs en clair ; rien n'est essayé sur la partition d'un vrai disque. « Verrouiller maintenant » n'est pas un verrouillage d'écran : ce qui est déjà ouvert reste affiché (Jaspe n'offre pas au bureau de fermer une fenêtre) ; `reglagesd` revient aux valeurs du schéma et `reseau` oublie les phrases Wi-Fi qu'il tient, jusqu'à la phrase (réglages relus ; réseaux, non). Changer la phrase et obtenir une nouvelle clé de secours sont essayés sur l'hôte (service des clés contre le vrai serveur d'Ardoise), pas par un scénario ; le verrouillage a son scénario (`verrouiller`).
+- Wi-Fi Intel : le micrologiciel Intel n'est pas dans l'image publiée (entrée `iwl_ucode` absente) ; sans lui ni carte, `quartz-iwld` le dit et attend au lieu de s'arrêter ; aucune carte Intel essayée ; quota de 512 Kio non mesuré.
 - Reprise du réseau après la mort du pilote : prouvée sur l'hôte
   seulement (pilote simulé, deuxième bail) ; aucun scénario ne tue
   `quartz-netd` en cours de connexion (pas de mort sur commande chez

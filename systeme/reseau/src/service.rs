@@ -68,7 +68,7 @@ use basalte_sys::{
     clock_now, debug_write, handle_close, handle_duplicate, hardware_random, log_write,
     memory_create, memory_map, message_info, process_exit,
 };
-use jaspe_bureau::Files;
+use jaspe_bureau::{Files, FilesError};
 use jaspe_reglages::Backend;
 use jaspe_reseau::Network;
 use quartz_wire::Words;
@@ -77,8 +77,10 @@ use silex_messages::{Buffer, FilesWire, receive_bytes, reply_bytes};
 use silex_pilotes::files::ArdoiseFiles;
 use silex_pilotes::manifeste::service;
 use silex_pilotes::octets::RESEAU_LABEL;
-use silex_pilotes::settings::FileBackend;
-use silex_reseau::kept::{Keeper, SAVED_FILE, Saved, profile, wipe};
+use silex_pilotes::settings::{FileBackend, keeps_file};
+use silex_reseau::kept::{
+    Keeper, SAVED_FILE, Saved, Turn, Volume, forget_secrets, missing, profile, wipe,
+};
 use silex_reseau::{OpenError, Panel, Port, Recovery, SAVED_ENTRY, Tracker, Window, saved_entry};
 use tourmaline_link::{Instant, Link, LinkKind, Ssid};
 use tourmaline_manager::machine::{Phase, Timeouts};
@@ -104,6 +106,10 @@ const SAVED_VA: u64 = 381 << 30;
 const PAGE: u64 = 4096;
 /// Un tour du gestionnaire toutes les 5 ms.
 const TICK_NS: u64 = 5_000_000;
+/// Tous les combien le volume lu au démarrage est relu pour savoir s'il
+/// s'est fermé (« Verrouiller maintenant », Silex 0.46.0), en
+/// millisecondes.
+const LOCK_CHECK_MS: u64 = 2_000;
 /// Code de sortie : ce qu'il faut au service manque (relancé par `init`).
 const NO_CARD: u64 = 0xB0_0001;
 
@@ -646,13 +652,16 @@ extern "C" fn basalte_main(word: u64) -> ! {
             }
         }
     }
-    let mut files = ArdoiseFiles::new(FilesWire {
+    let files = Rc::new(RefCell::new(ArdoiseFiles::new(FilesWire {
         buffer,
         endpoint: endpoint(service("fs")),
-    });
-    let backend = files.answers().then(|| {
-        let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));
-        Box::new(FileBackend::new(files, SAVED_FILE)) as Box<dyn Backend>
+    })));
+    // Fermé (volume chiffré avant la phrase), le fichier est gardé pour
+    // être relu dès que le volume s'ouvre, jamais écrit avant.
+    let keeps = keeps_file(files.borrow_mut().probe());
+    let backend = keeps.then(|| {
+        let shared: Rc<RefCell<dyn Files>> = files.clone();
+        Box::new(FileBackend::new(shared, SAVED_FILE)) as Box<dyn Backend>
     });
     let (mut keeper, (found, refused)) = Keeper::open(backend);
     say(keeper.keeping().line());
@@ -681,8 +690,49 @@ extern "C" fn basalte_main(word: u64) -> ! {
     let mut answer = Vec::new();
     let mut shown = None;
     let mut recovery = Recovery::Alive;
+    let mut lock_check = 0;
     loop {
         let now = now_ms();
+        // Le volume fermé à la demande : les phrases Wi-Fi que `reseau`
+        // tient en mémoire sont oubliées et le fichier n'est plus écrit
+        // (il garde les siennes pour le démarrage suivant). Une connexion
+        // en cours garde ses clés de session et peut rester. Rouvert, le
+        // fichier est relu avant toute écriture et ce qui manque à la
+        // mémoire repris. Seule la réponse « verrouillé » du service de
+        // fichiers compte : une panne passagère ne change rien.
+        if keeps && now >= lock_check {
+            lock_check = now.saturating_add(LOCK_CHECK_MS);
+            // L'emprunt est rendu avant que le fichier soit relu.
+            let probed = volume(files.borrow_mut().stat(SAVED_FILE).map(|_| ()));
+            match keeper.follow(probed) {
+                Turn::Same => {}
+                Turn::Closed => {
+                    let profiles = manager.profiles().clone();
+                    let forgotten = forget_secrets(&profiles, manager.secrets_mut());
+                    // Court : le journal coupe une ligne à 128 octets.
+                    say(&format!(
+                        "volume locked: {forgotten} wifi passphrases forgotten, file kept, \
+                         a connection stays"
+                    ));
+                }
+                Turn::Opened((found, refused)) => {
+                    for why in refused {
+                        say(&format!("a saved network was refused ({why:?})"));
+                    }
+                    let read = found.len();
+                    let profiles = manager.profiles().clone();
+                    let taken = missing(found, &profiles, manager.secrets_mut());
+                    let adopted = taken.len();
+                    for (ssid, passphrase) in taken {
+                        adopt(&mut manager, ssid, passphrase);
+                    }
+                    say(&format!(
+                        "volume open: {read} saved networks read again, {adopted} taken back, {}",
+                        keeper.keeping().line()
+                    ));
+                }
+            }
+        }
         // Un pilote mort est relancé par `init` sur le même point d'appel :
         // le port est rouvert, à des délais bornés, sans relancer `reseau`.
         let found = manager.link_mut().recover(now);
@@ -798,6 +848,18 @@ extern "C" fn basalte_main(word: u64) -> ! {
 
 /// Ajoute un réseau gardé au gestionnaire : son profil, et sa phrase
 /// dans le magasin des secrets (jamais au journal).
+/// Ce que le service de fichiers dit du volume quand on lui demande le
+/// fichier des réseaux (son nom ne se cherche pas sans la clé) : seul
+/// « verrouillé » ferme, ce qui ne répond pas reste inconnu. L'ouverture
+/// de la racine ne suffit pas : Ardoise la sert aussi volume fermé.
+fn volume(stat: Result<(), FilesError>) -> Volume {
+    match stat {
+        Ok(()) | Err(FilesError::NotFound) => Volume::Open,
+        Err(FilesError::Locked) => Volume::Locked,
+        Err(_) => Volume::Unknown,
+    }
+}
+
 fn adopt<L: Link, A: Authenticator, I: IpLayer>(
     manager: &mut Manager<L, A, I, VolatileSecrets>,
     ssid: Ssid,

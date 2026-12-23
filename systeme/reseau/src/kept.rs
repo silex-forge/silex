@@ -105,6 +105,43 @@ pub fn decode(text: &[u8]) -> (Vec<(Ssid, Option<Passphrase>)>, Vec<SavedError>)
     (found, refused)
 }
 
+/// Oublie de `secrets` la phrase de chaque profil Wi-Fi protégé (le
+/// volume vient de se fermer) ; rend combien en ont été oubliées. Une
+/// connexion en cours garde ses clés de session : elle peut rester.
+pub fn forget_secrets(profiles: &Profiles, secrets: &mut impl SecretStore) -> usize {
+    let mut forgotten = 0;
+    for profile in profiles.iter() {
+        let id = SecretId::wifi(&profile.ssid);
+        if profile.security.needs_passphrase() && secrets.load(&id).is_some() {
+            secrets.forget(&id);
+            forgotten += 1;
+        }
+    }
+    forgotten
+}
+
+/// Parmi les réseaux relus du fichier après un déverrouillage, ceux qui
+/// manquent à la mémoire : absents, ou protégés dont la phrase a été
+/// oubliée au verrouillage. Ce que la mémoire tient déjà (ajouté ou changé
+/// pendant la fermeture) est plus récent et reste ; ce qui n'est pas
+/// rendu est effacé ici.
+pub fn missing(
+    found: Vec<(Ssid, Option<Passphrase>)>,
+    profiles: &Profiles,
+    secrets: &mut impl SecretStore,
+) -> Vec<(Ssid, Option<Passphrase>)> {
+    found
+        .into_iter()
+        .filter(|(ssid, passphrase)| {
+            profiles.iter().find(|p| p.ssid == *ssid).is_none_or(|p| {
+                p.security.needs_passphrase()
+                    && passphrase.is_some()
+                    && secrets.load(&SecretId::wifi(ssid)).is_none()
+            })
+        })
+        .collect()
+}
+
 /// Le profil d'un réseau gardé.
 #[must_use]
 pub fn profile(ssid: Ssid, passphrase: Option<&Passphrase>) -> Profile {
@@ -166,6 +203,32 @@ pub struct Keeper {
     backend: Option<Box<dyn Backend>>,
     keeping: Keeping,
     last: u64,
+    /// Le fichier, relu seulement pour savoir si le volume est ouvert,
+    /// quand il n'est pas (ou plus) écrit.
+    watch: Option<Box<dyn Backend>>,
+    /// Le volume était ouvert au dernier état connu.
+    open: bool,
+}
+
+/// L'état du volume, tel que le service de fichiers le dit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Volume {
+    /// Il sert son volume.
+    Open,
+    /// Il répond que son volume est verrouillé.
+    Locked,
+    /// Il ne répond pas, ou d'un autre refus : on ne sait pas.
+    Unknown,
+}
+
+/// Ce que [`Keeper::follow`] a vu changer.
+pub enum Turn {
+    /// Rien.
+    Same,
+    /// Le volume vient de se fermer.
+    Closed,
+    /// Le volume vient de s'ouvrir : le fichier relu.
+    Opened(Read),
 }
 
 /// Les réseaux relus d'un fichier, et les raisons des blocs refusés.
@@ -175,16 +238,24 @@ impl Keeper {
     /// Relit le fichier de `backend` (aucun : en mémoire) et rend les
     /// réseaux lus. Un volume qui ne se lit pas n'est jamais réécrit.
     pub fn open(backend: Option<Box<dyn Backend>>) -> (Self, Read) {
-        let memory = |keeping| Self {
+        let memory = |keeping, watch, open| Self {
             backend: None,
             keeping,
             last: fingerprint(b""),
+            watch,
+            open,
         };
         let Some(mut backend) = backend else {
-            return (memory(Keeping::Memory), (Vec::new(), Vec::new()));
+            return (
+                memory(Keeping::Memory, None, false),
+                (Vec::new(), Vec::new()),
+            );
         };
         let Ok(text) = backend.load() else {
-            return (memory(Keeping::DiskFailed), (Vec::new(), Vec::new()));
+            return (
+                memory(Keeping::DiskFailed, Some(backend), false),
+                (Vec::new(), Vec::new()),
+            );
         };
         let mut text = text.unwrap_or_default();
         // `FileBackend` rend un octet de plus que la borne d'un fichier
@@ -193,7 +264,7 @@ impl Keeper {
         if text.len() > MAX_FILE {
             wipe(&mut text);
             return (
-                memory(Keeping::DiskFailed),
+                memory(Keeping::DiskFailed, Some(backend), true),
                 (Vec::new(), alloc::vec![SavedError::TooLarge]),
             );
         }
@@ -204,6 +275,8 @@ impl Keeper {
             backend: Some(backend),
             keeping: Keeping::Disk,
             last,
+            watch: None,
+            open: true,
         };
         (keeper, read)
     }
@@ -212,6 +285,67 @@ impl Keeper {
     #[must_use]
     pub const fn keeping(&self) -> Keeping {
         self.keeping
+    }
+
+    /// Suit l'état du volume que dit le service de fichiers. Fermé
+    /// (« Verrouiller maintenant ») alors qu'il était ouvert : le fichier
+    /// n'est plus écrit (il garde les réseaux pour le démarrage suivant,
+    /// phrases comprises), les réseaux ne vivent plus qu'en mémoire, et
+    /// [`Turn::Closed`] le dit une fois. Ouvert alors qu'il était fermé
+    /// (déverrouillé, au démarrage ou après un verrouillage) : le fichier
+    /// est relu avant toute écriture et rendu par [`Turn::Opened`] ; il
+    /// redevient inscriptible s'il s'est lu en entier, sinon il ne l'est
+    /// jamais plus. Illisible, ou ouvert sans que le fichier se lise
+    /// encore : rien ne change, l'état est relu au tour suivant. Sans
+    /// volume : jamais rien.
+    pub fn follow(&mut self, volume: Volume) -> Turn {
+        if self.backend.is_none() && self.watch.is_none() {
+            return Turn::Same;
+        }
+        match volume {
+            Volume::Unknown => Turn::Same,
+            Volume::Locked if self.open => {
+                self.open = false;
+                if let Some(backend) = self.backend.take() {
+                    self.watch = Some(backend);
+                }
+                self.keeping = Keeping::DiskFailed;
+                Turn::Closed
+            }
+            Volume::Open if !self.open => self.read_again(),
+            Volume::Locked | Volume::Open => Turn::Same,
+        }
+    }
+
+    /// Le volume s'est rouvert : relit le fichier.
+    fn read_again(&mut self) -> Turn {
+        let Some(mut file) = self.watch.take().or_else(|| self.backend.take()) else {
+            return Turn::Same;
+        };
+        let Ok(text) = file.load() else {
+            self.watch = Some(file);
+            return Turn::Same;
+        };
+        self.open = true;
+        let mut text = text.unwrap_or_default();
+        if text.len() > MAX_FILE {
+            wipe(&mut text);
+            self.watch = Some(file);
+            self.keeping = Keeping::DiskFailed;
+            return Turn::Opened((Vec::new(), alloc::vec![SavedError::TooLarge]));
+        }
+        let read = decode(&text);
+        self.last = fingerprint(&text);
+        wipe(&mut text);
+        if read.1.is_empty() {
+            self.backend = Some(file);
+            self.keeping = Keeping::Disk;
+        } else {
+            // Réécrit, il perdrait les blocs refusés.
+            self.watch = Some(file);
+            self.keeping = Keeping::DiskFailed;
+        }
+        Turn::Opened(read)
     }
 
     /// Réécrit le fichier si les réseaux à garder ont changé.
@@ -408,6 +542,146 @@ mod tests {
         assert_eq!(keeper.update(&many, &mut secrets), Saved::TooLarge);
         assert_eq!(*file.0.borrow(), before);
         assert_eq!(*file.1.borrow(), 1);
+    }
+
+    /// Un fichier dont la lecture peut échouer (volume fermé, ou service
+    /// en panne passagère), et qui refuse d'être écrit pendant ce temps.
+    struct Flaky(File, Rc<core::cell::Cell<bool>>);
+
+    impl Backend for Flaky {
+        fn load(&mut self) -> Result<Option<Vec<u8>>, BackendError> {
+            if self.1.get() {
+                Err(BackendError)
+            } else {
+                self.0.load()
+            }
+        }
+        fn save(&mut self, bytes: &[u8]) -> Result<(), BackendError> {
+            assert!(!self.1.get(), "un volume fermé a été écrit");
+            self.0.save(bytes)
+        }
+    }
+
+    /// Le volume verrouillé à la demande : `reseau` le voit (réponse
+    /// « verrouillé » du service de fichiers, et elle seule), oublie de sa
+    /// mémoire les phrases des réseaux gardés et n'écrit plus le fichier,
+    /// qui reste tel quel. Un état illisible ne change rien.
+    #[test]
+    fn a_volume_locked_makes_the_passphrases_forgotten_and_the_file_kept() {
+        let file = File::default();
+        let down = Rc::new(core::cell::Cell::new(false));
+        let backend = Flaky(file.clone(), Rc::clone(&down));
+        let (mut keeper, _) = Keeper::open(Some(Box::new(backend)));
+        let (profiles, mut secrets) = maison();
+        assert_eq!(keeper.update(&profiles, &mut secrets), Saved::Written);
+        let written = file.0.borrow().clone();
+        // Ouvert : rien.
+        assert!(matches!(keeper.follow(Volume::Open), Turn::Same));
+        // Une panne passagère du service n'est pas un verrouillage : rien ne
+        // change, le fichier reste écrit.
+        down.set(true);
+        assert!(matches!(keeper.follow(Volume::Unknown), Turn::Same));
+        down.set(false);
+        assert_eq!(keeper.keeping(), Keeping::Disk);
+        // Verrouillé : dit une seule fois, le fichier n'est plus écrit.
+        down.set(true);
+        assert!(matches!(keeper.follow(Volume::Locked), Turn::Closed));
+        assert!(matches!(keeper.follow(Volume::Locked), Turn::Same));
+        assert!(matches!(keeper.follow(Volume::Unknown), Turn::Same));
+        assert_eq!(keeper.keeping(), Keeping::DiskFailed);
+        assert_eq!(forget_secrets(&profiles, &mut secrets), 1);
+        assert!(secrets.load(&SecretId::wifi(&ssid("Maison"))).is_none());
+        assert_eq!(keeper.update(&profiles, &mut secrets), Saved::Unchanged);
+        assert_eq!(*file.0.borrow(), written);
+        assert_eq!(forget_secrets(&profiles, &mut secrets), 0);
+        // Sans volume : jamais.
+        let (mut memory, _) = Keeper::open(None);
+        assert!(matches!(memory.follow(Volume::Locked), Turn::Same));
+        assert!(matches!(memory.follow(Volume::Open), Turn::Same));
+    }
+
+    /// Rouvert après le déverrouillage, le fichier est relu avant toute
+    /// écriture : les phrases oubliées reviennent, les réseaux ajoutés
+    /// pendant la fermeture restent, et le fichier réécrit ne perd rien
+    /// de ce qu'il avait. Relu en vain, rien ne change et il sera relu.
+    #[test]
+    fn a_volume_unlocked_makes_the_file_read_again_then_kept() {
+        let file = File::default();
+        let down = Rc::new(core::cell::Cell::new(false));
+        let (mut keeper, _) = Keeper::open(Some(Box::new(Flaky(file.clone(), Rc::clone(&down)))));
+        let (mut profiles, mut secrets) = maison();
+        assert_eq!(keeper.update(&profiles, &mut secrets), Saved::Written);
+        let before = file.0.borrow().clone().unwrap();
+        down.set(true);
+        assert!(matches!(keeper.follow(Volume::Locked), Turn::Closed));
+        forget_secrets(&profiles, &mut secrets);
+        // Un réseau ajouté pendant la fermeture, gardé en mémoire seule.
+        profiles.add(Profile::wifi(ssid("Gare"), Security::Open));
+        assert_eq!(keeper.update(&profiles, &mut secrets), Saved::Unchanged);
+        // Ouvert, mais le fichier pas encore lisible : rien, relu ensuite.
+        assert!(matches!(keeper.follow(Volume::Open), Turn::Same));
+        assert_eq!(keeper.keeping(), Keeping::DiskFailed);
+        down.set(false);
+        let Turn::Opened((found, refused)) = keeper.follow(Volume::Open) else {
+            panic!("le fichier n'a pas été relu");
+        };
+        assert!(refused.is_empty());
+        assert_eq!(keeper.keeping(), Keeping::Disk);
+        // Seuls manquent à la mémoire la phrase de Maison.
+        let missing = missing(found, &profiles, &mut secrets);
+        assert_eq!(missing.len(), 1);
+        for (name, passphrase) in missing {
+            assert_eq!(name, ssid("Maison"));
+            let passphrase = passphrase.expect("la phrase de Maison");
+            secrets.store(&SecretId::wifi(&name), &passphrase).unwrap();
+            profiles.add(profile(name, Some(&passphrase)));
+        }
+        // Réécrit : tout ce qu'il avait, plus Gare.
+        assert_eq!(keeper.update(&profiles, &mut secrets), Saved::Written);
+        let after = file.0.borrow().clone().unwrap();
+        let (kept, _) = decode(&after);
+        let names: Vec<_> = kept.iter().map(|(s, _)| *s).collect();
+        for (s, p) in decode(&before).0 {
+            let again = kept.iter().find(|(k, _)| *k == s).expect("un réseau perdu");
+            assert_eq!(
+                again.1.as_ref().map(|x| x.expose().to_vec()),
+                p.map(|x| x.expose().to_vec())
+            );
+        }
+        assert!(names.contains(&ssid("Gare")));
+        // Volume chiffré fermé au démarrage : relu dès qu'il s'ouvre.
+        let down = Rc::new(core::cell::Cell::new(true));
+        let (mut keeper, (found, _)) =
+            Keeper::open(Some(Box::new(Flaky(file.clone(), Rc::clone(&down)))));
+        assert!(found.is_empty());
+        assert!(matches!(keeper.follow(Volume::Locked), Turn::Same));
+        down.set(false);
+        let Turn::Opened((found, _)) = keeper.follow(Volume::Open) else {
+            panic!("pas relu après la phrase du démarrage");
+        };
+        assert_eq!(found.len(), kept.len());
+        assert_eq!(keeper.keeping(), Keeping::Disk);
+    }
+
+    /// Un fichier relu après le déverrouillage dont un bloc est refusé
+    /// n'est plus jamais réécrit : il perdrait ce bloc.
+    #[test]
+    fn a_file_read_again_with_a_refused_block_is_left_as_it_is() {
+        let file = File::default();
+        *file.0.borrow_mut() = Some(b"ssid=Maison\npsk=cle-de-maison\n".to_vec());
+        let down = Rc::new(core::cell::Cell::new(true));
+        let (mut keeper, _) = Keeper::open(Some(Box::new(Flaky(file.clone(), Rc::clone(&down)))));
+        down.set(false);
+        *file.0.borrow_mut() = Some(b"ssid=Maison\npsk=cle-de-maison\n\nbizarre=1\n".to_vec());
+        let before = file.0.borrow().clone();
+        let Turn::Opened((_, refused)) = keeper.follow(Volume::Open) else {
+            panic!("pas relu");
+        };
+        assert!(!refused.is_empty(), "le bloc illisible n'a pas été refusé");
+        assert_eq!(keeper.keeping(), Keeping::DiskFailed);
+        let (profiles, mut secrets) = maison();
+        assert_eq!(keeper.update(&profiles, &mut secrets), Saved::Unchanged);
+        assert_eq!(*file.0.borrow(), before);
     }
 
     /// Le profil d'un réseau gardé suit la présence de sa phrase.

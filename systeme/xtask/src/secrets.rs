@@ -162,13 +162,23 @@ fn drawn(work: &Path) -> Result<Vec<Vec<u8>>, String> {
     let text = fs::read(dir(work).join("secours")).map_err(|_| missing("clé de secours"))?;
     let raw = ardoise_proto::parse_recovery(&text).ok_or_else(|| missing("clé de secours"))?;
     let utf16 = |t: &[u8]| t.iter().flat_map(|&b| [b, 0]).collect::<Vec<u8>>();
-    Ok(vec![
+    non_empty(vec![
         utf16(&phrase),
         utf16(&text),
         phrase,
         text,
         raw.to_vec(),
     ])
+}
+
+/// Les formes cherchées, aucune vide : une forme de longueur nulle
+/// ferait paniquer `windows(0)` et serait « trouvée » dans tout fichier.
+/// Une liste vide ne chercherait rien : refusée aussi.
+fn non_empty(forms: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>, String> {
+    if forms.is_empty() || forms.iter().any(Vec::is_empty) {
+        return Err("secret d'essai de longueur nulle : contrôle impossible".to_string());
+    }
+    Ok(forms)
 }
 
 /// Les traces, dans `work`, d'un usage des secrets d'essai : ce qui existe
@@ -402,6 +412,16 @@ mod tests {
         assert!(search(&work, &lot).is_err(), "sans clé de secours");
         fs::write(dir(&work).join("secours"), b"abime").unwrap();
         assert!(search(&work, &lot).is_err(), "clé de secours abîmée");
+    }
+
+    /// Une forme de longueur nulle ne passe jamais à la recherche (où
+    /// `windows(0)` paniquerait, et où elle serait « trouvée » partout) :
+    /// refusée par `drawn`.
+    #[test]
+    fn an_empty_secret_form_is_refused() {
+        assert!(non_empty(vec![b"abc".to_vec(), Vec::new()]).is_err());
+        assert_eq!(non_empty(vec![b"abc".to_vec()]), Ok(vec![b"abc".to_vec()]));
+        assert!(non_empty(Vec::new()).is_err());
     }
 
     /// Le mot de passe Wi-Fi d'essai n'est cherché que s'il est donné (par

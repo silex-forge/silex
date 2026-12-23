@@ -11,9 +11,9 @@ licence_depot = "MIT OR Apache-2.0"
 [[dependance]]
 nom = "ardoise"
 url = "https://github.com/silex-forge/ardoise"
-sha = "ed462533e06f92581bd898d789c27846b57d351b"
-version = "0.21.5"
-# publication : branche `main` (ed46253), étiquette `v0.21.5`
+sha = "bfa5ae3fc74846b0c60fd2033ce55f380d363a91"
+version = "0.21.6"
+# publication : branche `main` (bfa5ae3, étiquette `v0.21.6` à venir, CI verte exigée)
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -41,9 +41,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "jaspe"
 url = "https://github.com/silex-forge/jaspe"
-sha = "e8d2da79d67b2e834a995dd6052f4d973979bc59"
-version = "0.70.0"
-# publication : étiquette `v0.70.0`
+sha = "4bd433576a5db2797e5b50bc4ef0a49b3c4b101f"
+version = "0.72.0"
+# publication : étiquette `v0.72.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -61,9 +61,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "quartz"
 url = "https://github.com/silex-forge/quartz"
-sha = "9e6094f1a22cae01cc4fb7918d094ee2d9e2b1f5"
-version = "0.35.2"
-# publication : étiquette `v0.35.2`
+sha = "cd7220e083cd50ffddd67239de9dbdeae29a5566"
+version = "0.38.1"
+# publication : étiquette `v0.38.1`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]

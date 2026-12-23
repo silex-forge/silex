@@ -42,7 +42,9 @@ struct Scenario {
     disk: Option<Spare>,
     /// Machine à carte réseau virtio, sur le réseau de l'émulateur ; un
     /// serveur d'écho tourne sur l'hôte le temps du scénario, et doit avoir
-    /// reçu les octets de la sonde (`silex_reseau::payload`).
+    /// reçu les octets de la sonde (`silex_reseau::payload`) quand l'image
+    /// d'essai la porte (`death`) ; sans elle, `reseau` prend seulement
+    /// son bail.
     net: bool,
     /// Machine à carte graphique virtio-gpu de la définition du mode,
     /// montrée à un client VNC (voir [`Rig::gpu`]).
@@ -68,7 +70,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 47] = [
+const SCENARIOS: [Scenario; 50] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -682,6 +684,40 @@ const SCENARIOS: [Scenario; 47] = [
         verify: None,
     },
     Scenario {
+        name: "wifi-intel-absente",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        play: intel_absent,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "cles-illisibles",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Unreadable),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        play: keys_unreadable,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
         name: "chiffre",
         i8042: true,
         mode: None,
@@ -865,6 +901,23 @@ const SCENARIOS: [Scenario; 47] = [
         rdrand: true,
         cut: None,
         play: recovery_unlock,
+        then: &[],
+        verify: Some(recovery_on_disk),
+    },
+    Scenario {
+        name: "verrouiller",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: true,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        play: lock_on_demand,
         then: &[],
         verify: Some(recovery_on_disk),
     },
@@ -1354,7 +1407,7 @@ fn kept_written(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
     lines.push(FORMATTED.to_string());
     all_said(machine, rig, &lines)?;
     write_essai(machine, dir)?;
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     all_said(
         machine,
@@ -1482,8 +1535,10 @@ fn test_phrase() -> io::Result<String> {
     crate::secrets::phrase(&build::work_dir())
 }
 
-/// Le dialogue sur « Protéger » : la phrase, Entrée, la même, puis
-/// « Afficher », la case « Je comprends… » cochée, le bouton qui efface ;
+/// Le dialogue sur « Protéger » : la phrase, Entrée, la même, puis la
+/// case « Je comprends… » cochée, le bouton qui efface (Jaspe 0.72.0 met
+/// « Afficher » à droite du premier champ : un seul Tab mène de la
+/// confirmation à la case, il en fallait deux avec la 0.70.0) ;
 /// rend l'écran avant le bouton et celui d'après, une fois stable.
 fn protect(machine: &mut Machine, dir: &Path, phrase: &str) -> io::Result<(Picture, Picture)> {
     let before = machine.settled()?;
@@ -1496,7 +1551,7 @@ fn protect(machine: &mut Machine, dir: &Path, phrase: &str) -> io::Result<(Pictu
     check(n > 20, || {
         format!("la frappe de la phrase n'a changé que {n} points : le dialogue n'a pas le clavier")
     })?;
-    for key in ["tab", "tab", "spc", "tab", "ret"] {
+    for key in ["tab", "spc", "tab", "ret"] {
         machine.key(key)?;
     }
     Ok((before, typed))
@@ -1543,7 +1598,7 @@ fn encrypt_activate(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<
     })?;
     write_essai(machine, dir)?;
     append_marker(machine, dir)?;
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     all_said(
         machine,
@@ -1575,7 +1630,7 @@ fn encrypt_unlock(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()
     let shown = desktop_with_dialog(machine, rig)?;
     save(dir, "5-ferme", &shown)?;
     let mut lines = granted_locked();
-    lines.push(KEYS_LOCKED.to_string());
+    lines.extend([KEYS_LOCKED.to_string(), SETTINGS_LOCKED.to_string()]);
     all_said(machine, rig, &lines)?;
     check(!machine.log().contains(FORMATTED), || {
         "le volume a été reformaté au second démarrage".to_string()
@@ -1598,6 +1653,9 @@ fn encrypt_unlock(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()
     machine.key("ret")?;
     machine.wait_for(KEYS_UNLOCKED, keys_timeout(rig))?;
     machine.wait_for(UNLOCKED_READMITTED, keys_timeout(rig))?;
+    // Les réglages, illisibles tant que le volume était fermé, sont relus
+    // à son ouverture (Jaspe 0.72.0, `Reload`).
+    machine.wait_for(SETTINGS_REREAD, keys_timeout(rig))?;
     let open = changed_from(machine, &refused)?;
     save(dir, "7-ouvert", &open)?;
     let n = open.changed(&refused).unwrap_or(0);
@@ -1624,7 +1682,7 @@ fn encrypt_relocked(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<
     check(later != shown, || {
         "Échap n'a pas fermé le dialogue".to_string()
     })?;
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     check(!machine.log().contains(KEYS_UNLOCKED), || {
         "le volume s'est ouvert sans phrase".to_string()
@@ -1744,7 +1802,7 @@ fn try_save_then_power_off(
     }
     let tried = changed_from(machine, &before)?;
     save(dir, "4-enregistrement", &tried)?;
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     if machine.wait_exit(Duration::from_secs(10)).is_err() {
         // Texte non enregistré : Notes pose la question ; « Ne pas
         // enregistrer » ferme Notes, et l'arrêt redemandé éteint.
@@ -1754,7 +1812,7 @@ fn try_save_then_power_off(
             machine.key(key)?;
         }
         changed_from(machine, &asked)?;
-        machine.key("meta_l-shift-a")?;
+        ask_power_off(machine)?;
         machine.wait_exit(POWER_OFF_TIMEOUT)?;
     }
     secret_not_said(machine, phrase)?;
@@ -1833,7 +1891,7 @@ fn encrypt_old_clear(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result
     check(later != shown, || {
         "Échap n'a pas fermé le dialogue".to_string()
     })?;
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     let log = machine.log();
     for line in [FORMATTED, KEYS_PROTECTED, REFORMATTED_ENCRYPTED] {
@@ -1872,7 +1930,7 @@ fn encrypt_without_random(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::R
         "Échap n'a pas fermé le dialogue".to_string()
     })?;
     write_essai(machine, dir)?;
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     let log = machine.log();
     for line in [KEYS_PROTECTED, REFORMATTED_ENCRYPTED] {
@@ -1887,6 +1945,72 @@ fn encrypt_without_random(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::R
         ],
     )?;
     secret_not_said(machine, &phrase)
+}
+
+/// Ouvre « Réglages », puis son panneau « Sécurité », neuvième de la
+/// barre (`jaspe_bureau::settings::Category::ALL`).
+const OPEN_SECURITY: [&str; 9] = [
+    "home", "down", "down", "down", "down", "down", "down", "down", "down",
+];
+
+/// L'état des clés illisible au démarrage (image d'essai : le bureau le
+/// rend illisible pour ses lectures du démarrage, Ardoise ne sachant pas
+/// le faire) : le bandeau le dit dès la première image, rien n'est tenu
+/// pour ouvert et aucune phrase n'est demandée ; « Réglages › Sécurité »
+/// relit l'état, la lecture réussit, le bandeau part et le bureau reprend
+/// ses lignes.
+fn keys_unreadable(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "1-bandeau", &shown)?;
+    all_said(
+        machine,
+        rig,
+        &[
+            "bureau: TEST BUILD: key state made unreadable for the start".to_string(),
+            "bureau: keys: key service unavailable".to_string(),
+            "bureau: files on the test partition, key state unreadable, nothing taken as open"
+                .to_string(),
+        ],
+    )?;
+    let share = band_share(&shown);
+    check(share > 500, || {
+        format!("pas de bandeau pour l'état illisible ({share} ‰ des dernières lignes)")
+    })?;
+    let log = machine.log();
+    for line in [KEYS_CLEAR, KEYS_LOCKED, "band lifted"] {
+        check(!log.contains(line), || {
+            format!("« {line} » avant toute relecture :\n{log}")
+        })?;
+    }
+    // Aucune phrase n'est demandée : une phrase tapée puis Entrée ne
+    // part vers aucun service des clés.
+    type_text(machine, WRONG_PHRASE)?;
+    machine.key("ret")?;
+    let _ = still(machine, dir, "1b-frappe")?;
+    let log = machine.log();
+    for line in [
+        "keys: unlocked",
+        "keys: wrong secret",
+        "keys: request waiting",
+        "keys: busy",
+    ] {
+        check(!log.contains(line), || {
+            format!("« {line} » : une phrase a été demandée devant un état illisible")
+        })?;
+    }
+    let opened = after_keys(machine, dir, &OPEN_SETTINGS, "2-reglages")?;
+    let panel = after_keys(machine, dir, &OPEN_SECURITY, "3-securite")?;
+    let n = panel.changed(&opened).unwrap_or(0);
+    check(n > 1_000, || {
+        format!("le panneau Sécurité n'a changé que {n} points des réglages")
+    })?;
+    machine.wait_for("bureau: keys: state read again, band lifted", KEYS_TIMEOUT)?;
+    all_said(machine, rig, &[KEYS_CLEAR.to_string()])?;
+    let lifted = still(machine, dir, "4-sans-bandeau")?;
+    let share = band_share(&lifted);
+    check(share < 100, || {
+        format!("le bandeau reste après la relecture ({share} ‰ des dernières lignes)")
+    })
 }
 
 /// Ce que dit `ardoised` après l'étape `rank` (de 1 à 5) de l'activation.
@@ -1937,7 +2061,7 @@ fn cut_activation_prepare(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::R
     lines.extend([FORMATTED.to_string(), KEYS_CLEAR.to_string()]);
     all_said(machine, rig, &lines)?;
     write_essai(machine, dir)?;
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     all_said(
         machine,
@@ -2049,7 +2173,7 @@ fn cut_after_activated(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Resu
 
 /// Silex + Maj + Q, et l'arrêt dit.
 fn power_off_after_cut(machine: &mut Machine, rig: &Rig) -> io::Result<()> {
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     all_said(machine, rig, &["bureau: power off asked".to_string()])
 }
@@ -2153,6 +2277,95 @@ fn recovery_unlock(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
     }
     power_off_after_cut(machine, rig)
 }
+
+/// Attend la `n`-ième ligne `needle` au journal.
+fn wait_nth(machine: &mut Machine, needle: &str, n: usize, timeout: Duration) -> io::Result<()> {
+    let deadline = std::time::Instant::now() + timeout;
+    while machine.log().matches(needle).count() < n {
+        check(std::time::Instant::now() < deadline, || {
+            format!(
+                "« {needle} » dit moins de {n} fois après {} s",
+                timeout.as_secs()
+            )
+        })?;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+/// Les touches qui mènent, du panneau « Sécurité » choisi dans la barre
+/// de gauche, au bouton « Verrouiller maintenant », puis l'activent :
+/// Entrée met le focus sur le premier bouton du panneau (« Changer la
+/// phrase… »), deux Tab passent « Nouvelle clé de secours… ».
+const LOCK_NOW: [&str; 4] = ["ret", "tab", "tab", "ret"];
+
+/// Verrouiller à la demande (Silex 0.46.0) : le volume chiffré ouvert par
+/// la phrase, « Réglages › Sécurité », « Verrouiller maintenant » ; le
+/// volume se ferme, `reglagesd` oublie ce qu'il en a lu, la phrase est
+/// redemandée et rouvre tout, réglages relus. Ce qui était déjà à l'écran
+/// n'est pas fermé (limite, demande à Jaspe) : le scénario ne le juge pas.
+fn lock_on_demand(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "1-ferme", &shown)?;
+    let mut lines = granted_locked();
+    lines.push(KEYS_LOCKED.to_string());
+    all_said(machine, rig, &lines)?;
+    let phrase = test_phrase()?;
+    type_text(machine, &phrase)?;
+    machine.key("ret")?;
+    machine.wait_for(KEYS_UNLOCKED, keys_timeout(rig))?;
+    machine.wait_for(UNLOCKED_READMITTED, keys_timeout(rig))?;
+    machine.wait_for(SETTINGS_REREAD, keys_timeout(rig))?;
+    // `reseau`, démarré le volume fermé, relit son fichier dès qu'il s'ouvre.
+    machine.wait_for(RESEAU_REREAD, keys_timeout(rig))?;
+    let open = machine.settled()?;
+    save(dir, "2-ouvert", &open)?;
+    let opened = after_keys(machine, dir, &OPEN_SETTINGS, "3-reglages")?;
+    let panel = after_keys(machine, dir, &OPEN_SECURITY, "4-securite")?;
+    let n = panel.changed(&opened).unwrap_or(0);
+    check(n > 1_000, || {
+        format!("le panneau Sécurité n'a changé que {n} points des réglages")
+    })?;
+    for key in LOCK_NOW {
+        machine.key(key)?;
+    }
+    machine.wait_for(KEYS_LOCKED_ON_DEMAND, keys_timeout(rig))?;
+    machine.wait_for(SETTINGS_FORGOTTEN, keys_timeout(rig))?;
+    all_said(machine, rig, &[LOCK_TOLD.to_string()])?;
+    machine.wait_for(RESEAU_FORGOT, keys_timeout(rig))?;
+    let asked = changed_from(machine, &panel)?;
+    save(dir, "5-verrouille", &asked)?;
+    check(asked != panel, || {
+        "« Verrouiller maintenant » n'a rien changé à l'écran".to_string()
+    })?;
+    // La phrase redemandée rouvre le volume ; les réglages sont relus.
+    type_text(machine, &phrase)?;
+    machine.key("ret")?;
+    wait_nth(machine, KEYS_UNLOCKED, 2, keys_timeout(rig))?;
+    wait_nth(machine, SETTINGS_REREAD, 2, keys_timeout(rig))?;
+    wait_nth(machine, RESEAU_REREAD, 2, keys_timeout(rig))?;
+    let again = changed_from(machine, &asked)?;
+    save(dir, "6-rouvert", &again)?;
+    secret_not_said(machine, &phrase)?;
+    ask_power_off(machine)?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)
+}
+
+/// Verrouillé par « Verrouiller maintenant ».
+const KEYS_LOCKED_ON_DEMAND: &str = "bureau: keys: locked on demand, volume closed";
+/// `reseau` a vu le volume s'ouvrir, relu son fichier (aucun réseau Wi-Fi
+/// sous QEMU) et le garde de nouveau.
+const RESEAU_REREAD: &str = "reseau: volume open: 0 saved networks read again, 0 taken back, \
+                             saved networks kept on the test partition";
+/// `reseau` a vu le volume se fermer et oublié ses phrases (aucune sous
+/// QEMU, faute de carte Wi-Fi).
+const RESEAU_FORGOT: &str =
+    "reseau: volume locked: 0 wifi passphrases forgotten, file kept, a connection stays";
+/// Le bureau a demandé à `reglagesd` d'oublier.
+const LOCK_TOLD: &str = "bureau: keys: locked on demand, reglagesd asked to forget the volume";
+/// `reglagesd` a oublié ce qu'il avait lu du volume.
+const SETTINGS_FORGOTTEN: &str =
+    "reglages: settings forgotten, the volume locked: schema values until it opens again";
 
 /// La clé de secours a ouvert le volume.
 const KEYS_BY_RECOVERY: &str = "bureau: keys: unlocked by the recovery key";
@@ -2332,8 +2545,23 @@ const RESTART_PAUSE: Duration = Duration::from_secs(1);
 /// Délai accordé à la machine pour s'éteindre après la demande.
 const POWER_OFF_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// L'arrêt : Silex + Maj + Q, comme le bouton d'arrêt du panneau, éteint
-/// la machine (QEMU finit de lui-même, par l'arrêt ACPI).
+/// Demande l'arrêt : Silex + Maj + Q (Q d'AZERTY : la touche que le
+/// moniteur de QEMU appelle `a`) ouvre la confirmation « Éteindre » de
+/// Jaspe 0.71.0, où « Annuler » a le focus ; Tab puis Entrée choisissent
+/// « Éteindre ». La confirmation est attendue à l'écran avant Tab.
+fn ask_power_off(machine: &mut Machine) -> io::Result<()> {
+    let before = machine.settled()?;
+    machine.key("meta_l-shift-a")?;
+    let asked = changed_from(machine, &before)?;
+    check(asked != before, || {
+        "Silex + Maj + Q n'a pas ouvert la confirmation d'arrêt".to_string()
+    })?;
+    machine.key("tab")?;
+    machine.key("ret")
+}
+
+/// L'arrêt : Silex + Maj + Q puis « Éteindre », comme le bouton d'arrêt du
+/// panneau, éteint la machine (QEMU finit de lui-même, par l'arrêt ACPI).
 fn power_off(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_shown(machine, rig)?;
     save(dir, "1-avant-l-arret", &shown)?;
@@ -2341,8 +2569,7 @@ fn power_off(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(log.contains("power: off by ACPI S5"), || {
         format!("le noyau n'annonce pas d'arrêt ACPI :\n{log}")
     })?;
-    // Q d'AZERTY : la touche que le moniteur de QEMU appelle `a`.
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     let log = machine.log();
     check(log.contains("bureau: power off asked"), || {
@@ -2630,7 +2857,9 @@ fn notes_question(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()
         &["meta_l", "ret", "b", "o", "n", "j", "o", "u", "r", "ret"],
         "2-texte-modifie",
     )?;
-    let asked = after_keys(machine, dir, &["meta_l-shift-a"], "3-question")?;
+    ask_power_off(machine)?;
+    let asked = changed_from(machine, &written)?;
+    save(dir, "3-question", &asked)?;
     let n = changed(&asked, &written);
     check(n > 100, || {
         format!("demander l'arrêt n'a changé que {n} points : pas de question")
@@ -2651,7 +2880,7 @@ fn notes_question(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()
     check(machine.wait_exit(QUESTION_HOLD).is_err(), || {
         "l'arrêt a repris seul après la réponse".to_string()
     })?;
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     let log = machine.log();
     let lines = log.matches("bureau: power off ").count();
@@ -3629,7 +3858,10 @@ fn chip_rights(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         machine,
         rig,
         &[
-            "devmgr: chip table read, 1 chip rights".to_string(),
+            "devmgr: chip table read, 2 chip rights".to_string(),
+            // Le pilote de la carte Intel, droit n° 3 de la même classe, ne
+            // reçoit pas le leurre non plus.
+            IWL_NO_CARD.to_string(),
             // Les cinq fonctions de la machine q35 ordinaire, et le leurre :
             // vu du gestionnaire et de l'inventaire.
             "devmgr: 6 PCI functions".to_string(),
@@ -3644,6 +3876,51 @@ fn chip_rights(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         !log.contains("chip table refused") && !log.contains("no chip table"),
         || format!("table des droits par puce absente ou refusée :\n{log}"),
     )
+}
+
+/// `reglagesd` devant un volume fermé : en mémoire, le fichier attend.
+const SETTINGS_LOCKED: &str = "reglages: settings in memory, the volume refused them";
+/// `reglagesd` relit son fichier quand le bureau a ouvert le volume.
+const SETTINGS_REREAD: &str =
+    "reglages: settings read again once the volume opened, kept on the test partition";
+
+/// Le pilote de la carte Intel AX211 sans carte (Quartz 0.38.0).
+const IWL_NO_CARD: &str = "iwl: no AX211 card, serving none";
+/// Le même, sans micrologiciel Intel dans l'image (Silex 0.46.0).
+const IWL_NO_FIRMWARE: &str = "iwl: no firmware in the boot image";
+
+/// Carte Intel AX211 absente (toute machine de QEMU) : son pilote dit
+/// qu'il n'a pas de micrologiciel dans l'image et pas de carte, ne touche
+/// à rien, et reste en attente sans rien servir ni être relancé
+/// (`restart = never` ; `quartz-iwld` ne sort pas de lui-même) ; le bureau
+/// démarre comme sans lui.
+fn intel_absent(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau", &shown)?;
+    machine.wait_for(IWL_NO_CARD, Duration::from_secs(30))?;
+    all_said(
+        machine,
+        rig,
+        &[
+            "devmgr: chip table read, 2 chip rights".to_string(),
+            IWL_NO_FIRMWARE.to_string(),
+            IWL_NO_CARD.to_string(),
+        ],
+    )?;
+    let log = machine.log();
+    for line in [
+        "iwl: card at",
+        "iwl: FAILED",
+        "init: iwl ",
+        "given to class 02.80.00",
+    ] {
+        check(!log.contains(line), || {
+            format!("« {line} » au journal :\n{log}")
+        })?;
+    }
+    check(log.matches(IWL_NO_CARD).count() == 1, || {
+        format!("le pilote de la carte Intel a démarré plus d'une fois :\n{log}")
+    })
 }
 
 /// Ce que `reglagesd` dit quand le fichier des réglages est sur la
@@ -3708,7 +3985,7 @@ fn settings_written(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<
     check(n > 100, || {
         format!("le schéma Ardoise n'a changé que {n} points")
     })?;
-    machine.key("meta_l-shift-a")?;
+    ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     all_said(machine, rig, &["bureau: power off asked".to_string()])
 }
@@ -4201,7 +4478,7 @@ pub fn run(
     let mut built: Vec<((bool, Option<&str>), PathBuf)> = Vec::new();
     // Les disques des scénarios, fabriqués une fois ; chaque machine reçoit
     // une copie.
-    let mut disks: Option<[PathBuf; 5]> = None;
+    let mut disks: Option<[PathBuf; 6]> = None;
     for (i, rig) in rigs.iter().enumerate() {
         for scenario in &SCENARIOS {
             let name = scenario.name;
@@ -4283,7 +4560,8 @@ pub fn run(
                 before.as_deref(),
                 servers.as_ref(),
             );
-            if let (Ok(()), Some(servers)) = (&result, &servers) {
+            // Seule l'image d'essai (`death`) porte la sonde qui les appelle.
+            if let (Ok(()), Some(servers), true) = (&result, &servers, scenario.death) {
                 result = servers.check(&dir);
             }
             match result {

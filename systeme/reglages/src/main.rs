@@ -33,11 +33,15 @@ use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{debug_write, log_write, process_exit};
 use jaspe_bureau::Files;
 use jaspe_reglages::Backend;
+use jaspe_reglages::wire::Request;
 use silex_messages::{Buffer, FilesWire, receive_bytes, reply_bytes};
 use silex_pilotes::files::ArdoiseFiles;
 use silex_pilotes::manifeste::service;
 use silex_pilotes::octets::REGLAGES_LABEL;
-use silex_pilotes::settings::{FileBackend, SETTINGS_FILE, keeping_line, settings_service};
+use silex_pilotes::settings::{
+    FORGOTTEN_LINE, FileBackend, SETTINGS_FILE, forget_when_closed, keeping_change, keeping_line,
+    keeps_file, settings_service,
+};
 
 /// Borne du tas (un morceau de 2 Mio, l'unité de Basalte) : le magasin,
 /// son fichier (8 Kio au plus) et les tampons d'un message.
@@ -83,7 +87,9 @@ extern "C" fn basalte_main(word: u64) -> ! {
         process_exit(FAILED_BLOCK);
     };
     // Le volume de la partition d'essai : il répond une fois monté ou
-    // formaté ; s'il a refusé la partition, il s'est arrêté.
+    // formaté ; s'il a refusé la partition, il s'est arrêté. Fermé, il
+    // garde le fichier des réglages pour la relecture qui suit le
+    // déverrouillage.
     let files_service = block
         .handle(Cap::Endpoint(service("fs")))
         .map_or(0, u64::from);
@@ -91,10 +97,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
         buffer,
         endpoint: files_service,
     });
-    let backend = files.answers().then(|| {
-        let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));
-        Box::new(FileBackend::new(files, SETTINGS_FILE)) as Box<dyn Backend>
-    });
+    let files: Option<Rc<RefCell<dyn Files>>> =
+        keeps_file(files.probe()).then(|| Rc::new(RefCell::new(files)) as _);
+    let file = |files: &Rc<RefCell<dyn Files>>| {
+        Box::new(FileBackend::new(Rc::clone(files), SETTINGS_FILE)) as Box<dyn Backend>
+    };
+    let backend = files.as_ref().map(file);
     let Some(mut service) = settings_service(backend) else {
         say(log, b"FAILED: settings schemas refused");
         process_exit(FAILED_BLOCK);
@@ -107,7 +115,22 @@ extern "C" fn basalte_main(word: u64) -> ! {
         };
         answer.clear();
         if asked.label == REGLAGES_LABEL {
+            // Le bureau demande la relecture du fichier quand le volume
+            // s'ouvre (Jaspe 0.72.0), et aussi quand il vient de le
+            // verrouiller (Silex 0.46.0) : fermé, ce qui en a été lu est
+            // oublié jusqu'à la relecture suivante. Le journal dit le
+            // nouvel endroit.
+            if matches!(Request::decode(&asked.bytes), Some(Request::Reload))
+                && let Some(files) = files.as_ref()
+                && forget_when_closed(&mut service, file(files))
+            {
+                say(log, FORGOTTEN_LINE);
+            }
+            let before = service.keeping();
             service.handle(CALLER, &asked.bytes, &mut answer);
+            if let Some(line) = keeping_change(before, service.keeping()) {
+                say(log, line);
+            }
         }
         // Un autre protocole : réponse vide, que le client refuse.
         reply_bytes(buffer, REGLAGES_LABEL, &answer);

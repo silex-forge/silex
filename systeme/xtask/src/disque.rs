@@ -94,6 +94,10 @@ pub enum Spare {
     /// Le même, laissé comme une coupure juste après l'activation : chiffré,
     /// fermé, sans `home` ni dossiers privés (pas de réadmission).
     EncryptedNoHome,
+    /// Le volume d'avant ([`Spare::Legacy`]), marqué par
+    /// [`UNREADABLE_MARK`] : le bureau de l'image d'essai rend alors l'état
+    /// des clés illisible le temps du démarrage.
+    Unreadable,
 }
 
 impl Spare {
@@ -106,6 +110,7 @@ impl Spare {
             Self::Legacy => 2,
             Self::Encrypted => 3,
             Self::EncryptedNoHome => 4,
+            Self::Unreadable => 5,
         }
     }
 }
@@ -116,10 +121,15 @@ pub const LEGACY_RESEAU: &[u8] = b"ssid=Ancien\npsk=phrase-d-essai-ancienne\n";
 /// Les réglages du même volume, dans `home/.reglages` : thème clair.
 pub const LEGACY_REGLAGES: &[u8] = b"# reglages 1\nbureau.theme=clair\n";
 
+/// La marque du volume du scénario `cles-illisibles`, dans `home`
+/// (le bureau la cherche à la racine qu'Ardoise lui donne).
+pub const UNREADABLE_MARK: &str = "home/.essai-cles-illisibles";
+
 /// Le volume d'Ardoise de la partition d'essai tel que Silex 0.35.0 le
 /// laissait : `home` (avec les deux fichiers des services, à côté de ce
-/// qu'`ardoised` pose à la création) et `system/version`.
-fn legacy_volume() -> io::Result<Vec<u8>> {
+/// qu'`ardoised` pose à la création) et `system/version` ; avec `marked`,
+/// `home` porte aussi [`UNREADABLE_MARK`].
+fn legacy_volume(marked: bool) -> io::Result<Vec<u8>> {
     use ardoise_core::{BuildOptions, Dir, Entry, build};
     let mut home = Dir::new();
     home.entries.insert(
@@ -132,6 +142,13 @@ fn legacy_volume() -> io::Result<Vec<u8>> {
         .insert(b".reseau".to_vec(), Entry::File(LEGACY_RESEAU.to_vec()));
     home.entries
         .insert(b".reglages".to_vec(), Entry::File(LEGACY_REGLAGES.to_vec()));
+    if marked {
+        let name = UNREADABLE_MARK.trim_start_matches("home/");
+        home.entries.insert(
+            name.as_bytes().to_vec(),
+            Entry::File(b"image d'essai seulement\n".to_vec()),
+        );
+    }
     let mut system = Dir::new();
     system
         .entries
@@ -462,11 +479,13 @@ fn ext4(
 /// volume d'Ardoise de Silex 0.35.0 ([`Spare::Legacy`]), et `chiffre.img`,
 /// où elle porte un volume chiffré sous la phrase d'essai
 /// ([`Spare::Encrypted`]), et `chiffre-sans-home.img`, le même tel qu'une
-/// coupure le laisse juste après l'activation ([`Spare::EncryptedNoHome`]).
+/// coupure le laisse juste après l'activation ([`Spare::EncryptedNoHome`]),
+/// et `cles-illisibles.img`, le volume d'avant marqué
+/// ([`Spare::Unreadable`]).
 /// Rend leurs chemins, dans l'ordre de
 /// [`Spare::index`]. Les volumes ext4 sont vérifiés par `e2fsck`, sans rien
 /// y écrire. Des fichiers d'image seulement, jamais un disque réel.
-pub fn make(dir: &Path) -> io::Result<[PathBuf; 5]> {
+pub fn make(dir: &Path) -> io::Result<[PathBuf; 6]> {
     if dir.exists() {
         fs::remove_dir_all(dir)?;
     }
@@ -507,8 +526,12 @@ pub fn make(dir: &Path) -> io::Result<[PathBuf; 5]> {
     )?;
     let legacy = dir.join("ancien.img");
     let mut disk = fs::read(&wiped)?;
-    put(&mut disk, SPARE_FIRST * SECTOR, &legacy_volume()?);
+    put(&mut disk, SPARE_FIRST * SECTOR, &legacy_volume(false)?);
     fs::write(&legacy, disk)?;
+    let unreadable = dir.join("cles-illisibles.img");
+    let mut disk = fs::read(&wiped)?;
+    put(&mut disk, SPARE_FIRST * SECTOR, &legacy_volume(true)?);
+    fs::write(&unreadable, disk)?;
     let encrypted = dir.join("chiffre.img");
     let mut disk = fs::read(&wiped)?;
     put(&mut disk, SPARE_FIRST * SECTOR, &encrypted_volume(true)?);
@@ -517,7 +540,7 @@ pub fn make(dir: &Path) -> io::Result<[PathBuf; 5]> {
     let mut disk = fs::read(&wiped)?;
     put(&mut disk, SPARE_FIRST * SECTOR, &encrypted_volume(false)?);
     fs::write(&no_home, disk)?;
-    for image in [&wiped, &foreign, &legacy, &encrypted, &no_home] {
+    for image in [&wiped, &foreign, &legacy, &encrypted, &no_home, &unreadable] {
         let bytes = fs::metadata(image)?.len();
         if bytes != SECTORS * SECTOR {
             return Err(io::Error::other(format!(
@@ -527,7 +550,7 @@ pub fn make(dir: &Path) -> io::Result<[PathBuf; 5]> {
             )));
         }
     }
-    Ok([wiped, foreign, legacy, encrypted, no_home])
+    Ok([wiped, foreign, legacy, encrypted, no_home, unreadable])
 }
 
 /// Les octets de la partition d'essai.
@@ -712,7 +735,7 @@ mod tests {
     #[test]
     fn the_disk_is_made_without_privileges_and_keeps_its_table() {
         let dir = crate::build::work_dir().join("test-disque");
-        let [wiped, foreign, legacy, encrypted, no_home] = make(&dir).unwrap();
+        let [wiped, foreign, legacy, encrypted, no_home, unreadable] = make(&dir).unwrap();
         let disk = fs::read(&wiped).unwrap();
         // `mke2fs` a écrit dans la partition, pas dans la table.
         assert_eq!(disk[..2 * 512], gpt_disk(SECTORS, &parts())[..2 * 512]);
@@ -751,6 +774,18 @@ mod tests {
         assert_eq!(
             spare_state(&legacy, &["home/.reseau", "home/absent"]).unwrap(),
             (false, vec![true, false])
+        );
+        // Le volume du scénario `cles-illisibles` : celui d'avant, avec la
+        // marque que le bureau d'essai lit ; la marque n'est que là.
+        let unreadable = fs::read(&unreadable).unwrap();
+        assert_eq!(changed_outside_spare(&disk, &unreadable), None);
+        assert_eq!(
+            spare_state(&unreadable, &[UNREADABLE_MARK, "home/.reseau"]).unwrap(),
+            (false, vec![true, true])
+        );
+        assert_eq!(
+            spare_state(&legacy, &[UNREADABLE_MARK]).unwrap(),
+            (false, vec![false])
         );
         // Le volume chiffré d'essai : fermé sur l'hôte, dans la partition
         // seulement ; la phrase d'essai et la clé de secours gardée

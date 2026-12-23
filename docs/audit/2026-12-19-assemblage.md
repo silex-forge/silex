@@ -416,3 +416,113 @@ Le chiffrement au repos activé, relu service par service.
 - **Limites** : L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles avant Silex 0.46.0 (pas de nouvelle clé de secours après une coupure, réseau Wi-Fi enregistré non repris, réglages gardés en mémoire seulement). Verrouiller, c'est redémarrer ; `rdrand` est la seule
   source d'aléa ; une mémoire flash peut garder d'anciens blocs en clair.
 
+
+## Suivi (Silex 0.46.0, 2026-12-23)
+
+Les clés gérées au bureau (Jaspe 0.72.0), la carte Wi-Fi Intel (Quartz
+0.38.0).
+
+- **Nouvelles demandes à secret** : changer la phrase, nouvelle clé de
+  secours (Ardoise `rotate` sous la même phrase, atomique : un refus
+  n'écrit rien), verrouiller. Le service des clés les transmet sans les
+  écrire au journal ; la clé brute rendue par `rotate` est effacée après
+  sa mise en texte. Essais de l'hôte contre le vrai serveur d'Ardoise :
+  phrase changée qui ouvre et ancienne qui n'ouvre plus, ancienne clé de
+  secours refusée, volume fermé après `lock` jusqu'à la phrase.
+- **Essais en ligne freinés** : délai croissant compté par le bureau
+  (`keys::Paced` : 1 s doublé à chaque échec, 30 s au plus), en mémoire,
+  remis à zéro au redémarrage ; un essai trop tôt attend sans figer le
+  bureau, sa copie des secrets est effacée après usage ou à l'abandon
+  (essai). Hors ligne, seul Argon2id freine (inchangé).
+- **Une seule demande à la fois** : `Busy` pendant qu'une demande attend
+  sa réponse ou son échéance.
+- **État illisible** : le bandeau s'efface quand une relecture réussit ;
+  jamais traité comme ouvert (inchangé). Prouvé par le bureau de l'image
+  d'essai (`FailingReads`, marque `home/.essai-cles-illisibles` sur
+  l'image `cles-illisibles.img`) : Ardoise ne sait pas rendre l'état
+  illisible sur commande. Le bureau livré n'a ni l'enveloppe ni la marque
+  (trait `essai-plein`, refusé par `cargo xtask cle`).
+- **Réglages après le déverrouillage** : `reglagesd` gardait la mémoire
+  pour toute la session devant un volume fermé (0.45.0) ; il garde
+  maintenant son fichier et le relit sur `Reload`. Le réseau enregistré,
+  lui, n'est pas relu (limite).
+- **Droits** : `quartz-iwld` tient `receive`, `registry:0x03028000` et
+  `log` ; la table des puces ne lui ouvre que l'AX211 ; personne ne
+  tient sa poignée. Essai des droits mis à jour (79 capacités, 19
+  services).
+- **Relecture indépendante de la 0.46.0** (un moyen, des mineurs,
+  suivis dans le même commit) :
+  - *M1, verrouiller laisse à l'écran ce qui est ouvert* : les manuels
+    promettaient « ferme vos fichiers ». Décidé : `reglagesd` oublie ce
+    qu'il a lu du volume au verrouillage (valeurs du schéma, fichier
+    intact, relu au déverrouillage ; essai `a_volume_locked_on_demand_…`),
+    `reseau` oublie les phrases Wi-Fi qu'il tient quand le volume passe
+    d'ouvert à fermé et ne réécrit plus son fichier (essai
+    `a_volume_locked_makes_the_passphrases_forgotten_…`), scénario
+    `verrouiller`. Non fait : fermer les fenêtres ouvertes — Jaspe
+    n'offre à la plateforme aucun moyen de fermer une fenêtre (seule une
+    frappe simulée le pourrait, qui fermerait Réglages d'abord et
+    s'arrêterait à la question de Notes) ; demandé à Jaspe. Manuels
+    alignés : « ce n'est pas un verrouillage d'écran ».
+  - *m1, horloge en panne* : délai maximal au refus, compteur de secours
+    (100 ms par consultation), jamais nul ni infini (essai
+    `a_broken_clock_applies_the_longest_pause_counted_by_turns`).
+    Ce délai vaut 300 consultations du bureau, pas 30 s : sans horloge,
+    la durée de ses tours n'est pas connue, et l'attente réelle peut être
+    de quelques secondes ; seul Argon2id (environ 0,5 s par essai) freine
+    alors sûrement. Écrit en limite dans le manuel et le CHANGELOG
+    (relecture du correctif, D).
+  - *m2, m3* : « lecture seule » remplacé par le texte de `NoEntropy` ;
+    rythme des essais réécrit (environ 2 800 par jour au plus devant la
+    machine ; hors ligne, seul Argon2id freine).
+  - *m4* : `cles-illisibles` tape une phrase et Entrée et vérifie
+    qu'aucune demande de clé n'est partie.
+  - *m5* : `puces.txt` aligné sur Quartz 0.38.1 ; quota de
+    `quartz-iwld` non mesuré, avec ou sans carte (limite).
+  - *Non vérifié par la relecture, demandé à Ardoise* : la clé maîtresse
+    est-elle effacée de la mémoire d'`ardoised` au verrouillage ?
+    Réponse d'Ardoise : `Filesystem::lock` (`ardoise-core/src/cles.rs`)
+    fait `self.keys = None` : le trousseau (clé maîtresse et clés de
+    domaine) est détruit, pas gardé ; chaque clé est un `Key32` d'Onyx
+    dont le `Drop` efface les 32 octets (`onyx-crypto/src/secret.rs`) ;
+    les clés par fichier sont dérivées à chaque appel et détruites à sa
+    fin ; aucun cache de blocs ou de noms déchiffrés ; le service valide
+    avant de verrouiller, et une écriture en cours garde exactement ce qui
+    a été accepté (essai d'Ardoise). Ce qui restait : le clair passé par
+    le tas (étendues, noms, modifications en attente, phrase reçue) était
+    rendu à l'allocateur sans effacement. Corrigé par Ardoise 0.21.6,
+    adoptée ici : l'allocateur d'`ardoised` efface chaque bloc avant de le
+    rendre (`WipeOnFree`, écritures volatiles par pointeur brut), coût
+    mesuré par Ardoise à +7 % sur le scénario `fichiers` sous KVM.
+    *Non prouvé*, repris tel quel : l'effacement des clés repose sur la
+    lecture du code (pas d'essai possible sur une clé tirée de l'aléa) ;
+    la pile, l'état du générateur d'aléa et la page de messages du noyau
+    ne sont pas effacés.
+  - *Relecture du correctif (05eb426), cinq mineurs, tous repris* :
+    A, `reseau` prenait toute erreur de lecture pour un verrouillage et
+    se scellait jusqu'au redémarrage sur une panne passagère ; il suit
+    désormais la réponse du service de fichiers (`Volume::Locked` seul
+    ferme, `Unknown` ne change rien), essai
+    `a_volume_locked_makes_the_passphrases_forgotten_and_the_file_kept`.
+    B, `reseau` restait scellé après le déverrouillage ; rouvert, il
+    relit son fichier avant toute écriture, reprend ce qui manque à sa
+    mémoire et redevient inscriptible, jamais avec un état plus pauvre
+    que le fichier, et un fichier relu à bloc refusé n'est plus écrit
+    (essais `a_volume_unlocked_makes_the_file_read_again_then_kept`,
+    `a_file_read_again_with_a_refused_block_is_left_as_it_is`). C, l'avis
+    de verrouillage à `reglagesd` était consommé avant l'emprunt ; il ne
+    l'est plus qu'après l'oubli, retenté dix tours sinon
+    (`settings::LockNotice`, essai
+    `the_lock_notice_is_kept_until_the_settings_are_forgotten`). D, voir
+    m1 ci-dessous. E, le scénario `verrouiller` a une carte réseau
+    virtuelle et attend les lignes de `reseau` (relu au déverrouillage,
+    oubli au verrouillage, relu à la réouverture) ; faute de carte Wi-Fi
+    sous QEMU, il n'y a aucune phrase à oublier : l'effacement lui-même
+    n'est prouvé que sur l'hôte. Ce scénario a trouvé trois défauts que
+    l'essai d'hôte ne voyait pas (emprunt du service de fichiers pendant
+    la relecture, racine servie volume fermé, ligne du journal coupée à
+    128 octets), corrigés avant publication.
+- **Limites** : rien sur matériel réel ; micrologiciel Intel absent de
+  l'image ; `quartz-iwld` sans carte attend au lieu de s'arrêter ; un
+  essai de phrase bloque le bureau le temps d'Argon2id (environ 0,5 s) ;
+  verrouiller ne ferme pas ce qui est à l'écran.

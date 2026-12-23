@@ -176,6 +176,21 @@ const fn same(mut a: &[u8], mut b: &[u8]) -> bool {
 mod tests {
     use super::*;
 
+    /// La table des droits par puce de l'image, lue par le lecteur même du
+    /// gestionnaire de Quartz : chaque pilote Wi-Fi ne reçoit que sa puce,
+    /// la RTL8851B (`10ec:b851`) pour l'un, l'AX211 (`8086:7e40`) pour
+    /// l'autre, et jamais celle de l'autre.
+    #[test]
+    fn the_chip_table_opens_each_wifi_driver_to_its_chip_alone() {
+        use quartz_wire::chips::Chips;
+        let chips = Chips::parse(include_bytes!("../../manifestes/puces.txt")).unwrap();
+        assert_eq!(chips.len(), 2);
+        assert!(chips.allows(0x0102_8000, 0x10ec, 0xb851));
+        assert!(chips.allows(0x0302_8000, 0x8086, 0x7e40));
+        assert!(!chips.allows(0x0302_8000, 0x10ec, 0xb851));
+        assert!(!chips.allows(0x0102_8000, 0x8086, 0x7e40));
+    }
+
     /// Sans `after`, l'ordre écrit, `[system]` exceptée, commentaires et
     /// blancs ignorés.
     #[test]
