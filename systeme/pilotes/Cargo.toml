@@ -29,3 +29,4 @@ quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }
 [dev-dependencies]
 ardoise-core = { path = "../../freres/ardoise/crates/ardoise-core" }
 ardoise-serve = { path = "../../freres/ardoise/crates/ardoise-serve" }
+jaspe-widgets = { path = "../../freres/jaspe/crates/jaspe-widgets" }

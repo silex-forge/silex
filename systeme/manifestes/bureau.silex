@@ -313,7 +313,7 @@ restart = 5/30s
 # n 3 de la classe réseau « autre », table `chip_rights`), l'identifie et
 # la rend ; sans micrologiciel Intel dans
 # l'image (pas d'entrée `iwl_ucode`, Silex 0.46.0), il s'en tient là. Sans
-# carte, il le dit et attend sans rien servir ; jamais relancé. Personne ne
+# carte, il le dit et s'arrête, code 0 (Quartz 0.38.2) ; jamais relancé. Personne ne
 # l'appelle : il ne sert encore rien. Quota non mesuré avec la carte
 # (Quartz : tables de pages de 4 pages de registres, sans page DMA).
 [iwl]

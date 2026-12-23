@@ -3884,20 +3884,21 @@ const SETTINGS_LOCKED: &str = "reglages: settings in memory, the volume refused 
 const SETTINGS_REREAD: &str =
     "reglages: settings read again once the volume opened, kept on the test partition";
 
-/// Le pilote de la carte Intel AX211 sans carte (Quartz 0.38.0).
-const IWL_NO_CARD: &str = "iwl: no AX211 card, serving none";
+/// Le pilote de la carte Intel AX211 sans carte s'arrête (Quartz 0.38.2).
+const IWL_NO_CARD: &str = "iwl: no AX211 card, stopping";
+/// Sa sortie propre, code 0, vue par `init`.
+const IWL_ENDED: &str = "init: iwl ended";
 /// Le même, sans micrologiciel Intel dans l'image (Silex 0.46.0).
 const IWL_NO_FIRMWARE: &str = "iwl: no firmware in the boot image";
 
 /// Carte Intel AX211 absente (toute machine de QEMU) : son pilote dit
 /// qu'il n'a pas de micrologiciel dans l'image et pas de carte, ne touche
-/// à rien, et reste en attente sans rien servir ni être relancé
-/// (`restart = never` ; `quartz-iwld` ne sort pas de lui-même) ; le bureau
-/// démarre comme sans lui.
+/// à rien et s'arrête de lui-même, code 0 (Quartz 0.38.2), sans être
+/// relancé (`restart = never`) ; le bureau démarre comme sans lui.
 fn intel_absent(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau", &shown)?;
-    machine.wait_for(IWL_NO_CARD, Duration::from_secs(30))?;
+    machine.wait_for(IWL_ENDED, Duration::from_secs(30))?;
     all_said(
         machine,
         rig,
@@ -3905,13 +3906,17 @@ fn intel_absent(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
             "devmgr: chip table read, 2 chip rights".to_string(),
             IWL_NO_FIRMWARE.to_string(),
             IWL_NO_CARD.to_string(),
+            IWL_ENDED.to_string(),
         ],
     )?;
     let log = machine.log();
     for line in [
         "iwl: card at",
         "iwl: FAILED",
-        "init: iwl ",
+        "init: iwl exited",
+        "init: iwl failed",
+        "iwl: card not identified",
+        "iwl: firmware",
         "given to class 02.80.00",
     ] {
         check(!log.contains(line), || {

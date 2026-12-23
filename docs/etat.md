@@ -70,6 +70,11 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.46.1 adopte Quartz 0.38.2 : sans carte AX211, `quartz-iwld`
+s'arrête proprement (code 0) au lieu d'attendre ; sa part DMA est de sa
+vraie taille ; son quota (512 Kio) est mesuré sans carte, 384 Kio au
+minimum. Jaspe reste en 0.72.0 (0.72.1 non publiée, CI rouge).
+
 Silex 0.46.0 adopte Jaspe 0.72.0, Quartz 0.38.1 et Ardoise 0.21.6 (tas d'`ardoised` effacé à chaque libération) : **« Réglages ›
 Sécurité »** change la phrase, donne une nouvelle clé de secours
 (l'ancienne n'ouvre plus rien) et verrouille à la demande ; les réglages
@@ -80,8 +85,8 @@ relecture réussit (scénario `cles-illisibles`, état rendu illisible par
 le bureau de l'image d'essai) ; Silex + Maj + Q demande confirmation.
 Quartz 0.38.0 apporte `quartz-iwld`, service de la carte Wi-Fi Intel
 AX211, ouvert à sa seule puce (`0x03028000 = 8086:7e40`) ; sans
-micrologiciel dans l'image ni carte, il le dit et attend (scénario
-`wifi-intel-absente`).
+micrologiciel dans l'image ni carte, il le dit et s'arrête depuis
+Quartz 0.38.2 (scénario `wifi-intel-absente`).
 
 Silex 0.45.0 adopte Jaspe 0.70.0, Ardoise 0.21.5 et Quartz 0.35.2 (essais renforcés, échéances dites une fois) : le **chiffrement
 au repos s'active au bureau**, par une phrase secrète, avec une clé de
@@ -130,7 +135,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Basalte (noyau, `init`) | 0.33.0 | `409cf00` | **0.33.0** (`v0.33.0`) | Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.33.0 |
 | Galet (chargeur) | 0.11.0 | `72749ae` | **0.11.0** (`v0.11.0`) | quatre lots de l'audit clos |
 | Jaspe (bureau, applications) | 0.72.0 | `4bd4335` | **0.72.0** (`v0.72.0`) | clés au bureau (phrase, nouvelle clé de secours, verrouillage), relecture des réglages, confirmation de l'arrêt |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.38.1 | `cd7220e` | **0.38.1** (`v0.38.1`) | `quartz-iwld` (Intel AX211) jusqu'à ALIVE ; micrologiciel Intel absent de l'image |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.38.2 | `fadd0e9` | **0.38.2** (`v0.38.2`) | `quartz-iwld` (Intel AX211) jusqu'à ALIVE, chargé ainsi sur une vraie carte par le banc de Quartz ; part DMA de sa vraie taille ; sans carte, il s'arrête ; micrologiciel Intel absent de l'image |
 | Ardoise (fichiers, ext4) | 0.21.6 | `bfa5ae3` | **0.21.5** (`v0.21.5` ; 0.21.6 poussée, étiquette à venir) | chiffrement au repos, tampons du client effacés, tas d'`ardoised` effacé à chaque libération (0.21.6) ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.8.0 | `ae1fe18` | **0.8.0** (`v0.8.0`) | — |
 | Onyx (cryptographie) | 0.17.0 | `a7dd424` | **0.17.0** (`v0.17.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
@@ -335,7 +340,7 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   d'essai ; aucune liste publique téléchargée ; un certificat qu'aucune
   liste ne couvre est accepté.
 - Chiffrement : L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles. Le réseau Wi-Fi enregistré est relu dès le déverrouillage, comme les réglages (depuis la 0.46.0) ; au verrouillage, `reseau` oublie ses phrases au plus 2 s après, et une connexion en cours reste. Le délai entre essais de phrase est compté par le bureau, en mémoire : il repart de zéro au redémarrage ; un essai coûte en plus environ 0,5 s d'Argon2id (0,4 à 0,6 s sous QEMU/KVM, scénario `chiffre`), pendant lesquels le bureau ne répond pas. Un état des clés illisible n'est jamais traité comme ouvert ni ne fait demander de phrase ; « Réglages › Sécurité » le relit et le bandeau s'efface quand la relecture réussit, mais la note de l'explorateur reste celle du démarrage. Le dialogue se rouvre à chaque démarrage tant que le volume est en clair ; `rdrand` est la seule source d'aléa ; une mémoire flash peut garder d'anciens blocs en clair ; rien n'est essayé sur la partition d'un vrai disque. « Verrouiller maintenant » n'est pas un verrouillage d'écran : ce qui est déjà ouvert reste affiché (Jaspe n'offre pas au bureau de fermer une fenêtre) ; `reglagesd` revient aux valeurs du schéma et `reseau` oublie les phrases Wi-Fi qu'il tient, jusqu'à la phrase (réglages relus ; réseaux, non). Changer la phrase et obtenir une nouvelle clé de secours sont essayés sur l'hôte (service des clés contre le vrai serveur d'Ardoise), pas par un scénario ; le verrouillage a son scénario (`verrouiller`).
-- Wi-Fi Intel : le micrologiciel Intel n'est pas dans l'image publiée (entrée `iwl_ucode` absente) ; sans lui ni carte, `quartz-iwld` le dit et attend au lieu de s'arrêter ; aucune carte Intel essayée ; quota de 512 Kio non mesuré.
+- Wi-Fi Intel : le micrologiciel Intel n'est pas dans l'image publiée (entrée `iwl_ucode` absente) ; sans carte, `quartz-iwld` le dit et s'arrête (Quartz 0.38.2). Le micrologiciel a été chargé jusqu'à ALIVE sur une vraie AX211 par le banc VFIO de Quartz le 23 décembre : mesure de Quartz, pas de l'assemblage, qui n'a jamais touché la carte. Quota de 512 Kio : 384 Kio au minimum sans carte (mesuré par l'assemblage), non mesuré avec.
 - Reprise du réseau après la mort du pilote : prouvée sur l'hôte
   seulement (pilote simulé, deuxième bail) ; aucun scénario ne tue
   `quartz-netd` en cours de connexion (pas de mort sur commande chez

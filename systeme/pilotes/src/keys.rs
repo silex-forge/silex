@@ -1321,6 +1321,35 @@ mod tests {
         assert_eq!(k.unlock_with_recovery(&text), Ok(()));
     }
 
+    /// La phrase la plus longue que le champ de Jaspe laisse taper
+    /// (`jaspe_widgets::MAX_PHRASE`, borne du champ masqué) passe jusqu'à
+    /// Ardoise : elle active, se change en une autre
+    /// aussi longue (les deux dans une seule demande), et ouvre après un
+    /// redémarrage. Ardoise n'en prend pas plus.
+    #[test]
+    fn the_longest_phrase_the_field_takes_is_one_ardoise_takes() {
+        assert_eq!(jaspe_widgets::MAX_PHRASE, ardoise_proto::PHRASE_MAX);
+        let long = [b'a'; jaspe_widgets::MAX_PHRASE];
+        let other = [b'b'; jaspe_widgets::MAX_PHRASE];
+        let server = serve(blank(), Some(13));
+        let (mut k, _) = keys(&server, BUREAU);
+        let text = k.activate(&long).unwrap();
+        drop(k);
+        assert!(server.borrow_mut().take_reformatted());
+        admit(&server);
+        let (mut k, _) = keys(&server, BUREAU);
+        assert_eq!(k.change_passphrase(&long, &other), Ok(()));
+        drop(k);
+        let server = reboot(server);
+        let (mut k, _) = keys(&server, BUREAU);
+        assert_eq!(k.unlock(&long), Err(KeysError::WrongSecret));
+        assert_eq!(k.unlock(&other), Ok(()));
+        drop(k);
+        let server = reboot(server);
+        let (mut k, _) = keys(&server, BUREAU);
+        assert_eq!(k.unlock_with_recovery(&text), Ok(()));
+    }
+
     /// Une clé de secours neuve : la phrase est vérifiée, l'ancienne clé
     /// n'ouvre plus rien, la neuve ouvre, la phrase reste la même.
     #[test]

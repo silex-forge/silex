@@ -479,6 +479,12 @@ Les clés gérées au bureau (Jaspe 0.72.0), la carte Wi-Fi Intel (Quartz
     qu'aucune demande de clé n'est partie.
   - *m5* : `puces.txt` aligné sur Quartz 0.38.1 ; quota de
     `quartz-iwld` non mesuré, avec ou sans carte (limite).
+    Silex 0.46.1 : `puces.txt` aligné sur Quartz 0.38.2 ; quota mesuré
+    sans carte, 384 Kio au minimum pour 512 Kio donnés (bissection sur
+    `wifi-intel-absente`) ; avec carte, non mesuré par l'assemblage (la
+    mémoire DMA et ses tables sont à `devmgr`). À 376 Kio, le service
+    finit en code 0 sans rien écrire : un manque de mémoire ressemble à
+    un arrêt normal (signalé à Quartz).
   - *Non vérifié par la relecture, demandé à Ardoise* : la clé maîtresse
     est-elle effacée de la mémoire d'`ardoised` au verrouillage ?
     Réponse d'Ardoise : `Filesystem::lock` (`ardoise-core/src/cles.rs`)

@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.46.1 — 2026-12-23 · « Le pilote qui sait s'arrêter »
+
+Version d'adoption : Quartz 0.38.2, rien d'autre ne change d'épinglage.
+
+- **Quartz 0.38.2** (`fadd0e9`, étiquette `v0.38.2`, CI verte) : sans
+  carte AX211, `quartz-iwld` écrit `iwl: no AX211 card, stopping` et sort
+  de code 0 (`init: iwl ended`) au lieu d'attendre ; part DMA projetée à
+  sa vraie taille (le défaut des « 4 DMA pages » vu par le banc de
+  Quartz) ; ligne finale fidèle au départ du micrologiciel. Le
+  contournement de l'assemblage disparaît : `wifi-intel-absente` exige
+  l'arrêt et la sortie propre, et refuse toute sortie en erreur, toute
+  relance, toute ligne de carte ou de micrologiciel (Quartz 0.38.1
+  écrivait `serving none` et attendait). Manifeste et `puces.txt`
+  alignés.
+- **Quota de `quartz-iwld` mesuré sans carte** (limite m5) : bissection
+  sur `wifi-intel-absente` au pas de 8 Kio. 384 Kio suffisent ; à 376 et
+  368 Kio, le service finit sans rien écrire ; à 352 Kio et moins,
+  l'image est refusée (sous le minimum du noyau, binaire compris). Le
+  quota reste à 512 Kio, soit un tiers de marge. Avec la carte, la
+  mémoire DMA et ses tables sont payées par `devmgr` ; le quota avec
+  carte n'est pas mesuré par l'assemblage.
+- **Micrologiciel Intel** : le banc VFIO de Quartz l'a chargé jusqu'à
+  ALIVE sur une vraie AX211 le 23 décembre. C'est une mesure de Quartz :
+  l'assemblage n'a jamais touché la carte, et le micrologiciel n'est
+  toujours pas dans l'image publiée.
+- **La phrase la plus longue** : essai d'hôte
+  `the_longest_phrase_the_field_takes_is_one_ardoise_takes`, la borne du
+  champ de Jaspe (`MAX_PHRASE`, 128 octets) égale celle d'Ardoise ; une
+  phrase de cette longueur active, se change en une autre aussi longue
+  et ouvre après redémarrage, par le vrai serveur d'Ardoise.
+- **Limites** : Jaspe reste en 0.72.0 (0.72.1 non publiée, sa CI est
+  rouge) ; le reste de la 0.46.0 est inchangé.
+
 ## 0.46.0 — 2026-12-23 · « Les clés en main »
 
 Les clés se gèrent au bureau : changer la phrase, nouvelle clé de
