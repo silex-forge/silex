@@ -79,7 +79,7 @@ use silex_pilotes::manifeste::service;
 use silex_pilotes::octets::RESEAU_LABEL;
 use silex_pilotes::settings::FileBackend;
 use silex_reseau::kept::{Keeper, SAVED_FILE, Saved, profile, wipe};
-use silex_reseau::{OpenError, Panel, Port, SAVED_ENTRY, Tracker, Window, saved_entry};
+use silex_reseau::{OpenError, Panel, Port, Recovery, SAVED_ENTRY, Tracker, Window, saved_entry};
 use tourmaline_link::{Instant, Link, LinkKind, Ssid};
 use tourmaline_manager::machine::{Phase, Timeouts};
 use tourmaline_manager::{
@@ -680,8 +680,30 @@ extern "C" fn basalte_main(word: u64) -> ! {
     let mut tracker = Tracker::default();
     let mut answer = Vec::new();
     let mut shown = None;
+    let mut recovery = Recovery::Alive;
     loop {
         let now = now_ms();
+        // Un pilote mort est relancé par `init` sur le même point d'appel :
+        // le port est rouvert, à des délais bornés, sans relancer `reseau`.
+        let found = manager.link_mut().recover(now);
+        if found != recovery {
+            match found {
+                Recovery::Waiting if recovery == Recovery::Alive => {
+                    say("card driver lost, reopening the port");
+                }
+                Recovery::Reopened => say(&format!(
+                    "card driver back after {} tries, port reopened, window attached again",
+                    manager.link().tries()
+                )),
+                Recovery::NoCard => say("card driver has no card any more, retries stopped"),
+                Recovery::Alive | Recovery::Waiting => {}
+            }
+        }
+        recovery = if found == Recovery::Reopened {
+            Recovery::Alive
+        } else {
+            found
+        };
         manager.link_mut().refresh();
         manager.poll(Instant::from_millis(now));
         let mut changed = false;

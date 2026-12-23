@@ -270,3 +270,39 @@ Tourmaline 0.8.0 et Jaspe 0.69.0, adoptés par la 0.43.0.
 - **L7 — inchangée.** Ardoise 0.21.0 sait chiffrer le volume, mais
   l'assemblage ne l'active pas : le dialogue de déverrouillage arrive
   avec Jaspe 0.70.0. La table des clients ne donne `+cles` à personne.
+
+## Suivi (Silex 0.44.0, 2026-12-23)
+
+Les constats de la relecture de la 0.29.0 (18/12) relus sur le code de la
+0.43.0, et ce qui en a été fait.
+
+- **Réseau sans reprise** (exact) : `Port::recover` rouvre le port et
+  redonne la fenêtre après la mort du pilote, à délais bornés (2 s au
+  plus entre deux essais), et s'arrête pour de bon si le pilote n'a pas
+  de carte. Entrée hostile : un pilote relancé qui répondrait autre chose
+  qu'une description de carte n'est pas cru, et l'essai suivant attend son
+  délai ; la fenêtre redonnée est la même mémoire, rien de neuf n'est
+  projeté. Prouvé sur l'hôte seulement.
+- **Volume refusé pris pour une partition absente** (exact) : les cas sont
+  dits à part ; la raison est lue au journal du noyau par la capacité
+  `log-read` que le bureau tenait déjà (aucun droit de plus), une ligne
+  `fs: FAILED …` seulement, 64 Kio du journal au plus. Le noyau préfixe
+  chaque écriture du nom de son service ; une ligne forgée (un saut de
+  ligne glissé dans l'écriture d'un autre service, non essayé) ne
+  changerait que le texte dit, jamais le volume choisi, qui ne dépend que
+  de la réponse du service de la partition.
+- **Clé à moitié mise à jour** (exact) : préparation relue à part,
+  génération de secours, marque de remplacement et reprise explicite ; la
+  marque est relue avant d'être suivie (somme de 64 chiffres, chemin
+  relatif sans `.` ni `..`).
+- **Copies des frères crues sur leur marque** (exact) : relues contre les
+  objets Git ; **protocole des blocs** comparé entre les deux Quartz.
+- **Racines du matériel chez deux services** (inexact aujourd'hui : levé en
+  0.42.0) : un essai liste désormais les détenteurs exacts de chaque droit
+  matériel, sur les trois manifestes.
+- **Boucle de 5 ms** (exact) : mesurée, 0,07 à 0,15 % d'un cœur sous KVM ; pas
+  de cadence adaptative. **Échéances doubles** dans l'attente d'un écran
+  (exact) : une seule. **Tableau des versions périmé** (exact) : tiré de
+  l'épinglage.
+- **Non fait** : essais de coupure sur disque physique (impossibles ici) ;
+  mort de `quartz-netd` sous QEMU (demande à Quartz).

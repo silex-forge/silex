@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use quartz_wire::frames::{self, Action, RECEIVE_OFFSET, SEND_OFFSET, Sent, Server, WINDOW_BYTES};
 use quartz_wire::{Call, Words};
-use silex_reseau::{OpenError, Port, Probe, Report, Target, Window, payload};
+use silex_reseau::{OpenError, Port, Probe, Recovery, Report, Target, Window, payload};
 use tourmaline_link::{Instant, Link, LinkError, MacAddress};
 use tourmaline_manager::machine::{Phase, Timeouts};
 use tourmaline_manager::{Event, Manager, OpenOnly, VolatileSecrets};
@@ -57,12 +57,36 @@ struct Driver {
     memory: Memory,
     lan: Lan,
     full: bool,
+    /// Le pilote est mort : tout appel échoue.
+    dead: bool,
+    /// Le pilote ne trouve pas de carte : il refuse tout.
+    no_card: bool,
+}
+
+impl Driver {
+    /// Le pilote meurt.
+    fn die(&mut self) {
+        self.dead = true;
+    }
+
+    /// `init` le relance : un pilote neuf, qui ne connaît plus la fenêtre.
+    fn restart(&mut self) {
+        self.dead = false;
+        self.server = Server::new(MAC, true);
+        self.window = None;
+    }
 }
 
 impl frames::Link for Driver {
     type Error = ();
 
     fn call(&mut self, label: u32, words: Words, window: Option<u64>) -> Result<Words, ()> {
+        if self.dead {
+            return Err(());
+        }
+        if self.no_card {
+            return Ok([frames::STATUS_DEVICE, 0, 0, 0]);
+        }
         let call = Call {
             caller: 9,
             label,
@@ -109,6 +133,8 @@ fn driver(config: LanConfig) -> Driver {
         memory: Rc::new(RefCell::new(vec![0; WINDOW_BYTES as usize])),
         lan: Lan::new(config),
         full: false,
+        dead: false,
+        no_card: false,
     }
 }
 
@@ -172,6 +198,112 @@ fn a_full_card_is_busy() {
     let mut port = port(LanConfig::default());
     port.link_mut().full = true;
     assert_eq!(port.transmit(&[0; 60]), Err(LinkError::Busy));
+}
+
+/// Une requête ARP vers la passerelle.
+fn arp() -> Vec<u8> {
+    let mut arp = vec![0xFF; 6];
+    arp.extend_from_slice(&MAC);
+    arp.extend_from_slice(&[0x08, 0x06, 0, 1, 0x08, 0, 6, 4, 0, 1]);
+    arp.extend_from_slice(&MAC);
+    arp.extend_from_slice(&[10, 0, 2, 15, 0, 0, 0, 0, 0, 0, 10, 0, 2, 2]);
+    arp
+}
+
+/// Le pilote mort puis relancé : le port se rouvre, fenêtre rattachée, et
+/// les trames passent de nouveau ; tant qu'il est mort, chaque essai est
+/// remis, à des délais qui doublent, bornés.
+#[test]
+fn a_dead_driver_is_reopened_once_restarted() {
+    let mut port = port(LanConfig::default());
+    assert_eq!(port.recover(0), Recovery::Alive);
+    port.link_mut().die();
+    assert_eq!(port.transmit(&arp()), Err(LinkError::Down));
+    assert!(!port.is_up());
+    // Premier essai aussitôt, puis à 100, 300, 700 ms… jamais plus de
+    // RETRY_MAX_MS entre deux.
+    assert_eq!(port.recover(0), Recovery::Waiting);
+    assert_eq!(port.recover(50), Recovery::Waiting);
+    let mut tries = vec![];
+    let mut now = 0;
+    while tries.len() < 12 {
+        now += 10;
+        if port.recover(now) == Recovery::Waiting && port.tries() > tries.len() as u32 + 1 {
+            tries.push(now);
+        }
+    }
+    assert_eq!(&tries[..3], &[100, 300, 700]);
+    for pair in tries.windows(2) {
+        assert!(
+            pair[1] - pair[0] <= silex_reseau::RETRY_MAX_MS + 10,
+            "{tries:?}"
+        );
+    }
+    port.link_mut().restart();
+    let mut back = None;
+    for step in 1..=400 {
+        if port.recover(now + step * 10) == Recovery::Reopened {
+            back = Some(step);
+            break;
+        }
+    }
+    assert!(back.is_some(), "jamais rouvert");
+    assert!(port.is_up());
+    assert_eq!(port.recover(now + 5000), Recovery::Alive);
+    port.transmit(&arp()).unwrap();
+    let mut buffer = [0; 1514];
+    assert!(
+        port.receive(&mut buffer).is_some(),
+        "la fenêtre n'est pas rattachée"
+    );
+}
+
+/// Un pilote qui répond qu'il n'a pas de carte arrête les essais.
+#[test]
+fn a_driver_without_a_card_stops_the_retries() {
+    let mut port = port(LanConfig::default());
+    port.link_mut().die();
+    assert_eq!(port.transmit(&arp()), Err(LinkError::Down));
+    port.link_mut().restart();
+    port.link_mut().no_card = true;
+    assert_eq!(port.recover(0), Recovery::NoCard);
+    port.link_mut().no_card = false;
+    assert_eq!(port.recover(60_000), Recovery::NoCard, "essayé de nouveau");
+}
+
+/// Le gestionnaire perd le lien quand le pilote meurt, puis reprend un
+/// bail, sans être refait, une fois le port rouvert.
+#[test]
+fn the_manager_takes_a_second_lease_after_the_driver_comes_back() {
+    let mut net = network(LanConfig::default());
+    let mut leases = 0;
+    let mut lost = false;
+    for step in 0..3000u64 {
+        let now = step * 10;
+        if step == 600 {
+            net.link_mut().link_mut().die();
+        }
+        if step == 900 {
+            net.link_mut().link_mut().restart();
+        }
+        net.link_mut().recover(now);
+        net.poll(Instant::from_millis(now));
+        while let Some(event) = net.next_event() {
+            match event {
+                Event::Connected(_) => leases += 1,
+                Event::PhaseChanged(phase) if leases == 1 && phase != Phase::Connected => {
+                    lost = true;
+                }
+                _ => {}
+            }
+        }
+        if leases == 2 {
+            break;
+        }
+    }
+    assert!(lost, "la mort du pilote n'a pas été vue");
+    assert_eq!(leases, 2);
+    assert_eq!(net.status().phase, Phase::Connected);
 }
 
 type Net = Manager<Port<Driver, Shared>, OpenOnly, Stack, VolatileSecrets>;

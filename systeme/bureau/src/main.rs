@@ -76,7 +76,7 @@ use quartz_wire::Words;
 use quartz_wire::input::{Client, Event, Link, Presence};
 use silex_messages::{Buffer, BytesWire, FilesWire};
 use silex_pilotes::arret;
-use silex_pilotes::files::ArdoiseFiles;
+use silex_pilotes::files::{ArdoiseFiles, Probe, VolumeCase};
 use silex_pilotes::input::{Found, Translator};
 use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts};
 use silex_pilotes::journal::{self, Chunk, KernelJournal, LogRead};
@@ -688,6 +688,10 @@ impl LogRead for KernelLog {
 /// Mesures dites au journal par fenêtre de « Moniteur ».
 const REPORTED_SAMPLES: u8 = 3;
 
+/// Octets du journal du noyau lus, au plus, pour trouver pourquoi le
+/// service de la partition d'essai s'est arrêté (sa ligne vient tôt).
+const JOURNAL_SCANNED: usize = 64 << 10;
+
 /// La source de « Moniteur » : les mesures du noyau, dont les premières
 /// de chaque fenêtre sont dites au journal (cœurs, mémoire, puis les noms
 /// des processus, en lignes du journal de taille bornée).
@@ -709,7 +713,7 @@ impl Reported {
         }
     }
 
-    fn report(&mut self, sample: &Sample) {
+    fn report(&mut self, sample: &Sample, now_ms: u64) {
         self.told = self.told.saturating_add(1);
         let line = mesures::describe(sample);
         let (head, names) = line.split_once(": ").unwrap_or((&line, ""));
@@ -731,6 +735,18 @@ impl Reported {
         say(format!("monitor processes:{chunk}").as_bytes());
         // Image d'essai : le compte de chaque processus, une fois, pour
         // juger les quotas du manifeste sur pièce.
+        // Et le temps processeur de chacun à chaque mesure, pour juger le
+        // coût d'un service au repos (scénario reseau-repos).
+        #[cfg(feature = "essai-plein")]
+        for p in &sample.processes {
+            say(format!(
+                "monitor cpu {}: {} {} ns at {now_ms} ms",
+                self.told, p.name, p.cpu_ns
+            )
+            .as_bytes());
+        }
+        #[cfg(not(feature = "essai-plein"))]
+        let _ = now_ms;
         #[cfg(feature = "essai-plein")]
         if self.told == 1 {
             for p in &sample.processes {
@@ -750,7 +766,7 @@ impl MetricsSource for Reported {
     fn sample(&mut self, now_ms: u64) -> Option<Sample> {
         let sample = self.inner.sample(now_ms)?;
         if self.told < REPORTED_SAMPLES {
-            self.report(&sample);
+            self.report(&sample, now_ms);
         }
         Some(sample)
     }
@@ -874,6 +890,34 @@ extern "C" fn basalte_main(word: u64) -> ! {
             shown,
         ));
     }
+    // Le service de la partition d'essai d'abord : il répond une fois son
+    // volume monté ou formaté ; verrouillé, il le dit ; s'il a refusé la
+    // partition (absente, d'un autre, abîmée) il s'est arrêté, sa raison
+    // est au journal du noyau, et le volume en mémoire le remplace. Une
+    // partition là mais pas servie est dite par un bandeau dès le
+    // démarrage, avant tout enregistrement (s'il n'y en a pas déjà un).
+    say(b"asking the files service of the test partition");
+    let wire = |endpoint| FilesWire { buffer, endpoint };
+    let probe = ArdoiseFiles::new(wire(handles.files)).probe();
+    let volume = if probe == Probe::Answers {
+        VolumeCase::Kept
+    } else {
+        let mut journal = alloc::vec::Vec::new();
+        KernelJournal::new(KernelLog {
+            handle: handles.log_read,
+            messages,
+        })
+        .read(&mut journal, JOURNAL_SCANNED);
+        VolumeCase::of(probe, core::str::from_utf8(&journal).unwrap_or_default())
+    };
+    let files_note = volume.note();
+    if let Some(band) = volume.band()
+        && !desk.noticed
+        && !reduced
+    {
+        desk.display.settle(true);
+        desk.display.notice(&band);
+    }
     let screen = desk.display.size();
     say(b"desktop starting");
     let setup = Setup {
@@ -893,22 +937,19 @@ extern "C" fn basalte_main(word: u64) -> ! {
         height: geometry.height(),
         scale: u32::from(scale_for(screen).factor()),
     };
-    // Le service de la partition d'essai d'abord : il répond une fois son
-    // volume monté ou formaté ; s'il a refusé la partition (absente, d'un
-    // autre, abîmée) il s'est arrêté, et le volume en mémoire le remplace.
-    say(b"asking the files service of the test partition");
-    let wire = |endpoint| FilesWire { buffer, endpoint };
-    let mut files = ArdoiseFiles::new(wire(handles.files));
-    let (files, files_note) = if files.answers() {
+    let files = if volume == VolumeCase::Kept {
         say(b"files on the test partition, kept across restarts");
         desk.keeper = Some(ArdoiseFiles::new(wire(handles.files)));
-        (files, notice::PARTITION_VOLUME)
+        ArdoiseFiles::new(wire(handles.files))
     } else {
         say(b"files in memory, nothing survives a restart");
-        (
-            ArdoiseFiles::new(wire(handles.memory)),
-            notice::MEMORY_VOLUME,
-        )
+        say(match volume {
+            VolumeCase::Missing => b"files volume: no test partition".as_slice(),
+            VolumeCase::Refused(_) => b"files volume: test partition refused, told by a band",
+            VolumeCase::Locked => b"files volume: test partition locked, told by a band",
+            VolumeCase::Silent | VolumeCase::Kept => b"files volume: files service silent",
+        });
+        ArdoiseFiles::new(wire(handles.memory))
     };
     #[cfg(feature = "essai-plein")]
     let files = {
@@ -929,10 +970,10 @@ extern "C" fn basalte_main(word: u64) -> ! {
             facts,
             inputs,
         ))),
-        files_note: Some(String::from(files_note)),
+        files_note: Some(files_note),
         settings: settings(buffer, handles.reglages),
         about: about_lines(
-            include_str!("../../epinglage.toml"),
+            include_str!("../../../dependances.toml"),
             env!("CARGO_PKG_VERSION"),
         ),
         network: Some(Rc::new(RefCell::new(jaspe_reseau::Client::new(

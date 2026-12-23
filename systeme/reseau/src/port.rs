@@ -43,6 +43,42 @@ pub struct Port<L, W> {
     alive: bool,
     /// L'association, relue au pilote par [`Port::refresh`].
     association: Association,
+    /// La poignée de la mémoire de la fenêtre, redonnée au pilote relancé.
+    memory: u64,
+    /// La reprise après la mort du pilote.
+    retry: Retry,
+}
+
+/// Premier délai entre deux essais de reprise, en millisecondes ; il
+/// double à chaque échec.
+pub const RETRY_FIRST_MS: u64 = 100;
+/// Délai au plus entre deux essais de reprise, en millisecondes.
+pub const RETRY_MAX_MS: u64 = 2_000;
+
+/// La reprise d'un port dont le pilote a cessé de répondre.
+#[derive(Debug, Clone, Copy, Default)]
+struct Retry {
+    /// Essais faits depuis la perte.
+    tries: u32,
+    /// Heure du prochain essai.
+    at_ms: u64,
+    /// Délai jusqu'au suivant, s'il échoue.
+    delay_ms: u64,
+    /// Le pilote a répondu n'avoir aucune carte : plus d'essai.
+    no_card: bool,
+}
+
+/// Ce que [`Port::recover`] a trouvé.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recovery {
+    /// Le pilote répond : rien à faire.
+    Alive,
+    /// Le pilote ne répond pas encore : un essai plus tard.
+    Waiting,
+    /// Le pilote relancé a décrit la carte et repris la fenêtre.
+    Reopened,
+    /// Le pilote répond qu'il n'a pas de carte : les essais s'arrêtent.
+    NoCard,
 }
 
 impl<L: frames::Link, W: Window> Port<L, W> {
@@ -63,7 +99,66 @@ impl<L: frames::Link, W: Window> Port<L, W> {
             client,
             alive: true,
             association: Association::Idle,
+            memory,
+            retry: Retry::default(),
         })
+    }
+
+    /// Reprend le port quand le pilote a cessé de répondre (mort, relancé
+    /// par `init` sur le même point d'appel) : la carte est décrite de
+    /// nouveau et la fenêtre redonnée. Le premier essai est fait aussitôt,
+    /// les suivants à des délais qui doublent depuis [`RETRY_FIRST_MS`],
+    /// jamais plus de [`RETRY_MAX_MS`]. Un pilote qui répond n'avoir pas
+    /// de carte arrête les essais pour de bon. À appeler à chaque tour,
+    /// avant le gestionnaire ; `now_ms` est l'heure en millisecondes.
+    pub fn recover(&mut self, now_ms: u64) -> Recovery {
+        if self.retry.no_card {
+            return Recovery::NoCard;
+        }
+        if self.alive {
+            return Recovery::Alive;
+        }
+        if self.retry.tries > 0 && now_ms < self.retry.at_ms {
+            return Recovery::Waiting;
+        }
+        self.retry.tries = self.retry.tries.saturating_add(1);
+        let delay = if self.retry.delay_ms == 0 {
+            RETRY_FIRST_MS
+        } else {
+            self.retry.delay_ms
+        };
+        self.retry.at_ms = now_ms.saturating_add(delay);
+        self.retry.delay_ms = delay.saturating_mul(2).min(RETRY_MAX_MS);
+        let mut client = match Client::open(&mut self.link) {
+            Ok(client) => client,
+            Err(frames::Error::Refused(frames::STATUS_DEVICE)) => {
+                self.retry.no_card = true;
+                return Recovery::NoCard;
+            }
+            Err(_) => return Recovery::Waiting,
+        };
+        if client
+            .attach(&mut self.link, self.memory, WINDOW_BYTES)
+            .is_err()
+        {
+            return Recovery::Waiting;
+        }
+        self.client = client;
+        self.alive = true;
+        self.association = Association::Idle;
+        // Le compte des essais reste lisible jusqu'à la prochaine perte.
+        self.retry = Retry {
+            tries: self.retry.tries,
+            ..Retry::default()
+        };
+        Recovery::Reopened
+    }
+
+    /// Essais de reprise faits depuis la dernière perte du pilote (celui
+    /// qui a réussi compris).
+    #[must_use]
+    pub const fn tries(&self) -> u32 {
+        self.retry.tries
     }
 
     /// Relit au pilote l'état de l'association (Wi-Fi seulement), que
@@ -80,6 +175,10 @@ impl<L: frames::Link, W: Window> Port<L, W> {
     }
 
     fn lost(&mut self) {
+        // Une nouvelle perte : la reprise repart de son premier délai.
+        if self.alive {
+            self.retry = Retry::default();
+        }
         self.alive = false;
         self.association = Association::Failed;
     }

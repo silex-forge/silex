@@ -6,7 +6,11 @@
 //!   bureau, écrit une capture d'écran ;
 //! - `cargo xtask test [scénario…]` : joue les scénarios (tous par défaut) ;
 //! - `cargo xtask cle --out <dossier>` : pose dans le dossier la clé
-//!   d'essai (fichiers de l'ESP, sommes SHA-256, mode d'emploi).
+//!   d'essai (fichiers de l'ESP, sommes SHA-256, mode d'emploi), préparée
+//!   à part puis posée en gardant la version d'avant ; `reprendre` finit
+//!   une mise à jour interrompue.
+//! - `cargo xtask revisions` : la table des révisions du README, tirée de
+//!   `dependances.toml`.
 //!
 //! Options de la machine d'essai : voir [`USAGE`].
 
@@ -31,7 +35,7 @@ use std::process::ExitCode;
 
 use qemu::Rig;
 
-const USAGE: &str = "usage : cargo xtask <build | essai | run | capture [fichier.png] | test [scénario…] | cle --out <dossier>>
+const USAGE: &str = "usage : cargo xtask <build | essai | run | capture [fichier.png] | test [scénario…] | cle --out <dossier> [reprendre] | revisions>
   essai            ESP de l'image d'essai (sondes, pilote Wi-Fi qui s'éteint au bout de 40 s), sans la lancer
 options de run, capture et test :
   --mode <L>x<H>   mode d'écran, le plus grand de sa mémoire vidéo (répétable pour test ; « tous » : 832x624, 1360x768, 1920x1080, 2560x1600)
@@ -113,6 +117,14 @@ fn parts(death: bool) -> io::Result<build::Parts> {
         return Err(io::Error::other(stale.join("\n")));
     }
     if let Some(siblings) = build::root().parent() {
+        let altered = pins::altered(&build::copies(), siblings, &build::work_dir().join("pins"));
+        if !altered.is_empty() {
+            return Err(io::Error::other(altered.join("\n")));
+        }
+        let blocks = pins::block_protocol(&build::copies());
+        if !blocks.is_empty() {
+            return Err(io::Error::other(blocks.join("\n")));
+        }
         for warning in pins::warnings(siblings) {
             eprintln!("{warning}");
         }
@@ -154,13 +166,19 @@ fn capture(options: &Options) -> io::Result<()> {
     Ok(())
 }
 
-/// Construit tout et pose la clé d'essai dans le dossier de `--out`.
+/// Construit tout et pose la clé d'essai dans le dossier de `--out` ;
+/// avec `reprendre`, finit d'abord une mise à jour interrompue de la clé.
 fn key(options: &Options) -> io::Result<()> {
     let Some(out) = &options.out else {
         return Err(io::Error::other(format!(
             "cle : --out <dossier> attendu\n{USAGE}"
         )));
     };
+    if options.rest.first().map(String::as_str) == Some("reprendre") {
+        cle::resume(out)?;
+        println!("clé d'essai reprise : {}", out.display());
+        return Ok(());
+    }
     cle::write(out, &parts(false)?, env!("CARGO_PKG_VERSION"))?;
     println!("clé d'essai : {}", out.display());
     Ok(())
@@ -186,6 +204,11 @@ fn run(args: &[String]) -> io::Result<()> {
         "capture" => capture(&options),
         "test" => scenario::run(&esp, &options.rigs, &options.rest),
         "cle" => key(&options),
+        // La table des révisions du README, tirée de l'épinglage.
+        "revisions" => {
+            print!("{}", pins::table(pins::PINS).map_err(io::Error::other)?);
+            Ok(())
+        }
         _ => Err(io::Error::other(USAGE)),
     }
 }

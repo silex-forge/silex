@@ -690,6 +690,74 @@ mod tests {
         read
     }
 
+    /// Les détenteurs de chaque droit sur le matériel ou le noyau, par
+    /// droit : (droit, services qui le tiennent, dans l'ordre du manifeste).
+    fn holders(services: &[Service]) -> Vec<(String, Vec<String>)> {
+        let mut table: Vec<(String, Vec<String>)> = Vec::new();
+        for service in services {
+            for cap in service.caps() {
+                let right = match cap {
+                    Cap::Receive | Cap::Endpoint(_) | Cap::Log | Cap::Clock | Cap::BootEntry(_) => {
+                        continue;
+                    }
+                    Cap::Registry(_, class) => format!("registry:{class:#x}"),
+                    Cap::Ports(base, count) => format!("ports:{base:#x}+{count}"),
+                    Cap::Irq(line) => format!("irq:{line}"),
+                    other => format!("{other:?}"),
+                };
+                match table.iter_mut().find(|(r, _)| *r == right) {
+                    Some((_, names)) => names.push(service.name().to_string()),
+                    None => table.push((right, vec![service.name().to_string()])),
+                }
+            }
+        }
+        table.sort();
+        table
+    }
+
+    /// Qui tient chaque droit sur le matériel (racines des périphériques,
+    /// DMA, interruptions, ports, ACPI, SMBIOS, écran, alimentation, image
+    /// de démarrage, classes PCI) ou sur le noyau (journal, statistiques) :
+    /// la liste exacte, pour la clé comme pour l'image d'essai et l'image
+    /// sans micrologiciel. Un détenteur de plus fait échouer l'essai.
+    #[test]
+    fn each_hardware_right_has_exactly_its_listed_holders() {
+        let one = |right: &str, names: &[&str]| {
+            (
+                right.to_string(),
+                names.iter().map(|n| n.to_string()).collect::<Vec<_>>(),
+            )
+        };
+        let expected = vec![
+            one("Acpi", &["devmgr"]),
+            one("DeviceRoot", &["devmgr"]),
+            one("Dma", &["devmgr"]),
+            one("Framebuffer", &["bureau"]),
+            one("IrqRoot", &["devmgr"]),
+            one("LogRead", &["bureau"]),
+            one("Power", &["arret"]),
+            one("Stats", &["bureau"]),
+            one("irq:1", &["ps2"]),
+            one("irq:12", &["ps2"]),
+            one("ports:0x60+1", &["ps2"]),
+            one("ports:0x64+1", &["ps2"]),
+            one("registry:0x1000000", &["inventory"]),
+            one("registry:0x1028000", &["wifi"]),
+            one("registry:0x10802", &["nvme"]),
+            one("registry:0x20000", &["net"]),
+            one("registry:0x38000", &["gpu"]),
+            one("registry:0xc0330", &["xhci"]),
+        ];
+        for (what, text) in [
+            ("clé", BUREAU_MANIFEST.to_string()),
+            ("essai", manifest(true, true)),
+            ("sans micrologiciel", manifest(false, false)),
+        ] {
+            let parsed = text::parse(&text).unwrap();
+            assert_eq!(holders(parsed.services()), expected, "{what}");
+        }
+    }
+
     /// Chaque service n'a que ce qu'il utilise. Un processus de Silex :
     /// exactement les capacités que son code lit ([`caps_read_by`]). Un
     /// service de Quartz ou d'Ardoise, qui prend ses poignées par leur

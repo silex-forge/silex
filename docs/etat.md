@@ -1,4 +1,4 @@
-# État de la version 0.43.x
+# État de la version 0.44.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -70,6 +70,18 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.44.0 adopte Ardoise 0.21.1 (suites de sa relecture de sécurité du
+chiffrement) et Galet 0.11.0 (quatre lots d'audit), tient ses dépendances dans le manifeste de Grès 0.5.0
+(`dependances.toml`, vérifié par `gres-dependances`) et reprend ce qui casse : **`reseau`
+rouvre la carte** quand son pilote meurt et revient (prouvé sur l'hôte
+seulement : `quartz-netd` n'a pas de mort sur commande) ; partition
+d'essai **absente, refusée ou verrouillée dite à part**, par un bandeau dès
+le démarrage quand elle est là mais pas servie ; **clé d'essai** préparée à
+part, posée avec une génération de secours et reprise après coupure ;
+copies des frères relues contre Git, protocole des blocs comparé,
+détenteurs des droits matériels listés ; `reseau` au repos mesuré à
+0,07 à 0,15 % d'un cœur sous KVM.
+
 Silex 0.43.0 adopte Basalte 0.33.0, Quartz 0.35.0, Ardoise 0.21.0, Onyx
 0.17.0, Tourmaline 0.8.0 et Jaspe 0.69.0 : **Moniteur** au lanceur, sur
 les mesures du noyau (capacité `stats`, au bureau seul) ; **Terminal
@@ -102,8 +114,8 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Onyx (cryptographie) | 0.17.0 | `a7dd424` | étiquette `v0.17.0` ; remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
 
 Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
-`gres-crc32`), la bibliothèque commune de Silex, à l'étiquette `v0.4.1`.
-La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
+`gres-crc32`), la bibliothèque commune de Silex, à la révision de `v0.4.1`.
+La source est [`dependances.toml`](../dependances.toml) ; le
 `LISEZMOI.md` de chaque clé redit les révisions de son image.
 
 ## Ce qui marche
@@ -240,13 +252,16 @@ La source est [`systeme/epinglage.toml`](../systeme/epinglage.toml) ; le
 | `stats` et `log-read` au bureau seul | essais du manifeste, sur les quatre manifestes | — (même image) |
 | Certificat révoqué par la liste de l'autorité d'essai refusé, le serveur recevant `certificate_revoked` ; le valable accepté avec la liste | oui (`revocation`, `reseau`) ; essais de l'hôte dans le réseau simulé de Tourmaline | **non** |
 | Table des droits par puce lue, un contrôleur « autre » d'un autre fabricant (leurre `rocker`) confié à personne | oui (`puces`) ; essais de l'image (table ASCII, un droit) | **non** (aucune carte Wi-Fi essayée) |
+| `reseau` rouvre la carte après la mort de son pilote ; deuxième bail | essais de l'hôte (pilote simulé) ; **pas de scénario** | non |
+| Partition d'essai refusée dite par un bandeau dès la première image ; sans disque, aucun bandeau | oui (`partition-etrangere`, `bureau`) | non |
+| `reseau` au repos sous 5 % d'un cœur (0,07 à 0,15 % mesurés sous KVM) | oui (`reseau-repos`) | non |
 | Un compte par client du service de fichiers, place des dossiers privés gardée, volume d'avant repris dans les comptes | oui (`prive` exige les lignes `fs: quota of …` des deux volumes) ; remplissage par un client, essais d'Ardoise 0.18.0 | **non** |
 | Copier-coller refusé par un quota épuisé : la phrase du quota à l'écran, rien ne reste de la copie, l'explorateur répond | oui (`copie-quota`, 1360 × 768 et 2560 × 1600 ; le vrai quota d'Ardoise est joué par un essai de l'hôte) | **non** |
 | Le pilote Wi-Fi ne lit que son entrée ; chaque pilote tient sa classe PCI exacte | essais du manifeste ; `bureau` exige la longueur exacte du micrologiciel au journal, `usb`, `disque`, `reseau` et `carte` leur ligne `given to class …` | **non** (aucune carte Wi-Fi essayée) |
 | Sans contrôleur PS/2, sans clavier ni souris | oui (`sans-ps2`) | pas essayé |
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
-Chaque version est jouée trois fois avant d'être dite prête : trente-cinq
+Chaque version est jouée trois fois avant d'être dite prête : trente-six
 scénarios en 1360 × 768 et en 2560 × 1600 sous KVM, puis sans KVM. En
 ligne, la CI rejoue la porte du code, les scénarios sans KVM et la
 fabrication de la clé.
@@ -286,8 +301,20 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Révocation : seule la liste de l'autorité d'essai, dans l'image
   d'essai ; aucune liste publique téléchargée ; un certificat qu'aucune
   liste ne couvre est accepté.
-- Volume non chiffré : Ardoise 0.21.0 sait chiffrer au repos, mais le
+- Volume non chiffré : Ardoise 0.21.1 sait chiffrer au repos, mais le
   dialogue de déverrouillage n'arrive qu'avec Jaspe 0.70.0.
+- Reprise du réseau après la mort du pilote : prouvée sur l'hôte
+  seulement (pilote simulé, deuxième bail) ; aucun scénario ne tue
+  `quartz-netd` en cours de connexion (pas de mort sur commande chez
+  Quartz). Le Wi-Fi rouvert repart d'une association neuve.
+- `reseau` se réveille 200 fois par seconde (étape de 5 ms), au repos
+  0,07 à 0,15 % d'un cœur sous KVM ; l'effet sur le sommeil d'un vrai processeur
+  n'est pas mesuré.
+- Coupure de courant : la clé et le volume ne sont éprouvés que sur des
+  images de fichiers ; aucun essai sur un disque physique.
+- Les copies imbriquées des frères (le Basalte de Quartz et d'Ardoise, le
+  Quartz d'Ardoise) ne sont pas relues contre Git, seulement les sept
+  copies de premier rang.
 
 - Les fichiers ne restent que sur la partition d'essai `silex-essai` (type
   et identifiant fixés par Quartz) ; ailleurs, volume en mémoire, perdu à

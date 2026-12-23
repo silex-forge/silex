@@ -1,26 +1,113 @@
-//! Épinglage des dépôts frères (`systeme/epinglage.toml`) : les révisions
-//! que l'assemblage compile (copies de `freres/`, posées par
+//! Épinglage des dépôts frères (`dependances.toml`, format de Grès 0.5.0,
+//! vérifié par `gres-dependances verifier`) : les révisions que
+//! l'assemblage compile (copies de `freres/`, posées par
 //! `outils/freres.sh`), comparées aux têtes des dépôts frères.
 
 use std::fs;
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::Path;
 use std::process::Command;
 
-/// Le fichier d'épinglage.
-pub const PINS: &str = include_str!("../../epinglage.toml");
+/// Le manifeste des dépendances.
+pub const PINS: &str = include_str!("../../../dependances.toml");
 
-/// Les couples (dépôt, révision) de `text` : lignes `nom = "révision"`,
-/// commentaires `#` ignorés.
+/// Ce que dit une table `[[dependance]]`.
+#[derive(Default)]
+struct Entry<'a> {
+    name: Option<&'a str>,
+    sha: Option<&'a str>,
+    version: Option<&'a str>,
+    /// La ligne `# publication : …`.
+    published: Option<&'a str>,
+    /// Copié dans `freres/` par `outils/freres.sh`.
+    copied: bool,
+}
+
+/// La valeur de la ligne `key = "valeur"`, s'il s'agit de celle-là.
+fn value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+    let rest = line.strip_prefix(key)?.trim_start().strip_prefix('=')?;
+    rest.trim().strip_prefix('"')?.strip_suffix('"')
+}
+
+/// Les tables `[[dependance]]` de `text`, dans l'ordre.
+fn entries(text: &str) -> Vec<Entry<'_>> {
+    let mut all: Vec<Entry<'_>> = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if line == "[[dependance]]" {
+            all.push(Entry::default());
+            continue;
+        }
+        let Some(entry) = all.last_mut() else {
+            continue;
+        };
+        if let Some(published) = line.strip_prefix("# publication : ") {
+            entry.published = Some(published.trim());
+            continue;
+        }
+        if line.starts_with('#') {
+            continue;
+        }
+        if let Some(name) = value(line, "nom") {
+            entry.name = Some(name);
+        } else if let Some(sha) = value(line, "sha") {
+            entry.sha = Some(sha);
+        } else if let Some(version) = value(line, "version") {
+            entry.version = Some(version);
+        } else if let Some(paths) = line.strip_prefix("chemins") {
+            entry.copied = paths.contains("\"outils/freres.sh\"");
+        }
+    }
+    all
+}
+
+/// Les couples (dépôt, révision) des frères copiés dans `freres/` (ceux
+/// dont les `chemins` nomment `outils/freres.sh`) ; Grès, que Cargo prend
+/// lui-même, n'en est pas.
 pub fn parse(text: &str) -> Vec<(&str, &str)> {
-    text.lines()
-        .filter_map(|line| {
-            let line = line.split('#').next()?.trim();
-            let (name, rev) = line.split_once('=')?;
-            let rev = rev.trim().strip_prefix('"')?.strip_suffix('"')?;
-            Some((name.trim(), rev))
-        })
+    entries(text)
+        .into_iter()
+        .filter(|e| e.copied)
+        .filter_map(|e| Some((e.name?, e.sha?)))
         .collect()
+}
+
+/// La table des révisions assemblées, en Markdown, tirée de `text` (le
+/// manifeste) : la date de la ligne `# publication vérifiée le
+/// AAAA-MM-JJ`, puis pour chaque frère copié son nom, sa version, sa
+/// révision courte et sa ligne `# publication : …`.
+///
+/// # Errors
+/// Une table sans nom, révision, version ou publication, ou pas de date.
+pub fn table(text: &str) -> Result<String, String> {
+    const DATED: &str = "# publication vérifiée le ";
+    let date = text
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(DATED))
+        .ok_or("manifeste : ligne « publication vérifiée le » absente")?;
+    let mut out = format!(
+        "Publication vérifiée le {}.\n\n| Projet | Version | Révision | Publication |\n|---|---|---|---|\n",
+        date.trim()
+    );
+    for entry in entries(text).into_iter().filter(|e| e.copied) {
+        let name = entry.name.ok_or("manifeste : une table sans nom")?;
+        let (Some(rev), Some(version), Some(published)) =
+            (entry.sha, entry.version, entry.published)
+        else {
+            return Err(format!(
+                "manifeste : {name} sans sha, version ou « # publication : »"
+            ));
+        };
+        let mut letters = name.chars();
+        let title: String = letters
+            .next()
+            .map(|c| c.to_uppercase().chain(letters).collect())
+            .unwrap_or_default();
+        let short = rev.get(..7).unwrap_or(rev);
+        out.push_str(&format!(
+            "| {title} | {version} | `{short}` | {published} |\n"
+        ));
+    }
+    Ok(out)
 }
 
 /// Tête du dépôt `dir`, ou `None` si `git` ne la donne pas.
@@ -64,6 +151,114 @@ pub fn stale(copies: &Path) -> Vec<String> {
         .collect()
 }
 
+/// La copie `copy` diffère-t-elle des objets Git de `rev` dans le dépôt
+/// `source` ? Chaque fichier suivi est comparé, contenu et mode, par `git`
+/// lui-même, dans un index à part (`index`) : ni l'index ni l'arbre du
+/// dépôt frère ne sont touchés, aucun objet n'y est écrit. Ce que la
+/// révision ne suit pas (`.revision`, `target/`) n'est pas compté.
+///
+/// # Errors
+/// `git` absent, ou la révision absente du dépôt.
+pub fn differs(source: &Path, copy: &Path, rev: &str, index: &Path) -> io::Result<bool> {
+    if let Some(parent) = index.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let _ = fs::remove_file(index);
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .arg("-C")
+            .arg(source)
+            .arg("--work-tree")
+            .arg(copy)
+            .env("GIT_INDEX_FILE", index)
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .args(args)
+            .output()
+    };
+    let read = git(&["read-tree", &format!("{rev}^{{tree}}")])?;
+    if !read.status.success() {
+        return Err(io::Error::other(format!(
+            "{} : révision {rev} illisible",
+            source.display()
+        )));
+    }
+    // Rafraîchir relit chaque fichier et sa somme ; son code dit seulement
+    // qu'il en reste à mettre à jour, ce que `diff-files` juge ensuite.
+    git(&["update-index", "-q", "--refresh"])?;
+    let diff = git(&["diff-files", "--quiet"])?;
+    let _ = fs::remove_file(index);
+    match diff.status.code() {
+        Some(0) => Ok(false),
+        Some(1) => Ok(true),
+        _ => Err(io::Error::other(format!(
+            "{} : comparaison impossible",
+            copy.display()
+        ))),
+    }
+}
+
+/// Refus : un par copie (dans `copies`) dont un fichier suivi diffère des
+/// objets Git de sa révision épinglée, lus dans le dépôt frère (dans
+/// `siblings`). `work` garde les index de la comparaison.
+pub fn altered(copies: &Path, siblings: &Path, work: &Path) -> Vec<String> {
+    parse(PINS)
+        .into_iter()
+        .filter_map(|(name, rev)| {
+            let index = work.join(format!("{name}.index"));
+            match differs(&siblings.join(name), &copies.join(name), rev, &index) {
+                Ok(false) => None,
+                Ok(true) => Some(format!(
+                    "la copie de {name} diffère de sa révision {rev} : effacer freres/{name} et relancer outils/freres.sh"
+                )),
+                Err(e) => Some(format!("copie de {name} non comparée : {e}")),
+            }
+        })
+        .collect()
+}
+
+/// Le protocole des blocs dans la copie de quartz-wire sous `quartz` :
+/// `block.rs` entier, et dans `lib.rs` le texte de `pub type Words`
+/// jusqu'à la fin de `impl Call` (l'appel et ses mots, que `block.rs`
+/// prend par `crate::`).
+fn block_wire(quartz: &Path) -> io::Result<(String, String)> {
+    let src = quartz.join("crates/quartz-wire/src");
+    let block = fs::read_to_string(src.join("block.rs"))?;
+    let lib = fs::read_to_string(src.join("lib.rs"))?;
+    let start = lib.find("pub type Words");
+    let end = lib
+        .find("impl Call {")
+        .and_then(|at| lib[at..].find("\n}\n").map(|close| at + close + 3));
+    match (start, end) {
+        (Some(start), Some(end)) if start < end => Ok((block, lib[start..end].to_string())),
+        _ => Err(io::Error::other("Words ou Call introuvable dans lib.rs")),
+    }
+}
+
+/// Refus : le protocole des blocs du Quartz qu'Ardoise épingle
+/// (`ardoise/target/quartz`, posé par `freres.sh`) n'est pas celui du
+/// Quartz de l'assemblage (`quartz`), sous `copies`.
+pub fn block_protocol(copies: &Path) -> Vec<String> {
+    let ours = block_wire(&copies.join("quartz"));
+    let theirs = block_wire(&copies.join("ardoise/target/quartz"));
+    match (ours, theirs) {
+        (Ok(ours), Ok(theirs)) => {
+            let mut refused = Vec::new();
+            if ours.0 != theirs.0 {
+                refused.push(
+                    "protocole des blocs : quartz-wire/src/block.rs diffère entre le Quartz de l'assemblage et celui d'Ardoise".into(),
+                );
+            }
+            if ours.1 != theirs.1 {
+                refused.push(
+                    "protocole des blocs : Words ou Call (quartz-wire/src/lib.rs) diffère entre le Quartz de l'assemblage et celui d'Ardoise".into(),
+                );
+            }
+            refused
+        }
+        (Err(e), _) | (_, Err(e)) => vec![format!("protocole des blocs illisible : {e}")],
+    }
+}
+
 /// Avertissements : un par dépôt frère (dans `siblings`) dont la tête n'est
 /// pas la révision épinglée.
 pub fn warnings(siblings: &Path) -> Vec<String> {
@@ -84,9 +279,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pins_are_read_without_their_comments() {
-        let pins = parse("# titre\nbasalte = \"abc\" # 0.1\n\ngalet=\"def\"\nfaux = 3\n");
-        assert_eq!(pins, [("basalte", "abc"), ("galet", "def")]);
+    fn the_copied_siblings_are_read_from_the_manifest() {
+        let text = "# titre\nformat = 1\n\n[[dependance]]\nnom = \"basalte\"\nsha = \"abc\"\n# sha = \"faux\"\nchemins = [\"outils/freres.sh\"]\n\n[[dependance]]\nnom = \"gres\"\nsha = \"def\"\nchemins = [\"systeme/xtask/Cargo.toml\"]\n\n[[dependance]]\nnom = \"galet\"\nsha = \"012\"\nchemins = [\"x\", \"outils/freres.sh\"]\n";
+        // Grès n'est pas copié dans freres/ : Cargo le prend.
+        assert_eq!(parse(text), [("basalte", "abc"), ("galet", "012")]);
     }
 
     #[test]
@@ -128,6 +324,191 @@ mod tests {
         assert_eq!(refused.len(), 1);
         assert!(refused[0].contains("galet") && refused[0].contains("freres.sh"));
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Un dépôt d'essai d'un commit, et sa révision.
+    fn repository(dir: &Path) -> String {
+        let git = |args: &[&str]| {
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(dir)
+                .args(["-c", "user.name=essai", "-c", "user.email=essai@invalid"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}");
+            String::from_utf8(out.stdout).unwrap().trim().to_string()
+        };
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("Cargo.toml"), "[package]\n").unwrap();
+        fs::write(dir.join("src/lib.rs"), "// vide\n").unwrap();
+        git(&["init", "-q"]);
+        git(&["add", "Cargo.toml", "src/lib.rs"]);
+        git(&["commit", "-q", "-m", "essai"]);
+        git(&["rev-parse", "HEAD"])
+    }
+
+    /// La marque `.revision` ne suffit plus : la copie est comparée,
+    /// fichier par fichier, aux objets Git de sa révision. Ce qui n'est pas
+    /// suivi (la marque, `target/`) n'est pas compté.
+    #[test]
+    fn a_copy_is_compared_to_the_git_objects_of_its_revision() {
+        let dir =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/silex/test-pins-contenu");
+        let _ = fs::remove_dir_all(&dir);
+        let (source, copy) = (dir.join("source"), dir.join("copie"));
+        let rev = repository(&source);
+        fs::create_dir_all(copy.join("src")).unwrap();
+        fs::write(copy.join("Cargo.toml"), "[package]\n").unwrap();
+        fs::write(copy.join("src/lib.rs"), "// vide\n").unwrap();
+        fs::write(copy.join(".revision"), &rev).unwrap();
+        fs::create_dir_all(copy.join("target")).unwrap();
+        fs::write(copy.join("target/x"), "construit").unwrap();
+        let index = dir.join("index");
+        assert!(!differs(&source, &copy, &rev, &index).unwrap());
+        fs::write(copy.join("src/lib.rs"), "// changé\n").unwrap();
+        assert!(differs(&source, &copy, &rev, &index).unwrap());
+        fs::write(copy.join("src/lib.rs"), "// vide\n").unwrap();
+        assert!(!differs(&source, &copy, &rev, &index).unwrap());
+        fs::remove_file(copy.join("Cargo.toml")).unwrap();
+        assert!(differs(&source, &copy, &rev, &index).unwrap());
+        assert!(
+            differs(
+                &source,
+                &copy,
+                "0000000000000000000000000000000000000000",
+                &index
+            )
+            .is_err()
+        );
+        // Le dépôt source n'a rien reçu : ni index touché, ni fichier.
+        let status = Command::new("git")
+            .arg("-C")
+            .arg(&source)
+            .args(["status", "--porcelain"])
+            .output()
+            .unwrap();
+        assert!(
+            status.stdout.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&status.stdout)
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Une copie de quartz-wire réduite : `block.rs` et l'appel commun.
+    fn wire(dir: &Path, block: &str, words: &str) {
+        fs::create_dir_all(dir.join("crates/quartz-wire/src")).unwrap();
+        fs::write(dir.join("crates/quartz-wire/src/block.rs"), block).unwrap();
+        fs::write(
+            dir.join("crates/quartz-wire/src/lib.rs"),
+            format!("//! doc\npub mod block;\n{words}\npub struct Call {{\n    pub info: u64,\n}}\n\nimpl Call {{\n    fn f() {{}}\n}}\n\npub mod autre;\n"),
+        )
+        .unwrap();
+    }
+
+    /// Ardoise parle aux pilotes de blocs avec le quartz-wire du Quartz
+    /// qu'elle épingle, l'assemblage les lance avec le sien : le protocole
+    /// des blocs (`block.rs`, l'appel et ses mots de `lib.rs`) doit être le
+    /// même ; le reste de `lib.rs` peut différer.
+    #[test]
+    fn the_block_protocol_of_both_quartz_copies_is_compared() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/silex/test-blocs");
+        let _ = fs::remove_dir_all(&dir);
+        let (ours, theirs) = (dir.join("quartz"), dir.join("ardoise/target/quartz"));
+        wire(&ours, "bloc 1", "pub type Words = [u64; 4];");
+        wire(&theirs, "bloc 1", "pub type Words = [u64; 4];");
+        assert_eq!(block_protocol(&dir), Vec::<String>::new());
+        fs::write(
+            ours.join("crates/quartz-wire/src/lib.rs"),
+            fs::read_to_string(ours.join("crates/quartz-wire/src/lib.rs"))
+                .unwrap()
+                .replace("pub mod autre;", "pub mod wifi;"),
+        )
+        .unwrap();
+        assert_eq!(
+            block_protocol(&dir),
+            Vec::<String>::new(),
+            "hors du protocole"
+        );
+        wire(&theirs, "bloc 2", "pub type Words = [u64; 4];");
+        assert!(block_protocol(&dir)[0].contains("block.rs"));
+        wire(&theirs, "bloc 1", "pub type Words = [u64; 5];");
+        assert!(block_protocol(&dir)[0].contains("Call"));
+        fs::remove_dir_all(dir.join("ardoise")).unwrap();
+        assert!(block_protocol(&dir)[0].contains("illisible"));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Les copies épinglées d'aujourd'hui s'accordent.
+    #[test]
+    fn the_pinned_ardoise_and_quartz_speak_the_same_block_protocol() {
+        let copies = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../freres");
+        assert_eq!(block_protocol(&copies), Vec::<String>::new());
+    }
+
+    /// Une table `[[dependance]]` d'un frère copié.
+    fn entry(name: &str, sha: &str, version: &str, published: &str) -> String {
+        format!(
+            "\n[[dependance]]\nnom = \"{name}\"\nsha = \"{sha}\"\nversion = \"{version}\"\n{published}chemins = [\"outils/freres.sh\"]\n"
+        )
+    }
+
+    /// La table des révisions est tirée du manifeste : version de chaque
+    /// table, sa ligne `# publication : …`, date de la vérification en tête.
+    #[test]
+    fn the_revision_table_is_drawn_from_the_pins() {
+        let (a, b) = (
+            "0123456789abcdef0123456789abcdef01234567",
+            "fedcba9876543210fedcba9876543210fedcba98",
+        );
+        let dated = "# x\n# publication vérifiée le 2026-01-02\nformat = 1\n";
+        let text = format!(
+            "{dated}{}{}",
+            entry(
+                "basalte",
+                a,
+                "1.2.3",
+                "# publication : étiquette `v1.2.3`\n"
+            ),
+            entry(
+                "quartz",
+                b,
+                "0.1.0",
+                "# publication : branche `main`, sans étiquette\n"
+            ),
+        );
+        assert_eq!(
+            table(&text).unwrap(),
+            "Publication vérifiée le 2026-01-02.\n\n| Projet | Version | Révision | Publication |\n|---|---|---|---|\n| Basalte | 1.2.3 | `0123456` | étiquette `v1.2.3` |\n| Quartz | 0.1.0 | `fedcba9` | branche `main`, sans étiquette |\n"
+        );
+        assert!(
+            table(&format!("{dated}{}", entry("basalte", a, "1.2.3", ""))).is_err(),
+            "sans publication"
+        );
+        let unversioned = format!(
+            "{dated}\n[[dependance]]\nnom = \"basalte\"\nsha = \"{a}\"\n# publication : x\nchemins = [\"outils/freres.sh\"]\n"
+        );
+        assert!(table(&unversioned).is_err(), "sans version");
+        assert!(
+            table(&entry("basalte", a, "1.2.3", "# publication : x\n")).is_err(),
+            "sans date"
+        );
+    }
+
+    /// Le README montre la table de l'épinglage, entre ses deux marques.
+    #[test]
+    fn the_readme_shows_the_revision_table_of_the_pins() {
+        let readme = include_str!("../../../README.md");
+        let start = "<!-- révisions : tirées de dependances.toml par xtask (pins::table) -->\n";
+        let end = "<!-- fin des révisions -->";
+        let shown = readme
+            .split_once(start)
+            .and_then(|(_, rest)| rest.split_once(end))
+            .map(|(table, _)| table)
+            .expect("marques de la table absentes du README");
+        let expected = table(PINS).unwrap();
+        assert_eq!(shown, expected, "table attendue :\n{expected}");
     }
 
     #[test]

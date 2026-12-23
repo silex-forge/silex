@@ -69,6 +69,50 @@ fn locate_ovmf() -> io::Result<(PathBuf, PathBuf)> {
 /// Mémoire vidéo de la machine du mode sûr, en Mio.
 const SAFE_VIDEO_MIB: u64 = 16;
 
+/// Attente, au plus, d'un écran au repos, captures comprises : jusqu'à la
+/// 0.43.0, quarante pauses de 150 ms sans compter les captures (6 s
+/// annoncées, davantage sans KVM en grand écran) ; désormais le temps vrai.
+const SETTLE_TIMEOUT: Duration = Duration::from_secs(20);
+/// Pause entre deux captures d'un écran qui se pose.
+const SETTLE_PAUSE: Duration = Duration::from_millis(150);
+
+/// Une capture d'un écran qui se pose.
+pub struct Settled {
+    /// La dernière capture.
+    pub picture: Picture,
+    /// Deux captures de suite identiques.
+    pub still: bool,
+}
+
+/// Capture par `capture` jusqu'à deux images de suite identiques, ou
+/// jusqu'à `deadline` : une capture lente compte dans l'attente, et
+/// aucune n'est commencée si l'échéance tombe avant sa fin probable (la
+/// pause comprise).
+pub fn settle_until(
+    mut capture: impl FnMut() -> io::Result<Picture>,
+    deadline: Instant,
+    pause: Duration,
+) -> io::Result<Settled> {
+    let mut last = capture()?;
+    loop {
+        if Instant::now() + pause >= deadline {
+            return Ok(Settled {
+                picture: last,
+                still: false,
+            });
+        }
+        sleep(pause);
+        let next = capture()?;
+        if next == last {
+            return Ok(Settled {
+                picture: next,
+                still: true,
+            });
+        }
+        last = next;
+    }
+}
+
 /// La machine d'essai : écran, mémoire, accélération, contrôleur PS/2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rig {
@@ -569,18 +613,25 @@ impl Machine {
         self.settled_of(None)
     }
 
-    /// Capture l'écran de la carte `device` une fois qu'il ne change plus.
+    /// Capture l'écran de la carte `device` une fois qu'il ne change plus,
+    /// [`SETTLE_TIMEOUT`] au plus, captures comprises.
     pub fn settled_of(&mut self, device: Option<&str>) -> io::Result<Picture> {
-        let mut last = self.screenshot_of(device)?;
-        for _ in 0..40 {
-            sleep(Duration::from_millis(150));
-            let next = self.screenshot_of(device)?;
-            if next == last {
-                return Ok(next);
-            }
-            last = next;
+        let deadline = Instant::now() + SETTLE_TIMEOUT;
+        let settled = settle_until(|| self.screenshot_of(device), deadline, SETTLE_PAUSE)?;
+        if settled.still {
+            Ok(settled.picture)
+        } else {
+            Err(io::Error::other(format!(
+                "l'écran change encore après {} s",
+                SETTLE_TIMEOUT.as_secs()
+            )))
         }
-        Err(io::Error::other("l'écran change encore après 6 s"))
+    }
+
+    /// L'écran au repos, ou la dernière capture faite à `deadline` : aucune
+    /// capture n'est commencée après l'échéance.
+    pub fn settled_until(&mut self, deadline: Instant) -> io::Result<Picture> {
+        settle_until(|| self.screenshot_of(None), deadline, SETTLE_PAUSE).map(|s| s.picture)
     }
 }
 
@@ -654,6 +705,39 @@ mod tests {
             "{a}"
         );
         assert!(a.contains("-machine q35,kernel-irqchip=split "), "{a}");
+    }
+
+    /// Une capture lente ne repousse pas l'échéance : `settle_until` rend
+    /// la dernière capture faite, sans en commencer une après l'échéance,
+    /// même si l'écran bouge encore ; un écran immobile est rendu aussitôt.
+    #[test]
+    fn a_slow_capture_does_not_push_the_deadline_back() {
+        let frame = |n: u8| {
+            Picture::from_ppm(&[b"P6\n1 1\n255\n".as_slice(), &[n, 0, 0]].concat()).unwrap()
+        };
+        let mut n = 0u8;
+        let start = Instant::now();
+        let deadline = start + Duration::from_millis(400);
+        let moving = settle_until(
+            || {
+                sleep(Duration::from_millis(150));
+                n = n.wrapping_add(1);
+                Ok(frame(n))
+            },
+            deadline,
+            Duration::from_millis(10),
+        )
+        .unwrap();
+        let took = start.elapsed();
+        assert!(!moving.still, "jamais immobile");
+        assert!(took < Duration::from_millis(400 + 150 + 50), "{took:?}");
+        let still = settle_until(
+            || Ok(frame(7)),
+            Instant::now() + Duration::from_secs(5),
+            Duration::from_millis(10),
+        )
+        .unwrap();
+        assert!(still.still);
     }
 
     #[test]

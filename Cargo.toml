@@ -1,7 +1,7 @@
 # Espace de travail d'assemblage de Silex : ce qui relie les projets frères
 # (Basalte, Galet, Jaspe, Quartz) en un système démarrable. Les dépôts
 # frères sont pris par chemin dans `freres/`, copies posées par
-# `outils/freres.sh` aux révisions de `systeme/epinglage.toml`.
+# `outils/freres.sh` aux révisions de `dependances.toml`.
 [workspace]
 resolver = "3"
 members = [
@@ -27,14 +27,14 @@ default-members = [
 exclude = ["freres"]
 
 [workspace.package]
-version = "0.43.0"
+version = "0.44.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/silex-forge/silex"
 rust-version = "1.96"
 
 # Onyx, que Tourmaline prend par `git` (0.16.0), pris dans sa copie
-# épinglée (`systeme/epinglage.toml`, 0.16.1) : une seule révision
+# épinglée (`dependances.toml`) : une seule révision
 # d'Onyx dans l'assemblage, celle qu'il nomme.
 [patch."https://github.com/silex-forge/onyx"]
 onyx-crypto = { path = "freres/onyx/crates/onyx-crypto" }

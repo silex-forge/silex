@@ -1,7 +1,7 @@
 # Intégration continue de Silex, l'assemblage. Deux travaux :
 # - documents : liens relatifs, chemins de machine, cohérence des versions ;
 # - assemblage : les projets frères clonés aux révisions épinglées
-#   (`systeme/epinglage.toml`), la porte du code de l'assemblage (fmt,
+#   (`dependances.toml`, vérifié par `gres-dependances` de Grès), la porte du code de l'assemblage (fmt,
 #   clippy, essais de l'hôte), l'image construite et tous les scénarios
 #   joués sous QEMU sans KVM, puis la clé d'essai.
 # Une révision épinglée qui n'est pas en ligne chez son projet fait échouer
@@ -43,7 +43,7 @@ jobs:
       # révisions épinglées (et du Basalte propre à Quartz et à Ardoise).
       - name: Projets frères, à côté du dépôt
         run: |
-          for name in ardoise basalte galet jaspe onyx quartz tourmaline; do
+          for name in ardoise basalte galet jaspe onyx quartz tourmaline gres; do
             git clone --quiet --filter=blob:none --no-checkout \
               "https://github.com/silex-forge/$name.git" "../$name"
           done
@@ -69,7 +69,7 @@ jobs:
       # échoue (« you are in the offline mode »). Elles sont donc cherchées
       # ici, une fois, verrouillées par le `Cargo.lock` de Galet. Les
       # services de Quartz et d'Ardoise, et l'outil d'assemblage, prennent de
-      # même Grès (`silex-forge/gres`, tag `v0.4.1`). Le `Cargo.lock` de
+      # même Grès (`silex-forge/gres`, révision de `v0.4.1`). Le `Cargo.lock` de
       # Basalte (0.11.0) porte `rustc-std-workspace-core` (crates.io,
       # fonctionnalité `rustc-dep-of-std`, jamais construite ici) : cargo
       # l'exige hors ligne dès qu'il lit ce verrou, il est donc cherché aussi.
@@ -89,9 +89,14 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: target
-          key: ${{ runner.os }}-assemblage-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'systeme/epinglage.toml') }}
+          key: ${{ runner.os }}-assemblage-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'dependances.toml') }}
           restore-keys: |
             ${{ runner.os }}-assemblage-
+
+      # Le manifeste des dépendances dit-il ce que le dépôt contient ?
+      # (outil de Grès 0.5.0, construit depuis le clone de Grès).
+      - name: gres-dependances verifier
+        run: outils/gres-dependances.sh
 
       - name: fmt
         run: cargo fmt -p xtask -p silex-pilotes -p silex-bureau -p silex-racine -p silex-arret -p silex-reseau -p silex-messages -p silex-reglages -p silex-pki-essai -- --check

@@ -37,6 +37,21 @@ impl<L: Link> ArdoiseFiles<L> {
         self.list("", &mut |_, _| false).is_ok()
     }
 
+    /// Le service répond-il, et sinon pourquoi : il est verrouillé (Ardoise
+    /// 0.21.0, volume chiffré dont la clé n'est pas donnée) ou muet (arrêté
+    /// après avoir refusé sa partition, ou refusant d'un autre statut). Le
+    /// dossier personnel est ouvert puis fermé, rien n'est changé.
+    pub fn probe(&mut self) -> Probe {
+        match self.client.open(b"", OpenFlags::DIRECTORY) {
+            Ok(opened) => {
+                let _ = self.client.close(opened.handle);
+                Probe::Answers
+            }
+            Err(Error::Refused(Status::Locked)) => Probe::Locked,
+            Err(_) => Probe::Silent,
+        }
+    }
+
     /// Demande au volume de valider ce qu'il a reçu ; rend la génération
     /// validée.
     ///
@@ -50,6 +65,111 @@ impl<L: Link> ArdoiseFiles<L> {
     /// Valide un changement qui vient de réussir.
     fn commit(&mut self) -> Result<(), FilesError> {
         self.sync().map(|_| ())
+    }
+}
+
+/// Ce que répond le service de la partition d'essai ([`ArdoiseFiles::probe`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Probe {
+    /// Il sert son volume.
+    Answers,
+    /// Son volume est verrouillé.
+    Locked,
+    /// Il ne répond pas, ou refuse d'un autre statut.
+    Silent,
+}
+
+/// Le volume que le bureau donne à l'explorateur et à Notes, et pourquoi.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VolumeCase {
+    /// La partition d'essai, servie : ce qui est enregistré reste.
+    Kept,
+    /// Aucune partition d'essai sur ce disque (ou pas de disque).
+    Missing,
+    /// Une partition d'essai, refusée par le service de fichiers ; la raison.
+    Refused(&'static str),
+    /// La partition d'essai, verrouillée.
+    Locked,
+    /// Le service ne répond pas, sans raison dite au journal.
+    Silent,
+}
+
+/// Ce que le service de la partition (`fs`) écrit au journal quand il
+/// refuse, et la raison dite à l'utilisateur ; la première ligne est le
+/// cas « pas de partition », pas un refus.
+const REFUSALS: [(&str, &str); 7] = [
+    ("no partition granted", ""),
+    ("foreign partition refused", "elle porte un autre système"),
+    (
+        "damaged Ardoise volume refused",
+        "volume abîmé, jamais reformaté",
+    ),
+    ("partition read-only", "disque en lecture seule"),
+    ("partition too small", "trop petite"),
+    ("disk not durable", "disque sans écriture durable"),
+    ("", "illisible"),
+];
+
+/// Fin commune de ce qui est dit d'un volume en mémoire.
+const NOT_KEPT: &str = "fichiers en mémoire, rien n'est gardé au redémarrage.";
+
+impl VolumeCase {
+    /// Le cas, d'après la réponse du service et le journal du noyau
+    /// (`journal`, lu par la capacité `log-read` du bureau) : la dernière
+    /// ligne `fs: FAILED …` dit la raison d'un service muet.
+    #[must_use]
+    pub fn of(probe: Probe, journal: &str) -> Self {
+        match probe {
+            Probe::Answers => return Self::Kept,
+            Probe::Locked => return Self::Locked,
+            Probe::Silent => {}
+        }
+        let Some(why) = journal
+            .lines()
+            .filter_map(|line| line.strip_prefix("fs: FAILED "))
+            .next_back()
+        else {
+            return Self::Silent;
+        };
+        match REFUSALS.iter().find(|(said, _)| why.starts_with(said)) {
+            Some(("no partition granted", _)) => Self::Missing,
+            Some((_, reason)) => Self::Refused(reason),
+            None => Self::Silent,
+        }
+    }
+
+    /// Ce que l'explorateur et Réglages disent du volume.
+    #[must_use]
+    pub fn note(self) -> alloc::string::String {
+        match self {
+            Self::Kept => crate::notice::PARTITION_VOLUME.into(),
+            Self::Missing => {
+                alloc::format!("Pas de partition d'essai « silex-essai » : {NOT_KEPT}")
+            }
+            Self::Refused(reason) => {
+                alloc::format!("Partition d'essai refusée ({reason}) : {NOT_KEPT}")
+            }
+            Self::Locked => alloc::format!("Partition d'essai verrouillée : {NOT_KEPT}"),
+            Self::Silent => {
+                alloc::format!("Service de la partition d'essai muet : {NOT_KEPT}")
+            }
+        }
+    }
+
+    /// Le bandeau du bureau, dès le démarrage, quand une partition d'essai
+    /// est là mais pas servie : refusée ou verrouillée. Sans partition, ou
+    /// avec elle servie, pas de bandeau.
+    #[must_use]
+    pub fn band(self) -> Option<alloc::string::String> {
+        match self {
+            Self::Refused(reason) => Some(alloc::format!(
+                "Partition d'essai refusée ({reason}) : rien n'est gardé au redémarrage."
+            )),
+            Self::Locked => {
+                Some("Partition d'essai verrouillée : rien n'est gardé au redémarrage.".into())
+            }
+            Self::Kept | Self::Missing | Self::Silent => None,
+        }
     }
 }
 
@@ -408,7 +528,7 @@ mod tests {
     use core::cell::{Cell, RefCell};
 
     use ardoise_core::{BuildOptions, Dir, Entry, FsWriter, MemDevice, WriteOptions, build};
-    use ardoise_proto::{DATA_MAX, Request, Words};
+    use ardoise_proto::{DATA_MAX, Reply, Request, Words};
     use ardoise_serve::{ArdoiseVolume, Server};
 
     use super::*;
@@ -446,6 +566,113 @@ mod tests {
                 .borrow_mut()
                 .serve(self.caller, words, data, 1_000, reply))
         }
+    }
+
+    /// Un service qui refuse tout d'un même statut.
+    struct Refusing(Status);
+
+    impl Link for Refusing {
+        type Error = ();
+
+        fn call(
+            &mut self,
+            _: Words,
+            _: &[u8],
+            reply: &mut [u8; DATA_MAX],
+        ) -> Result<(Words, usize), ()> {
+            Reply::Refused(self.0).encode(reply).ok_or(())
+        }
+    }
+
+    /// Le service de la partition : il répond, il est verrouillé (Ardoise
+    /// 0.21.0), ou il ne répond pas ; chaque cas est dit à part.
+    #[test]
+    fn the_partition_service_is_told_answering_locked_or_silent() {
+        let (mut files, down) = world(true);
+        assert_eq!(files.probe(), Probe::Answers);
+        down.set(true);
+        assert_eq!(files.probe(), Probe::Silent);
+        assert_eq!(
+            ArdoiseFiles::new(Refusing(Status::Locked)).probe(),
+            Probe::Locked
+        );
+        assert_eq!(
+            ArdoiseFiles::new(Refusing(Status::Corrupted)).probe(),
+            Probe::Silent
+        );
+    }
+
+    /// Ce que l'explorateur, Réglages et le bandeau disent du volume, avant
+    /// tout enregistrement : gardé, ou en mémoire, et pourquoi.
+    #[test]
+    fn each_volume_case_is_told_apart_and_says_nothing_is_kept() {
+        use VolumeCase::*;
+        let journal = |line: &str| std::format!("disk: x\n{line}\nbureau: y\n");
+        assert_eq!(VolumeCase::of(Probe::Answers, ""), Kept);
+        assert_eq!(VolumeCase::of(Probe::Locked, ""), Locked);
+        assert_eq!(
+            VolumeCase::of(
+                Probe::Silent,
+                &journal("fs: FAILED no partition granted, nothing written")
+            ),
+            Missing
+        );
+        assert_eq!(
+            VolumeCase::of(
+                Probe::Silent,
+                &journal("fs: FAILED foreign partition refused, nothing written")
+            ),
+            Refused("elle porte un autre système")
+        );
+        assert_eq!(
+            VolumeCase::of(
+                Probe::Silent,
+                &journal("fs: FAILED damaged Ardoise volume refused, never reformatted")
+            ),
+            Refused("volume abîmé, jamais reformaté")
+        );
+        assert_eq!(
+            VolumeCase::of(
+                Probe::Silent,
+                &journal("fs: FAILED partition read-only, nothing written")
+            ),
+            Refused("disque en lecture seule")
+        );
+        assert_eq!(
+            VolumeCase::of(Probe::Silent, &journal("fs: FAILED partition too small")),
+            Refused("trop petite")
+        );
+        assert_eq!(
+            VolumeCase::of(
+                Probe::Silent,
+                &journal("fs: FAILED disk not durable, not formatted")
+            ),
+            Refused("disque sans écriture durable")
+        );
+        assert_eq!(
+            VolumeCase::of(Probe::Silent, &journal("fs: FAILED volume not mounted")),
+            Refused("illisible")
+        );
+        // Une ligne d'un autre service ne compte pas.
+        assert_eq!(
+            VolumeCase::of(Probe::Silent, &journal("ext4: FAILED no disk")),
+            Silent
+        );
+        assert_eq!(VolumeCase::of(Probe::Silent, ""), Silent);
+        let kept = Kept.note();
+        assert!(kept.contains("restent"), "{kept}");
+        for case in [Missing, Refused("trop petite"), Locked, Silent] {
+            let note = case.note();
+            assert!(note.contains("rien n'est gardé au redémarrage"), "{note}");
+            assert!(
+                case.band().is_some() == matches!(case, Refused(_) | Locked),
+                "{note}"
+            );
+        }
+        assert!(Refused("trop petite").note().contains("trop petite"));
+        assert!(Locked.note().contains("verrouillée"));
+        assert!(Missing.note().contains("Pas de partition"));
+        assert_ne!(Silent.note(), Missing.note());
     }
 
     fn file(content: &[u8]) -> Entry {

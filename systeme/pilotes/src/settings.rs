@@ -92,33 +92,53 @@ impl Backend for FileBackend {
 }
 
 /// Ce qu'« À propos » de Réglages montre : Silex à la version `silex`,
-/// puis chaque brique du fichier d'épinglage (`nom = "révision" #
-/// version`), dans son ordre, à la version notée et aux sept premiers
-/// caractères de sa révision. Une ligne qui n'a pas cette forme est
-/// ignorée.
+/// puis chaque dépendance du manifeste (`dependances.toml`, tables
+/// `[[dependance]]` : `nom`, `sha`, `version`), dans son ordre, à sa version
+/// et aux sept premiers caractères de sa révision. Une table à qui il
+/// manque l'un des trois, ou à la révision de moins de sept caractères,
+/// est ignorée.
 #[must_use]
-pub fn about_lines(pins: &str, silex: &str) -> Vec<(String, String)> {
+pub fn about_lines(manifest: &str, silex: &str) -> Vec<(String, String)> {
     let mut lines = vec![(String::from("Silex"), String::from(silex))];
-    for line in pins.lines() {
-        let Some((name, rest)) = line.split_once('=') else {
-            continue;
-        };
-        let name = name.trim();
-        let Some((revision, version)) = rest.split_once('#') else {
-            continue;
-        };
-        let revision = revision.trim().trim_matches('"');
-        let version = version.trim();
-        if name.is_empty() || name.starts_with('#') || revision.len() < 7 || version.is_empty() {
-            continue;
+    let value = |line: &str, key: &str| -> Option<String> {
+        let rest = line.strip_prefix(key)?.trim_start().strip_prefix('=')?;
+        Some(String::from(
+            rest.trim().strip_prefix('"')?.strip_suffix('"')?,
+        ))
+    };
+    let mut push = |entry: &mut [Option<String>; 3]| {
+        if let [Some(name), Some(revision), Some(version)] = entry.clone()
+            && revision.len() >= 7
+            && !name.is_empty()
+        {
+            let mut chars = name.chars();
+            let title: String = chars
+                .next()
+                .map(|c| c.to_uppercase().chain(chars).collect())
+                .unwrap_or_default();
+            let short = revision.get(..7).unwrap_or(&revision);
+            lines.push((title, format!("{version} ({short})")));
         }
-        let mut chars = name.chars();
-        let title: String = chars
-            .next()
-            .map(|c| c.to_uppercase().chain(chars).collect())
-            .unwrap_or_default();
-        let short = revision.get(..7).unwrap_or(revision);
-        lines.push((title, format!("{version} ({short})")));
+        *entry = [None, None, None];
+    };
+    let mut entry: [Option<String>; 3] = [None, None, None];
+    let mut open = false;
+    for line in manifest.lines().map(str::trim) {
+        if line == "[[dependance]]" {
+            if open {
+                push(&mut entry);
+            }
+            open = true;
+        } else if open {
+            for (slot, key) in entry.iter_mut().zip(["nom", "sha", "version"]) {
+                if let Some(found) = value(line, key) {
+                    *slot = Some(found);
+                }
+            }
+        }
+    }
+    if open {
+        push(&mut entry);
     }
     lines
 }
@@ -133,20 +153,24 @@ mod tests {
     /// « À propos » : Silex, puis chaque brique épinglée.
     #[test]
     fn about_lists_silex_then_each_pinned_brick() {
-        let pins = "# Révisions des dépôts frères\n\
-                    ardoise = \"3495d31b9df3abec10b3fa28e8bfbcc249c31925\" # 0.15.0\n\
-                    jaspe = \"08ffe05c9927b78773f85591823fa65402fb5914\" # 0.62.2\n\
-                    cassé = \"abc\"\n";
+        let pins = "# Dépendances de l'assemblage\nformat = 1\n\n\
+                    [[dependance]]\nnom = \"ardoise\"\n\
+                    sha = \"3495d31b9df3abec10b3fa28e8bfbcc249c31925\"\nversion = \"0.15.0\"\n\
+                    # publication : étiquette `v0.15.0`\nchemins = [\"outils/freres.sh\"]\n\n\
+                    [[dependance]]\nnom = \"gres\"\n\
+                    sha = \"08ffe05c9927b78773f85591823fa65402fb5914\"\nversion = \"0.4.1\"\n\n\
+                    [[dependance]]\nnom = \"cassé\"\nsha = \"abc\"\n";
         assert_eq!(
             about_lines(pins, "0.29.0"),
             [
                 (String::from("Silex"), String::from("0.29.0")),
                 (String::from("Ardoise"), String::from("0.15.0 (3495d31)")),
-                (String::from("Jaspe"), String::from("0.62.2 (08ffe05)")),
+                (String::from("Gres"), String::from("0.4.1 (08ffe05)")),
             ]
         );
-        let real = about_lines(include_str!("../../epinglage.toml"), "x");
-        assert!(real.len() >= 7, "{real:?}");
+        let real = about_lines(include_str!("../../../dependances.toml"), "x");
+        assert_eq!(real.len(), 9, "{real:?}");
+        assert!(real.iter().all(|(_, v)| !v.contains('·')), "{real:?}");
     }
 
     type Shared = Rc<RefCell<MemoryFiles>>;

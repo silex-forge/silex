@@ -63,7 +63,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 35] = [
+const SCENARIOS: [Scenario; 36] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -436,6 +436,21 @@ const SCENARIOS: [Scenario; 35] = [
         gpu: false,
         decoy: false,
         play: network,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "reseau-repos",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: true,
+        gpu: false,
+        decoy: false,
+        play: network_at_rest,
         then: &[],
         verify: None,
     },
@@ -915,6 +930,9 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         "bureau: ps2 driver: keyboard and pointer present",
         "bureau: usb driver: no keyboard, no pointer",
         "bureau: keyboard and pointer present",
+        // Sans disque, pas de partition : dit dans l'explorateur, sans
+        // bandeau.
+        "bureau: files volume: no test partition",
     ] {
         check(log.contains(line), || {
             format!("« {line} » absent du journal")
@@ -1163,8 +1181,15 @@ fn foreign_refused(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
         "init: fs exited (3), not restarted".to_string(),
         MEMORY_SERVING.to_string(),
         IN_MEMORY.to_string(),
+        "bureau: files volume: test partition refused, told by a band".to_string(),
     ];
     all_said(machine, rig, &lines)?;
+    // Une partition là mais refusée : le bandeau le dit dès la première
+    // image, avant tout enregistrement.
+    let share = band_share(&base);
+    check(share > 500, || {
+        format!("pas de bandeau pour la partition refusée ({share} ‰ des dernières lignes)")
+    })?;
     let log = machine.log();
     check(log.matches(FOREIGN).count() == 1, || {
         format!("le service de fichiers a été relancé devant la partition étrangère :\n{log}")
@@ -1429,9 +1454,10 @@ fn after_keys_until(
     for key in keys {
         machine.key(key)?;
     }
+    // Une seule échéance, captures comprises.
     let deadline = std::time::Instant::now() + KEYS_TIMEOUT;
     let picture = loop {
-        let picture = machine.settled()?;
+        let picture = machine.settled_until(deadline)?;
         if done(&picture) || std::time::Instant::now() >= deadline {
             break picture;
         }
@@ -2452,6 +2478,55 @@ fn monitor(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(failures(&log, rig) == 0 && !panicked(&log), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
+}
+
+/// Part d'un cœur, au plus, que `reseau` prend au repos (bail obtenu,
+/// sondes finies, aucune demande) : mesurée par Moniteur entre ses
+/// première et troisième mesures.
+const RESEAU_AT_REST_MAX: f64 = 0.05;
+
+/// Le coût de `reseau` au repos : une fois le bail pris et les sondes
+/// finies, Moniteur (image d'essai) dit le temps processeur de chaque
+/// processus à chaque mesure ; celui de `reseau` entre la première et la
+/// troisième, rapporté au temps écoulé, est écrit au dossier du scénario
+/// (`repos.txt`) et doit rester sous [`RESEAU_AT_REST_MAX`].
+fn network_at_rest(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    machine.wait_for("reseau: https probe done", network_timeout(rig))?;
+    after_keys(machine, dir, &OPEN_MONITOR, "2-moniteur")?;
+    // Le bureau, lancé le dernier, est dit le dernier de chaque mesure.
+    machine.wait_for("bureau: monitor cpu 3: bureau ", monitor_timeout(rig))?;
+    let log = machine.log();
+    let (first, third) = (cpu_of(&log, 1, "reseau")?, cpu_of(&log, 3, "reseau")?);
+    let busy_ns = third.0.saturating_sub(first.0);
+    let wall_ms = third.1.saturating_sub(first.1);
+    check(wall_ms >= 1000, || {
+        format!("mesures à {wall_ms} ms d'écart")
+    })?;
+    #[allow(clippy::cast_precision_loss)]
+    let share = busy_ns as f64 / (wall_ms as f64 * 1e6);
+    let said = format!(
+        "reseau au repos : {busy_ns} ns de processeur en {wall_ms} ms, {:.3} % d'un cœur (une étape toutes les 5 ms, 200 réveils par seconde)\n",
+        share * 100.0
+    );
+    fs::write(dir.join("repos.txt"), &said)?;
+    eprint!("{said}");
+    check(share < RESEAU_AT_REST_MAX, || said.clone())
+}
+
+/// Temps processeur (ns) du processus `name` et heure (ms) de la mesure
+/// `n` de Moniteur, tels que l'image d'essai les dit.
+fn cpu_of(log: &str, n: u32, name: &str) -> io::Result<(u64, u64)> {
+    let head = format!("bureau: monitor cpu {n}: {name} ");
+    log.lines()
+        .filter_map(|l| l.split(head.as_str()).nth(1))
+        .find_map(|rest| {
+            let (ns, rest) = rest.split_once(" ns at ")?;
+            let ms = rest.strip_suffix(" ms")?;
+            Some((ns.parse().ok()?, ms.parse().ok()?))
+        })
+        .ok_or_else(|| refuse(format!("temps de {name} à la mesure {n} absent :\n{log}")))
 }
 
 /// Délai accordé aux trois mesures de « Moniteur » (une par seconde).

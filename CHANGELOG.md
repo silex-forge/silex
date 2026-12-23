@@ -1,5 +1,135 @@
 # Changelog
 
+## 0.44.0 — 2026-12-23 · « Ce qui casse, repris ou dit »
+
+Les constats encore vrais de la relecture de la 0.29.0 (18/12), relus un à
+un sur le code de la 0.43.0, et le manifeste des dépendances de Grès.
+
+- L'assemblage adopte **Ardoise 0.21.1** (`117b936`, étiquette `v0.21.1`,
+  suites de la relecture de sécurité du chiffrement : activation sûre sous
+  coupure, aléa tiré avant l'effacement, secrets effacés ; même Basalte et
+  même Quartz épinglés par Ardoise) et **Galet 0.11.0** (`72749ae`,
+  étiquette `v0.11.0` : les quatre lots de l'audit de sa 0.8.1 — arène du
+  menu, fenêtre de l'écran non cachable, `CR4.PGE` au saut vers le noyau,
+  entrées `Boot####` comparées comme EDK2, EDID entrelacé, mode du
+  micrologiciel retenu une fois, `kernel.elf` lu une fois ; `BOOTX64.EFI`
+  de 301 056 octets). Autres frères inchangés (Basalte 0.33.0, Quartz
+  0.35.0, Onyx 0.17.0, Tourmaline 0.8.0, Jaspe 0.69.0). Le manuel de l'administrateur dit ce que l'activation
+  tiendra quand elle viendra : pas de réactivation sur place (sauvegarder,
+  rendre la partition vierge hors de Silex, activer), relire `KeyState` au
+  démarrage après une activation coupée (quatre états possibles), et, si
+  la coupure tombe après la validation, changer la phrase ou tourner la
+  clé de secours, jamais montrée.
+- **Un manifeste des dépendances, celui de Grès 0.5.0** : `dependances.toml`
+  remplace `systeme/epinglage.toml` (supprimé) : les sept frères copiés
+  dans `freres/` et Grès, chacun à son SHA complet, sa version, sa
+  publication et sa licence. `outils/gres-dependances.sh` construit
+  l'outil `gres-dependances` de Grès 0.5.0 (`b50220c`, depuis `../gres`
+  par `git archive`) et lance `verifier`, dans la porte et la CI. L'outil a
+  trouvé ce que personne n'avait noté : `gres-crc32` et `gres-gpt` étaient
+  pris par l'étiquette `v0.4.1` seule ; ils le sont désormais par sa
+  révision (`a014180`, même code). Tant qu'Ardoise prend encore Grès par
+  l'étiquette (`ardoise-disk`), l'outil d'assemblage lie deux copies de
+  `gres-gpt` de ce même commit, l'une par l'étiquette, l'autre par la
+  révision (outil de l'hôte seulement ; demande à Ardoise et à Quartz de
+  suivre leur guide de migration de Grès). `outils/freres.sh`, `cargo xtask`,
+  `outils/cle-recente.sh`, « À propos » de Réglages et la table des
+  révisions lisent le manifeste. L'outil ne couvre pas tout, et les
+  contrôles de l'assemblage restent : le contenu des copies de `freres/`
+  (relu contre Git), les copies imbriquées (non relues), le protocole des
+  blocs des deux Quartz, et l'état de publication de chaque frère.
+
+- **Réseau repris après la mort du pilote** : `Port::recover` rouvre le
+  port quand le pilote de la carte (virtio-net ou Wi-Fi) cesse de répondre
+  et qu'`init` l'a relancé sur le même point d'appel : la carte est décrite
+  de nouveau et la fenêtre partagée redonnée (même mémoire). Premier essai
+  aussitôt, puis à des délais qui doublent depuis 100 ms, jamais plus de
+  2 s entre deux ; un pilote qui répond n'avoir pas de carte
+  (`STATUS_DEVICE`) arrête les essais pour de bon. `reseau` le dit au
+  journal (« card driver lost… », « card driver back after N tries… »,
+  « …retries stopped »). Avant, `alive` passait à faux et rien ne rouvrait
+  le port. Essais rouges d'abord, sur le vrai serveur du protocole des
+  trames et le réseau simulé de Tourmaline : pilote mort puis relancé
+  (trames de nouveau dans les deux sens), pilote sans carte (plus aucun
+  essai), et gestionnaire qui prend un **deuxième bail** sans être refait.
+  **Pas de scénario QEMU** : `quartz-netd` n'a pas de mort sur commande
+  (demande à Quartz) ; ni la mort en cours de connexion ni le deuxième écho
+  ne sont prouvés sous QEMU.
+- **Volume refusé, absent ou verrouillé, dit à part** : le bureau demande
+  au service de la partition s'il répond, s'il est verrouillé (statut
+  `Locked` d'Ardoise 0.21.0) ou s'il est muet, et lit alors au journal du
+  noyau (capacité `log-read`, déjà tenue) la ligne `fs: FAILED …` qui dit
+  pourquoi (`silex_pilotes::files::{Probe, VolumeCase}`). L'explorateur et
+  Réglages disent « Pas de partition d'essai », « Partition d'essai
+  refusée (elle porte un autre système, volume abîmé, disque en lecture
+  seule, trop petite, disque sans écriture durable, illisible) »,
+  « Partition d'essai verrouillée » ou « Service de la partition d'essai
+  muet », chacun suivi de « fichiers en mémoire, rien n'est gardé au
+  redémarrage » ; une partition **là mais refusée ou verrouillée** est
+  dite aussi par un **bandeau dès la première image**, avant tout
+  enregistrement dans Notes (scénario `partition-etrangere` : bandeau
+  exigé ; `bureau` : sans disque, aucun bandeau). Notes elle-même ne
+  dit rien de plus (application de Jaspe).
+- **Clé d'essai jamais à moitié écrite** : `cle::write` prépare le lot
+  (ESP, sommes, mode d'emploi) dans `silex-nouvelle/`, le relit, puis
+  seulement, sous la marque `silex-maj-interrompue`, passe chaque fichier
+  d'avant dans `silex-precedente/` (une génération de secours) et pose le
+  nouveau ; une clé marquée refuse une nouvelle écriture tant que
+  `cargo xtask cle --out <dossier> reprendre` n'a pas fini le
+  remplacement. Essai qui coupe après **chaque** fichier préparé, gardé et
+  posé : la clé est toujours soit l'ancienne entière, soit reprise
+  entière ; un fichier préparé qui se relit faux arrête tout avant de
+  toucher à la clé.
+- **Copies des frères relues contre Git** : `pins::differs` et
+  `outils/freres.sh` comparent chaque fichier suivi de la copie aux objets
+  Git de la révision épinglée, par `git` dans un index à part (rien
+  d'écrit dans le dépôt frère) ; la marque `.revision` ne suffit plus, une
+  copie modifiée est refusée (xtask) ou refaite (`freres.sh`). Les copies
+  imbriquées (le Basalte de Quartz et d'Ardoise, le Quartz d'Ardoise) ne
+  sont pas encore relues.
+- **Protocole des blocs comparé** : `pins::block_protocol` exige que
+  `quartz-wire/src/block.rs` et l'appel commun (`Words`, `Call`) soient les
+  mêmes dans le Quartz de l'assemblage (0.35.0) et dans celui qu'Ardoise
+  épingle (`89c5507`) ; vérifié à chaque construction et par un essai.
+- **Détenteurs des droits matériels** : un essai de l'hôte (donc de la CI)
+  dresse, pour la clé, l'image d'essai et l'image sans micrologiciel, la
+  liste exacte des services qui tiennent chaque droit : racines des
+  périphériques, DMA, interruptions et ACPI au seul gestionnaire,
+  ports et lignes PS/2 au pilote PS/2, chaque classe PCI à son pilote,
+  écran, `stats` et `log-read` au bureau, alimentation à `arret`.
+- **Coût de `reseau` au repos, mesuré** : nouveau scénario `reseau-repos`
+  (36e) : bail pris, sondes finies, Moniteur (image d'essai) dit le temps
+  processeur de chaque processus à chaque mesure ; `reseau` prend, sur
+  quatre passes, de 1,4 à 3,0 ms de processeur en 2 s sous KVM (**0,07 à
+  0,15 %** d'un cœur, 3 à 7 µs par réveil) et de 5 à 19 ms en 2 s sans KVM
+  (0,25 à 0,96 %), pour 200 réveils par
+  seconde (une étape toutes les 5 ms, par construction : non compté).
+  Exigé sous 5 %. La mesure ne justifie pas une cadence adaptative : elle
+  n'est pas faite ; sur une machine réelle, 200 réveils par seconde
+  peuvent empêcher le processeur de dormir profondément (non mesuré).
+- **Une seule échéance dans l'attente d'un écran** : `settle_until` compte
+  le temps des captures dans l'échéance et n'en commence aucune après
+  elle ; `after_keys_until` n'a plus qu'une échéance, captures comprises
+  (avant : quarante pauses sans compter les captures, et l'échéance des
+  touches vérifiée seulement entre deux écrans posés). Essai avec une
+  capture lente.
+- **Table des révisions tirée de l'épinglage** : chaque ligne de
+  `systeme/epinglage.toml` porte sa version et sa publication, et la date
+  de vérification ; `cargo xtask revisions` écrit la table, qu'un essai
+  compare à celle du README. Le tableau « Les dix projets » ne porte plus
+  de versions périmées (Jaspe 0.65.0, Quartz 0.19.1… depuis la 0.27.x) :
+  il renvoie à cette table.
+- **Limites** : rien de tout cela n'a tourné sur matériel réel ; essais de
+  coupure de courant sur un disque physique impossibles ici (la clé et le
+  volume ne sont éprouvés que sur des images de fichiers) ; reprise du
+  réseau prouvée sur l'hôte seulement ; le volume n'est toujours pas
+  chiffré (déverrouillage avec Jaspe 0.70.0, non publiée) ; listes de
+  révocation publiques toujours non téléchargées.
+- Porte : lints, essais de l'hôte, trente-six scénarios en 1360 × 768 et
+  2560 × 1600 sous KVM et sans KVM, bureau et copie-quota sans
+  micrologiciel, clé fabriquée et relue ; README, page d'état, revue de
+  sécurité et manuel à jour.
+
 ## 0.43.0 — 2026-12-23 · « Ce que le noyau sait, montré »
 
 - L'assemblage adopte **Basalte 0.33.0** (`409cf00`), **Quartz 0.35.0**

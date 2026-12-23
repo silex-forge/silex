@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fabrique une clé de démarrage de Silex avec la version la plus récente de
 # chaque brique (Ardoise, Basalte, Galet, Jaspe, Quartz), sans toucher à
-# l'épinglage officiel de `systeme/epinglage.toml`.
+# l'épinglage officiel de `dependances.toml`.
 #
 # Usage : outils/cle-recente.sh [--local] [--sans-essai] [--usb]
 #   (défaut)      dernière version PUBLIÉE de chaque brique (dernier tag de
@@ -67,7 +67,7 @@ for name in "${briques[@]}"; do
     label="main $(git -C "$repo" log -1 --format=%h main)"
   fi
   version=$(git -C "$repo" show "$rev:Cargo.toml" | grep -m1 '^version' | cut -d'"' -f2 || true)
-  pins+="$name = \"$rev\" # ${version:-?}"$'\n'
+  pins+="$name $rev ${version:-?}"$'\n'
   resume+="  $name ${version:-?} ($label)"$'\n'
 done
 echo "Briques retenues ($mode) :"
@@ -76,17 +76,25 @@ printf '%s' "$resume"
 # 2. Arbre de Silex détaché, à jour de la branche courante, avec ces révisions.
 silex_rev=$(git -C "$root" rev-parse HEAD)
 if [[ -d $tree ]]; then
-  git -C "$tree" checkout -q -- systeme/epinglage.toml Cargo.lock
+  git -C "$tree" checkout -q -- dependances.toml Cargo.lock
   git -C "$tree" checkout -q --detach "$silex_rev"
 else
   git -C "$root" worktree add -q --detach "$tree" "$silex_rev"
 fi
+# Dans chaque table d'une brique, `sha` et `version` remplacés ; le reste
+# du manifeste (Grès compris) gardé tel quel.
 {
-  grep '^#' "$tree/systeme/epinglage.toml" || true
   echo "# Révisions posées par outils/cle-recente.sh ($mode), jamais commitées."
-  printf '%s' "$pins"
-} >"$tree/systeme/epinglage.toml.new"
-mv "$tree/systeme/epinglage.toml.new" "$tree/systeme/epinglage.toml"
+  printf '%s' "$pins" | awk '
+    NR == FNR { sha[$1] = $2; version[$1] = $3; next }
+    /^\[\[dependance\]\]/ { name = "" }
+    /^nom *= *"/ { split($0, part, "\""); name = part[2] }
+    /^sha *= *"/ && (name in sha) { print "sha = \"" sha[name] "\""; next }
+    /^version *= *"/ && (name in sha) { print "version = \"" version[name] "\""; next }
+    { print }
+  ' - "$tree/dependances.toml"
+} >"$tree/dependances.toml.new"
+mv "$tree/dependances.toml.new" "$tree/dependances.toml"
 
 # outils/freres.sh cherche les briques à côté de l'arbre de Silex.
 for name in "${briques[@]}"; do

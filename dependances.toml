@@ -1,0 +1,89 @@
+# Dépendances de l'assemblage Silex : les sept dépôts frères contre lesquels
+# il est construit et ses scénarios joués (remplace systeme/epinglage.toml,
+# format de Grès 0.5.0, vérifié par `gres-dependances verifier`). Les frères
+# sont pris par chemin (`freres/<nom>`, posés par outils/freres.sh) ; la
+# ligne `# publication : …` de chaque table, et la date ci-dessous, font la
+# table des révisions du README (`cargo xtask revisions`).
+# publication vérifiée le 2026-12-23
+format = 1
+licence_depot = "MIT OR Apache-2.0"
+
+[[dependance]]
+nom = "ardoise"
+url = "https://github.com/silex-forge/ardoise"
+sha = "117b936abac66a8b495dce0f7f0048ac1305f116"
+version = "0.21.1"
+# publication : étiquette `v0.21.1`
+licence = "MIT OR Apache-2.0"
+nature = "frere"
+chemins = ["outils/freres.sh"]
+
+[[dependance]]
+nom = "basalte"
+url = "https://github.com/silex-forge/basalte"
+sha = "409cf00ea57f32a222f00c02597d5c133c48e77a"
+version = "0.33.0"
+# publication : étiquette `v0.33.0`
+licence = "MIT OR Apache-2.0"
+nature = "frere"
+chemins = ["outils/freres.sh"]
+
+[[dependance]]
+nom = "galet"
+url = "https://github.com/silex-forge/galet"
+sha = "72749ae5787f141adcaa20e6df9f59422020759b"
+version = "0.11.0"
+# publication : étiquette `v0.11.0`
+licence = "MIT OR Apache-2.0"
+nature = "frere"
+chemins = ["outils/freres.sh"]
+
+[[dependance]]
+nom = "jaspe"
+url = "https://github.com/silex-forge/jaspe"
+sha = "8619b362f75c34f01a1a9c99657402e97e2f1518"
+version = "0.69.0"
+# publication : étiquette `v0.69.0`
+licence = "MIT OR Apache-2.0"
+nature = "frere"
+chemins = ["outils/freres.sh"]
+
+[[dependance]]
+nom = "onyx"
+url = "https://github.com/silex-forge/onyx"
+sha = "a7dd424de2c1ac3245f231a42db2684dde78e072"
+version = "0.17.0"
+# publication : étiquette `v0.17.0`
+licence = "MIT OR Apache-2.0"
+nature = "frere"
+chemins = ["outils/freres.sh"]
+
+[[dependance]]
+nom = "quartz"
+url = "https://github.com/silex-forge/quartz"
+sha = "9d6a8b3c924f7ffa12bc45c95225269db81ed5f7"
+version = "0.35.0"
+# publication : branche `main`, sans étiquette
+licence = "MIT OR Apache-2.0"
+nature = "frere"
+chemins = ["outils/freres.sh"]
+
+[[dependance]]
+nom = "tourmaline"
+url = "https://github.com/silex-forge/tourmaline"
+sha = "ae1fe18e6442a32a4490c6f3939334b36f4d1bf7"
+version = "0.8.0"
+# publication : étiquette `v0.8.0`
+licence = "MIT OR Apache-2.0"
+nature = "frere"
+chemins = ["outils/freres.sh"]
+
+[[dependance]]
+nom = "gres"
+url = "https://github.com/silex-forge/gres"
+sha = "a01418032cce52f65f500a68e2e8333540590ce4"
+version = "0.4.1"
+# publication : étiquette `v0.4.1`
+licence = "MIT OR Apache-2.0"
+nature = "frere"
+chemins = ["systeme/xtask/Cargo.toml"]

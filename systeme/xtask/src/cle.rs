@@ -491,17 +491,178 @@ pub fn write(dir: &Path, parts: &Parts, version: &str) -> io::Result<()> {
             "l'image de démarrage porte un programme d'essai (marque TEST-BUILD) : pas de clé",
         ));
     }
+    update(dir, &lot(parts, version), &mut |_| Ok(()))
+}
+
+/// Dossier où la nouvelle version est préparée et relue.
+pub const STAGING: &str = "silex-nouvelle";
+/// Dossier de la version d'avant, gardée en secours.
+pub const BACKUP: &str = "silex-precedente";
+/// Marque d'un remplacement commencé : ses sommes, au format de [`SUMS`].
+pub const MARK: &str = "silex-maj-interrompue";
+
+/// Le lot de la clé : les fichiers de l'ESP, leurs sommes et le mode
+/// d'emploi, chacun avec son chemin.
+pub fn lot(parts: &Parts, version: &str) -> Vec<(String, Vec<u8>)> {
     let files = build::esp_files(parts);
-    for (path, content) in &files {
-        let path = dir.join(path);
-        if let Some(parent) = path.parent() {
+    let pins = pins::parse(pins::PINS);
+    let mut lot: Vec<(String, Vec<u8>)> = files
+        .iter()
+        .map(|(path, content)| (path.clone(), content.to_vec()))
+        .collect();
+    lot.push((SUMS.into(), sums(&files).into_bytes()));
+    lot.push((README.into(), readme(version, &pins, &files).into_bytes()));
+    lot
+}
+
+/// Somme attendue de chaque fichier du lot : (chemin, somme).
+pub fn marks(lot: &[(String, Vec<u8>)]) -> Vec<(String, String)> {
+    lot.iter()
+        .map(|(path, content)| (path.clone(), sha256_hex(content)))
+        .collect()
+}
+
+/// Relit chaque fichier de `marks` sous `dir` et compare sa somme.
+///
+/// # Errors
+/// Le premier fichier absent ou différent, nommé.
+pub fn verify(dir: &Path, marks: &[(String, String)]) -> io::Result<()> {
+    for (path, sum) in marks {
+        let read = fs::read(dir.join(path))
+            .map_err(|e| io::Error::other(format!("{path} : illisible ({e})")))?;
+        if sha256_hex(&read) != *sum {
+            return Err(io::Error::other(format!("{path} : relu différent")));
+        }
+    }
+    Ok(())
+}
+
+/// Les sommes notées dans la marque d'un remplacement commencé.
+fn marked(dir: &Path) -> io::Result<Vec<(String, String)>> {
+    let text = fs::read_to_string(dir.join(MARK))?;
+    text.lines()
+        .map(|line| {
+            let (sum, path) = line
+                .split_once("  ")
+                .ok_or_else(|| io::Error::other(format!("{MARK} illisible : {line}")))?;
+            let safe = !path.is_empty()
+                && !path.starts_with('/')
+                && path
+                    .split('/')
+                    .all(|part| !part.is_empty() && part != "." && part != "..");
+            if sum.len() != 64 || !safe {
+                return Err(io::Error::other(format!("{MARK} illisible : {line}")));
+            }
+            Ok((path.to_string(), sum.to_string()))
+        })
+        .collect()
+}
+
+/// Déplace `from` en `to`, dossiers créés.
+fn shift(from: &Path, to: &Path) -> io::Result<()> {
+    if let Some(parent) = to.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::rename(from, to)
+}
+
+/// Pose `lot` dans `dir` sans jamais laisser une clé à moitié écrite :
+/// le lot est préparé dans [`STAGING`] et relu ; la version d'avant
+/// n'est touchée qu'ensuite, sous la marque [`MARK`] : chaque fichier
+/// d'avant passe dans [`BACKUP`], puis chaque fichier neuf prend sa place.
+/// `step` est appelé après chaque fichier préparé (« prêt »), gardé
+/// (« gardé ») et posé (« posé ») ; une erreur de sa part arrête tout là,
+/// comme une coupure.
+///
+/// # Errors
+/// Une marque déjà là (reprendre d'abord, [`resume`]), un fichier qui ne
+/// s'écrit pas ou se relit différent, ou l'arrêt demandé par `step`.
+pub fn update(
+    dir: &Path,
+    lot: &[(String, Vec<u8>)],
+    step: &mut dyn FnMut(&str) -> io::Result<()>,
+) -> io::Result<()> {
+    if dir.join(MARK).exists() {
+        return Err(io::Error::other(format!(
+            "{} : mise à jour interrompue ; la reprendre d'abord (cargo xtask cle --out {} reprendre)",
+            dir.display(),
+            dir.display()
+        )));
+    }
+    let staging = dir.join(STAGING);
+    if staging.exists() {
+        fs::remove_dir_all(&staging)?;
+    }
+    for (path, content) in lot {
+        let to = staging.join(path);
+        if let Some(parent) = to.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(path, content)?;
+        fs::write(to, content)?;
+        step(&format!("prêt {path}"))?;
     }
-    fs::write(dir.join(SUMS), sums(&files))?;
-    let pins = pins::parse(pins::PINS);
-    fs::write(dir.join(README), readme(version, &pins, &files))
+    let marks = marks(lot);
+    verify(&staging, &marks)?;
+    // La clé d'avant est entière : son ancien secours peut partir.
+    let backup = dir.join(BACKUP);
+    if backup.exists() {
+        fs::remove_dir_all(&backup)?;
+    }
+    let mark: String = marks
+        .iter()
+        .map(|(path, sum)| format!("{sum}  {path}\n"))
+        .collect();
+    fs::write(dir.join(MARK), mark)?;
+    for (path, _) in &marks {
+        let current = dir.join(path);
+        if current.exists() {
+            shift(&current, &backup.join(path))?;
+        }
+        step(&format!("gardé {path}"))?;
+    }
+    for (path, _) in &marks {
+        shift(&staging.join(path), &dir.join(path))?;
+        step(&format!("posé {path}"))?;
+    }
+    finish(dir, &marks)
+}
+
+/// Relit la clé posée, puis retire le dossier de préparation et la marque.
+fn finish(dir: &Path, marks: &[(String, String)]) -> io::Result<()> {
+    verify(dir, marks)?;
+    fs::remove_dir_all(dir.join(STAGING))?;
+    fs::remove_file(dir.join(MARK))
+}
+
+/// Reprend un remplacement interrompu sous la marque [`MARK`] : ce qui
+/// reste d'avant passe dans [`BACKUP`], ce qui reste de préparé prend sa
+/// place, puis tout est relu.
+///
+/// # Errors
+/// Aucune marque, une marque illisible, un fichier qui manque à la fois
+/// dans la préparation et dans la clé, ou une relecture différente.
+pub fn resume(dir: &Path) -> io::Result<()> {
+    if !dir.join(MARK).exists() {
+        return Err(io::Error::other(format!(
+            "{} : aucune mise à jour interrompue",
+            dir.display()
+        )));
+    }
+    let marks = marked(dir)?;
+    let staging = dir.join(STAGING);
+    let backup = dir.join(BACKUP);
+    for (path, _) in &marks {
+        let ready = staging.join(path);
+        if !ready.exists() {
+            continue; // déjà posé
+        }
+        let current = dir.join(path);
+        if current.exists() {
+            shift(&current, &backup.join(path))?;
+        }
+        shift(&ready, &current)?;
+    }
+    finish(dir, &marks)
 }
 
 #[cfg(test)]
@@ -623,5 +784,104 @@ mod tests {
         };
         assert!(write(&dir, &parts, "9.8.7").is_err());
         assert!(!dir.join("silex/boot.img").exists());
+    }
+
+    fn parts(byte: u8) -> Parts {
+        Parts {
+            loader: vec![byte; 3],
+            kernel: vec![byte; 10],
+            boot_image: vec![byte; 20],
+        }
+    }
+
+    /// Une clé tenue à jour en place : la nouvelle version est préparée
+    /// et relue dans un dossier neuf ; l'ancienne est gardée en secours ;
+    /// ce qui n'est pas du lot reste.
+    #[test]
+    fn an_update_keeps_the_old_generation_and_leaves_nothing_behind() {
+        let dir = build::work_dir().join("test-cle-maj");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("autre")).unwrap();
+        fs::write(dir.join("autre/gardé.txt"), b"x").unwrap();
+        write(&dir, &parts(1), "1.0.0").unwrap();
+        write(&dir, &parts(2), "2.0.0").unwrap();
+        assert_eq!(fs::read(dir.join("silex/kernel.elf")).unwrap(), [2; 10]);
+        assert_eq!(
+            fs::read(dir.join(BACKUP).join("silex/kernel.elf")).unwrap(),
+            [1; 10]
+        );
+        assert!(
+            fs::read_to_string(dir.join(BACKUP).join(README))
+                .unwrap()
+                .contains("Silex 1.0.0")
+        );
+        assert!(dir.join("autre/gardé.txt").is_file());
+        assert!(!dir.join(STAGING).exists() && !dir.join(MARK).exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Une interruption après chaque fichier préparé, gardé ou remplacé :
+    /// la clé est soit l'ancienne, entière et relue juste, soit marquée
+    /// « mise à jour interrompue » ; une nouvelle écriture est alors
+    /// refusée, et la reprise explicite pose la nouvelle, entière.
+    #[test]
+    fn an_update_cut_after_any_file_is_either_the_old_lot_or_resumed() {
+        let dir = build::work_dir().join("test-cle-coupure");
+        let old = lot(&parts(1), "1.0.0");
+        let new = lot(&parts(2), "2.0.0");
+        let mut cut = 1;
+        loop {
+            let _ = fs::remove_dir_all(&dir);
+            update(&dir, &old, &mut |_| Ok(())).unwrap();
+            let mut steps = 0;
+            let result = update(&dir, &new, &mut |_| {
+                steps += 1;
+                if steps == cut {
+                    Err(io::Error::other("coupure"))
+                } else {
+                    Ok(())
+                }
+            });
+            if result.is_ok() {
+                // Plus aucun pas où couper : chacun a été essayé.
+                assert!(cut > 2 * new.len(), "{cut}");
+                break;
+            }
+            if dir.join(MARK).exists() {
+                let refused = update(&dir, &new, &mut |_| Ok(())).unwrap_err();
+                assert!(refused.to_string().contains("reprendre"), "{refused}");
+                resume(&dir).unwrap();
+                verify(&dir, &marks(&new)).unwrap();
+            } else {
+                verify(&dir, &marks(&old)).unwrap();
+            }
+            assert!(!dir.join(MARK).exists());
+            cut += 1;
+        }
+        assert!(resume(&dir).is_err(), "rien à reprendre");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Un fichier préparé qui ne se relit pas juste arrête tout avant de
+    /// toucher à la clé.
+    #[test]
+    fn a_staged_file_that_reads_back_wrong_stops_before_the_key_is_touched() {
+        let dir = build::work_dir().join("test-cle-relue");
+        let _ = fs::remove_dir_all(&dir);
+        let old = lot(&parts(1), "1.0.0");
+        update(&dir, &old, &mut |_| Ok(())).unwrap();
+        let new = lot(&parts(2), "2.0.0");
+        let staged = dir.join(STAGING).join("silex/boot.img");
+        let err = update(&dir, &new, &mut |step| {
+            if step.ends_with("silex/boot.img") && step.starts_with("prêt") {
+                fs::write(&staged, b"abime")?;
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("silex/boot.img"), "{err}");
+        verify(&dir, &marks(&old)).unwrap();
+        assert!(!dir.join(MARK).exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

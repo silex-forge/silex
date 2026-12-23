@@ -47,10 +47,6 @@ pub const NO_INPUT: &str =
 /// Dit que la machine ne s'est pas éteinte à la demande.
 pub const NO_POWER_OFF: &str =
     "Cette machine ne s'éteint pas à la demande : maintenir le bouton d'alimentation.";
-/// Ce que l'explorateur dit du volume quand le service de la partition
-/// d'essai ne répond pas (pas de partition, ou celle d'un autre).
-pub const MEMORY_VOLUME: &str =
-    "Pas de partition d'essai utilisable : volume en mémoire, rien ne survit à l'arrêt.";
 /// Ce que l'explorateur dit du volume de la partition d'essai.
 pub const PARTITION_VOLUME: &str =
     "Partition d'essai « silex-essai » : les fichiers restent après l'arrêt.";
@@ -164,6 +160,24 @@ mod tests {
         let texts = [STARTING, NO_INPUT, BACK, NO_POWER_OFF];
         for text in texts {
             let wide = render(4000, text).unwrap();
+            let (_, last) = ink_columns(&wide, 4000).unwrap();
+            assert!(last < 800 - PADDING, "{text} : jusqu'à la colonne {last}");
+        }
+    }
+
+    /// Le bandeau d'un volume refusé ou verrouillé tient sur 800 points,
+    /// pour la plus longue des raisons.
+    #[test]
+    fn every_volume_band_fits_an_800_point_screen() {
+        use crate::files::VolumeCase;
+        for case in [
+            VolumeCase::Locked,
+            VolumeCase::Refused("disque sans écriture durable"),
+            VolumeCase::Refused("volume abîmé, jamais reformaté"),
+            VolumeCase::Refused("elle porte un autre système"),
+        ] {
+            let text = case.band().unwrap();
+            let wide = render(4000, &text).unwrap();
             let (_, last) = ink_columns(&wide, 4000).unwrap();
             assert!(last < 800 - PADDING, "{text} : jusqu'à la colonne {last}");
         }
