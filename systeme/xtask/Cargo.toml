@@ -23,13 +23,21 @@ basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
 # types de partition d'Ardoise ; le volume d'Ardoise relu après coup sur
 # l'hôte, par `ardoise-core`.
 ardoise-core = { path = "../../freres/ardoise/crates/ardoise-core" }
+# La clé de secours de l'image chiffrée d'essai, mise en texte comme le
+# bureau la montre.
+ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
 ardoise-disk = { path = "../../freres/ardoise/crates/ardoise-disk" }
-gres-crc32 = { git = "https://github.com/silex-forge/gres", rev = "a01418032cce52f65f500a68e2e8333540590ce4" } # 0.4.1
-gres-gpt = { git = "https://github.com/silex-forge/gres", rev = "a01418032cce52f65f500a68e2e8333540590ce4" } # 0.4.1
+gres-crc32 = { git = "https://github.com/silex-forge/gres", rev = "b50220c4b9cc7c213e6d5a06946e8f7fd68ab227" } # 0.5.0
+gres-gpt = { git = "https://github.com/silex-forge/gres", rev = "b50220c4b9cc7c213e6d5a06946e8f7fd68ab227" } # 0.5.0
 # Le scénario HTTPS : l'autorité d'essai et ses serveurs (sur l'hôte), le
 # nom de l'entrée de l'image qui porte sa racine.
 onyx-rustls = { path = "../../freres/onyx/crates/onyx-rustls" }
 rustls = { version = "=0.23.49", default-features = false, features = ["std"] }
+# Le vrai serveur d'Ardoise, pour fabriquer l'image chiffrée d'essai comme
+# `ardoised` la laisse (clients admis, activation, admission refaite).
+ardoise-serve = { path = "../../freres/ardoise/crates/ardoise-serve" }
+# Le trait `Keys` du bureau, par lequel l'image chiffrée d'essai est activée.
+jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
 silex-pki-essai = { path = "../pki-essai" }
 # L'indice de chaque service, tel que les processus de Silex le calculent
 # pour lire leurs poignées (vérifié contre celui de Basalte).

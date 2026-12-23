@@ -103,6 +103,7 @@ fn build(job: &Job<'_>) -> io::Result<Vec<u8>> {
         .env_remove("RUSTFLAGS")
         .env_remove("CARGO_TARGET_DIR")
         .env_remove(ARDOISE_CLIENTS)
+        .env_remove(CUT_STEP)
         .envs(job.env.iter().copied())
         .stdin(Stdio::null());
     if job.flags.is_empty() {
@@ -146,6 +147,71 @@ const WRITE_FEATURE: &str = "ecriture";
 /// Fonctionnalité du service de fichiers d'Ardoise qui pose son volume sur
 /// la partition d'essai, servie par le relais d'écriture de Quartz.
 const PARTITION_FEATURE: &str = "partition";
+
+/// Les étapes de l'activation d'Ardoise (0.21.2), dans l'ordre : l'aléa
+/// tiré, les superblocs effacés, les blocs remis à zéro, le volume neuf
+/// construit, l'activation validée. Un `ardoised` d'essai s'arrête après
+/// l'une d'elles (scénarios `chiffre-coupure-<étape>`).
+pub const CUT_STEPS: [&str; 5] = ["alea", "superblocs", "blocs", "construit", "active"];
+
+/// Fonctionnalité d'`ardoised` qui l'arrête après l'étape nommée par
+/// [`CUT_STEP`] à la construction ; jamais dans l'image de la clé (marque
+/// `ARDOISE-TEST-BUILD`, que `cle` refuse).
+const CUT_FEATURE: &str = "essai-coupure";
+
+/// Variable de construction d'`ardoised` qui nomme l'étape de l'arrêt.
+const CUT_STEP: &str = "ARDOISE_COUPE_ACTIVATION";
+
+/// Ce qui distingue l'`ardoised` coupé à une étape : fonctionnalité,
+/// variable de construction, dossier de construction, dossier de l'ESP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cut {
+    pub features: &'static [&'static str],
+    pub step: (&'static str, &'static str),
+    pub target: &'static str,
+    pub esp: &'static str,
+}
+
+/// L'`ardoised` coupé après `step` ; `None` : étape inconnue.
+#[must_use]
+pub fn cut_of(step: &str) -> Option<Cut> {
+    let (step, target, esp) = match step {
+        "alea" => ("alea", "ardoise-coupe-alea", "esp-coupe-alea"),
+        "superblocs" => (
+            "superblocs",
+            "ardoise-coupe-superblocs",
+            "esp-coupe-superblocs",
+        ),
+        "blocs" => ("blocs", "ardoise-coupe-blocs", "esp-coupe-blocs"),
+        "construit" => (
+            "construit",
+            "ardoise-coupe-construit",
+            "esp-coupe-construit",
+        ),
+        "active" => ("active", "ardoise-coupe-active", "esp-coupe-active"),
+        _ => return None,
+    };
+    Some(Cut {
+        features: &[CUT_FEATURE],
+        step: (CUT_STEP, step),
+        target,
+        esp,
+    })
+}
+
+/// L'image porte-t-elle l'`ardoised` coupé (sa marque ou son message
+/// d'arrêt) ? Comme `scripts/sans-coupure.sh` d'Ardoise : jamais dans
+/// l'ESP de version ni sur la clé.
+#[must_use]
+pub fn carries_cut(image: &[u8]) -> bool {
+    const SIGNS: [&[u8]; 2] = [
+        b"ARDOISE-TEST-BUILD: ardoised essai-coupure",
+        b"stopped after this activation step",
+    ];
+    SIGNS
+        .iter()
+        .any(|sign| image.windows(sign.len()).any(|w| w == *sign))
+}
 
 /// Fonctionnalité du bureau de l'image d'essai : volume de fichiers rempli
 /// à la demande (scénario du volume plein), dossier privé de `reseau`
@@ -278,13 +344,34 @@ pub fn tls_dir() -> PathBuf {
 
 /// L'autorité d'essai de `tls_dir()`, tirée et gardée si elle n'y est pas.
 pub fn test_authority() -> io::Result<Authority> {
-    let dir = tls_dir();
+    authority_in(&tls_dir())
+}
+
+/// L'autorité d'essai de `dir`, créée la première fois : faite dans un
+/// dossier à part, puis renommée d'un coup ; si une autre l'a posée
+/// avant, c'est la sienne qui est rendue (essais lancés ensemble sur un
+/// arbre neuf).
+fn authority_in(dir: &Path) -> io::Result<Authority> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     if dir.join(ROOT_FILE).is_file() {
-        return Authority::load(&dir);
+        return Authority::load(dir);
     }
-    let authority = Authority::new();
-    authority.save(&dir)?;
-    Ok(authority)
+    let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("tls");
+    let staging = dir.with_file_name(format!(
+        ".{name}-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&staging);
+    Authority::new().save(&staging)?;
+    let renamed = fs::rename(&staging, dir);
+    let _ = fs::remove_dir_all(&staging);
+    match renamed {
+        Ok(()) => Authority::load(dir),
+        Err(_) if dir.join(ROOT_FILE).is_file() => Authority::load(dir),
+        Err(e) => Err(e),
+    }
 }
 
 /// Les données de l'image : la table des droits par puce du gestionnaire
@@ -319,8 +406,9 @@ fn image_data(death: bool) -> io::Result<Vec<(&'static str, Vec<u8>)>> {
 /// développement : les lignes d'état du bureau passent par sa capacité
 /// `log`. Avec `death`,
 /// le pilote PS/2 est celui qui meurt sur commande : image d'essai, jamais
-/// celle de la clé.
-pub fn build_all(death: bool) -> io::Result<Parts> {
+/// celle de la clé. Avec `cut`, le service de fichiers de la partition est
+/// l'`ardoised` d'essai qui s'arrête après cette étape de l'activation.
+pub fn build_all(death: bool, cut: Option<Cut>) -> io::Result<Parts> {
     let (basalte, galet) = (sibling("basalte")?, sibling("galet")?);
     let services = sibling("quartz")?.join("services");
     let root = root();
@@ -463,6 +551,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
     // du manifeste : les deux constructions la reçoivent.
     let table = image::ardoise_clients(image::BUREAU_MANIFEST).map_err(io::Error::other)?;
     let clients = [(ARDOISE_CLIENTS, table.as_str())];
+    let cut_env = cut.map(|c| [(ARDOISE_CLIENTS, table.as_str()), c.step]);
     // Le service de fichiers sur la partition d'essai, et le même en
     // mémoire, que le bureau prend si le premier ne répond pas. Dans
     // l'image de relance, celui en mémoire meurt aussi sur commande : à la
@@ -473,10 +562,10 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         package: "ardoised",
         artifact: "ardoised",
         target: TARGET,
-        features: &[PARTITION_FEATURE],
+        features: cut.map_or(&[PARTITION_FEATURE], |c| c.features),
         flags: ARDOISE_RUSTFLAGS,
-        target_name: "ardoise",
-        env: &clients,
+        target_name: cut.map_or("ardoise", |c| c.target),
+        env: cut_env.as_ref().map_or(&clients[..], |e| &e[..]),
     })?;
     let memory = build(&Job {
         workspace: &sibling("ardoise")?.join("services"),
@@ -622,6 +711,23 @@ pub fn write_esp(dir: &Path, parts: &Parts) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    /// Des essais lancés ensemble sur un arbre neuf (la CI) voient tous la
+    /// même autorité d'essai : la première créée, posée d'un coup.
+    #[test]
+    fn concurrent_first_uses_share_one_test_authority() {
+        let dir = work_dir().join("test-autorite");
+        let _ = fs::remove_dir_all(&dir);
+        let roots: Vec<Vec<u8>> = std::thread::scope(|s| {
+            let handles: Vec<_> = (0..8)
+                .map(|_| s.spawn(|| authority_in(&dir).unwrap().root().as_ref().to_vec()))
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        assert!(roots.windows(2).all(|w| w[0] == w[1]));
+        assert_eq!(fs::read(dir.join(ROOT_FILE)).unwrap(), roots[0]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// La racine de l'autorité d'essai n'entre que dans l'image d'essai,
     /// et c'est celle que gardent les serveurs du scénario.
     #[test]
@@ -717,6 +823,50 @@ mod tests {
             assert_eq!(saved.len(), 1);
             assert_eq!(saved[0].1, NO_SAVED_NETWORK);
         }
+    }
+
+    /// Une image qui porte la marque ou le message de l'`ardoised` coupé
+    /// est reconnue ; les autres marques d'essai ne sont pas celle-là.
+    #[test]
+    fn the_cut_build_is_recognized_in_an_image() {
+        let mut image = vec![0u8; 64];
+        assert!(!carries_cut(&image));
+        image.extend_from_slice(b"ARDOISE-TEST-BUILD: ext4d essai-mort");
+        assert!(!carries_cut(&image));
+        for mark in [
+            b"ARDOISE-TEST-BUILD: ardoised essai-coupure".as_slice(),
+            b"ardoised: stopped after this activation step (test build), cut now",
+        ] {
+            let mut marked = image.clone();
+            marked.extend_from_slice(mark);
+            marked.push(0);
+            assert!(carries_cut(&marked));
+        }
+    }
+
+    /// Chaque étape de l'activation a son `ardoised` d'essai, construit à
+    /// part, avec `essai-coupure` et le nom de l'étape ; une étape inconnue
+    /// est refusée ; l'`ardoised` de version n'a ni l'une ni l'autre.
+    #[test]
+    fn each_activation_step_has_its_own_cut_build() {
+        let mut dirs = Vec::new();
+        for step in CUT_STEPS {
+            let cut = cut_of(step).unwrap();
+            assert_eq!(cut.features, [CUT_FEATURE]);
+            assert_eq!(cut.step, (CUT_STEP, step));
+            assert!(cut.target.ends_with(step), "{}", cut.target);
+            assert!(cut.esp.ends_with(step), "{}", cut.esp);
+            dirs.push(cut.target);
+        }
+        dirs.sort_unstable();
+        dirs.dedup();
+        assert_eq!(dirs.len(), CUT_STEPS.len());
+        assert!(cut_of("autre").is_none());
+        assert_eq!(
+            CUT_STEPS,
+            ["alea", "superblocs", "blocs", "construit", "active"]
+        );
+        assert_ne!(PARTITION_FEATURE, CUT_FEATURE);
     }
 
     #[test]

@@ -49,6 +49,11 @@ struct Scenario {
     gpu: bool,
     /// Machine au leurre réseau « autre » (voir [`Rig::decoy`]).
     decoy: bool,
+    /// Le processeur annonce `rdrand` (voir [`Rig::rdrand`]).
+    rdrand: bool,
+    /// L'`ardoised` de la partition s'arrête après cette étape de
+    /// l'activation (voir [`build::CUT_STEPS`]) ; `None` : celui de version.
+    cut: Option<&'static str>,
     /// Premier démarrage.
     play: Play,
     /// Démarrages suivants, sur le même disque.
@@ -63,7 +68,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 36] = [
+const SCENARIOS: [Scenario; 47] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -75,6 +80,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: desktop,
         then: &[],
         verify: None,
@@ -90,6 +97,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: keyboard,
         then: &[],
         verify: None,
@@ -105,6 +114,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: keyboard_only,
         then: &[],
         verify: None,
@@ -120,6 +131,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: mouse,
         then: &[],
         verify: None,
@@ -135,6 +148,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: power_off,
         then: &[],
         verify: None,
@@ -150,6 +165,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: no_controller,
         then: &[],
         verify: None,
@@ -165,6 +182,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: usb_mouse,
         then: &[],
         verify: None,
@@ -180,6 +199,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: usb_keyboard,
         then: &[],
         verify: None,
@@ -195,6 +216,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: files,
         then: &[],
         verify: None,
@@ -210,6 +233,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: disk_read,
         then: &[],
         verify: None,
@@ -225,6 +250,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: notes,
         then: &[],
         verify: None,
@@ -240,6 +267,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: notes_question,
         then: &[],
         verify: None,
@@ -255,6 +284,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: notes_full,
         then: &[],
         verify: None,
@@ -270,6 +301,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: copy_quota,
         then: &[],
         verify: None,
@@ -285,6 +318,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: hardware,
         then: &[],
         verify: None,
@@ -300,6 +335,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: files_death,
         then: &[],
         verify: None,
@@ -315,6 +352,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: large_screen,
         then: &[],
         verify: None,
@@ -330,6 +369,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: safe_mode,
         then: &[],
         verify: None,
@@ -345,6 +386,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: diagnostic,
         then: &[],
         verify: None,
@@ -360,6 +403,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: chosen_mode,
         then: &[],
         verify: None,
@@ -375,6 +420,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: driver_death,
         then: &[],
         verify: None,
@@ -390,6 +437,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: kept_written,
         then: &[kept_read],
         verify: Some(kept_on_disk),
@@ -405,6 +454,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: cut_written,
         then: &[cut_read],
         verify: Some(cut_on_disk),
@@ -420,6 +471,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: foreign_refused,
         then: &[],
         verify: None,
@@ -435,6 +488,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: true,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: network,
         then: &[],
         verify: None,
@@ -450,6 +505,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: true,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: network_at_rest,
         then: &[],
         verify: None,
@@ -465,6 +522,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: settings_written,
         then: &[settings_read],
         verify: Some(settings_on_disk),
@@ -480,6 +539,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: private_refused,
         then: &[],
         verify: Some(private_on_disk),
@@ -495,6 +556,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: true,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: card,
         then: &[],
         verify: None,
@@ -510,6 +573,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: true,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: card_cursor,
         then: &[],
         verify: None,
@@ -525,6 +590,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: true,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: card_size,
         then: &[],
         verify: None,
@@ -540,6 +607,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: true,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: card_death,
         then: &[],
         verify: None,
@@ -555,6 +624,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: terminal_journal,
         then: &[],
         verify: None,
@@ -570,6 +641,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: monitor,
         then: &[],
         verify: None,
@@ -585,6 +658,8 @@ const SCENARIOS: [Scenario; 36] = [
         net: true,
         gpu: false,
         decoy: false,
+        rdrand: true,
+        cut: None,
         play: revocation,
         then: &[],
         verify: None,
@@ -600,9 +675,198 @@ const SCENARIOS: [Scenario; 36] = [
         net: false,
         gpu: false,
         decoy: true,
+        rdrand: true,
+        cut: None,
         play: chip_rights,
         then: &[],
         verify: None,
+    },
+    Scenario {
+        name: "chiffre",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        play: encrypt_activate,
+        then: &[encrypt_unlock, encrypt_relocked],
+        verify: Some(activated_on_disk),
+    },
+    Scenario {
+        name: "chiffre-ancien-clair",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Legacy),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        play: encrypt_old_clear,
+        then: &[],
+        verify: Some(old_clear_on_disk),
+    },
+    Scenario {
+        name: "chiffre-sans-alea",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: false,
+        cut: None,
+        play: encrypt_without_random,
+        then: &[],
+        verify: Some(kept_on_disk),
+    },
+    Scenario {
+        name: "chiffre-coupure-alea",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: Some("alea"),
+        play: cut_activation_prepare,
+        then: &[cut_activation, cut_after_drawn],
+        verify: Some(cut_drawn_on_disk),
+    },
+    Scenario {
+        name: "chiffre-coupure-superblocs",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: Some("superblocs"),
+        play: cut_activation_prepare,
+        then: &[cut_activation, cut_after_wiped],
+        verify: Some(cut_clear_empty_on_disk),
+    },
+    Scenario {
+        name: "chiffre-coupure-blocs",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: Some("blocs"),
+        play: cut_activation_prepare,
+        then: &[cut_activation, cut_after_wiped],
+        verify: Some(cut_clear_empty_on_disk),
+    },
+    Scenario {
+        name: "chiffre-coupure-construit",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: Some("construit"),
+        play: cut_activation_prepare,
+        then: &[cut_activation, cut_after_built],
+        verify: Some(cut_clear_empty_on_disk),
+    },
+    Scenario {
+        name: "chiffre-coupure-active",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: Some("active"),
+        play: cut_activation_prepare,
+        then: &[cut_activation, cut_after_activated],
+        verify: Some(cut_sealed_on_disk),
+    },
+    Scenario {
+        name: "chiffre-ferme-sans-alea",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: false,
+        cut: None,
+        play: locked_without_random,
+        then: &[],
+        verify: Some(locked_without_random_on_disk),
+    },
+    Scenario {
+        name: "chiffre-coupe-sans-alea",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::EncryptedNoHome),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: false,
+        cut: None,
+        play: cut_then_no_random,
+        then: &[],
+        verify: Some(locked_without_random_on_disk),
+    },
+    Scenario {
+        name: "chiffre-secours",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        play: recovery_unlock,
+        then: &[],
+        verify: Some(recovery_on_disk),
     },
 ];
 
@@ -820,7 +1084,12 @@ fn failures(log: &str, rig: &Rig) -> usize {
 fn expected(line: &str, rig: &Rig) -> bool {
     (!rig.nvme && (line.contains(NO_DISK) || line.contains(NO_PARTITION)))
         || (rig.foreign && line.contains(FOREIGN))
+        || (!rig.rdrand && line.contains(NO_ENTROPY_ACCOUNT))
 }
+
+/// Sans `rdrand`, Ardoise (0.21.4) refuse le compte d'un client dont le
+/// dossier chiffré est à faire (statut 23, `NoEntropy`) : refus attendu.
+const NO_ENTROPY_ACCOUNT: &str = "not applied, FAILED status 23, its clients get no access to data";
 
 /// Ce qu'écrit `ext4d` sur une machine sans disque NVMe.
 const NO_DISK: &str = "ext4: FAILED no disk";
@@ -843,6 +1112,24 @@ const ON_PARTITION: &str = "bureau: files on the test partition, kept across res
 /// Attend la première image du bureau, puis l'écran au repos. Refuse si le
 /// bureau a annoncé un échec.
 pub fn desktop_shown(machine: &mut Machine, rig: &Rig) -> io::Result<Picture> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    // Une partition en clair : Jaspe ouvre devant le bureau le dialogue qui
+    // propose de la protéger ; Échap (« Plus tard ») le ferme, rien n'est
+    // chiffré. Les scénarios qui ne parlent pas des clés partent de là.
+    if !machine.log().contains(KEYS_CLEAR) {
+        return Ok(shown);
+    }
+    machine.key("esc")?;
+    let later = changed_from(machine, &shown)?;
+    check(later != shown, || {
+        "Échap n'a pas fermé le dialogue de déverrouillage".to_string()
+    })?;
+    Ok(later)
+}
+
+/// Le bureau, dialogue de déverrouillage compris s'il s'est ouvert : la
+/// première image, de la taille du mode, sans échec au journal.
+fn desktop_with_dialog(machine: &mut Machine, rig: &Rig) -> io::Result<Picture> {
     machine.wait_for("bureau: first frame", boot_timeout(rig))?;
     let picture = machine.settled()?;
     check(
@@ -1090,12 +1377,19 @@ fn kept_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(!machine.log().contains(FORMATTED), || {
         "le volume a été reformaté au second démarrage".to_string()
     })?;
+    essai_reopened(machine, dir, &base)?;
+    all_said(machine, rig, &[])
+}
+
+/// Notes ouverte, puis l'explorateur, qui montre « essai.txt » : Notes le
+/// rouvre, et son contenu diffère de Notes vide.
+fn essai_reopened(machine: &mut Machine, dir: &Path, base: &Picture) -> io::Result<()> {
     let empty = after_keys(machine, dir, &["meta_l", "ret", "meta_l-ret"], "6-notes")?;
     machine.key("meta_l-a")?;
     let mut list = OPEN_FILES.to_vec();
     list.push("end");
     let listed = after_keys(machine, dir, &list, "7-explorateur")?;
-    let n = listed.changed(&base).unwrap_or(u64::MAX);
+    let n = listed.changed(base).unwrap_or(u64::MAX);
     check(n > 10_000, || {
         format!("le lanceur a changé {n} points : pas la fenêtre de l'explorateur")
     })?;
@@ -1103,8 +1397,7 @@ fn kept_read(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let n = reopened.changed(&empty).unwrap_or(u64::MAX);
     check(n > 100, || {
         format!("le document rouvert ne diffère que de {n} points de Notes vide")
-    })?;
-    all_said(machine, rig, &[])
+    })
 }
 
 /// Le fichier est sur la partition, au bon contenu, dans un volume sain.
@@ -1117,6 +1410,756 @@ fn kept_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
             String::from_utf8_lossy(ESSAI_CONTENT)
         )
     })
+}
+
+/// Ce que dit le bureau quand le volume de la partition est en clair : le
+/// dialogue de déverrouillage s'ouvre devant le bureau, sur « Protéger ».
+const KEYS_CLEAR: &str = "bureau: keys: volume in clear";
+/// … quand il est chiffré et fermé : le dialogue demande la phrase.
+const KEYS_LOCKED: &str = "bureau: keys: volume locked";
+/// L'activation a réussi : la clé de secours est à l'écran.
+const KEYS_PROTECTED: &str = "bureau: keys: volume protected, recovery key shown";
+/// Ardoise a reformaté le volume, chiffré, et refait l'admission.
+const REFORMATTED_ENCRYPTED: &str = "fs: volume reformatted encrypted, clients admitted again";
+/// La phrase juste a ouvert le volume.
+const KEYS_UNLOCKED: &str = "bureau: keys: unlocked by the passphrase";
+/// Ardoise refait l'admission après chaque déverrouillage (0.21.3).
+const UNLOCKED_READMITTED: &str = "fs: volume unlocked, clients admitted again";
+/// Une phrase fausse n'a rien ouvert.
+const KEYS_WRONG: &str = "bureau: keys: wrong secret, still locked";
+/// Sans aléa, rien n'est chiffré.
+const KEYS_NO_ENTROPY: &str = "bureau: keys: no entropy, nothing encrypted";
+/// Ce que dit `ardoised` avec `rdrand`, et sans.
+const HARDWARE_RANDOM: &str = "fs: hardware random ready, private folders can be encrypted";
+const NO_HARDWARE_RANDOM: &str = "fs: no hardware random, nothing encrypted can be written";
+/// Le bureau sur la partition fermée.
+const ON_LOCKED_PARTITION: &str =
+    "bureau: files on the test partition, locked behind the unlock dialog";
+
+/// Délai d'une demande au service des clés : Argon2id (64 Mio) pour la
+/// phrase ; sans KVM, tout est émulé.
+fn keys_timeout(rig: &Rig) -> Duration {
+    Duration::from_secs(if rig.kvm { 90 } else { 900 })
+}
+
+/// Une phrase fausse, publique : elle n'ouvre rien.
+const WRONG_PHRASE: &str = "pierre de feu";
+
+/// Les touches de `text` : des lettres que QWERTY et AZERTY placent au
+/// même endroit, et l'espace.
+fn typed(text: &str) -> io::Result<Vec<String>> {
+    text.chars()
+        .map(|c| match c {
+            ' ' => Ok("spc".to_string()),
+            c if crate::secrets::SAME_ON_BOTH.contains(c) => Ok(c.to_string()),
+            _ => Err(refuse(format!("« {c} » ne se tape pas pareil en AZERTY"))),
+        })
+        .collect()
+}
+
+/// Tape `text` (voir [`typed`]).
+fn type_text(machine: &mut Machine, text: &str) -> io::Result<()> {
+    for key in typed(text)? {
+        machine.key(&key)?;
+    }
+    Ok(())
+}
+
+/// L'écran stable une fois changé depuis `before` ([`KEYS_TIMEOUT`] au
+/// plus, une seule échéance) ; à l'appelant de juger.
+fn changed_from(machine: &mut Machine, before: &Picture) -> io::Result<Picture> {
+    let deadline = std::time::Instant::now() + KEYS_TIMEOUT;
+    loop {
+        let next = machine.settled_until(deadline)?;
+        if next != *before || std::time::Instant::now() >= deadline {
+            return Ok(next);
+        }
+    }
+}
+
+/// La phrase d'essai de cette construction (voir [`crate::secrets`]).
+fn test_phrase() -> io::Result<String> {
+    crate::secrets::phrase(&build::work_dir())
+}
+
+/// Le dialogue sur « Protéger » : la phrase, Entrée, la même, puis
+/// « Afficher », la case « Je comprends… » cochée, le bouton qui efface ;
+/// rend l'écran avant le bouton et celui d'après, une fois stable.
+fn protect(machine: &mut Machine, dir: &Path, phrase: &str) -> io::Result<(Picture, Picture)> {
+    let before = machine.settled()?;
+    type_text(machine, phrase)?;
+    machine.key("ret")?;
+    type_text(machine, phrase)?;
+    let typed = changed_from(machine, &before)?;
+    save(dir, "2-phrases", &typed)?;
+    let n = typed.changed(&before).unwrap_or(0);
+    check(n > 20, || {
+        format!("la frappe de la phrase n'a changé que {n} points : le dialogue n'a pas le clavier")
+    })?;
+    for key in ["tab", "tab", "spc", "tab", "ret"] {
+        machine.key(key)?;
+    }
+    Ok((before, typed))
+}
+
+/// Le chiffrement, premier démarrage : partition vierge, formatée en
+/// clair ; le dialogue propose de la protéger ; la phrase d'essai deux
+/// fois, la case, « Effacer et protéger » : Ardoise reformate le volume,
+/// chiffré, la clé de secours s'affiche, cochée puis effacée par
+/// « Terminer ». Notes enregistre « essai.txt », Silex + Maj + Q éteint.
+fn encrypt_activate(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "1-dialogue", &shown)?;
+    let mut lines = granted();
+    lines.extend([
+        FORMATTED.to_string(),
+        HARDWARE_RANDOM.to_string(),
+        KEYS_CLEAR.to_string(),
+    ]);
+    all_said(machine, rig, &lines)?;
+    let phrase = test_phrase()?;
+    let (_, typed) = protect(machine, dir, &phrase)?;
+    machine.wait_for(KEYS_PROTECTED, keys_timeout(rig))?;
+    machine.wait_for(REFORMATTED_ENCRYPTED, keys_timeout(rig))?;
+    let said = activation_steps_said(machine)?;
+    check(said == build::CUT_STEPS.len(), || {
+        format!("{said} étapes de l'activation au journal au lieu de 5")
+    })?;
+    let key = changed_from(machine, &typed)?;
+    save(dir, "3-cle-de-secours", &key)?;
+    let n = key.changed(&typed).unwrap_or(0);
+    check(n > 1_000, || {
+        format!("l'écran de la clé de secours ne diffère que de {n} points")
+    })?;
+    // La case « J'ai noté la clé » a le clavier : Espace, puis Terminer.
+    for k in ["spc", "tab", "ret"] {
+        machine.key(k)?;
+    }
+    let closed = changed_from(machine, &key)?;
+    save(dir, "4-ferme", &closed)?;
+    let n = closed.changed(&key).unwrap_or(0);
+    check(n > 1_000, || {
+        format!("Terminer n'a changé que {n} points : le dialogue est resté")
+    })?;
+    write_essai(machine, dir)?;
+    append_marker(machine, dir)?;
+    machine.key("meta_l-shift-a")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    all_said(
+        machine,
+        rig,
+        &[
+            "bureau: power off asked".to_string(),
+            "bureau: files committed before power off, generation ".to_string(),
+        ],
+    )?;
+    secret_not_said(machine, &phrase)
+}
+
+/// Le journal ne porte ni la phrase d'essai ni la phrase fausse.
+fn secret_not_said(machine: &Machine, phrase: &str) -> io::Result<()> {
+    let log = machine.log();
+    for secret in [phrase, WRONG_PHRASE] {
+        check(!log.contains(secret), || {
+            "une phrase secrète est au journal".to_string()
+        })?;
+    }
+    Ok(())
+}
+
+/// Le chiffrement, second démarrage : le volume est fermé, le dialogue
+/// demande la phrase ; une phrase fausse est refusée, dit à l'écran ; la
+/// phrase d'essai ouvre ; l'explorateur montre « essai.txt », que Notes
+/// rouvre.
+fn encrypt_unlock(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "5-ferme", &shown)?;
+    let mut lines = granted_locked();
+    lines.push(KEYS_LOCKED.to_string());
+    all_said(machine, rig, &lines)?;
+    check(!machine.log().contains(FORMATTED), || {
+        "le volume a été reformaté au second démarrage".to_string()
+    })?;
+    type_text(machine, WRONG_PHRASE)?;
+    let typed = changed_from(machine, &shown)?;
+    machine.key("ret")?;
+    machine.wait_for(KEYS_WRONG, keys_timeout(rig))?;
+    let refused = changed_from(machine, &typed)?;
+    save(dir, "6-phrase-fausse", &refused)?;
+    let n = refused.changed(&typed).unwrap_or(0);
+    check(n > 100, || {
+        format!("la phrase fausse n'a changé que {n} points : refus non dit")
+    })?;
+    check(!machine.log().contains(KEYS_UNLOCKED), || {
+        "la phrase fausse a ouvert le volume".to_string()
+    })?;
+    let phrase = test_phrase()?;
+    type_text(machine, &phrase)?;
+    machine.key("ret")?;
+    machine.wait_for(KEYS_UNLOCKED, keys_timeout(rig))?;
+    machine.wait_for(UNLOCKED_READMITTED, keys_timeout(rig))?;
+    let open = changed_from(machine, &refused)?;
+    save(dir, "7-ouvert", &open)?;
+    let n = open.changed(&refused).unwrap_or(0);
+    check(n > 1_000, || {
+        format!("la phrase juste n'a changé que {n} points : le dialogue est resté")
+    })?;
+    essai_reopened(machine, dir, &open)?;
+    all_said(machine, rig, &[])?;
+    secret_not_said(machine, &phrase)
+}
+
+/// Verrouiller, c'est redémarrer (Silex 0.45.0) : au troisième démarrage
+/// le volume est de nouveau fermé ; « Plus tard » (Échap) ferme le
+/// dialogue sans rien ouvrir, puis Silex + Maj + Q éteint.
+fn encrypt_relocked(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "9-ferme-encore", &shown)?;
+    let mut lines = granted_locked();
+    lines.push(KEYS_LOCKED.to_string());
+    all_said(machine, rig, &lines)?;
+    machine.key("esc")?;
+    let later = changed_from(machine, &shown)?;
+    save(dir, "10-plus-tard", &later)?;
+    check(later != shown, || {
+        "Échap n'a pas fermé le dialogue".to_string()
+    })?;
+    machine.key("meta_l-shift-a")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    check(!machine.log().contains(KEYS_UNLOCKED), || {
+        "le volume s'est ouvert sans phrase".to_string()
+    })?;
+    all_said(machine, rig, &["bureau: power off asked".to_string()])
+}
+
+/// Comme [`granted`], la partition étant chiffrée et fermée.
+fn granted_locked() -> Vec<String> {
+    let mut lines = granted();
+    lines.retain(|l| l != ON_PARTITION);
+    lines.push(ON_LOCKED_PARTITION.to_string());
+    lines
+}
+
+/// Un motif reconnaissable que Notes écrit dans « essai.txt » après
+/// l'activation : on le cherche ensuite, octet par octet, dans l'image
+/// brute de la partition. Lettres tapées pareil en QWERTY et AZERTY.
+const MARKER: &str = "silextexteclerepourlehotesilextexteclerepourlehote";
+
+/// Notes (déjà sur « essai.txt ») : le motif sur une ligne de plus,
+/// enregistré ; rend l'écran d'après, à l'appelant de juger.
+fn append_marker(machine: &mut Machine, dir: &Path) -> io::Result<Picture> {
+    let before = machine.settled()?;
+    type_text(machine, MARKER)?;
+    for key in ["ret", "ctrl-s", "ret"] {
+        machine.key(key)?;
+    }
+    let after = changed_from(machine, &before)?;
+    save(dir, "4b-motif", &after)?;
+    Ok(after)
+}
+
+/// Le volume chiffré : il se monte, mais « essai.txt » ne se lit pas sans
+/// la clé ; ni le texte de Notes, ni le motif, ni la phrase d'essai ne sont
+/// en clair sur la partition, ni rien hors d'elle n'a changé.
+fn encrypted_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
+    check(disque::spare_file(after, ESSAI_PATH).is_err(), || {
+        format!("{ESSAI_PATH} se lit sans la clé : le volume n'est pas chiffré")
+    })?;
+    let spare = disque::spare(after);
+    let phrase = test_phrase()?;
+    for (what, secret) in [
+        ("le texte de Notes", ESSAI_CONTENT),
+        ("le motif écrit par Notes", MARKER.as_bytes()),
+        ("la phrase d'essai", phrase.as_bytes()),
+    ] {
+        check(!spare.windows(secret.len()).any(|w| w == secret), || {
+            format!("{what} est en clair sur la partition")
+        })?;
+    }
+    Ok(())
+}
+
+/// `chiffre` : comme [`encrypted_on_disk`], et la preuve que la recherche
+/// a un sens — ouvert sur l'hôte par la phrase, « essai.txt » porte bien
+/// le texte et le motif.
+fn activated_on_disk(before: &[u8], after: &[u8]) -> io::Result<()> {
+    encrypted_on_disk(before, after)?;
+    let phrase = test_phrase()?;
+    let content =
+        disque::spare_file_opened(after, ESSAI_PATH, phrase.as_bytes()).map_err(refuse)?;
+    let expected = [ESSAI_CONTENT, MARKER.as_bytes(), b"\n"].concat();
+    check(content == expected, || {
+        format!(
+            "{ESSAI_PATH} ouvert par la phrase porte {:?}",
+            String::from_utf8_lossy(&content)
+        )
+    })
+}
+
+/// Une image chiffrée démarrée sur une machine sans `rdrand` (relecture
+/// d'Ardoise 0.21.3) : le volume est fermé, `ardoised` dit qu'il n'a pas
+/// d'aléa ; la phrase ouvre (rien à tirer pour lire) ; Notes tente
+/// d'enregistrer « essai.txt », le texte et le motif — refusé (lecture
+/// seule, rien de chiffré ne s'écrit sans aléa) ou non, aucun octet ne
+/// doit en arriver en clair sur la partition. Silex + Maj + Q éteint ; si
+/// Notes demande quoi faire du texte, « Ne pas enregistrer », puis Silex +
+/// Maj + Q de nouveau.
+fn locked_without_random(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "1-ferme", &shown)?;
+    let mut lines = granted_locked();
+    lines.extend([NO_HARDWARE_RANDOM.to_string(), KEYS_LOCKED.to_string()]);
+    all_said(machine, rig, &lines)?;
+    let phrase = test_phrase()?;
+    type_text(machine, &phrase)?;
+    machine.key("ret")?;
+    machine.wait_for(KEYS_UNLOCKED, keys_timeout(rig))?;
+    machine.wait_for(UNLOCKED_READMITTED, keys_timeout(rig))?;
+    let open = changed_from(machine, &shown)?;
+    save(dir, "2-ouvert", &open)?;
+    check(open != shown, || {
+        "la phrase n'a pas fermé le dialogue".to_string()
+    })?;
+    try_save_then_power_off(machine, dir, rig, &phrase)
+}
+
+/// Notes : « bonjour » et le motif, enregistrés sous « essai.txt » si le
+/// volume l'accepte ; puis Silex + Maj + Q ; si Notes demande quoi faire du
+/// texte, « Ne pas enregistrer », puis Silex + Maj + Q de nouveau.
+fn try_save_then_power_off(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+    phrase: &str,
+) -> io::Result<()> {
+    after_keys(machine, dir, &["meta_l", "ret", "meta_l-ret"], "3-notes")?;
+    let before = machine.settled()?;
+    type_text(machine, "bonjour")?;
+    machine.key("ret")?;
+    type_text(machine, MARKER)?;
+    machine.key("ret")?;
+    machine.key("ctrl-s")?;
+    for key in ESSAI_TXT {
+        machine.key(key)?;
+    }
+    let tried = changed_from(machine, &before)?;
+    save(dir, "4-enregistrement", &tried)?;
+    machine.key("meta_l-shift-a")?;
+    if machine.wait_exit(Duration::from_secs(10)).is_err() {
+        // Texte non enregistré : Notes pose la question ; « Ne pas
+        // enregistrer » ferme Notes, et l'arrêt redemandé éteint.
+        let asked = machine.settled()?;
+        save(dir, "5-question", &asked)?;
+        for key in ["tab", "ret"] {
+            machine.key(key)?;
+        }
+        changed_from(machine, &asked)?;
+        machine.key("meta_l-shift-a")?;
+        machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    }
+    secret_not_said(machine, phrase)?;
+    all_said(machine, rig, &["bureau: power off asked".to_string()])
+}
+
+/// Coupure juste après l'activation (volume chiffré sans `home`), puis une
+/// machine sans `rdrand` (relecture d'Ardoise 0.21.3, constat 1) : la
+/// phrase est juste, mais la réadmission ne peut pas faire de dossier
+/// chiffré ; Ardoise (0.21.4) refuse le déverrouillage (« clients not all
+/// admitted again, status 23 »), le dialogue dit « sans aléa », le volume
+/// reste fermé. « Plus tard », Notes tente d'enregistrer : rien ne doit
+/// arriver en clair sur la partition (0.21.3 y faisait `home` en clair).
+fn cut_then_no_random(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "1-ferme", &shown)?;
+    let mut lines = granted_locked();
+    lines.extend([NO_HARDWARE_RANDOM.to_string(), KEYS_LOCKED.to_string()]);
+    all_said(machine, rig, &lines)?;
+    let phrase = test_phrase()?;
+    type_text(machine, &phrase)?;
+    machine.key("ret")?;
+    machine.wait_for(KEYS_NO_ENTROPY, keys_timeout(rig))?;
+    machine.wait_for(READMISSION_REFUSED, keys_timeout(rig))?;
+    let refused = changed_from(machine, &shown)?;
+    save(dir, "2-sans-alea", &refused)?;
+    check(!machine.log().contains(KEYS_UNLOCKED), || {
+        "le volume s'est ouvert sans pouvoir chiffrer".to_string()
+    })?;
+    machine.key("esc")?;
+    let later = changed_from(machine, &refused)?;
+    check(later != refused, || {
+        "Échap n'a pas fermé le dialogue".to_string()
+    })?;
+    try_save_then_power_off(machine, dir, rig, &phrase)
+}
+
+/// La réadmission qui suit un déverrouillage a échoué (Ardoise 0.21.4).
+const READMISSION_REFUSED: &str = "fs: clients not all admitted again, status 23";
+
+/// Sans aléa, sur le volume chiffré : toujours chiffré, sain, aucun octet
+/// du texte, du motif ni de la phrase en clair ; ce que l'enregistrement a
+/// donné est dit (gardé chiffré, ou refusé).
+fn locked_without_random_on_disk(before: &[u8], after: &[u8]) -> io::Result<()> {
+    let (sealed, _) = disque::spare_state(after, &[]).map_err(refuse)?;
+    check(sealed, || "le volume n'est plus chiffré".to_string())?;
+    encrypted_on_disk(before, after)?;
+    let phrase = test_phrase()?;
+    let kept = disque::spare_file_opened(after, ESSAI_PATH, phrase.as_bytes()).is_ok();
+    println!(
+        "sans aléa, volume chiffré : {ESSAI_PATH} {}",
+        if kept {
+            "gardé, chiffré"
+        } else {
+            "non enregistré"
+        }
+    );
+    Ok(())
+}
+
+/// Un volume d'Ardoise d'avant, en clair : le dialogue propose de le
+/// protéger, « Plus tard » (Échap) le ferme ; rien n'est reformaté, Silex
+/// + Maj + Q éteint.
+fn encrypt_old_clear(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "1-dialogue", &shown)?;
+    let mut lines = granted();
+    lines.extend([
+        "fs: Ardoise volume mounted, generation ".to_string(),
+        KEYS_CLEAR.to_string(),
+    ]);
+    all_said(machine, rig, &lines)?;
+    machine.key("esc")?;
+    let later = changed_from(machine, &shown)?;
+    save(dir, "2-plus-tard", &later)?;
+    check(later != shown, || {
+        "Échap n'a pas fermé le dialogue".to_string()
+    })?;
+    machine.key("meta_l-shift-a")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    let log = machine.log();
+    for line in [FORMATTED, KEYS_PROTECTED, REFORMATTED_ENCRYPTED] {
+        check(!log.contains(line), || format!("« {line} » au journal"))?;
+    }
+    all_said(machine, rig, &["bureau: power off asked".to_string()])
+}
+
+/// Le volume d'avant est resté en clair : ses fichiers se lisent sans
+/// clé, au contenu d'avant.
+fn old_clear_on_disk(before: &[u8], after: &[u8]) -> io::Result<()> {
+    private_on_disk(before, after)
+}
+
+/// Sans `rdrand` : `ardoised` le dit, le dialogue refuse de protéger avec
+/// une phrase, le volume reste en clair ; « Plus tard », Notes y enregistre
+/// « essai.txt » (relu en clair sur l'hôte), puis Silex + Maj + Q éteint.
+fn encrypt_without_random(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "1-dialogue", &shown)?;
+    let mut lines = granted();
+    lines.extend([NO_HARDWARE_RANDOM.to_string(), KEYS_CLEAR.to_string()]);
+    all_said(machine, rig, &lines)?;
+    let phrase = test_phrase()?;
+    let (_, typed) = protect(machine, dir, &phrase)?;
+    machine.wait_for(KEYS_NO_ENTROPY, keys_timeout(rig))?;
+    let refused = changed_from(machine, &typed)?;
+    save(dir, "3-sans-alea", &refused)?;
+    let n = refused.changed(&typed).unwrap_or(0);
+    check(n > 100, || {
+        format!("le refus faute d'aléa n'a changé que {n} points : non dit")
+    })?;
+    machine.key("esc")?;
+    let later = changed_from(machine, &refused)?;
+    check(later != refused, || {
+        "Échap n'a pas fermé le dialogue".to_string()
+    })?;
+    write_essai(machine, dir)?;
+    machine.key("meta_l-shift-a")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    let log = machine.log();
+    for line in [KEYS_PROTECTED, REFORMATTED_ENCRYPTED] {
+        check(!log.contains(line), || format!("« {line} » au journal"))?;
+    }
+    all_said(
+        machine,
+        rig,
+        &[
+            "bureau: power off asked".to_string(),
+            "bureau: files committed before power off, generation ".to_string(),
+        ],
+    )?;
+    secret_not_said(machine, &phrase)
+}
+
+/// Ce que dit `ardoised` après l'étape `rank` (de 1 à 5) de l'activation.
+fn activation_step_line(rank: usize) -> String {
+    let name = build::CUT_STEPS
+        .get(rank.wrapping_sub(1))
+        .copied()
+        .unwrap_or("?");
+    format!("fs: activation step {rank}/5 {name} done")
+}
+
+/// L'`ardoised` d'essai s'est arrêté après son étape : couper maintenant.
+const CUT_NOW: &str = "fs: stopped after this activation step (test build), cut now";
+
+/// Les lignes des étapes de l'activation au journal, dans l'ordre, ni
+/// secret ni longueur de phrase : rend le rang de la dernière dite.
+fn activation_steps_said(machine: &Machine) -> io::Result<usize> {
+    let log = machine.log();
+    let mut from = 0;
+    let mut said = 0;
+    for rank in 1..=build::CUT_STEPS.len() {
+        match log
+            .get(from..)
+            .and_then(|rest| rest.find(&activation_step_line(rank)))
+        {
+            Some(at) => {
+                from += at;
+                said = rank;
+            }
+            None => break,
+        }
+    }
+    for rank in said + 1..=build::CUT_STEPS.len() {
+        check(!log.contains(&activation_step_line(rank)), || {
+            format!("étape {rank} de l'activation dite hors de son ordre")
+        })?;
+    }
+    Ok(said)
+}
+
+/// Coupure pendant l'activation, premier démarrage : partition vierge,
+/// formatée en clair ; « Plus tard », Notes enregistre « essai.txt »,
+/// Silex + Maj + Q éteint.
+fn cut_activation_prepare(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let mut lines = granted();
+    lines.extend([FORMATTED.to_string(), KEYS_CLEAR.to_string()]);
+    all_said(machine, rig, &lines)?;
+    write_essai(machine, dir)?;
+    machine.key("meta_l-shift-a")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    all_said(
+        machine,
+        rig,
+        &["bureau: files committed before power off, generation ".to_string()],
+    )
+}
+
+/// Second démarrage : le volume d'avant, en clair, avec « essai.txt » ; la
+/// phrase d'essai deux fois, la case, « Effacer et protéger » ; l'`ardoised`
+/// d'essai s'arrête après son étape, et QEMU est tué aussitôt, sans arrêt.
+fn cut_activation(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "2-dialogue", &shown)?;
+    let mut lines = granted();
+    lines.extend([
+        "fs: Ardoise volume mounted, generation ".to_string(),
+        KEYS_CLEAR.to_string(),
+    ]);
+    all_said(machine, rig, &lines)?;
+    let phrase = test_phrase()?;
+    protect(machine, dir, &phrase)?;
+    machine.wait_for(CUT_NOW, keys_timeout(rig))?;
+    let said = activation_steps_said(machine)?;
+    check(said >= 1, || {
+        "aucune étape de l'activation au journal".to_string()
+    })?;
+    check(!machine.log().contains(KEYS_PROTECTED), || {
+        "la clé de secours a été montrée avant la coupure".to_string()
+    })?;
+    secret_not_said(machine, &phrase)?;
+    println!("coupure de l'activation après l'étape {said}/5");
+    machine.kill()
+}
+
+/// Après une coupure à l'étape « alea » : rien n'était écrit ; le volume
+/// d'avant se monte, en clair, sans être reformaté, et Notes rouvre
+/// « essai.txt ».
+fn cut_after_drawn(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "5-apres-coupure", &base)?;
+    let mut lines = granted();
+    lines.extend([
+        "fs: Ardoise volume mounted, generation ".to_string(),
+        KEYS_CLEAR.to_string(),
+    ]);
+    all_said(machine, rig, &lines)?;
+    check(!machine.log().contains(FORMATTED), || {
+        "le volume d'avant a été reformaté".to_string()
+    })?;
+    essai_reopened(machine, dir, &base)?;
+    power_off_after_cut(machine, rig)
+}
+
+/// Après une coupure à l'étape « superblocs » ou « blocs » : la partition
+/// est vierge ; `ardoised` la formate en clair, le dialogue propose de
+/// nouveau de protéger.
+fn cut_after_wiped(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "5-apres-coupure", &base)?;
+    let mut lines = granted();
+    lines.extend([FORMATTED.to_string(), KEYS_CLEAR.to_string()]);
+    all_said(machine, rig, &lines)?;
+    power_off_after_cut(machine, rig)
+}
+
+/// Après une coupure à l'étape « construit » : le volume neuf, en clair et
+/// vide, se monte sans être reformaté.
+fn cut_after_built(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "5-apres-coupure", &base)?;
+    let mut lines = granted();
+    lines.extend([
+        "fs: Ardoise volume mounted, generation ".to_string(),
+        KEYS_CLEAR.to_string(),
+    ]);
+    all_said(machine, rig, &lines)?;
+    check(!machine.log().contains(FORMATTED), || {
+        "le volume neuf a été reformaté".to_string()
+    })?;
+    power_off_after_cut(machine, rig)
+}
+
+/// Après une coupure à l'étape « active » : le volume neuf est chiffré et
+/// fermé ; la phrase d'essai l'ouvre (la clé de secours, jamais montrée,
+/// est perdue : limite de Silex 0.45.0).
+fn cut_after_activated(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "5-apres-coupure", &shown)?;
+    let mut lines = granted_locked();
+    lines.push(KEYS_LOCKED.to_string());
+    all_said(machine, rig, &lines)?;
+    check(!machine.log().contains(FORMATTED), || {
+        "le volume chiffré a été reformaté".to_string()
+    })?;
+    let phrase = test_phrase()?;
+    type_text(machine, &phrase)?;
+    machine.key("ret")?;
+    machine.wait_for(KEYS_UNLOCKED, keys_timeout(rig))?;
+    machine.wait_for(UNLOCKED_READMITTED, keys_timeout(rig))?;
+    let open = changed_from(machine, &shown)?;
+    save(dir, "6-ouvert", &open)?;
+    check(open != shown, || {
+        "la phrase n'a pas fermé le dialogue".to_string()
+    })?;
+    secret_not_said(machine, &phrase)?;
+    power_off_after_cut(machine, rig)
+}
+
+/// Silex + Maj + Q, et l'arrêt dit.
+fn power_off_after_cut(machine: &mut Machine, rig: &Rig) -> io::Result<()> {
+    machine.key("meta_l-shift-a")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    all_said(machine, rig, &["bureau: power off asked".to_string()])
+}
+
+/// Le volume, relu sur l'hôte après une coupure de l'activation : sain,
+/// chiffré ou non, « essai.txt » présent ou non.
+fn cut_state_on_disk(after: &[u8], sealed: bool, essai: bool) -> io::Result<()> {
+    let (is_sealed, found) = disque::spare_state(after, &[ESSAI_PATH]).map_err(refuse)?;
+    check(is_sealed == sealed, || {
+        format!("volume chiffré : {is_sealed}, attendu : {sealed}")
+    })?;
+    check(found == [essai], || {
+        format!("{ESSAI_PATH} présent : {found:?}, attendu : {essai}")
+    })
+}
+
+/// « alea » : le volume d'avant, en clair, « essai.txt » au bon contenu.
+fn cut_drawn_on_disk(before: &[u8], after: &[u8]) -> io::Result<()> {
+    cut_state_on_disk(after, false, true)?;
+    kept_on_disk(before, after)
+}
+
+/// « superblocs », « blocs » et « construit » : un volume en clair, neuf,
+/// sans « essai.txt ».
+fn cut_clear_empty_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
+    cut_state_on_disk(after, false, false)
+}
+
+/// « active » : un volume chiffré ; ni le texte de Notes ni la phrase en
+/// clair sur la partition.
+fn cut_sealed_on_disk(before: &[u8], after: &[u8]) -> io::Result<()> {
+    cut_state_on_disk(after, true, false)?;
+    encrypted_on_disk(before, after)
+}
+
+/// La clé de secours de l'image chiffrée d'essai, en touches : les
+/// chiffres avec Maj (AZERTY), « a » sur la touche que QEMU nomme `q`,
+/// « b » à « f » à leur place ; les tirets, qu'Ardoise ignore, ne sont pas
+/// tapés.
+fn recovery_keys(text: &str) -> io::Result<Vec<String>> {
+    text.chars()
+        .filter(|c| *c != '-')
+        .map(|c| match c {
+            '0'..='9' => Ok(format!("shift-{c}")),
+            'a' | 'A' => Ok("q".to_string()),
+            'b'..='f' => Ok(c.to_string()),
+            'B'..='F' => Ok(c.to_ascii_lowercase().to_string()),
+            _ => Err(refuse(format!(
+                "« {c} » n'est pas un chiffre de la clé de secours"
+            ))),
+        })
+        .collect()
+}
+
+/// La clé de secours, sur l'image chiffrée d'essai : le dialogue demande la
+/// phrase ; « Utiliser la clé de secours » (quatre Tab, Entrée) ; une clé
+/// mal formée est refusée ; la clé gardée à la fabrication de l'image
+/// ouvre le volume. Silex + Maj + Q éteint.
+fn recovery_unlock(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "1-ferme", &shown)?;
+    let mut lines = granted_locked();
+    lines.push(KEYS_LOCKED.to_string());
+    all_said(machine, rig, &lines)?;
+    for key in ["tab", "tab", "tab", "tab", "ret"] {
+        machine.key(key)?;
+    }
+    let asked = changed_from(machine, &shown)?;
+    save(dir, "2-cle-demandee", &asked)?;
+    let n = asked.changed(&shown).unwrap_or(0);
+    check(n > 100, || {
+        format!("l'écran de la clé de secours ne diffère que de {n} points")
+    })?;
+    type_text(machine, "bcde")?;
+    machine.key("ret")?;
+    machine.wait_for(KEYS_WRONG, keys_timeout(rig))?;
+    let refused = changed_from(machine, &asked)?;
+    save(dir, "3-cle-fausse", &refused)?;
+    check(!machine.log().contains(KEYS_BY_RECOVERY), || {
+        "une clé mal formée a ouvert le volume".to_string()
+    })?;
+    let text = crate::secrets::recovery(&build::work_dir())?;
+    for key in recovery_keys(&text)? {
+        machine.key(&key)?;
+    }
+    machine.key("ret")?;
+    machine.wait_for(KEYS_BY_RECOVERY, keys_timeout(rig))?;
+    machine.wait_for(UNLOCKED_READMITTED, keys_timeout(rig))?;
+    let open = changed_from(machine, &refused)?;
+    save(dir, "4-ouvert", &open)?;
+    let n = open.changed(&refused).unwrap_or(0);
+    check(n > 1_000, || {
+        format!("la clé juste n'a changé que {n} points : le dialogue est resté")
+    })?;
+    let log = machine.log();
+    let bare: String = text.chars().filter(|c| *c != '-').collect();
+    for secret in [text.as_str(), bare.as_str()] {
+        check(!log.contains(secret), || {
+            "la clé de secours est au journal".to_string()
+        })?;
+    }
+    power_off_after_cut(machine, rig)
+}
+
+/// La clé de secours a ouvert le volume.
+const KEYS_BY_RECOVERY: &str = "bureau: keys: unlocked by the recovery key";
+
+/// L'image chiffrée d'essai, relue après : toujours chiffrée, saine.
+fn recovery_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
+    cut_state_on_disk(after, true, false)
 }
 
 /// Une coupure de courant, premier démarrage : « essai.txt » enregistré,
@@ -3130,6 +4173,8 @@ fn play(
                 "le disque a changé hors de la partition d'essai, à l'octet {at}"
             )));
         }
+        // `system/version` est en clair sur tout volume, chiffré compris
+        // (Ardoise 0.21.3 le pose dès l'étape `construit`).
         disque::spare_file(&after, "system/version").map_err(refuse)?;
     }
     match scenario.verify {
@@ -3143,7 +4188,7 @@ fn play(
 /// échec. `esp` construit l'ESP ordinaire (`false`) ou celle du scénario
 /// de relance (`true`) ; chacune n'est construite qu'au besoin, une fois.
 pub fn run(
-    esp: &dyn Fn(bool) -> io::Result<PathBuf>,
+    esp: &dyn Fn(bool, Option<build::Cut>) -> io::Result<PathBuf>,
     rigs: &[Rig],
     names: &[String],
 ) -> io::Result<()> {
@@ -3152,10 +4197,11 @@ pub fn run(
             format!("scénario inconnu : {name}")
         })?;
     }
-    let mut built: [Option<PathBuf>; 2] = [None, None];
+    // Les ESP des scénarios, construites une fois par sorte d'image.
+    let mut built: Vec<((bool, Option<&str>), PathBuf)> = Vec::new();
     // Les disques des scénarios, fabriqués une fois ; chaque machine reçoit
     // une copie.
-    let mut disks: Option<[PathBuf; 3]> = None;
+    let mut disks: Option<[PathBuf; 5]> = None;
     for (i, rig) in rigs.iter().enumerate() {
         for scenario in &SCENARIOS {
             let name = scenario.name;
@@ -3178,14 +4224,25 @@ pub fn run(
                 net: None,
                 gpu: scenario.gpu,
                 decoy: scenario.decoy,
+                rdrand: scenario.rdrand,
                 width,
                 height,
                 ..*rig
             };
-            let slot = &mut built[usize::from(scenario.death)];
-            let esp = match slot {
-                Some(dir) => dir.clone(),
-                None => slot.insert(esp(scenario.death)?).clone(),
+            let kind = (scenario.death, scenario.cut);
+            let esp = if let Some((_, dir)) = built.iter().find(|(k, _)| *k == kind) {
+                dir.clone()
+            } else {
+                let cut = match scenario.cut {
+                    Some(step) => Some(
+                        build::cut_of(step)
+                            .ok_or_else(|| refuse(format!("étape de coupure inconnue : {step}")))?,
+                    ),
+                    None => None,
+                };
+                let dir = esp(scenario.death, cut)?;
+                built.push((kind, dir.clone()));
+                dir
             };
             let title = format!("{name} ({})", rig.label());
             let dir = build::work_dir()

@@ -485,13 +485,30 @@ fn holds_test_build(image: &[u8]) -> bool {
 /// Écrit la clé dans `dir` : les fichiers de l'ESP, leurs sommes et le mode
 /// d'emploi. Rien d'autre n'est touché dans `dir` (ce peut être la racine
 /// d'une clé déjà montée) ; les fichiers de même nom sont remplacés.
-pub fn write(dir: &Path, parts: &Parts, version: &str) -> io::Result<()> {
+///
+/// `secrets` est le dossier de travail où les secrets d'essai sont tirés
+/// (`build::work_dir()`, voir [`crate::secrets`]).
+pub fn write(dir: &Path, parts: &Parts, version: &str, secrets: &Path) -> io::Result<()> {
     if holds_test_build(&parts.boot_image) {
         return Err(io::Error::other(
             "l'image de démarrage porte un programme d'essai (marque TEST-BUILD) : pas de clé",
         ));
     }
-    update(dir, &lot(parts, version), &mut |_| Ok(()))
+    let lot = lot(parts, version);
+    refuse_carriers(&lot, secrets)?;
+    update(dir, &lot, &mut |_| Ok(()))
+}
+
+/// Aucun secret d'essai (phrase et clé de secours du chiffrement des
+/// scénarios, en texte, brute ou en UTF-16) sur la clé publiée : refusé
+/// avant toute écriture ; sans ces secrets, pas de clé non plus.
+fn refuse_carriers(lot: &[(String, Vec<u8>)], secrets: &Path) -> io::Result<()> {
+    match crate::secrets::carrier(secrets, lot).map_err(io::Error::other)? {
+        Some(path) => Err(io::Error::other(format!(
+            "{path} porte un secret d'essai du chiffrement : pas de clé"
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// Dossier où la nouvelle version est préparée et relue.
@@ -641,7 +658,12 @@ fn finish(dir: &Path, marks: &[(String, String)]) -> io::Result<()> {
 /// # Errors
 /// Aucune marque, une marque illisible, un fichier qui manque à la fois
 /// dans la préparation et dans la clé, ou une relecture différente.
-pub fn resume(dir: &Path) -> io::Result<()> {
+///
+/// Le lot qui sortira (préparé, ou déjà posé) est contrôlé d'abord comme
+/// par [`write`] : programme d'essai, secrets d'essai (`secrets`) ; rien
+/// n'est déplacé s'il en porte. La préparation a pu être faite par une
+/// autre construction, ou changée depuis.
+pub fn resume(dir: &Path, secrets: &Path) -> io::Result<()> {
     if !dir.join(MARK).exists() {
         return Err(io::Error::other(format!(
             "{} : aucune mise à jour interrompue",
@@ -651,6 +673,24 @@ pub fn resume(dir: &Path) -> io::Result<()> {
     let marks = marked(dir)?;
     let staging = dir.join(STAGING);
     let backup = dir.join(BACKUP);
+    let outgoing = marks
+        .iter()
+        .map(|(path, _)| {
+            let ready = staging.join(path);
+            let at = if ready.exists() {
+                ready
+            } else {
+                dir.join(path)
+            };
+            Ok((path.clone(), fs::read(at)?))
+        })
+        .collect::<io::Result<Vec<(String, Vec<u8>)>>>()?;
+    if let Some((path, _)) = outgoing.iter().find(|(_, bytes)| holds_test_build(bytes)) {
+        return Err(io::Error::other(format!(
+            "{path} porte un programme d'essai (marque TEST-BUILD) : reprise refusée"
+        )));
+    }
+    refuse_carriers(&outgoing, secrets)?;
     for (path, _) in &marks {
         let ready = staging.join(path);
         if !ready.exists() {
@@ -668,6 +708,7 @@ pub fn resume(dir: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     fn sha256_matches_the_published_vectors() {
@@ -702,7 +743,7 @@ mod tests {
             kernel: vec![2; 10],
             boot_image: vec![3; 20],
         };
-        write(&dir, &parts, "9.8.7").unwrap();
+        write(&dir, &parts, "9.8.7", &drawn()).unwrap();
         // Ce qui était là reste.
         assert!(dir.join("autre/gardé.txt").is_file());
         assert_eq!(fs::read(dir.join("EFI/BOOT/BOOTX64.EFI")).unwrap(), b"abc");
@@ -763,7 +804,7 @@ mod tests {
             kernel: vec![2; 10],
             boot_image,
         };
-        assert!(write(&dir, &parts, "9.8.7").is_err());
+        assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err());
         assert!(!dir.join("silex/boot.img").exists());
         assert!(!holds_test_build(b"un essai sans la marque TEST-BUILD"));
     }
@@ -782,8 +823,63 @@ mod tests {
             kernel: vec![2; 10],
             boot_image,
         };
-        assert!(write(&dir, &parts, "9.8.7").is_err());
+        assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err());
         assert!(!dir.join("silex/boot.img").exists());
+    }
+
+    /// Des secrets d'essai tirés dans un dossier propre aux essais : les
+    /// essais ne dépendent pas de ce que les scénarios ont tiré (la CI
+    /// lance les essais de l'hôte avant eux).
+    /// Tirés une fois par processus : les essais tournent ensemble.
+    fn drawn() -> PathBuf {
+        static DRAWN: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        DRAWN
+            .get_or_init(|| {
+                let work = build::work_dir().join("essais").join("cle-secrets");
+                crate::secrets::phrase(&work).unwrap();
+                let text = ardoise_proto::recovery_text(&[0x3C; 32]);
+                crate::secrets::keep_recovery(&work, &text).unwrap();
+                work
+            })
+            .clone()
+    }
+
+    /// `cle reprendre` contrôle le lot qui sortira comme `cle` : une
+    /// préparation interrompue qui porte un secret d'essai n'est pas
+    /// posée, la clé reste telle quelle, marquée.
+    #[test]
+    fn resuming_an_update_carrying_a_test_secret_is_refused() {
+        let dir = build::work_dir().join("test-cle-reprise-secret");
+        let secrets = drawn();
+        let phrase = crate::secrets::phrase(&secrets).unwrap();
+        let old = lot(&parts(1), "1.0.0");
+        let mut new = lot(&parts(2), "2.0.0");
+        new[0].1.extend_from_slice(phrase.as_bytes());
+        let mut cut = 1;
+        loop {
+            let _ = fs::remove_dir_all(&dir);
+            update(&dir, &old, &mut |_| Ok(())).unwrap();
+            let mut steps = 0;
+            let result = update(&dir, &new, &mut |_| {
+                steps += 1;
+                if steps == cut {
+                    Err(io::Error::other("coupure"))
+                } else {
+                    Ok(())
+                }
+            });
+            assert!(result.is_err(), "aucune coupure marquée");
+            if dir.join(MARK).exists() {
+                break;
+            }
+            cut += 1;
+        }
+        let before = fs::read(dir.join(&new[0].0)).ok();
+        let refused = resume(&dir, &secrets).unwrap_err();
+        assert!(refused.to_string().contains("secret d'essai"), "{refused}");
+        assert!(dir.join(MARK).exists());
+        assert_eq!(fs::read(dir.join(&new[0].0)).ok(), before);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     fn parts(byte: u8) -> Parts {
@@ -803,8 +899,8 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("autre")).unwrap();
         fs::write(dir.join("autre/gardé.txt"), b"x").unwrap();
-        write(&dir, &parts(1), "1.0.0").unwrap();
-        write(&dir, &parts(2), "2.0.0").unwrap();
+        write(&dir, &parts(1), "1.0.0", &drawn()).unwrap();
+        write(&dir, &parts(2), "2.0.0", &drawn()).unwrap();
         assert_eq!(fs::read(dir.join("silex/kernel.elf")).unwrap(), [2; 10]);
         assert_eq!(
             fs::read(dir.join(BACKUP).join("silex/kernel.elf")).unwrap(),
@@ -850,7 +946,7 @@ mod tests {
             if dir.join(MARK).exists() {
                 let refused = update(&dir, &new, &mut |_| Ok(())).unwrap_err();
                 assert!(refused.to_string().contains("reprendre"), "{refused}");
-                resume(&dir).unwrap();
+                resume(&dir, &drawn()).unwrap();
                 verify(&dir, &marks(&new)).unwrap();
             } else {
                 verify(&dir, &marks(&old)).unwrap();
@@ -858,7 +954,7 @@ mod tests {
             assert!(!dir.join(MARK).exists());
             cut += 1;
         }
-        assert!(resume(&dir).is_err(), "rien à reprendre");
+        assert!(resume(&dir, &drawn()).is_err(), "rien à reprendre");
         fs::remove_dir_all(&dir).unwrap();
     }
 

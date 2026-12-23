@@ -35,6 +35,7 @@ service = [
 essai-sonde = ["service"]
 
 [dependencies]
+ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
 basalte-abi = { path = "../../freres/basalte/lib/abi", optional = true }
 basalte-manifest = { path = "../../freres/basalte/lib/manifest", optional = true }
 basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"], optional = true }

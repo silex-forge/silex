@@ -58,12 +58,28 @@ impl Buffer {
     }
 
     /// Ajoute à `out` les `len` premiers octets de la zone des données
-    /// (au plus [`MAX_BYTES`]).
+    /// (au plus [`MAX_BYTES`]). La place est réservée d'avance : `out` ne
+    /// grandit pas octet par octet en laissant au tas, sans effacement, des
+    /// copies partielles du message.
     pub fn take(&self, len: usize, out: &mut Vec<u8>) {
-        for offset in (BUFFER_DATA..).take(len.min(MAX_BYTES)) {
+        let len = len.min(MAX_BYTES);
+        out.reserve(len);
+        for offset in (BUFFER_DATA..).take(len) {
             // SAFETY: même page, lue hors de tout appel au noyau.
             out.push(unsafe { ((self.page + offset) as *const u8).read_volatile() });
         }
+    }
+
+    /// Copie dans `out` les premiers octets de la zone des données, au plus
+    /// `len`, [`MAX_BYTES`] et la longueur de `out`, sans copie de travail ;
+    /// rend le nombre d'octets copiés.
+    pub fn take_into(&self, len: usize, out: &mut [u8]) -> usize {
+        let len = len.min(MAX_BYTES).min(out.len());
+        for (offset, to) in (BUFFER_DATA..).zip(out.iter_mut().take(len)) {
+            // SAFETY: même page, lue hors de tout appel au noyau.
+            *to = unsafe { ((self.page + offset) as *const u8).read_volatile() };
+        }
+        len
     }
 }
 
@@ -101,14 +117,15 @@ impl ardoise_proto::Link for FilesWire {
         let data = data.get(..ardoise_proto::DATA_MAX).unwrap_or(data);
         let len = self.buffer.put(data);
         let info = message_info(len as u64, 0, ardoise_proto::LABEL, false);
-        let answer = call(self.endpoint, info, words)?;
-        let mut got = Vec::new();
-        self.buffer
-            .take(data_len(answer.info).min(ardoise_proto::DATA_MAX), &mut got);
-        for (to, from) in reply.iter_mut().zip(&got) {
-            *to = *from;
-        }
-        Ok((answer.words, got.len()))
+        let answer = call(self.endpoint, info, words).inspect_err(|_| self.buffer.wipe())?;
+        // Copiée droit dans `reply` (le tampon du client d'Ardoise, qu'il
+        // efface lui-même après une demande à secret) : pas de copie de
+        // travail. Rien d'une demande ni d'une réponse (une phrase secrète,
+        // une clé de secours, le contenu d'un fichier privé) ne reste dans
+        // le tampon du fil.
+        let len = self.buffer.take_into(data_len(answer.info), reply);
+        self.buffer.wipe();
+        Ok((answer.words, len))
     }
 }
 

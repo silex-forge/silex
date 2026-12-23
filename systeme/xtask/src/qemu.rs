@@ -148,6 +148,9 @@ pub struct Rig {
     /// qui n'est pas la puce RTL8851B : le commutateur `rocker` de QEMU
     /// (1b36:0006). Le droit par puce du pilote Wi-Fi ne doit pas l'ouvrir.
     pub decoy: bool,
+    /// Le processeur annonce `rdrand`, seule source d'aléa d'Ardoise ;
+    /// `false` : le chiffrement est refusé faute d'aléa.
+    pub rdrand: bool,
 }
 
 impl Rig {
@@ -165,6 +168,7 @@ impl Rig {
         net: None,
         gpu: false,
         decoy: false,
+        rdrand: true,
     };
 
     /// Nom court, pour les dossiers et les verdicts : `1280x800`, suivi de
@@ -200,6 +204,9 @@ impl Rig {
         }
         if self.decoy {
             label.push_str("-leurre");
+        }
+        if !self.rdrand {
+            label.push_str("-sans-rdrand");
         }
         label
     }
@@ -333,12 +340,15 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
         machine.push_str(KVM_IRQCHIP);
     }
     let mut args = vec!["-machine".to_string(), machine, "-no-reboot".to_string()];
-    let cpu = if rig.kvm {
+    let mut cpu = String::from(if rig.kvm {
         "host,la57=off"
     } else {
         "max,la57=off"
-    };
-    args.extend(["-cpu".to_string(), cpu.to_string()]);
+    });
+    if !rig.rdrand {
+        cpu.push_str(",-rdrand");
+    }
+    args.extend(["-cpu".to_string(), cpu]);
     if rig.kvm {
         args.extend(["-accel", "kvm"].map(String::from));
     }
@@ -707,6 +717,30 @@ mod tests {
         assert!(a.contains("-machine q35,kernel-irqchip=split "), "{a}");
     }
 
+    /// Une machine sans `rdrand` (scénario « chiffre-sans-alea ») : le
+    /// processeur ne l'annonce plus, sous KVM comme sans ; le nom le dit.
+    #[test]
+    fn a_machine_without_rdrand_hides_it_from_the_processor() {
+        for kvm in [true, false] {
+            let rig = Rig {
+                kvm,
+                rdrand: false,
+                ..Rig::DEFAULT
+            };
+            let a = joined(&rig, Mode::Driven);
+            let cpu = if kvm {
+                "-cpu host,la57=off,-rdrand "
+            } else {
+                "-cpu max,la57=off,-rdrand "
+            };
+            assert!(a.contains(cpu), "{a}");
+            assert!(rig.label().ends_with("-sans-rdrand"), "{}", rig.label());
+        }
+        let a = joined(&Rig::DEFAULT, Mode::Driven);
+        assert!(!a.contains("rdrand"), "{a}");
+        assert!(!Rig::DEFAULT.label().contains("rdrand"));
+    }
+
     /// Une capture lente ne repousse pas l'échéance : `settle_until` rend
     /// la dernière capture faite, sans en commencer une après l'échéance,
     /// même si l'écran bouge encore ; un écran immobile est rendu aussitôt.
@@ -769,6 +803,7 @@ mod tests {
             }),
             gpu: true,
             decoy: true,
+            rdrand: true,
         };
         let a = joined(&rig, Mode::Driven);
         let relay = relay_program();

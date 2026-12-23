@@ -64,8 +64,8 @@ use basalte_sys::{
 use carte::GpuCard;
 use jaspe_bureau::terminal::Journal;
 use jaspe_bureau::{
-    ABOUT, DeviceEvent, Files, Layout, Look, MetricsSource, Platform, Request, Sample, Screen,
-    Services, Setup, Time, scale_for,
+    ABOUT, DeviceEvent, Files, Keys, Layout, Look, MetricsSource, Platform, Request, Sample,
+    Screen, Services, Setup, Time, scale_for,
 };
 use jaspe_geom::{Rect, Size};
 use jaspe_gpu::Card;
@@ -80,6 +80,7 @@ use silex_pilotes::files::{ArdoiseFiles, Probe, VolumeCase};
 use silex_pilotes::input::{Found, Translator};
 use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts};
 use silex_pilotes::journal::{self, Chunk, KernelJournal, LogRead};
+use silex_pilotes::keys::{ArdoiseKeys, Told};
 use silex_pilotes::manifeste::service;
 use silex_pilotes::mesures::{self, KernelMetrics, PAGE_BYTES, Stats};
 use silex_pilotes::notice;
@@ -116,6 +117,11 @@ const NS_PER_MS: u64 = 1_000_000;
 /// Plus longue attente sans lire le pilote : relancé, il ne connaît plus
 /// son abonné et ne le réveille pas.
 const POLL_NS: u64 = 200 * NS_PER_MS;
+/// Lectures de l'état des clés au démarrage quand il est illisible, et
+/// la pause entre deux (relecture de Silex 0.45.0).
+const KEY_STATE_TRIES: u32 = 3;
+/// Pause entre deux lectures de l'état des clés.
+const KEY_STATE_PAUSE_NS: u64 = 200 * NS_PER_MS;
 /// Événements pris au pilote par tour : un pilote bavard ne retient pas
 /// le bureau.
 const PUMP_MAX: u32 = 1024;
@@ -601,13 +607,7 @@ impl Platform for Desk {
                 // (`ArdoiseFiles`) ; cette dernière validation le redit au
                 // journal, et l'arrêt attend sa réponse.
                 if let Some(keeper) = self.keeper.as_mut() {
-                    match keeper.sync() {
-                        Ok(generation) => say(format!(
-                            "files committed before power off, generation {generation}"
-                        )
-                        .as_bytes()),
-                        Err(_) => say(b"files not committed before power off: service gone"),
-                    }
+                    say(silex_pilotes::files::power_off_said(keeper.sync()).as_bytes());
                 }
                 // `arret` éteint la carte Wi-Fi puis la machine ; il ne
                 // répond que si la machine ne s'éteint pas. Un `arret` qui
@@ -898,7 +898,17 @@ extern "C" fn basalte_main(word: u64) -> ! {
     // démarrage, avant tout enregistrement (s'il n'y en a pas déjà un).
     say(b"asking the files service of the test partition");
     let wire = |endpoint| FilesWire { buffer, endpoint };
-    let probe = ArdoiseFiles::new(wire(handles.files)).probe();
+    // Un volume fermé ouvre encore sa racine : l'état des clés tranche.
+    // Un état des clés illisible est relu trois fois, 200 ms entre deux :
+    // une erreur passagère ne laisse ni bandeau ni volume tenu pour fermé.
+    let probe = ArdoiseKeys::new(wire(handles.files)).refine(
+        ArdoiseFiles::new(wire(handles.files)).probe(),
+        KEY_STATE_TRIES,
+        || {
+            let until = clock_now(0).map_or(0, |now| now.saturating_add(KEY_STATE_PAUSE_NS));
+            let _ = wait(desk.notification, until);
+        },
+    );
     let volume = if probe == Probe::Answers {
         VolumeCase::Kept
     } else {
@@ -937,8 +947,19 @@ extern "C" fn basalte_main(word: u64) -> ! {
         height: geometry.height(),
         scale: u32::from(scale_for(screen).factor()),
     };
-    let files = if volume == VolumeCase::Kept {
-        say(b"files on the test partition, kept across restarts");
+    let files = if volume.on_partition() {
+        say(match volume {
+            VolumeCase::Locked => {
+                b"files on the test partition, locked behind the unlock dialog".as_slice()
+            }
+            VolumeCase::KeysUnread => {
+                b"files on the test partition, key state unreadable, nothing taken as open"
+            }
+            VolumeCase::Kept
+            | VolumeCase::Missing
+            | VolumeCase::Refused(_)
+            | VolumeCase::Silent => b"files on the test partition, kept across restarts",
+        });
         desk.keeper = Some(ArdoiseFiles::new(wire(handles.files)));
         ArdoiseFiles::new(wire(handles.files))
     } else {
@@ -946,10 +967,27 @@ extern "C" fn basalte_main(word: u64) -> ! {
         say(match volume {
             VolumeCase::Missing => b"files volume: no test partition".as_slice(),
             VolumeCase::Refused(_) => b"files volume: test partition refused, told by a band",
-            VolumeCase::Locked => b"files volume: test partition locked, told by a band",
-            VolumeCase::Silent | VolumeCase::Kept => b"files volume: files service silent",
+            VolumeCase::Silent | VolumeCase::Kept | VolumeCase::Locked | VolumeCase::KeysUnread => {
+                b"files volume: files service silent"
+            }
         });
         ArdoiseFiles::new(wire(handles.memory))
+    };
+    // Le service des clés : celui de la partition, dont le bureau est le
+    // seul client `+cles` (table d'Ardoise). Jaspe ouvre le dialogue de
+    // déverrouillage devant le bureau quand le volume est fermé, ou encore
+    // en clair (protéger). Sans partition servie, pas de clés : le volume
+    // en mémoire ne se chiffre pas.
+    // Un état des clés illisible reste une erreur pour Jaspe : le dialogue
+    // ne demande rien, et relit l'état à chaque ouverture au lanceur.
+    let keys: Option<Rc<RefCell<dyn Keys>>> = if volume.on_partition() {
+        Some(Rc::new(RefCell::new(Told::new(
+            ArdoiseKeys::new(wire(handles.files)),
+            say,
+        ))))
+    } else {
+        say(b"keys: no key service, files in memory");
+        None
     };
     #[cfg(feature = "essai-plein")]
     let files = {
@@ -971,6 +1009,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             inputs,
         ))),
         files_note: Some(files_note),
+        keys,
         settings: settings(buffer, handles.reglages),
         about: about_lines(
             include_str!("../../../dependances.toml"),

@@ -88,6 +88,12 @@ pub enum Spare {
     /// enregistrés ([`LEGACY_RESEAU`]) et les réglages
     /// ([`LEGACY_REGLAGES`]) dans `home`, partagé par tous les clients.
     Legacy,
+    /// Un volume d'Ardoise neuf, chiffré sous la phrase d'essai
+    /// ([`crate::secrets`]) ; sa clé de secours est gardée à côté d'elle.
+    Encrypted,
+    /// Le même, laissé comme une coupure juste après l'activation : chiffré,
+    /// fermé, sans `home` ni dossiers privés (pas de réadmission).
+    EncryptedNoHome,
 }
 
 impl Spare {
@@ -98,6 +104,8 @@ impl Spare {
             Self::Wiped => 0,
             Self::Foreign => 1,
             Self::Legacy => 2,
+            Self::Encrypted => 3,
+            Self::EncryptedNoHome => 4,
         }
     }
 }
@@ -143,6 +151,137 @@ fn legacy_volume() -> io::Result<Vec<u8>> {
     let mut volume = vec![0u8; at(SPARE_SECTORS * SECTOR)];
     ardoise_core::read_bytes(&device, 0, &mut volume)
         .map_err(|e| io::Error::other(format!("{e:?}")))?;
+    Ok(volume)
+}
+
+/// Un volume d'Ardoise de la taille de la partition d'essai, chiffré sous
+/// la phrase d'essai comme `ardoised` le laisse : le vrai serveur
+/// d'Ardoise admet les clients de la table du bureau, le bureau demande
+/// l'activation (protocole des clés, comme sous QEMU), et l'admission est
+/// refaite sur le volume reformaté, encore ouvert. L'aléa est celui de
+/// l'hôte ([`crate::secrets::HostRandom`]). La clé de secours est mise en
+/// texte et gardée dans le dossier des secrets d'essai, jamais ailleurs.
+/// Sans `readmit` : le volume tel qu'une coupure le laisse juste après la
+/// dernière étape de l'activation, avant que le serveur ne refasse `home`
+/// (la clé de secours n'est pas gardée). (Un volume fait par `ardoise mkfs --chiffre`, sans admission avant la
+/// fermeture, est servi sans quotas une fois fermé : « quota … not
+/// applied ».)
+fn encrypted_volume(readmit: bool) -> io::Result<Vec<u8>> {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use ardoise_core::{BuildOptions, Dir, Entry, FsWriter, WriteOptions, build};
+    use ardoise_proto::{DATA_MAX, Link, Words};
+    use ardoise_serve::{ArdoiseVolume, Server, parse_table};
+    use jaspe_bureau::Keys;
+    use silex_pilotes::keys::ArdoiseKeys;
+
+    type Shared = Rc<RefCell<Server<ArdoiseVolume<MemDevice>>>>;
+
+    /// Le bureau, appelant du protocole, sur le serveur de l'hôte.
+    struct Desktop(Shared, u64);
+
+    impl Link for Desktop {
+        type Error = ();
+
+        fn call(
+            &mut self,
+            words: Words,
+            data: &[u8],
+            reply: &mut [u8; DATA_MAX],
+        ) -> Result<(Words, usize), ()> {
+            Ok(self.0.borrow_mut().serve(self.1, words, data, 1_000, reply))
+        }
+    }
+
+    fn failed(e: impl core::fmt::Debug) -> io::Error {
+        io::Error::other(format!("image chiffrée d'essai : {e:?}"))
+    }
+
+    let table_text =
+        crate::image::ardoise_clients(crate::image::BUREAU_MANIFEST).map_err(failed)?;
+    let table = parse_table(table_text.as_bytes()).map_err(failed)?;
+    let desktop = table
+        .iter()
+        .find(|c| c.name == b"bureau".as_slice())
+        .map(|c| c.caller)
+        .ok_or_else(|| failed("pas de bureau dans la table"))?;
+    let admit = |server: &Shared| -> io::Result<()> {
+        let mut s = server.borrow_mut();
+        s.allow_derive();
+        for client in &table {
+            s.admit(client, 5).map_err(failed)?;
+        }
+        for accounted in s.account(&table, 5) {
+            accounted.result.map_err(failed)?;
+        }
+        s.commit().map(|_| ()).map_err(failed)
+    };
+
+    let mut root = Dir::new();
+    root.entries
+        .insert(b"home".to_vec(), Entry::Dir(Dir::new()));
+    let blocks = SPARE_SECTORS * SECTOR / 4096;
+    let mut device = MemDevice::new(blocks);
+    let options = BuildOptions {
+        total_blocks: blocks,
+        uuid: *b"SILEX-CHIFFRE-45",
+        time: 1_797_379_200,
+        reserved_blocks: None,
+    };
+    build(&mut device, &root, &options).map_err(failed)?;
+    let mut writer = FsWriter::mount(device, WriteOptions::default()).map_err(failed)?;
+    writer
+        .set_entropy(Box::new(crate::secrets::HostRandom::new()))
+        .map_err(failed)?;
+    // Comme `ardoised` (0.21.3) : le volume neuf porte `system/version` en
+    // clair dès sa construction.
+    fn clear_tree() -> Dir {
+        let mut system = Dir::new();
+        system.entries.insert(
+            b"version".to_vec(),
+            Entry::File(b"image chiffree d'essai".to_vec()),
+        );
+        let mut root = Dir::new();
+        root.entries.insert(b"system".to_vec(), Entry::Dir(system));
+        root
+    }
+    let work = crate::build::work_dir();
+    let phrase = crate::secrets::phrase(&work)?;
+    if !readmit {
+        // Ce que l'activation d'Ardoise laisse sur le disque quand la
+        // coupure tombe après sa dernière étape, avant que le serveur ne
+        // refasse `home` : le volume neuf, chiffré, son arbre en clair
+        // seulement.
+        let mut key = writer
+            .reformat_encrypted_onto(phrase.as_bytes(), 5, &clear_tree(), &mut |_, _| {})
+            .map_err(failed)?;
+        key.fill(0);
+        let device = writer.into_device();
+        let mut volume = vec![0u8; at(SPARE_SECTORS * SECTOR)];
+        ardoise_core::read_bytes(&device, 0, &mut volume).map_err(failed)?;
+        return Ok(volume);
+    }
+    let volume = ArdoiseVolume::new(writer).formatting_onto(clear_tree);
+    let server: Shared = Rc::new(RefCell::new(Server::new(volume)));
+    admit(&server)?;
+    let mut text = ArdoiseKeys::new(Desktop(Rc::clone(&server), desktop))
+        .activate(phrase.as_bytes())
+        .map_err(failed)?;
+    crate::secrets::keep_recovery(&work, &text)?;
+    text.fill(0);
+    if !server.borrow_mut().take_reformatted() {
+        return Err(failed("le volume n'a pas été reformaté"));
+    }
+    admit(&server)?;
+    let device = Rc::try_unwrap(server)
+        .map_err(|_| failed("serveur encore partagé"))?
+        .into_inner()
+        .into_volume()
+        .into_writer()
+        .into_device();
+    let mut volume = vec![0u8; at(SPARE_SECTORS * SECTOR)];
+    ardoise_core::read_bytes(&device, 0, &mut volume).map_err(failed)?;
     Ok(volume)
 }
 
@@ -319,11 +458,15 @@ fn ext4(
 /// Fabrique dans `dir` l'arbre de la racine puis les trois disques des
 /// scénarios : `vierge.img`, la partition d'essai vidée par `wipefs`,
 /// `etrangere.img`, la même où `mke2fs` a fait un volume ext4 dans la
-/// partition d'essai, et `ancien.img`, la même où la partition porte un
-/// volume d'Ardoise de Silex 0.35.0 ([`Spare::Legacy`]). Rend leurs
-/// chemins, dans l'ordre de [`Spare::index`]. Les volumes ext4 sont
-/// vérifiés par `e2fsck`, sans rien y écrire.
-pub fn make(dir: &Path) -> io::Result<[PathBuf; 3]> {
+/// partition d'essai, `ancien.img`, la même où la partition porte un
+/// volume d'Ardoise de Silex 0.35.0 ([`Spare::Legacy`]), et `chiffre.img`,
+/// où elle porte un volume chiffré sous la phrase d'essai
+/// ([`Spare::Encrypted`]), et `chiffre-sans-home.img`, le même tel qu'une
+/// coupure le laisse juste après l'activation ([`Spare::EncryptedNoHome`]).
+/// Rend leurs chemins, dans l'ordre de
+/// [`Spare::index`]. Les volumes ext4 sont vérifiés par `e2fsck`, sans rien
+/// y écrire. Des fichiers d'image seulement, jamais un disque réel.
+pub fn make(dir: &Path) -> io::Result<[PathBuf; 5]> {
     if dir.exists() {
         fs::remove_dir_all(dir)?;
     }
@@ -366,7 +509,15 @@ pub fn make(dir: &Path) -> io::Result<[PathBuf; 3]> {
     let mut disk = fs::read(&wiped)?;
     put(&mut disk, SPARE_FIRST * SECTOR, &legacy_volume()?);
     fs::write(&legacy, disk)?;
-    for image in [&wiped, &foreign, &legacy] {
+    let encrypted = dir.join("chiffre.img");
+    let mut disk = fs::read(&wiped)?;
+    put(&mut disk, SPARE_FIRST * SECTOR, &encrypted_volume(true)?);
+    fs::write(&encrypted, disk)?;
+    let no_home = dir.join("chiffre-sans-home.img");
+    let mut disk = fs::read(&wiped)?;
+    put(&mut disk, SPARE_FIRST * SECTOR, &encrypted_volume(false)?);
+    fs::write(&no_home, disk)?;
+    for image in [&wiped, &foreign, &legacy, &encrypted, &no_home] {
         let bytes = fs::metadata(image)?.len();
         if bytes != SECTORS * SECTOR {
             return Err(io::Error::other(format!(
@@ -376,7 +527,7 @@ pub fn make(dir: &Path) -> io::Result<[PathBuf; 3]> {
             )));
         }
     }
-    Ok([wiped, foreign, legacy])
+    Ok([wiped, foreign, legacy, encrypted, no_home])
 }
 
 /// Les octets de la partition d'essai.
@@ -405,10 +556,9 @@ pub fn changed_outside_spare(before: &[u8], after: &[u8]) -> Option<u64> {
     differs(0..start).or_else(|| differs(end..before.len()))
 }
 
-/// Le volume d'Ardoise de la partition d'essai, relu sur l'hôte : vérifié
-/// en entier, puis le contenu du fichier `path` (depuis la racine du
-/// volume). Refuse un volume qui ne se monte pas ou qui porte une erreur.
-pub fn spare_file(disk: &[u8], path: &str) -> Result<Vec<u8>, String> {
+/// Le volume d'Ardoise de la partition d'essai, monté sur l'hôte et vérifié
+/// en entier.
+fn mounted(disk: &[u8]) -> Result<Filesystem<MemDevice>, String> {
     let fs = Filesystem::mount(MemDevice::from_bytes(spare(disk)))
         .map_err(|e| format!("le volume de la partition d'essai ne se monte pas : {e:?}"))?;
     let report = check(&fs, &CheckLimits::default());
@@ -418,6 +568,44 @@ pub fn spare_file(disk: &[u8], path: &str) -> Result<Vec<u8>, String> {
             report.errors
         ));
     }
+    Ok(fs)
+}
+
+/// Le volume de la partition d'essai, relu sur l'hôte et vérifié : est-il
+/// chiffré, et chacun de `paths` y est-il (un volume fermé ne dit rien de
+/// ce qu'il chiffre : `false`) ?
+pub fn spare_state(disk: &[u8], paths: &[&str]) -> Result<(bool, Vec<bool>), String> {
+    let fs = mounted(disk)?;
+    let sealed = fs
+        .key_state()
+        .map_err(|e| format!("état des clés : {e:?}"))?
+        != ardoise_core::KeyState::Clear;
+    let mut budget = Budget::new(u64::MAX);
+    let found = paths
+        .iter()
+        .map(|p| fs.resolve(p.as_bytes(), &mut budget).is_ok())
+        .collect();
+    Ok((sealed, found))
+}
+
+/// Comme [`spare_file`], le volume ouvert d'abord par la phrase `phrase`
+/// (volume chiffré) : ce qu'un fichier porte une fois déchiffré.
+pub fn spare_file_opened(disk: &[u8], path: &str, phrase: &[u8]) -> Result<Vec<u8>, String> {
+    let mut fs = mounted(disk)?;
+    fs.unlock(ardoise_core::Secret::Passphrase(phrase))
+        .map_err(|e| format!("le volume ne s'ouvre pas par la phrase : {e:?}"))?;
+    read_file(&fs, path)
+}
+
+/// Le volume d'Ardoise de la partition d'essai, relu sur l'hôte : vérifié
+/// en entier, puis le contenu du fichier `path` (depuis la racine du
+/// volume). Refuse un volume qui ne se monte pas ou qui porte une erreur.
+pub fn spare_file(disk: &[u8], path: &str) -> Result<Vec<u8>, String> {
+    read_file(&mounted(disk)?, path)
+}
+
+/// Le contenu du fichier `path` d'un volume monté.
+fn read_file(fs: &Filesystem<MemDevice>, path: &str) -> Result<Vec<u8>, String> {
     let mut budget = Budget::new(u64::MAX);
     let (id, _) = fs
         .resolve(path.as_bytes(), &mut budget)
@@ -436,7 +624,7 @@ pub fn spare_file(disk: &[u8], path: &str) -> Result<Vec<u8>, String> {
 
 #[cfg(test)]
 mod tests {
-    use ardoise_core::{BuildOptions, Dir, Entry, build};
+    use ardoise_core::{BuildOptions, Dir, Entry, Secret, build};
     use ardoise_disk::{Content, examine};
     use gres_gpt::SectorRead;
 
@@ -524,7 +712,7 @@ mod tests {
     #[test]
     fn the_disk_is_made_without_privileges_and_keeps_its_table() {
         let dir = crate::build::work_dir().join("test-disque");
-        let [wiped, foreign, legacy] = make(&dir).unwrap();
+        let [wiped, foreign, legacy, encrypted, no_home] = make(&dir).unwrap();
         let disk = fs::read(&wiped).unwrap();
         // `mke2fs` a écrit dans la partition, pas dans la table.
         assert_eq!(disk[..2 * 512], gpt_disk(SECTORS, &parts())[..2 * 512]);
@@ -560,6 +748,53 @@ mod tests {
             LEGACY_REGLAGES
         );
         assert_eq!(spare_file(&legacy, "system/version").unwrap(), b"0.15.0");
+        assert_eq!(
+            spare_state(&legacy, &["home/.reseau", "home/absent"]).unwrap(),
+            (false, vec![true, false])
+        );
+        // Le volume chiffré d'essai : fermé sur l'hôte, dans la partition
+        // seulement ; la phrase d'essai et la clé de secours gardée
+        // l'ouvrent, une autre phrase non ; ni l'une ni l'autre n'est en
+        // clair sur le disque.
+        let encrypted = fs::read(&encrypted).unwrap();
+        assert_eq!(changed_outside_spare(&disk, &encrypted), None);
+        assert!(spare_state(&encrypted, &[]).unwrap().0);
+        assert!(spare_file(&encrypted, "system/version").is_ok());
+        let work = crate::build::work_dir();
+        let phrase = crate::secrets::phrase(&work).unwrap();
+        let recovery = crate::secrets::recovery(&work).unwrap();
+        assert_eq!(recovery.len(), ardoise_proto::RECOVERY_TEXT_LEN);
+        let key = ardoise_proto::parse_recovery(recovery.as_bytes()).unwrap();
+        for (secret, opens) in [
+            (Secret::Passphrase(phrase.as_bytes()), true),
+            (Secret::Recovery(&key), true),
+            (Secret::Passphrase(b"pierre de feu"), false),
+        ] {
+            let mut fs = Filesystem::mount(MemDevice::from_bytes(spare(&encrypted))).unwrap();
+            assert_eq!(fs.unlock(secret).is_ok(), opens);
+        }
+        for secret in [phrase.as_bytes(), recovery.as_bytes()] {
+            assert!(!encrypted.windows(secret.len()).any(|w| w == secret));
+        }
+        // Relu ouvert par la phrase : `home` est là ; une phrase fausse ne
+        // lit rien.
+        assert_eq!(
+            spare_file_opened(&encrypted, "system/version", phrase.as_bytes()).map(|_| ()),
+            Ok(())
+        );
+        assert!(spare_file_opened(&encrypted, "home/absent", phrase.as_bytes()).is_err());
+        assert!(spare_file_opened(&encrypted, "system/version", b"pierre de feu").is_err());
+        // Coupé juste après l'activation : chiffré, `system/version` en
+        // clair, pas de `home`, même ouvert.
+        let no_home = fs::read(&no_home).unwrap();
+        assert_eq!(changed_outside_spare(&disk, &no_home), None);
+        assert!(spare_state(&no_home, &[]).unwrap().0);
+        assert!(spare_file(&no_home, "system/version").is_ok());
+        let opened = spare_file_opened(&no_home, "home", phrase.as_bytes());
+        assert!(
+            matches!(&opened, Err(e) if e.contains("NotFound")),
+            "{opened:?}"
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 

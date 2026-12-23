@@ -39,6 +39,7 @@ pub mod files;
 pub mod input;
 pub mod inventory;
 pub mod journal;
+pub mod keys;
 pub mod manifeste;
 pub mod mesures;
 pub mod notice;

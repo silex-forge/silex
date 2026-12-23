@@ -1,4 +1,4 @@
-# État de la version 0.44.x
+# État de la version 0.45.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -70,6 +70,15 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.45.0 adopte Jaspe 0.70.0, Ardoise 0.21.5 et Quartz 0.35.2 (essais renforcés, échéances dites une fois) : le **chiffrement
+au repos s'active au bureau**, par une phrase secrète, avec une clé de
+secours montrée une fois ; Silex reformate lui-même la partition d'essai,
+chiffrée ; un volume fermé s'ouvre par la phrase ou la clé de secours ;
+une coupure après chacune des cinq étapes de l'activation laisse un
+volume sain (scénarios `chiffre-coupure-<étape>`). Le bureau est le seul
+client des clés ; le service de fichiers a 104 Mio pour Argon2id.
+**L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles avant Silex 0.46.0 (pas de nouvelle clé de secours après une coupure, réseau Wi-Fi enregistré non repris, réglages gardés en mémoire seulement).**
+
 Silex 0.44.0 adopte Ardoise 0.21.1 (suites de sa relecture de sécurité du
 chiffrement) et Galet 0.11.0 (quatre lots d'audit), tient ses dépendances dans le manifeste de Grès 0.5.0
 (`dependances.toml`, vérifié par `gres-dependances`) et reprend ce qui casse : **`reseau`
@@ -90,8 +99,8 @@ lecture seule ; **chaque puce à son pilote** : le pilote Wi-Fi ne reçoit
 plus que la puce que la table `chip_rights` de l'image nomme ;
 **révocation** des certificats jugée par `reseau` sur la liste de
 l'autorité d'essai (image d'essai seulement) ; pont des refus d'Ardoise
-0.21.0 complet. Le volume n'est **pas chiffré** : le déverrouillage
-existe dans Jaspe 0.71.0 (publiée), non encore assemblée.
+0.21.0 complet. Le volume n'y était **pas chiffré** (déverrouillage
+arrivé avec Jaspe 0.70.0, dans la 0.45.0).
 
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
@@ -107,13 +116,15 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 |---|---|---|---|---|
 | Basalte (noyau, `init`) | 0.33.0 | `409cf00` | **0.33.0** (`v0.33.0`) | Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.33.0 |
 | Galet (chargeur) | 0.11.0 | `72749ae` | **0.11.0** (`v0.11.0`) | quatre lots de l'audit clos |
-| Jaspe (bureau, applications) | 0.69.0 | `8619b36` | **0.71.0** (`v0.71.0`) | 0.71.0 publiée (déverrouillage, confirmation d'arrêt, presse-papiers partagé), non encore assemblée |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | révision sur `main` (sans étiquette) | `9d6a8b3` | **0.34.0** (`v0.34.0`) | révision `9d6a8b3` vérifiée par `git ls-remote` le 2026-12-23 |
-| Ardoise (fichiers, ext4) | 0.21.1 | `117b936` | **0.21.2** (`v0.21.2`) | 0.21.2 publiée (manifeste des dépendances, activation suivie), non encore assemblée ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
+| Jaspe (bureau, applications) | 0.70.0 | `e8d2da7` | **0.72.0** (`v0.72.0`) | 0.70.0 : dialogue de déverrouillage ; 0.71.0 et 0.72.0 publiées, assemblées avec Silex 0.46.0 |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.35.2 | `9e6094f` | **0.37.1** (`v0.37.1`) | 0.37.x assemblée avec Silex 0.46.0 |
+| Ardoise (fichiers, ext4) | 0.21.5 | `ed46253` | **0.21.5** (`v0.21.5`) | chiffrement au repos, tampons du client effacés ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.8.0 | `ae1fe18` | **0.8.0** (`v0.8.0`) | — |
 | Onyx (cryptographie) | 0.17.0 | `a7dd424` | **0.17.0** (`v0.17.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
-| Grès (communs) | 0.4.1 (`gres-gpt`, `gres-crc32`) | `a014180` | **0.5.2** (`v0.5.2`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.0 (`b50220c`) |
+| Grès (communs) | révision de 0.5.0 (`gres-gpt`, `gres-crc32`) | `b50220c` | **0.5.2** (`v0.5.2`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.2 (`bac927d`) |
 
+Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
+`gres-crc32`), la bibliothèque commune de Silex, à la révision de `v0.5.0`.
 Hors de l'assemblage, versions publiées au 2026-12-23 : **Pyrite 0.19.1**
 (`v0.19.1`, « Le noyau de Cranelift sur quatre cœurs »), **Géode 0.5.1**
 (`v0.5.1`, « Miri dans les temps ») et **Obsidienne 0.2.12** (`v0.2.12`,
@@ -221,6 +232,8 @@ redit les révisions de son image.
 | Lanceur, Notes, frappe au clavier PS/2 | oui (`clavier`) | **vu** (clé 0.14.3) |
 | Fichiers : dossier et fichier créés | oui (`fichiers`) | **vu** (clé 0.22.0, volume en mémoire) |
 | Matériel ouvert, liste qui défile | oui (`materiel`) | **vu** (clé 0.22.0) |
+| Chiffrement : activation par une phrase, clé de secours, phrase fausse refusée, ouverture | oui (`chiffre`, `chiffre-secours`, `chiffre-ancien-clair`, `chiffre-sans-alea`) | **non** |
+| Coupure à chacune des cinq étapes de l'activation : quatre états sains | oui (`chiffre-coupure-alea`, `-superblocs`, `-blocs`, `-construit`, `-active`) | **non** |
 | Souris USB | oui (`usb`) | **vu** (clé 0.22.0) |
 | Arrêt par le bouton du panneau | oui (`arret`, par le clavier) | **vu** (clé 0.22.0) |
 | Mode natif de l'écran, échelles 2 et 3 | oui (passage en 2560 × 1600 ; `grand-ecran` en 3840 × 2160) | **non** : resté en 800 × 600 avec Galet 0.6.0 et avant, cause inconnue ; Galet 0.8.1 pas essayé |
@@ -264,10 +277,11 @@ redit les révisions de son image.
 | Sans contrôleur PS/2, sans clavier ni souris | oui (`sans-ps2`) | pas essayé |
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
-Chaque version est jouée trois fois avant d'être dite prête : trente-six
-scénarios en 1360 × 768 et en 2560 × 1600 sous KVM, puis sans KVM. En
-ligne, la CI rejoue la porte du code, les scénarios sans KVM et la
-fabrication de la clé.
+Depuis la 0.45.0, une version est dite prête après une porte courte :
+essais de l'hôte, clippy, et les quarante-sept scénarios sous KVM en
+1360 × 768. En ligne, la CI rejoue la porte du code, les scénarios sans KVM
+et la fabrication de la clé ; la seconde résolution et le reste passent la
+nuit, sur une seconde machine, sans bloquer.
 
 Aucune clé postérieure à la 0.22.0 n'a de résultat rapporté sur matériel
 réel. Basalte 0.11.0 lit le point d'entrée SMBIOS que Galet transmet et
@@ -304,8 +318,11 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Révocation : seule la liste de l'autorité d'essai, dans l'image
   d'essai ; aucune liste publique téléchargée ; un certificat qu'aucune
   liste ne couvre est accepté.
-- Volume non chiffré : Ardoise (0.21.1 épinglée, 0.21.2 publiée) sait chiffrer au repos, et le
-  dialogue de déverrouillage existe dans Jaspe 0.71.0 (publiée), non encore assemblée (l'assemblage épingle Jaspe 0.69.0).
+- Chiffrement : L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles avant Silex 0.46.0 (pas de nouvelle clé de secours après une coupure, réseau Wi-Fi enregistré non repris, réglages gardés en mémoire seulement). Verrouiller, c'est redémarrer ; aucune limite au nombre d'essais de phrase, seul le coût d'Argon2id (environ 0,5 s sous QEMU/KVM (0,4 à 0,6 s de la touche Entrée à la réponse au journal, six mesures au dixième de seconde près, scénario `chiffre`) par essai) freine, délai croissant prévu en 0.46.0 ; un état des clés illisible, relu trois fois au démarrage, n'est jamais traité comme ouvert ni ne fait demander de phrase (bandeau pour la session, « Déverrouillage » au lanceur relit) ; ni changement de
+  phrase ni nouvelle clé de secours au bureau ; le dialogue se rouvre à
+  chaque démarrage tant que le volume est en clair ; `rdrand` est la seule
+  source d'aléa ; une mémoire flash peut garder d'anciens blocs en clair ;
+  rien n'est essayé sur la partition d'un vrai disque.
 - Reprise du réseau après la mort du pilote : prouvée sur l'hôte
   seulement (pilote simulé, deuxième bail) ; aucun scénario ne tue
   `quartz-netd` en cours de connexion (pas de mort sur commande chez

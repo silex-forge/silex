@@ -11,9 +11,9 @@ licence_depot = "MIT OR Apache-2.0"
 [[dependance]]
 nom = "ardoise"
 url = "https://github.com/silex-forge/ardoise"
-sha = "117b936abac66a8b495dce0f7f0048ac1305f116"
-version = "0.21.1"
-# publication : étiquette `v0.21.1`
+sha = "ed462533e06f92581bd898d789c27846b57d351b"
+version = "0.21.5"
+# publication : branche `main` (ed46253), étiquette `v0.21.5`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -41,9 +41,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "jaspe"
 url = "https://github.com/silex-forge/jaspe"
-sha = "8619b362f75c34f01a1a9c99657402e97e2f1518"
-version = "0.69.0"
-# publication : étiquette `v0.69.0`
+sha = "e8d2da79d67b2e834a995dd6052f4d973979bc59"
+version = "0.70.0"
+# publication : étiquette `v0.70.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -61,9 +61,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "quartz"
 url = "https://github.com/silex-forge/quartz"
-sha = "9d6a8b3c924f7ffa12bc45c95225269db81ed5f7"
-version = "0.35.0"
-# publication : branche `main`, sans étiquette
+sha = "9e6094f1a22cae01cc4fb7918d094ee2d9e2b1f5"
+version = "0.35.2"
+# publication : étiquette `v0.35.2`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -81,9 +81,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "gres"
 url = "https://github.com/silex-forge/gres"
-sha = "a01418032cce52f65f500a68e2e8333540590ce4"
-version = "0.4.1"
-# publication : étiquette `v0.4.1`
+sha = "b50220c4b9cc7c213e6d5a06946e8f7fd68ab227"
+version = "0.5.0"
+# publication : étiquette `v0.5.0` (objet annoté 8575bd4, commit b50220c)
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["systeme/xtask/Cargo.toml"]

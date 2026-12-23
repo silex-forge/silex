@@ -49,13 +49,16 @@ pub fn manifest(test: bool, firmware: bool) -> String {
 /// volume d'avant. Un service qui appelle `fs` ou `memoire` sans être ici
 /// est refusé par Ardoise ; les essais du manifeste l'exigent.
 ///
+/// Le bureau est le seul client des clés (`+cles`, Ardoise 0.19.0) : lui
+/// seul lit l'état du chiffrement, active, déverrouille.
+///
 /// Le dossier privé d'un client `prive` est un compte à lui dont Ardoise
 /// garde libre deux fois le quota d'octets : 256 Kio chacun, 1 Mio gardé
 /// en tout, que le bureau, qui remplit le reste, ne prend jamais. Un
 /// remplacement tient deux fois la place du fichier : `.reseau` et
 /// `.reglages`, quelques Kio, en sont loin.
 pub const FILES_CLIENTS: [(&str, &str, &str, &[&str]); 3] = [
-    ("bureau", "partage", "2G/200000", &[]),
+    ("bureau", "partage+cles", "2G/200000", &[]),
     ("reseau", "prive", "256K/32", &[".reseau"]),
     ("reglages", "prive", "256K/32", &[".reglages"]),
 ];
@@ -892,7 +895,7 @@ mod tests {
         assert_eq!(
             table,
             format!(
-                "{bureau}:bureau:partage:2G/200000;{reseau}:reseau:prive:256K/32:.reseau;\
+                "{bureau}:bureau:partage+cles:2G/200000;{reseau}:reseau:prive:256K/32:.reseau;\
                  {reglages}:reglages:prive:256K/32:.reglages"
             )
         );
@@ -900,7 +903,7 @@ mod tests {
         // suit désormais `reglagesd` et `arret`, est lancé le dernier (17).
         assert_eq!(
             table,
-            "17:bureau:partage:2G/200000;15:reseau:prive:256K/32:.reseau;\
+            "17:bureau:partage+cles:2G/200000;15:reseau:prive:256K/32:.reseau;\
              16:reglages:prive:256K/32:.reglages"
         );
         let [files, memory] = ["fs", "memoire"].map(&index);
@@ -914,6 +917,23 @@ mod tests {
             assert_eq!(calls(files) || calls(memory), listed, "{}", s.name());
         }
         assert!(ardoise_clients("[a]\nsource = boot:a\n").is_err());
+    }
+
+    /// Le bureau est le seul client des clés d'Ardoise (`+cles` : état,
+    /// activer, déverrouiller), et Ardoise le tient pour tel : un seul
+    /// client des clés dans la table, jamais un client `prive`.
+    #[test]
+    fn only_the_desktop_is_the_key_client() {
+        let table = ardoise_clients(BUREAU_MANIFEST).unwrap();
+        let keyed: Vec<&str> = table
+            .split(';')
+            .filter(|e| e.split(':').nth(2).is_some_and(|s| s.ends_with("+cles")))
+            .map(|e| e.split(':').nth(1).unwrap())
+            .collect();
+        assert_eq!(keyed, ["bureau"]);
+        let parsed = ardoise_serve::parse_table(table.as_bytes()).unwrap();
+        let keys: Vec<bool> = parsed.iter().map(|a| a.keys).collect();
+        assert_eq!(keys, [true, false, false]);
     }
 
     /// Le bureau n'a aucun moyen d'atteindre `prive/reseau` : Ardoise ne
@@ -942,7 +962,7 @@ mod tests {
         assert_ne!(bureau, reseau);
         let space = |name: &str| entries.iter().find(|e| e[1] == name).unwrap()[2];
         assert_eq!(space("reseau"), "prive");
-        assert_eq!(space("bureau"), "partage");
+        assert_eq!(space("bureau"), "partage+cles");
         for s in services {
             for server in [files, memory] {
                 // L'identité ne se transmet pas : personne ne donne sa

@@ -170,8 +170,9 @@ mod tests {
     #[test]
     fn every_volume_band_fits_an_800_point_screen() {
         use crate::files::VolumeCase;
+        // Fermé, le volume n'a pas de bandeau : le dialogue de Jaspe le dit.
+        assert_eq!(VolumeCase::Locked.band(), None);
         for case in [
-            VolumeCase::Locked,
             VolumeCase::Refused("disque sans écriture durable"),
             VolumeCase::Refused("volume abîmé, jamais reformaté"),
             VolumeCase::Refused("elle porte un autre système"),

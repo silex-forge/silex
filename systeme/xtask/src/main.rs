@@ -25,6 +25,7 @@ mod pins;
 mod qemu;
 mod relais;
 mod scenario;
+mod secrets;
 mod vnc;
 
 use std::env;
@@ -110,8 +111,9 @@ fn options(args: &[String]) -> io::Result<Options> {
 }
 
 /// Construit tout, depuis les copies épinglées des dépôts frères ; avec
-/// `death`, le pilote PS/2 qui meurt sur commande (scénario de relance).
-fn parts(death: bool) -> io::Result<build::Parts> {
+/// `death`, le pilote PS/2 qui meurt sur commande (scénario de relance) ;
+/// avec `cut`, l'`ardoised` qui s'arrête à une étape de l'activation.
+fn parts(death: bool, cut: Option<build::Cut>) -> io::Result<build::Parts> {
     let stale = pins::stale(&build::copies());
     if !stale.is_empty() {
         return Err(io::Error::other(stale.join("\n")));
@@ -129,14 +131,25 @@ fn parts(death: bool) -> io::Result<build::Parts> {
             eprintln!("{warning}");
         }
     }
-    build::build_all(death)
+    build::build_all(death, cut)
 }
 
 /// Construit tout et pose l'ESP ; rend son dossier. Avec `death`, l'ESP
-/// d'essai du scénario de relance, dans un autre dossier.
-fn esp(death: bool) -> io::Result<PathBuf> {
-    let parts = parts(death)?;
-    let dir = build::work_dir().join(if death { "esp-mort" } else { "esp" });
+/// d'essai du scénario de relance, dans un autre dossier ; avec `cut`, celle
+/// d'un scénario de coupure de l'activation.
+fn esp(death: bool, cut: Option<build::Cut>) -> io::Result<PathBuf> {
+    let parts = parts(death, cut)?;
+    if cut.is_none() && build::carries_cut(&parts.boot_image) {
+        return Err(io::Error::other(
+            "l'image de démarrage porte l'ardoised coupé de l'activation : refusée",
+        ));
+    }
+    let name = match (death, cut) {
+        (_, Some(c)) => c.esp,
+        (true, None) => "esp-mort",
+        (false, None) => "esp",
+    };
+    let dir = build::work_dir().join(name);
     build::write_esp(&dir, &parts)?;
     eprintln!(
         "ESP : {} (chargeur {} octets, noyau {}, image de démarrage {})",
@@ -149,7 +162,7 @@ fn esp(death: bool) -> io::Result<PathBuf> {
 }
 
 fn capture(options: &Options) -> io::Result<()> {
-    let esp = esp(false)?;
+    let esp = esp(false, None)?;
     let rig = options.rigs[0];
     let dir = build::work_dir().join("capture");
     let out = options
@@ -175,11 +188,17 @@ fn key(options: &Options) -> io::Result<()> {
         )));
     };
     if options.rest.first().map(String::as_str) == Some("reprendre") {
-        cle::resume(out)?;
+        cle::resume(out, &build::work_dir())?;
         println!("clé d'essai reprise : {}", out.display());
         return Ok(());
     }
-    cle::write(out, &parts(false)?, env!("CARGO_PKG_VERSION"))?;
+    let parts = parts(false, None)?;
+    if build::carries_cut(&parts.boot_image) {
+        return Err(io::Error::other(
+            "l'image de démarrage porte l'ardoised coupé de l'activation : pas de clé",
+        ));
+    }
+    cle::write(out, &parts, env!("CARGO_PKG_VERSION"), &build::work_dir())?;
     println!("clé d'essai : {}", out.display());
     Ok(())
 }
@@ -194,10 +213,10 @@ fn run(args: &[String]) -> io::Result<()> {
     }
     let options = options(rest)?;
     match command.as_str() {
-        "build" => esp(false).map(|_| ()),
-        "essai" => esp(true).map(|_| ()),
+        "build" => esp(false, None).map(|_| ()),
+        "essai" => esp(true, None).map(|_| ()),
         "run" => qemu::run_window(
-            &esp(false)?,
+            &esp(false, None)?,
             &build::work_dir().join("run"),
             &options.rigs[0],
         ),

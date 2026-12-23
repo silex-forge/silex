@@ -34,11 +34,9 @@ use crate::saved::{SavedError, saved_network};
 /// (son dossier privé).
 pub const SAVED_FILE: &str = ".reseau";
 
-/// Remet à zéro des octets qui ont porté une phrase.
-pub fn wipe(bytes: &mut [u8]) {
-    bytes.fill(0);
-    core::hint::black_box(bytes);
-}
+/// Remet à zéro des octets qui ont porté une phrase : l'effacement unique
+/// de l'assemblage (`ardoise_proto::wipe`, écritures volatiles).
+pub use ardoise_proto::wipe;
 
 /// Le texte des réseaux à garder : chaque profil Wi-Fi ouvert, et chaque
 /// profil protégé dont la phrase est gardée. Un nom qui porte un saut de

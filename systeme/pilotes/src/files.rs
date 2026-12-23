@@ -68,6 +68,28 @@ impl<L: Link> ArdoiseFiles<L> {
     }
 }
 
+/// Ce que le bureau dit au journal de la dernière validation avant l'arrêt
+/// (relecture de Silex 0.45.0, m6) : validée, refusée parce que le volume
+/// est fermé (rien n'a pu y être écrit), refusée d'une autre raison, ou
+/// service parti.
+#[must_use]
+pub fn power_off_said(outcome: Result<u64, FilesError>) -> alloc::string::String {
+    match outcome {
+        Ok(generation) => {
+            alloc::format!("files committed before power off, generation {generation}")
+        }
+        Err(FilesError::Locked) => alloc::string::String::from(
+            "files not committed before power off: volume locked, nothing written to it",
+        ),
+        Err(FilesError::Unavailable) => {
+            alloc::string::String::from("files not committed before power off: service gone")
+        }
+        Err(refused) => {
+            alloc::format!("files not committed before power off: refused ({refused:?})")
+        }
+    }
+}
+
 /// Ce que répond le service de la partition d'essai ([`ArdoiseFiles::probe`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Probe {
@@ -77,6 +99,9 @@ pub enum Probe {
     Locked,
     /// Il ne répond pas, ou refuse d'un autre statut.
     Silent,
+    /// Il répond, mais l'état de ses clés reste illisible : un état à part,
+    /// ni ouvert ni fermé (voir `keys::ArdoiseKeys::refine`).
+    KeysUnread,
 }
 
 /// Le volume que le bureau donne à l'explorateur et à Notes, et pourquoi.
@@ -88,10 +113,17 @@ pub enum VolumeCase {
     Missing,
     /// Une partition d'essai, refusée par le service de fichiers ; la raison.
     Refused(&'static str),
-    /// La partition d'essai, verrouillée.
+    /// La partition d'essai, chiffrée et verrouillée : servie quand même,
+    /// derrière le dialogue de déverrouillage ; ce qui en dépend attend
+    /// ([`FilesError::Locked`]).
     Locked,
     /// Le service ne répond pas, sans raison dite au journal.
     Silent,
+    /// La partition d'essai répond, mais l'état de ses clés reste illisible
+    /// après quelques lectures : rien n'est traité comme ouvert, le
+    /// dialogue ne demande pas de phrase ; un bandeau le dit dès le
+    /// démarrage, « Déverrouillage » au lanceur relit l'état.
+    KeysUnread,
 }
 
 /// Ce que le service de la partition (`fs`) écrit au journal quand il
@@ -122,6 +154,7 @@ impl VolumeCase {
         match probe {
             Probe::Answers => return Self::Kept,
             Probe::Locked => return Self::Locked,
+            Probe::KeysUnread => return Self::KeysUnread,
             Probe::Silent => {}
         }
         let Some(why) = journal
@@ -149,27 +182,40 @@ impl VolumeCase {
             Self::Refused(reason) => {
                 alloc::format!("Partition d'essai refusée ({reason}) : {NOT_KEPT}")
             }
-            Self::Locked => alloc::format!("Partition d'essai verrouillée : {NOT_KEPT}"),
+            Self::Locked => alloc::string::String::from(
+                "Partition d'essai verrouillée : saisissez la phrase secrète pour ouvrir vos fichiers.",
+            ),
             Self::Silent => {
                 alloc::format!("Service de la partition d'essai muet : {NOT_KEPT}")
             }
+            Self::KeysUnread => alloc::string::String::from(
+                "Partition d'essai tenue pour fermée : l'état de ses clés est illisible. Ouvrez « Déverrouillage » au lanceur pour le relire.",
+            ),
         }
     }
 
     /// Le bandeau du bureau, dès le démarrage, quand une partition d'essai
-    /// est là mais pas servie : refusée ou verrouillée. Sans partition, ou
-    /// avec elle servie, pas de bandeau.
+    /// est là mais pas servie (refusée), ou quand l'état de ses clés est
+    /// illisible. Sans partition, avec elle servie, ou verrouillée (le
+    /// dialogue de déverrouillage le dit), pas de bandeau.
     #[must_use]
     pub fn band(self) -> Option<alloc::string::String> {
         match self {
             Self::Refused(reason) => Some(alloc::format!(
                 "Partition d'essai refusée ({reason}) : rien n'est gardé au redémarrage."
             )),
-            Self::Locked => {
-                Some("Partition d'essai verrouillée : rien n'est gardé au redémarrage.".into())
-            }
-            Self::Kept | Self::Missing | Self::Silent => None,
+            Self::KeysUnread => Some(alloc::string::String::from(
+                "État des clés illisible au démarrage : partition d'essai tenue pour fermée. « Déverrouillage » au lanceur relit l'état.",
+            )),
+            Self::Kept | Self::Locked | Self::Missing | Self::Silent => None,
         }
+    }
+
+    /// Les fichiers du bureau sont-ils ceux de la partition (servie, ou
+    /// fermée derrière le dialogue) plutôt que ceux du volume en mémoire ?
+    #[must_use]
+    pub const fn on_partition(self) -> bool {
+        matches!(self, Self::Kept | Self::Locked | Self::KeysUnread)
     }
 }
 
@@ -369,18 +415,21 @@ fn refusal<E>(error: Error<E>) -> FilesError {
             // Au-delà des limites du format : le fichier ne tient pas.
             Status::NoSpace | Status::TooLarge => FilesError::Full,
             Status::QuotaExceeded => FilesError::QuotaExceeded,
-            Status::ReadOnly => FilesError::ReadOnly,
+            // Sans aléa matériel, rien de chiffré ne s'écrit : pour le
+            // bureau, le volume est en lecture seule (le service répond, il
+            // n'est pas « muet »). Jaspe n'a pas de cas plus précis.
+            Status::ReadOnly | Status::NoEntropy => FilesError::ReadOnly,
             // Un déplacement interdit (dans son propre sous-arbre, vers un
             // autre domaine) ou une phrase fausse : des refus.
             Status::Denied | Status::InvalidMove | Status::BadSecret => FilesError::Denied,
-            // Volume verrouillé (Jaspe 0.69.0 n'a pas `Locked`, il arrive
-            // avec la 0.70.0), abîmé, sans aléa, étranger, ou service qui
-            // plafonne : il ne sert pas cette demande.
-            Status::Locked
-            | Status::Integrity
+            // Volume chiffré et fermé (Jaspe 0.70.0) : ni une absence ni
+            // une panne, l'explorateur le dit et reprend au déverrouillage.
+            Status::Locked => FilesError::Locked,
+            // Volume abîmé, étranger, ou service qui plafonne :
+            // il ne sert pas cette demande.
+            Status::Integrity
             | Status::Corrupted
             | Status::Io
-            | Status::NoEntropy
             | Status::Unsupported
             | Status::Limit
             | Status::TooManyHandles
@@ -602,6 +651,30 @@ mod tests {
         );
     }
 
+    /// Relecture de Silex 0.45.0, m6 : l'arrêt sur un volume fermé ne dit
+    /// pas « service gone ».
+    #[test]
+    fn the_last_commit_before_power_off_is_told_as_it_went() {
+        assert_eq!(
+            power_off_said(Ok(7)),
+            "files committed before power off, generation 7"
+        );
+        assert_eq!(
+            power_off_said(Err(FilesError::Locked)),
+            "files not committed before power off: volume locked, nothing written to it"
+        );
+        assert_eq!(
+            power_off_said(Err(FilesError::Unavailable)),
+            "files not committed before power off: service gone"
+        );
+        assert_eq!(
+            power_off_said(Err(FilesError::ReadOnly)),
+            "files not committed before power off: refused (ReadOnly)"
+        );
+        let (mut files, _) = world(true);
+        assert!(power_off_said(files.sync()).starts_with("files committed"));
+    }
+
     /// Ce que l'explorateur, Réglages et le bandeau disent du volume, avant
     /// tout enregistrement : gardé, ou en mémoire, et pourquoi.
     #[test]
@@ -661,16 +734,36 @@ mod tests {
         assert_eq!(VolumeCase::of(Probe::Silent, ""), Silent);
         let kept = Kept.note();
         assert!(kept.contains("restent"), "{kept}");
-        for case in [Missing, Refused("trop petite"), Locked, Silent] {
+        for case in [Missing, Refused("trop petite"), Silent] {
             let note = case.note();
             assert!(note.contains("rien n'est gardé au redémarrage"), "{note}");
             assert!(
-                case.band().is_some() == matches!(case, Refused(_) | Locked),
+                case.band().is_some() == matches!(case, Refused(_)),
                 "{note}"
             );
+            assert!(!case.on_partition(), "{note}");
         }
+        // Verrouillée, la partition reste celle du bureau : le dialogue de
+        // déverrouillage le dit, aucun bandeau, rien en mémoire.
+        assert!(Kept.on_partition() && Locked.on_partition());
+        assert_eq!(Locked.band(), None);
+        let locked = Locked.note();
+        assert!(locked.contains("verrouillée"), "{locked}");
+        assert!(locked.contains("phrase secrète"), "{locked}");
+        assert!(!locked.contains("rien n'est gardé"), "{locked}");
+        // L'état des clés illisible : jamais « ouverte » ; la partition
+        // reste celle du bureau, un bandeau le dit dès le démarrage, sans
+        // demander de phrase ; le lanceur relit l'état.
+        assert_eq!(VolumeCase::of(Probe::KeysUnread, ""), KeysUnread);
+        assert!(KeysUnread.on_partition());
+        let band = KeysUnread.band().unwrap();
+        assert!(band.contains("illisible"), "{band}");
+        assert!(band.contains("Déverrouillage"), "{band}");
+        assert!(!band.contains("phrase"), "{band}");
+        let unread = KeysUnread.note();
+        assert!(unread.contains("fermée"), "{unread}");
+        assert!(!unread.contains("restent"), "{unread}");
         assert!(Refused("trop petite").note().contains("trop petite"));
-        assert!(Locked.note().contains("verrouillée"));
         assert!(Missing.note().contains("Pas de partition"));
         assert_ne!(Silent.note(), Missing.note());
     }
@@ -975,8 +1068,8 @@ mod tests {
     /// Chaque `Status` d'Ardoise 0.21.0 a son sens pour l'explorateur
     /// (Jaspe 0.69.0) : un fichier au-delà des limites du format ne tient
     /// pas sur le volume, un déplacement interdit ou une phrase fausse sont
-    /// des refus ; le volume verrouillé, abîmé ou sans aléa ne sert pas
-    /// (Jaspe 0.69.0 n'a pas encore `Locked`). Le pont n'a plus de bras par
+    /// des refus ; le volume verrouillé est dit tel (Jaspe 0.70.0), abîmé
+    /// ou sans aléa il ne sert pas. Le pont n'a plus de bras par
     /// défaut : un `Status` neuf ne compile pas sans son sens.
     #[test]
     fn every_status_of_ardoise_0_21_has_an_explicit_meaning() {
@@ -995,11 +1088,11 @@ mod tests {
             (Status::Denied, FilesError::Denied),
             (Status::InvalidMove, FilesError::Denied),
             (Status::BadSecret, FilesError::Denied),
-            (Status::Locked, FilesError::Unavailable),
+            (Status::Locked, FilesError::Locked),
             (Status::Integrity, FilesError::Unavailable),
             (Status::Corrupted, FilesError::Unavailable),
             (Status::Io, FilesError::Unavailable),
-            (Status::NoEntropy, FilesError::Unavailable),
+            (Status::NoEntropy, FilesError::ReadOnly),
             (Status::Unsupported, FilesError::Unavailable),
             (Status::Limit, FilesError::Unavailable),
             (Status::TooManyHandles, FilesError::Unavailable),
@@ -1143,6 +1236,11 @@ mod tests {
             for name in &client.adopt {
                 server.adopt(client.caller, name, 1_000).unwrap();
             }
+        }
+        // Comme `ardoised` : les comptes vérifiés (Ardoise 0.21.4 répond
+        // `Denied` à un client sans compte vérifié).
+        for accounted in server.account(&table, 1_000) {
+            accounted.result.unwrap();
         }
         server.commit().unwrap();
         let server = Rc::new(RefCell::new(server));

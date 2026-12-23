@@ -35,7 +35,7 @@
 # avec leur code (`services/ps2/src/main.rs` de Quartz, …). Chaque service
 # n'a que ce qu'il utilise : `cargo xtask` le vérifie service par service.
 [system]
-reserve = 261M
+reserve = 341M
 
 # Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
 # secondes : le bureau le dit alors par un bandeau. Sans contrôleur, le
@@ -146,12 +146,17 @@ restart = 5/30s
 # dossier privé `prive/<nom>` à `reseau` et à `reglagesd`, rien à un
 # autre. La table est tirée de ce manifeste par `cargo xtask`
 # (`ARDOISE_CLIENTS`) ; personne ne reçoit `endpoint:fs+give`, qui
-# donnerait l'identité.
+# donnerait l'identité. Le bureau est son seul client des clés (`+cles`) :
+# activer et déverrouiller par la phrase calculent Argon2id sur 64 Mio (et
+# quelques octets) ; le tas d'`ardoised` est borné à 96 Mio, et Ardoise
+# demande un quota d'au moins 104 Mio (0.21.2), que voici, sans marge en
+# plus : le tas ne peut pas grandir au-delà de sa borne. À 24 Mio
+# (Silex 0.44.0), l'activation est refusée (scénario `chiffre`, rouge).
 [fs]
 source = boot:ardoised
 after = [partition]
 caps = [receive+tag, endpoint:partition, log]
-quota = 24M
+quota = 104M
 priority = service
 restart = 5/30s
 

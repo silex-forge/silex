@@ -16,7 +16,7 @@
 # publication de chaque frère (table des révisions).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-tool_rev=b50220c4b9cc7c213e6d5a06946e8f7fd68ab227 # Grès 0.5.0
+tool_rev=bac927d5aa0e3335861ac79e4ec7e2c8cf95ac96 # Grès 0.5.2 (signale aussi un amont pris par étiquette et par révision)
 source="$root/../gres"
 work="$root/target/silex/gres"
 bin="$work/target/release/gres-dependances"

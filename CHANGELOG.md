@@ -1,5 +1,177 @@
 # Changelog
 
+## 0.45.0 — 2026-12-23 · « Vos fichiers sous une phrase »
+
+Le chiffrement au repos s'active : au bureau, par une phrase secrète,
+avec une clé de secours ; le volume de la partition d'essai est reformaté
+par Silex lui-même, jamais par un script de l'hôte.
+
+- L'assemblage adopte **Jaspe 0.70.0** (`e8d2da7`, étiquette `v0.70.0` :
+  dialogue de déverrouillage, trait `Keys`, `FilesError::Locked`),
+  **Ardoise 0.21.5** (`ed46253`, étiquette `v0.21.5` : les demandes à secret du client —
+  déverrouiller, activer, changer la phrase, nouvelle clé — effacent
+  d'elles-mêmes ses deux tampons sur tous les chemins, `Client::wipe_buffers`
+  publique, un seul effacement non éliminable `ardoise_proto::wipe`, clés
+  du serveur dans des tableaux effacés, refus de mémoire pendant Argon2id
+  rendu `Limit` sans rien changer ; et depuis la 0.21.4 : une ligne de
+  journal par étape de l'activation, sans secret ; `ardoised` d'essai
+  `essai-coupure` ; client des clés `+cles` ; admission refaite après chaque
+  déverrouillage et qui crée `home` s'il manque ; un volume chiffré dont
+  `home` est en clair refusé ; une réadmission en échec fatal reverrouille,
+  dit au journal ; un client sans compte vérifié reçoit `Denied`) et **Quartz 0.35.2** (`9e6094f`,
+  étiquette `v0.35.2` : réponse à une relecture indépendante, essais
+  renforcés, échéances des appels mesurées et dites une fois ; protocole et
+  manifestes inchangés pour l'assemblage ; la 0.36.0 de Quartz n'est pas publiée ; Quartz 0.37.1, publiée le même jour, vient avec la 0.46.0).
+  **Jaspe reste à 0.70.0** : la 0.71.0 change le dialogue de
+  déverrouillage et met une confirmation (« Annuler » par défaut) sur Silex
+  + Maj + Q et le bouton d'arrêt, ce qui refait le parcours au clavier de
+  presque tous les scénarios ; Jaspe 0.72.0 et Quartz 0.37.0 viennent avec
+  la 0.46.0. Grès est pris à la
+  révision de `v0.5.0` (`b50220c`) par l'assemblage comme par Ardoise :
+  `Cargo.lock` ne résout plus qu'un Grès, la double copie de `gres-gpt` de la
+  0.44.0 a disparu ; `gres-dependances` est celui de Grès **0.5.2**
+  (`bac927d`), qui signale aussi un amont pris par étiquette et par révision
+  (il le signale sur l'arbre de la 0.44.0) et trouve l'arbre cohérent
+  (8 dépendances). Autres frères inchangés.
+- **Service des clés** (`silex_pilotes::keys`) : `ArdoiseKeys` parle aux
+  demandes 16 à 21 d'Ardoise pour le bureau, seul client `+cles` de la
+  table (`17:bureau:partage+cles:2G/200000` ; essai : un deuxième client
+  des clés est refusé par `parse_table`) ; chaque refus d'Ardoise a son
+  sens (phrase ou clé fausse, pas d'aléa, refusé, service muet), sans cas
+  par défaut ; la clé de secours brute est effacée dès qu'elle est mise en
+  texte ; `Told` dit chaque issue au journal, jamais un secret (six essais
+  contre le vrai serveur d'Ardoise). Le tampon des messages de fichiers
+  est effacé après chaque réponse et sur erreur, et la réponse copiée droit
+  dans le tampon du client, sans copie de travail. **Volume fermé jugé par les
+  clés** : un volume chiffré et fermé ouvre encore sa racine, ou répond
+  `Denied` s'il a perdu `home` dans une coupure ; le bureau le dit fermé
+  d'après l'état des clés, jamais d'après la réponse des fichiers, et
+  propose de déverrouiller (essais rouges d'abord : vu sous QEMU, le bureau
+  prenait le volume fermé pour un volume ouvert). **Sans aléa** :
+  `NoEntropy` est dit « Le volume est en lecture seule : rien ne peut y être
+  écrit » au lieu de « Le service de fichiers ne répond pas », qui était
+  faux (essai rouge d'abord).
+- **Au bureau** : sur la partition d'essai, le dialogue de Jaspe s'ouvre
+  au démarrage. Volume en clair : « Protéger vos fichiers » (phrase deux
+  fois, case « Je comprends », effacer et protéger), puis la clé de
+  secours, à noter, qui ne se remontre jamais ; « Plus tard » (Échap) le
+  ferme. Volume fermé : la phrase, ou « Utiliser la clé de secours ».
+  Sans partition, ni dialogue ni service des clés (volume en mémoire).
+- **Quota du service de fichiers : 24 Mio → 104 Mio** (réserve 261 Mio →
+  341 Mio). Argon2id prend 64 Mio et quelques octets à l'activation comme
+  au déverrouillage par la phrase, le tas d'`ardoised` est borné à 96 Mio,
+  et Ardoise demande au moins 104 Mio : rien de plus, le tas ne peut pas
+  grandir au-delà. Constaté rouge à 24 Mio : « keys: key service
+  unavailable » au lieu de l'activation.
+- **Scénarios**, 47 en tout : `chiffre` (partition vierge, activation,
+  les cinq étapes dites dans l'ordre, clé de secours montrée puis cochée,
+  « essai.txt » écrit avec un **motif reconnaissable** de 50 lettres ; au
+  second démarrage, phrase fausse refusée, phrase juste qui ouvre,
+  réadmission dite, « essai.txt » rouvert ; au troisième, fermé de nouveau ;
+  sur l'hôte, ni le texte, ni le motif, ni la phrase dans les octets bruts
+  de la partition, et la preuve inverse : ouvert par la phrase, « essai.txt »
+  porte bien le texte et le motif) ; `chiffre-ancien-clair` (volume d'avant
+  laissé en clair par « Plus tard ») ; `chiffre-sans-alea` (sans `rdrand`,
+  rien n'est chiffré et le refus est dit) ; `chiffre-secours` (image
+  chiffrée d'essai, clé mal formée refusée, clé de secours tapée en AZERTY
+  qui ouvre) ; `chiffre-ferme-sans-alea` (image chiffrée sur une machine
+  sans `rdrand` : la phrase ouvre, l'enregistrement est refusé en lecture
+  seule, rien en clair) ; `chiffre-coupe-sans-alea` (volume chiffré resté
+  sans `home` après une coupure, machine sans `rdrand` : le déverrouillage
+  est refusé, rien en clair ; **rouge sur Ardoise 0.21.3**, qui y faisait
+  `home` en clair où Notes écrivait le texte et le motif, lisibles sans
+  clé) ; et **`chiffre-coupure-<étape>`** pour chacune des cinq étapes :
+  QEMU tué dès qu'`ardoised` d'essai dit s'être arrêté, puis redémarrage
+  sur le même disque, qui trouve l'un des quatre états — `alea` : le volume
+  d'avant, intact, « essai.txt » rouvert ; `superblocs` et `blocs` :
+  partition vierge, reformatée en clair ; `construit` : le volume neuf, en
+  clair, `system/version` présent ; `active` : chiffré et fermé, la phrase
+  l'ouvre (rouges sur Ardoise 0.21.2, dont le volume neuf sans `home`
+  n'était plus jamais servi). Chaque état est relu aussi sur l'hôte
+  (`disque::spare_state`), et `system/version` est exigé sur tout volume.
+- **Secrets d'essai** : la phrase d'essai (16 lettres tapées pareil en
+  QWERTY et en AZERTY) et la clé de secours de l'image chiffrée sont
+  tirées à la construction dans `target/silex/cles-essai/` (lisibles du
+  seul propriétaire), jamais commitées ; `cargo xtask cle` refuse un lot
+  qui en porte un octet, et la porte les cherche sur la clé avec
+  le mot de passe Wi-Fi d'essai et `ssid=`. Les images chiffrées d'essai sont faites sur
+  l'hôte, dans des fichiers d'image seulement, par le vrai serveur
+  d'Ardoise comme `ardoised` le fait (clients admis, activation demandée
+  par le protocole des clés, réadmission) — plus fidèle qu'`ardoise mkfs
+  --chiffre`, qui ne fait `home` et les quotas qu'au premier
+  déverrouillage — et, pour l'état d'après coupure, par
+  `FsWriter::reformat_encrypted_onto` seul.
+- **L'`ardoised` coupé n'est jamais livré** : il est construit à part
+  (`essai-coupure`, `ARDOISE_COUPE_ACTIVATION`, un dossier et une ESP par
+  étape) ; l'ESP de version et la clé sont refusées si leur image porte sa
+  marque `ARDOISE-TEST-BUILD: ardoised essai-coupure` ou son message
+  d'arrêt (`build::carries_cut`, comme `scripts/sans-coupure.sh`
+  d'Ardoise).
+- **Corrigé** : sur un arbre neuf (la CI), des essais lancés ensemble
+  pouvaient créer chacun une autorité d'essai TLS différente (essai
+  `only_the_test_image_carries_the_test_root` rouge une fois) ; elle est
+  désormais faite à part puis posée d'un coup, la première gagne (essai
+  rouge d'abord, huit fils).
+- **QEMU** : une machine sans `rdrand` (`Rig::rdrand`, scénario
+  `chiffre-sans-alea`).
+- **Relecture indépendante de la 0.45.0, tout corrigé avant publication** :
+  - **M1** : la phrase et la clé de secours restaient toute la session dans
+    les tampons du client d'Ardoise que le bureau garde ; effacés par le
+    client lui-même depuis Ardoise 0.21.5 ; essai `tests/secrets.rs` de
+    `silex-pilotes`, qui relit en place les deux tampons après une
+    activation, une phrase refusée, la clé de secours et la phrase (rouge
+    sur Ardoise 0.21.4).
+  - **M2** : un état des clés illisible laissait la racine qui répond pour
+    « ouverte ». Désormais `refine` le relit trois fois au démarrage
+    (200 ms entre deux) : une erreur passagère ne laisse rien et l'état réel
+    est suivi (en clair : ni bandeau ni phrase ; fermé : le dialogue).
+    Toujours illisible, c'est un état à part, ni ouvert ni fermé
+    (`Probe::KeysUnread`, `VolumeCase::KeysUnread`) : fichiers de la
+    partition, bandeau « État des clés illisible au démarrage… », aucune
+    phrase demandée ; « Déverrouillage » au lanceur relit l'état et suit
+    l'état réel dès qu'il se lit (essais rouges d'abord : passagère puis en
+    clair, passagère puis fermé, illisible durable ; pas de scénario : il
+    faudrait un `ardoised` qui réponde mal à l'état des clés). Un bandeau
+    posé au démarrage reste toute la session (le bureau ne sait pas le
+    retirer).
+  - **m1** : `FilesWire::call` copie la réponse droit dans le tampon du
+    client ; `Buffer::take` réserve sa place d'avance (plus de copies
+    partielles laissées au tas à chaque agrandissement).
+  - **m2** : un seul effacement, `ardoise_proto::wipe` (écritures volatiles
+    et barrière du compilateur), repris par `silex_pilotes::keys::wipe` et
+    `silex_reseau::kept::wipe` ; plus de `black_box` dans l'assemblage.
+  - **m3** : aucune limite au nombre d'essais de phrase ; le seul frein est
+    le coût d'Argon2id (64 Mio) par essai, mesuré environ 0,5 s sous QEMU/KVM (0,4 à 0,6 s de la touche Entrée à la réponse au journal, six mesures au dixième de seconde près, scénario `chiffre`) ; écrit aux
+    manuels et à la revue, délai croissant prévu pour la 0.46.0.
+  - **m4** : le manuel utilisateur disait réglages et réseau relus après
+    la phrase ; ils ne le sont pas, aligné sur le code.
+  - **m5** : `cargo xtask cle` cherche aussi la clé de secours brute (32
+    octets) et la phrase et la clé en UTF-16, et **échoue** quand les
+    secrets d'essai manquent (après un `cargo clean`) au lieu de passer à
+    vide (essai rouge d'abord) ; `cle reprendre` fait le même contrôle sur
+    le lot préparé avant de rien déplacer (essai rouge d'abord), et les
+    essais de `cle` tirent leurs propres secrets (la CI les lance avant
+    les scénarios) ; les fichiers des secrets sont créés
+    d'emblée en 0600, ou ramenés à 0600 avant d'être réécrits (essai, qui
+    ne peut pas voir l'instant d'avant : il n'était pas rouge).
+  - **m6** : à l'arrêt, une validation refusée dit sa raison
+    (`files::power_off_said` : volume fermé, refus, service parti) au lieu
+    de toujours « service gone ».
+- **Limites** : L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles avant Silex 0.46.0 (pas de nouvelle clé de secours après une coupure, réseau Wi-Fi enregistré non repris, réglages gardés en mémoire seulement). Verrouiller, c'est redémarrer : ni « Verrouiller »,
+  ni changement de phrase, ni nouvelle clé de secours au bureau (Jaspe
+  0.72.0, Silex 0.46.0) ; sur un volume fermé, `reglagesd` et `reseau` ne
+  lisent rien au démarrage et ne relisent pas après l'ouverture ; le
+  dialogue se rouvre à chaque démarrage tant que le volume est en clair ;
+  sans la clé restent lisibles la racine, tout `system/`, les noms des
+  clients sous `prive/`, la table des domaines (usage et limites) et, pour
+  chaque objet, sa taille, ses dates de création et de modification et sa
+  place dans l'arbre (ni noms scellés ni contenu) ;
+  aucune limite au nombre d'essais de phrase, seul le coût d'Argon2id
+  (environ 0,5 s sous QEMU/KVM (0,4 à 0,6 s de la touche Entrée à la réponse au journal, six mesures au dixième de seconde près, scénario `chiffre`)) freine ; `rdrand` est la seule source d'aléa ; une mémoire flash peut garder
+  d'anciennes copies des blocs en clair ; pas de téléchargement des
+  listes de révocation publiques ; rien de tout cela n'est essayé sur
+  matériel réel.
+
 ## 0.44.1 — 2026-12-23 · « La vitrine à l'heure des publications »
 
 Version documentaire (aucun code ni épinglage changé) : remise à l'heure de la documentation sur les versions publiées des projets frères au 2026-12-23, en distinguant partout la version publiée et la révision épinglée par l'assemblage (`dependances.toml`).

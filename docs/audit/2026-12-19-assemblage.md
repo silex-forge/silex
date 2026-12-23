@@ -306,3 +306,107 @@ Les constats de la relecture de la 0.29.0 (18/12) relus sur le code de la
   l'épinglage.
 - **Non fait** : essais de coupure sur disque physique (impossibles ici) ;
   mort de `quartz-netd` sous QEMU (demande à Quartz).
+
+## Suivi (Silex 0.45.0, 2026-12-23)
+
+Le chiffrement au repos activé, relu service par service.
+
+- **Droits** : seul le bureau est client des clés (`partage+cles`) ; un
+  second client des clés dans la table est refusé par `parse_table`
+  d'Ardoise (essai) ; `reseau` et `reglagesd` restent dans leur dossier
+  privé. Le bureau ne reçoit aucun droit de plus que dans la 0.44.0.
+- **Quota** : le service de fichiers passe de 24 à 104 Mio (réserve 341
+  Mio), le plancher qu'Ardoise demande pour Argon2id (64 Mio) sous un tas
+  borné à 96 Mio ; aucun autre quota ne change.
+- **Secrets** : la phrase et la clé de secours passent par les deux
+  tampons du client d'Ardoise que le bureau garde toute la session,
+  effacés par le client lui-même après chaque demande à secret, sur tous
+  les chemins (Ardoise 0.21.5 ; jusqu'à la relecture, ils y restaient :
+  constat M1, essai `systeme/pilotes/tests/secrets.rs`, rouge sur 0.21.4),
+  puis par le tampon des messages de fichiers, effacé après chaque
+  réponse et sur erreur, la réponse copiée droit dans le tampon du client
+  (plus de copie de travail qui grandit en laissant des morceaux au tas :
+  m1) ; la clé de secours brute est effacée dès sa mise en texte. Un seul
+  effacement, `ardoise_proto::wipe` (écritures volatiles et barrière du
+  compilateur, m2) ;
+  aucune issue au journal ne porte un secret ni une longueur (essai, et
+  chaque scénario cherche la phrase, la phrase fausse et la clé de
+  secours au journal). Les secrets d'essai sont tirés dans `target/`,
+  jamais commités, créés en 0600, et cherchés sur la clé par `cargo
+  xtask cle` (texte, clé brute de 32 octets, UTF-16 ; échec si les secrets
+  manquent, au lieu de passer à vide : m5) et par la porte. Une autre forme
+  (compressée, chiffrée) ne serait pas reconnue : c'est un filet, rien dans
+  la construction de l'ESP ne lit ce dossier.
+- **Entrée hostile** : une clé de secours mal formée est refusée avant
+  d'être envoyée (`parse_recovery`) ; un service qui ne répond pas, ou
+  répond hors protocole, est « indisponible », jamais « ouvert ». Un
+  volume fermé ouvre encore sa racine : le bureau juge donc l'état par
+  les clés, non par la réponse des fichiers (constaté sous QEMU, essai
+  rouge d'abord).
+- **Coupure et machine sans aléa** (relecture d'Ardoise 0.21.3, constat
+  1, reproduit par l'assemblage) : un volume chiffré resté sans `home`
+  après une coupure, ouvert sur une machine sans `rdrand`, recevait un
+  `home` en clair où Notes écrivait en clair (lu sans clé sur l'hôte, motif
+  trouvé dans les octets bruts). Ardoise 0.21.4 refuse ce déverrouillage
+  (« clients not all admitted again, status 23 ») ; le scénario
+  `chiffre-coupe-sans-alea` le garde. Le constat 2 (coupure entre la
+  synchronisation de `home` et la réadmission) n'est pas observable par
+  les parcours de Silex 0.45.0 (rien n'écrit dans `prive/` après un
+  déverrouillage) : il est prouvé par les essais d'Ardoise.
+- **Volume fermé jugé par les clés** : la réponse des fichiers ne dit pas
+  « fermé » (racine ouverte, ou `Denied` sans `home`) ; le bureau suit
+  l'état des clés. Un état illisible ne vaut jamais « ouvert » : c'était
+  écrit ici avant d'être vrai (constat M2 de la relecture : `refine`
+  laissait la racine qui répond pour ouverte). Désormais l'état est relu
+  trois fois au démarrage : une erreur passagère ne laisse rien, l'état
+  réel est suivi. Toujours illisible, c'est un état à part, ni ouvert ni
+  fermé (`Probe::KeysUnread`, bandeau dès le démarrage) : rien n'est
+  traité comme ouvert, aucune phrase n'est demandée (une erreur passagère
+  sur un volume en clair aurait sinon fait demander une phrase qu'aucune
+  phrase n'ouvre : relecture du correctif) ; le dialogue, ouvert au
+  lanceur, relit l'état et suit l'état réel (essais rouges d'abord). Le
+  bandeau posé au démarrage reste toute la session. `cargo xtask cle
+  reprendre` contrôle aussi le lot préparé (programme d'essai, secrets
+  d'essai) avant de rien déplacer.
+- **Essais de phrase** (m3) : ni Ardoise ni le dialogue ne comptent ni ne
+  retardent les essais ; le seul frein est Argon2id sur 64 Mio par essai,
+  environ 0,5 s sous QEMU/KVM (0,4 à 0,6 s de la touche Entrée à la réponse au journal, six mesures au dixième de seconde près, scénario `chiffre`). Acceptable face à qui lit la partition hors ligne (il n'a
+  pas de frein du tout) ; un délai croissant côté bureau est prévu pour la
+  0.46.0.
+- **Arrêt** (m6) : une validation refusée à l'arrêt dit sa raison
+  (`files::power_off_said`) au lieu de « service gone ». Sur un volume
+  fermé après un démarrage ordinaire, la validation réussit (la racine est
+  servie : scénario `chiffre`, troisième démarrage) ; le refus vu au
+  journal venait de `chiffre-coupe-sans-alea`, réadmission refusée.
+- **Ce que la relecture n'a pas pu vérifier, relu par l'assemblage** :
+  - *Champ de la phrase et clé affichée (Jaspe 0.70.0)* : le champ tient
+    la saisie dans un tampon fixe de `MAX_PHRASE` octets, jamais réalloué,
+    mis à zéro quand on le vide et quand il tombe ; `take` réserve sa place
+    d'avance ; la clé de secours montrée est effacée de ses groupes dès
+    qu'ils sont posés dans les étiquettes, puis des étiquettes (`scrub`,
+    réécriture en place de même longueur) quand l'écran change, et le
+    tampon `key` à la fermeture. Restent : l'effacement de Jaspe est
+    `black_box(0)` (le défaut m2, demandé à Jaspe) ; ce que la mise en page
+    et le rendu des glyphes gardent du texte montré (phrase « Afficher »,
+    clé) n'est pas relu ; `SecretField::displayed` rend une copie non
+    effacée (essais).
+  - *Copies du noyau* : Basalte copie un message mot à mot d'une page de
+    messages à l'autre (`copy_message`), sans tampon du noyau ; `ardoised`
+    efface ses tampons et sa page de messages après chaque demande de
+    clés (`wipe_secrets`), le bureau sa page après chaque réponse.
+  - *Mémoire refusée pendant Argon2id* : Onyx réserve sa mémoire par
+    `try_reserve_exact` (erreur, pas d'arrêt) et Ardoise 0.21.5 rend alors
+    `Limit` sans rien changer à l'état (essai d'Ardoise).
+  - *Non prouvé* (Ardoise 0.21.5, repris tel quel) : copies sur la pile
+    lors des déplacements de valeurs, tampons du transport, page de
+    messages du noyau, retours par valeur de la clé de secours.
+- **Ce qui reste lisible sans la clé** : racine, `system/`, noms des
+  clients sous `prive/`, table des domaines (usage, limites), et pour
+  chaque objet taille, dates et place dans l'arbre ; ni noms scellés ni
+  contenu. Écrit tel quel aux manuels.
+- **Binaire d'essai** : l'`ardoised` coupé de l'activation est construit
+  à part ; l'ESP de version et la clé sont refusées si leur image en
+  porte la marque ou le message d'arrêt.
+- **Limites** : L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles avant Silex 0.46.0 (pas de nouvelle clé de secours après une coupure, réseau Wi-Fi enregistré non repris, réglages gardés en mémoire seulement). Verrouiller, c'est redémarrer ; `rdrand` est la seule
+  source d'aléa ; une mémoire flash peut garder d'anciens blocs en clair.
+

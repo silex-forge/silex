@@ -51,24 +51,25 @@ dependencies = [
 
 [[package]]
 name = "ardoise-core"
-version = "0.21.1"
+version = "0.21.5"
 dependencies = [
  "ardoise-format",
+ "ardoise-proto",
  "onyx-crypto",
 ]
 
 [[package]]
 name = "ardoise-disk"
-version = "0.21.1"
+version = "0.21.5"
 dependencies = [
  "ardoise-core",
  "ardoise-format",
- "gres-gpt 0.4.1 (git+https://github.com/silex-forge/gres?tag=v0.4.1)",
+ "gres-gpt",
 ]
 
 [[package]]
 name = "ardoise-ext4"
-version = "0.21.1"
+version = "0.21.5"
 dependencies = [
  "ardoise-core",
  "ardoise-format",
@@ -76,21 +77,20 @@ dependencies = [
 
 [[package]]
 name = "ardoise-format"
-version = "0.21.1"
+version = "0.21.5"
 
 [[package]]
 name = "ardoise-proto"
-version = "0.21.1"
+version = "0.21.5"
 
 [[package]]
 name = "ardoise-serve"
-version = "0.21.1"
+version = "0.21.5"
 dependencies = [
  "ardoise-core",
  "ardoise-ext4",
  "ardoise-format",
  "ardoise-proto",
- "zeroize",
 ]
 
 [[package]]
@@ -529,41 +529,22 @@ dependencies = [
 
 [[package]]
 name = "gres-crc32"
-version = "0.4.1"
-source = "git+https://github.com/silex-forge/gres?tag=v0.4.1#a01418032cce52f65f500a68e2e8333540590ce4"
-
-[[package]]
-name = "gres-crc32"
-version = "0.4.1"
-source = "git+https://github.com/silex-forge/gres?rev=a01418032cce52f65f500a68e2e8333540590ce4#a01418032cce52f65f500a68e2e8333540590ce4"
+version = "0.5.0"
+source = "git+https://github.com/silex-forge/gres?rev=b50220c4b9cc7c213e6d5a06946e8f7fd68ab227#b50220c4b9cc7c213e6d5a06946e8f7fd68ab227"
 
 [[package]]
 name = "gres-gpt"
-version = "0.4.1"
-source = "git+https://github.com/silex-forge/gres?tag=v0.4.1#a01418032cce52f65f500a68e2e8333540590ce4"
+version = "0.5.0"
+source = "git+https://github.com/silex-forge/gres?rev=b50220c4b9cc7c213e6d5a06946e8f7fd68ab227#b50220c4b9cc7c213e6d5a06946e8f7fd68ab227"
 dependencies = [
- "gres-crc32 0.4.1 (git+https://github.com/silex-forge/gres?tag=v0.4.1)",
- "gres-secu 0.4.1 (git+https://github.com/silex-forge/gres?tag=v0.4.1)",
-]
-
-[[package]]
-name = "gres-gpt"
-version = "0.4.1"
-source = "git+https://github.com/silex-forge/gres?rev=a01418032cce52f65f500a68e2e8333540590ce4#a01418032cce52f65f500a68e2e8333540590ce4"
-dependencies = [
- "gres-crc32 0.4.1 (git+https://github.com/silex-forge/gres?rev=a01418032cce52f65f500a68e2e8333540590ce4)",
- "gres-secu 0.4.1 (git+https://github.com/silex-forge/gres?rev=a01418032cce52f65f500a68e2e8333540590ce4)",
+ "gres-crc32",
+ "gres-secu",
 ]
 
 [[package]]
 name = "gres-secu"
-version = "0.4.1"
-source = "git+https://github.com/silex-forge/gres?tag=v0.4.1#a01418032cce52f65f500a68e2e8333540590ce4"
-
-[[package]]
-name = "gres-secu"
-version = "0.4.1"
-source = "git+https://github.com/silex-forge/gres?rev=a01418032cce52f65f500a68e2e8333540590ce4#a01418032cce52f65f500a68e2e8333540590ce4"
+version = "0.5.0"
+source = "git+https://github.com/silex-forge/gres?rev=b50220c4b9cc7c213e6d5a06946e8f7fd68ab227#b50220c4b9cc7c213e6d5a06946e8f7fd68ab227"
 
 [[package]]
 name = "group"
@@ -635,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-bureau"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-charts",
  "jaspe-desktop",
@@ -655,7 +636,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-charts"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -665,7 +646,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-desktop"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-gpu",
@@ -679,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-display"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -689,11 +670,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-geom"
-version = "0.69.0"
+version = "0.70.0"
 
 [[package]]
 name = "jaspe-gpu"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -701,7 +682,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-iconpark"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-icons",
  "jaspe-svg-subset",
@@ -709,7 +690,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-icons"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -719,7 +700,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-layout"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-theme",
@@ -727,22 +708,22 @@ dependencies = [
 
 [[package]]
 name = "jaspe-raster"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
 ]
 
 [[package]]
 name = "jaspe-reglages"
-version = "0.69.0"
+version = "0.70.0"
 
 [[package]]
 name = "jaspe-reseau"
-version = "0.69.0"
+version = "0.70.0"
 
 [[package]]
 name = "jaspe-svg-subset"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -750,7 +731,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-text"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -758,11 +739,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-theme"
-version = "0.69.0"
+version = "0.70.0"
 
 [[package]]
 name = "jaspe-ui"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-display",
  "jaspe-geom",
@@ -775,11 +756,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-vt"
-version = "0.69.0"
+version = "0.70.0"
 
 [[package]]
 name = "jaspe-widgets"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -790,7 +771,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-wire"
-version = "0.69.0"
+version = "0.70.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -1002,15 +983,15 @@ dependencies = [
 
 [[package]]
 name = "quartz-fb"
-version = "0.35.0"
+version = "0.35.2"
 
 [[package]]
 name = "quartz-hid"
-version = "0.35.0"
+version = "0.35.2"
 
 [[package]]
 name = "quartz-wire"
-version = "0.35.0"
+version = "0.35.2"
 dependencies = [
  "quartz-fb",
  "quartz-hid",
@@ -1217,7 +1198,7 @@ dependencies = [
 
 [[package]]
 name = "silex-arret"
-version = "0.44.1"
+version = "0.45.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1227,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.44.1"
+version = "0.45.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1247,7 +1228,7 @@ dependencies = [
 
 [[package]]
 name = "silex-messages"
-version = "0.44.1"
+version = "0.45.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1257,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.44.1"
+version = "0.45.0"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
@@ -1278,7 +1259,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pki-essai"
-version = "0.44.1"
+version = "0.45.0"
 dependencies = [
  "ed25519-dalek",
  "onyx-crypto",
@@ -1288,7 +1269,7 @@ dependencies = [
 
 [[package]]
 name = "silex-racine"
-version = "0.44.1"
+version = "0.45.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1299,7 +1280,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reglages"
-version = "0.44.1"
+version = "0.45.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1311,8 +1292,9 @@ dependencies = [
 
 [[package]]
 name = "silex-reseau"
-version = "0.44.1"
+version = "0.45.0"
 dependencies = [
+ "ardoise-proto",
  "basalte-abi",
  "basalte-manifest",
  "basalte-sys",
@@ -1596,16 +1578,19 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.44.1"
+version = "0.45.0"
 dependencies = [
  "ardoise-core",
  "ardoise-disk",
+ "ardoise-proto",
+ "ardoise-serve",
  "basalte-bootimg",
  "basalte-elf",
  "basalte-image",
  "basalte-manifest",
- "gres-crc32 0.4.1 (git+https://github.com/silex-forge/gres?rev=a01418032cce52f65f500a68e2e8333540590ce4)",
- "gres-gpt 0.4.1 (git+https://github.com/silex-forge/gres?rev=a01418032cce52f65f500a68e2e8333540590ce4)",
+ "gres-crc32",
+ "gres-gpt",
+ "jaspe-bureau",
  "onyx-rustls",
  "rustls",
  "silex-pilotes",
