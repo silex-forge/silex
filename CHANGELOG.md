@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.44.1 — 2026-12-23 · « La vitrine à l'heure des publications »
+
+Version documentaire (aucun code ni épinglage changé) : remise à l'heure de la documentation sur les versions publiées des projets frères au 2026-12-23, en distinguant partout la version publiée et la révision épinglée par l'assemblage (`dependances.toml`).
+
+- **`README.md`** : ligne « État », tableau des projets (Pyrite 0.19.1, Géode 0.5.1, Obsidienne 0.2.12, Jaspe 0.71.0 publiée / 0.69.0 épinglée, Ardoise 0.21.2 publiée / 0.21.1 épinglée, Quartz 0.34.0 publiée / révision `9d6a8b3` épinglée sur `main` sans étiquette, Grès 0.5.2 publiée / 0.4.1 épinglée pour `gres-crc32` et `gres-gpt`, Basalte 0.33.0, Galet 0.11.0, Onyx 0.17.0, Tourmaline 0.8.0), table des étapes et note sous la table des révisions mis à jour ; retrait des mentions de versions non publiées.
+- **`docs/etat.md`** : table des révisions assemblées remise en accord avec `dependances.toml` (Galet 0.11.0, Ardoise 0.21.1) avec une colonne « Dernière version publiée », liste des projets hors assemblage publiés (Pyrite 0.19.1, Géode 0.5.1, Obsidienne 0.2.12), et nombre de scénarios (trente-six).
+- **`docs/README.md`** : table « Quelle étape vit où » actualisée pour Quartz, Pyrite, Jaspe, Tourmaline, Géode, Onyx, Ardoise, Galet et Grès ; ajout de Tourmaline et Grès à la liste des dépôts frères.
+- **Manuel HTML (`docs/manual/*.html`)** : en-têtes portés à 0.44.1, tables des projets et des étapes (`index.html`), état réel des services et section « Versions des projets » (`admin.html`, référence à `dependances.toml` à la place de `systeme/epinglage.toml`), limites et état du bureau (`user.html`, `dev.html`) mis à jour.
+- **Versions et verrou** : `VERSION`, `Cargo.toml` et `Cargo.lock` portés à `0.44.1` ; épinglage (`dependances.toml`) inchangé.
+
 ## 0.44.0 — 2026-12-23 · « Ce qui casse, repris ou dit »
 
 Les constats encore vrais de la relecture de la 0.29.0 (18/12), relus un à

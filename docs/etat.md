@@ -82,7 +82,7 @@ copies des frères relues contre Git, protocole des blocs comparé,
 détenteurs des droits matériels listés ; `reseau` au repos mesuré à
 0,07 à 0,15 % d'un cœur sous KVM.
 
-Silex 0.43.0 adopte Basalte 0.33.0, Quartz 0.35.0, Ardoise 0.21.0, Onyx
+Silex 0.43.0 adopte Basalte 0.33.0, la révision `9d6a8b3` de Quartz (dernière version publiée : 0.34.0), Ardoise 0.21.0, Onyx
 0.17.0, Tourmaline 0.8.0 et Jaspe 0.69.0 : **Moniteur** au lanceur, sur
 les mesures du noyau (capacité `stats`, au bureau seul) ; **Terminal
 branché au journal** du noyau (capacité `log-read`, au bureau seul), en
@@ -91,7 +91,7 @@ plus que la puce que la table `chip_rights` de l'image nomme ;
 **révocation** des certificats jugée par `reseau` sur la liste de
 l'autorité d'essai (image d'essai seulement) ; pont des refus d'Ardoise
 0.21.0 complet. Le volume n'est **pas chiffré** : le déverrouillage
-attend Jaspe 0.70.0.
+existe dans Jaspe 0.71.0 (publiée), non encore assemblée.
 
 Silex 0.28.x est le **premier bureau dont les fichiers restent** : une
 image démarrable (clé USB ou QEMU) faite des projets frères aux révisions
@@ -101,22 +101,25 @@ partie du disque que Silex peut écrire (Quartz 0.20.0, Ardoise 0.15.0,
 Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 0.27.
 
-## Révisions assemblées
+## Révisions assemblées et versions publiées
 
-| Projet | Version | Révision épinglée | Publication |
-|---|---|---|---|
-| Basalte (noyau, `init`) | 0.33.0 | `409cf00` | étiquette `v0.33.0` (Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.33.0) |
-| Galet (chargeur) | 0.8.1 | `fe285e5` | étiquette `v0.8.1` |
-| Jaspe (bureau, applications) | 0.69.0 | `8619b36` | étiquette `v0.69.0` |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.35.0 | `9d6a8b3` | branche `main`, sans étiquette (vérifiée par `git ls-remote` le 2026-12-23) |
-| Ardoise (fichiers, ext4) | 0.21.0 | `8d62c79` | étiquette `v0.21.0` ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
-| Tourmaline (réseau, TLS) | 0.8.0 | `ae1fe18` | étiquette `v0.8.0` |
-| Onyx (cryptographie) | 0.17.0 | `a7dd424` | étiquette `v0.17.0` ; remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
+| Projet | Version épinglée | Révision épinglée | Dernière version publiée | Notes |
+|---|---|---|---|---|
+| Basalte (noyau, `init`) | 0.33.0 | `409cf00` | **0.33.0** (`v0.33.0`) | Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.33.0 |
+| Galet (chargeur) | 0.11.0 | `72749ae` | **0.11.0** (`v0.11.0`) | quatre lots de l'audit clos |
+| Jaspe (bureau, applications) | 0.69.0 | `8619b36` | **0.71.0** (`v0.71.0`) | 0.71.0 publiée (déverrouillage, confirmation d'arrêt, presse-papiers partagé), non encore assemblée |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | révision sur `main` (sans étiquette) | `9d6a8b3` | **0.34.0** (`v0.34.0`) | révision `9d6a8b3` vérifiée par `git ls-remote` le 2026-12-23 |
+| Ardoise (fichiers, ext4) | 0.21.1 | `117b936` | **0.21.2** (`v0.21.2`) | 0.21.2 publiée (manifeste des dépendances, activation suivie), non encore assemblée ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
+| Tourmaline (réseau, TLS) | 0.8.0 | `ae1fe18` | **0.8.0** (`v0.8.0`) | — |
+| Onyx (cryptographie) | 0.17.0 | `a7dd424` | **0.17.0** (`v0.17.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
+| Grès (communs) | 0.4.1 (`gres-gpt`, `gres-crc32`) | `a014180` | **0.5.2** (`v0.5.2`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.0 (`b50220c`) |
 
-Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
-`gres-crc32`), la bibliothèque commune de Silex, à la révision de `v0.4.1`.
-La source est [`dependances.toml`](../dependances.toml) ; le
-`LISEZMOI.md` de chaque clé redit les révisions de son image.
+Hors de l'assemblage, versions publiées au 2026-12-23 : **Pyrite 0.19.1**
+(`v0.19.1`, « Le noyau de Cranelift sur quatre cœurs »), **Géode 0.5.1**
+(`v0.5.1`, « Miri dans les temps ») et **Obsidienne 0.2.12** (`v0.2.12`,
+« Le verrou »). La source des révisions épinglées est
+[`dependances.toml`](../dependances.toml) ; le `LISEZMOI.md` de chaque clé
+redit les révisions de son image.
 
 ## Ce qui marche
 
@@ -301,8 +304,8 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Révocation : seule la liste de l'autorité d'essai, dans l'image
   d'essai ; aucune liste publique téléchargée ; un certificat qu'aucune
   liste ne couvre est accepté.
-- Volume non chiffré : Ardoise 0.21.1 sait chiffrer au repos, mais le
-  dialogue de déverrouillage n'arrive qu'avec Jaspe 0.70.0.
+- Volume non chiffré : Ardoise (0.21.1 épinglée, 0.21.2 publiée) sait chiffrer au repos, et le
+  dialogue de déverrouillage existe dans Jaspe 0.71.0 (publiée), non encore assemblée (l'assemblage épingle Jaspe 0.69.0).
 - Reprise du réseau après la mort du pilote : prouvée sur l'hôte
   seulement (pilote simulé, deuxième bail) ; aucun scénario ne tue
   `quartz-netd` en cours de connexion (pas de mort sur commande chez
@@ -384,7 +387,7 @@ cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # les s
 cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # ceux d'Ardoise,
 cargo fetch --locked                                          # et l'assemblage (Grès, smoltcp, rustls, Onyx)
 cargo xtask run                                               # construit tout, lance QEMU dans une fenêtre
-cargo xtask test                                              # les trente scénarios (ajouter --tcg sans KVM)
+cargo xtask test                                              # les trente-six scénarios (ajouter --tcg sans KVM)
 cargo xtask cle --out <dossier>                               # la clé d'essai et son LISEZMOI.md
 ```
 
