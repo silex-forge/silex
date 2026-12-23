@@ -71,9 +71,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "tourmaline"
 url = "https://github.com/silex-forge/tourmaline"
-sha = "ae1fe18e6442a32a4490c6f3939334b36f4d1bf7"
-version = "0.8.0"
-# publication : étiquette `v0.8.0`
+sha = "a9df450a35da6ae8814c7b47bcbf5f4c4b6349b6"
+version = "0.9.0"
+# publication : étiquette `v0.9.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]

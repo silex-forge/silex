@@ -151,6 +151,10 @@ pub struct Rig {
     /// Le processeur annonce `rdrand`, seule source d'aléa d'Ardoise ;
     /// `false` : le chiffrement est refusé faute d'aléa.
     pub rdrand: bool,
+    /// La ligne d'échec de la sonde HTTPS que le scénario attend (liste de
+    /// révocation refusée ; son début si la taille varie) : seule celle-là
+    /// est tolérée au journal.
+    pub https_failure: Option<&'static str>,
 }
 
 impl Rig {
@@ -169,6 +173,7 @@ impl Rig {
         gpu: false,
         decoy: false,
         rdrand: true,
+        https_failure: None,
     };
 
     /// Nom court, pour les dossiers et les verdicts : `1280x800`, suivi de
@@ -804,6 +809,7 @@ mod tests {
             gpu: true,
             decoy: true,
             rdrand: true,
+            https_failure: None,
         };
         let a = joined(&rig, Mode::Driven);
         let relay = relay_program();

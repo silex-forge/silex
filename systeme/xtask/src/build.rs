@@ -374,6 +374,95 @@ fn authority_in(dir: &Path) -> io::Result<Authority> {
     }
 }
 
+/// La liste de révocation de l'image d'essai, selon le scénario.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TestCrl {
+    /// Celle de l'autorité d'essai, qui révoque [`REVOKED_SERIAL`].
+    #[default]
+    Revoking,
+    /// La même, coupée en son milieu : refusée à l'entrée.
+    Truncated,
+    /// Aucune entrée : le manifeste d'essai la demande à `reseau`, et
+    /// `init` ne le lance pas sans elle (une entrée vide est refusée de
+    /// même) ; sans `reseau`, aucun HTTPS.
+    Absent,
+    /// La même révocation, avec assez d'autres numéros pour approcher ce
+    /// que `reseau` prend ([`silex_reseau::MAX_LISTS_BYTES`]).
+    Large,
+    /// Un peu plus que ce que `reseau` prend : refusée avant d'être lue.
+    TooLarge,
+    /// Bien formée, mais d'une autre autorité d'essai : aucune liste ne
+    /// couvre l'émetteur des serveurs d'essai, la politique stricte refuse
+    /// leurs certificats.
+    Stranger,
+}
+
+impl TestCrl {
+    /// Ce que les serveurs HTTPS de l'hôte doivent avoir vu.
+    #[must_use]
+    pub const fn judge(self) -> crate::https::Judge {
+        match self {
+            Self::Revoking | Self::Large => crate::https::Judge::Served,
+            Self::Stranger => crate::https::Judge::Unknown,
+            Self::Truncated | Self::TooLarge | Self::Absent => crate::https::Judge::Untouched,
+        }
+    }
+
+    /// La ligne d'échec de la sonde que le scénario attend, seule tolérée
+    /// au journal ; son début seulement pour [`TestCrl::TooLarge`], dont la
+    /// taille varie d'un tirage de clé à l'autre.
+    #[must_use]
+    pub const fn failure(self) -> Option<&'static str> {
+        match self {
+            Self::Truncated => {
+                Some("reseau: https probe FAILED: revocation list 0 refused (Malformed)")
+            }
+            Self::TooLarge => Some("reseau: https probe FAILED: revocation lists of "),
+            Self::Revoking | Self::Large | Self::Stranger | Self::Absent => None,
+        }
+    }
+
+    /// Le suffixe du dossier de son ESP.
+    #[must_use]
+    pub const fn suffix(self) -> &'static str {
+        match self {
+            Self::Revoking => "",
+            Self::Truncated => "-crl-tronquee",
+            Self::Absent => "-crl-absente",
+            Self::Large => "-crl-grande",
+            Self::TooLarge => "-crl-trop-grande",
+            Self::Stranger => "-crl-etrangere",
+        }
+    }
+}
+
+/// La liste de l'image d'essai pour `crl` ; `None` : aucune entrée.
+///
+/// # Errors
+/// Celles de l'autorité d'essai.
+fn test_crl(crl: TestCrl) -> io::Result<Option<Vec<u8>>> {
+    let authority = test_authority()?;
+    Ok(match crl {
+        TestCrl::Revoking => Some(authority.revocation_list(&[&REVOKED_SERIAL])),
+        TestCrl::Truncated => {
+            let mut list = authority.revocation_list(&[&REVOKED_SERIAL]);
+            list.truncate(list.len() / 2);
+            Some(list)
+        }
+        TestCrl::Absent => None,
+        TestCrl::Large => Some(
+            authority.revocation_list_of(&REVOKED_SERIAL, silex_reseau::MAX_LISTS_BYTES - 1024),
+        ),
+        TestCrl::TooLarge => Some(
+            authority.revocation_list_of(&REVOKED_SERIAL, silex_reseau::MAX_LISTS_BYTES + 1024),
+        ),
+        TestCrl::Stranger => Some(
+            silex_pki_essai::Authority::named(crate::https::STRANGER)
+                .revocation_list(&[&REVOKED_SERIAL]),
+        ),
+    })
+}
+
 /// Les données de l'image : la table des droits par puce du gestionnaire
 /// de périphériques, le micrologiciel de la carte Wi-Fi s'il est là, le
 /// réseau enregistré si on l'a désigné ([`NO_SAVED_NETWORK`] sinon :
@@ -381,15 +470,14 @@ fn authority_in(dir: &Path) -> io::Result<Authority> {
 /// seulement (`death`), la racine de l'autorité d'essai, que la sonde
 /// HTTPS de `reseau` croit seule, et sa liste de révocation, qui révoque
 /// [`REVOKED_SERIAL`].
-fn image_data(death: bool) -> io::Result<Vec<(&'static str, Vec<u8>)>> {
+fn image_data(death: bool, crl: TestCrl) -> io::Result<Vec<(&'static str, Vec<u8>)>> {
     let mut data = vec![(CHIP_RIGHTS_ENTRY, image::CHIP_RIGHTS.as_bytes().to_vec())];
     if death {
         let authority = test_authority()?;
         data.push((TEST_ROOT_ENTRY, authority.root().as_ref().to_vec()));
-        data.push((
-            TEST_CRL_ENTRY,
-            authority.revocation_list(&[&REVOKED_SERIAL]),
-        ));
+        if let Some(list) = test_crl(crl)? {
+            data.push((TEST_CRL_ENTRY, list));
+        }
     }
     if let Some(firmware) = wifi_firmware()? {
         data.push((FIRMWARE_ENTRY, firmware));
@@ -408,7 +496,7 @@ fn image_data(death: bool) -> io::Result<Vec<(&'static str, Vec<u8>)>> {
 /// le pilote PS/2 est celui qui meurt sur commande : image d'essai, jamais
 /// celle de la clé. Avec `cut`, le service de fichiers de la partition est
 /// l'`ardoised` d'essai qui s'arrête après cette étape de l'activation.
-pub fn build_all(death: bool, cut: Option<Cut>) -> io::Result<Parts> {
+pub fn build_all(death: bool, cut: Option<Cut>, crl: TestCrl) -> io::Result<Parts> {
     let (basalte, galet) = (sibling("basalte")?, sibling("galet")?);
     let services = sibling("quartz")?.join("services");
     let root = root();
@@ -686,7 +774,7 @@ pub fn build_all(death: bool, cut: Option<Cut>) -> io::Result<Parts> {
         ("reseau", network),
         ("reglagesd", reglages),
     ];
-    let data = image_data(death)?;
+    let data = image_data(death, crl)?;
     let firmware = data.iter().any(|(name, _)| *name == FIRMWARE_ENTRY);
     let boot_image =
         image::boot_image_with_data(&programs, &data, &image::manifest(death, firmware))
@@ -744,9 +832,9 @@ mod tests {
     /// et c'est celle que gardent les serveurs du scénario.
     #[test]
     fn only_the_test_image_carries_the_test_root() {
-        let shipped = image_data(false).unwrap();
+        let shipped = image_data(false, TestCrl::Revoking).unwrap();
         assert!(shipped.iter().all(|(name, _)| *name != TEST_ROOT_ENTRY));
-        let test = image_data(true).unwrap();
+        let test = image_data(true, TestCrl::Revoking).unwrap();
         let root = test
             .iter()
             .find(|(name, _)| *name == TEST_ROOT_ENTRY)
@@ -757,24 +845,81 @@ mod tests {
     }
 
     /// La liste de révocation de l'autorité d'essai n'entre que dans
-    /// l'image d'essai ; Tourmaline la prend, et elle nomme le certificat
-    /// que sert le quatrième serveur du scénario.
+    /// l'image d'essai ; Tourmaline la prend sous la politique stricte, et
+    /// elle nomme le certificat que sert le quatrième serveur du scénario.
     #[test]
     fn only_the_test_image_carries_the_test_revocation_list() {
-        let shipped = image_data(false).unwrap();
+        let shipped = image_data(false, TestCrl::Revoking).unwrap();
         assert!(shipped.iter().all(|(name, _)| *name != TEST_CRL_ENTRY));
-        let test = image_data(true).unwrap();
-        let crl = &test
-            .iter()
-            .find(|(name, _)| *name == TEST_CRL_ENTRY)
-            .unwrap()
-            .1;
-        let mut lists = tourmaline_tls::RevocationLists::new(tourmaline_tls::MissingStatus::Accept);
-        lists.add(crl).unwrap();
+        let crl = test_crl(TestCrl::Revoking).unwrap().unwrap();
+        let mut lists =
+            tourmaline_tls::RevocationLists::new(tourmaline_tls::RevocationPolicy::Strict);
+        lists.add(&crl).unwrap();
         assert!(
             crl.windows(REVOKED_SERIAL.len())
                 .any(|w| w == REVOKED_SERIAL)
         );
+    }
+
+    /// Les listes des scénarios de révocation : tronquée (refusée à
+    /// l'entrée), absente, ou presque aussi grosse que ce que `reseau`
+    /// prend (et révoquant toujours le même numéro).
+    #[test]
+    fn each_test_list_is_what_its_scenario_needs() {
+        let mut lists =
+            tourmaline_tls::RevocationLists::new(tourmaline_tls::RevocationPolicy::Strict);
+        let cut = test_crl(TestCrl::Truncated).unwrap().unwrap();
+        assert!(lists.add(&cut).is_err());
+        assert!(test_crl(TestCrl::Absent).unwrap().is_none());
+        let data = image_data(true, TestCrl::Absent).unwrap();
+        assert!(data.iter().all(|(name, _)| *name != TEST_CRL_ENTRY));
+        let large = test_crl(TestCrl::Large).unwrap().unwrap();
+        assert!(large.len() <= silex_reseau::MAX_LISTS_BYTES);
+        assert!(large.len() > silex_reseau::MAX_LISTS_BYTES - 4096);
+        let mut lists =
+            tourmaline_tls::RevocationLists::new(tourmaline_tls::RevocationPolicy::Strict);
+        lists.add(&large).unwrap();
+        assert!(
+            large
+                .windows(REVOKED_SERIAL.len())
+                .any(|w| w == REVOKED_SERIAL)
+        );
+        let too_large = test_crl(TestCrl::TooLarge).unwrap().unwrap();
+        assert!(too_large.len() > silex_reseau::MAX_LISTS_BYTES);
+        assert!(too_large.len() < silex_reseau::MAX_LISTS_BYTES + 4096);
+        // Bien formée, d'une autre autorité : prise, mais elle ne couvre pas
+        // l'émetteur des serveurs d'essai.
+        let stranger = test_crl(TestCrl::Stranger).unwrap().unwrap();
+        let mut lists =
+            tourmaline_tls::RevocationLists::new(tourmaline_tls::RevocationPolicy::Strict);
+        lists.add(&stranger).unwrap();
+        assert_ne!(stranger, test_crl(TestCrl::Revoking).unwrap().unwrap());
+    }
+
+    /// Ce que chaque sorte de liste fait attendre de la sonde : la ligne
+    /// d'échec exacte (ou son début, la taille variant), et ce que les
+    /// serveurs de l'hôte doivent voir.
+    #[test]
+    fn each_test_list_says_what_the_probe_does() {
+        use crate::https::Judge;
+        assert_eq!(TestCrl::Revoking.failure(), None);
+        assert_eq!(TestCrl::Large.failure(), None);
+        assert_eq!(TestCrl::Stranger.failure(), None);
+        assert_eq!(TestCrl::Absent.failure(), None);
+        assert_eq!(
+            TestCrl::Truncated.failure(),
+            Some("reseau: https probe FAILED: revocation list 0 refused (Malformed)")
+        );
+        assert_eq!(
+            TestCrl::TooLarge.failure(),
+            Some("reseau: https probe FAILED: revocation lists of ")
+        );
+        assert_eq!(TestCrl::Revoking.judge(), Judge::Served);
+        assert_eq!(TestCrl::Large.judge(), Judge::Served);
+        assert_eq!(TestCrl::Stranger.judge(), Judge::Unknown);
+        for crl in [TestCrl::Truncated, TestCrl::TooLarge, TestCrl::Absent] {
+            assert_eq!(crl.judge(), Judge::Untouched);
+        }
     }
 
     /// Les services d'Ardoise gardent les drapeaux de tout programme et
@@ -804,7 +949,7 @@ mod tests {
     #[test]
     fn every_image_carries_the_chip_table_of_both_wifi_chips() {
         for death in [false, true] {
-            let data = image_data(death).unwrap();
+            let data = image_data(death, TestCrl::Revoking).unwrap();
             let tables: Vec<_> = data
                 .iter()
                 .filter(|(n, _)| *n == CHIP_RIGHTS_ENTRY)
@@ -831,7 +976,7 @@ mod tests {
             return;
         }
         for death in [false, true] {
-            let data = image_data(death).unwrap();
+            let data = image_data(death, TestCrl::Revoking).unwrap();
             let saved: Vec<_> = data.iter().filter(|(n, _)| *n == SAVED_ENTRY).collect();
             assert_eq!(saved.len(), 1);
             assert_eq!(saved[0].1, NO_SAVED_NETWORK);

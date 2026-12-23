@@ -298,7 +298,7 @@ mod sonde {
     use rustls::ClientConfig;
     use silex_reseau::{
         Https, HttpsReport, HttpsTarget, Probe, Report, TEST_CRL_ENTRY, TEST_ROOT_ENTRY, Target,
-        Web, WebReport, trusting,
+        Web, WebReport, distrust_lines, trusting,
     };
     use tourmaline_stack::Stack;
 
@@ -384,12 +384,10 @@ mod sonde {
                 Some(seconds) => say(&format!("clock utc {seconds}")),
                 None => say("clock utc unknown, every certificate will be refused"),
             }
-            // La liste de révocation de l'autorité d'essai : sans elle, rien
-            // n'est jugé révoqué (dit au journal).
+            // La liste de révocation de l'autorité d'essai, jugée sous la
+            // politique stricte : sans elle, refusée ou trop grosse, rien
+            // n'est cru et la sonde HTTPS ne se fait pas (dit au journal).
             let crl = boot_entry(block, TEST_CRL_ENTRY, CRL_VA);
-            if crl.is_none() {
-                say("https: no revocation list in the boot image, nothing judged revoked");
-            }
             let crls: &[&[u8]] = match &crl {
                 Some(list) => core::slice::from_ref(list),
                 None => &[],
@@ -401,13 +399,9 @@ mod sonde {
                         root.len()
                     ));
                     say(&format!(
-                        "https: {} revocation list kept, {} refused",
-                        trusted.kept,
-                        trusted.refused.len()
+                        "https: {} revocation list kept, strict policy",
+                        trusted.kept
                     ));
-                    for why in &trusted.refused {
-                        say(&format!("https: revocation list refused ({why:?})"));
-                    }
                     Some(Self {
                         config: trusted.config,
                         next: 0,
@@ -416,7 +410,9 @@ mod sonde {
                     })
                 }
                 Err(why) => {
-                    say(&format!("https probe FAILED: test root refused ({why:?})"));
+                    for line in distrust_lines(&why) {
+                        say(&line);
+                    }
                     None
                 }
             }

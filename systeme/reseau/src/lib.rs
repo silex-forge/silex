@@ -46,7 +46,10 @@ pub const TEST_CRL_ENTRY: &str = "reseau-revocation-essai";
 /// `reseau` la reçoit seule, par `boot-entry:reseau-wifi` (Basalte 0.29.0).
 pub const SAVED_ENTRY: &str = "reseau-wifi";
 
-pub use https::{Https, HttpsReport, HttpsTarget, Trusted, get_request, trusting};
+pub use https::{
+    Distrust, Https, HttpsReport, HttpsTarget, MAX_LISTS_BYTES, Trusted, distrust_lines,
+    get_request, trusting, user_text,
+};
 pub use panel::{Panel, Tracker};
 pub use port::{OpenError, Port, RETRY_FIRST_MS, RETRY_MAX_MS, Recovery, Window};
 pub use probe::{PAYLOAD_BYTES, Probe, Report, Target, payload};

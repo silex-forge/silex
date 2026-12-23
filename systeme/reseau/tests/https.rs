@@ -6,14 +6,17 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 use silex_pki_essai::{Authority, EXPIRED, REVOKED_SERIAL, Responder, URANDOM, VALID};
-use silex_reseau::{Https, HttpsReport, HttpsTarget, get_request, trusting};
+use silex_reseau::{
+    Distrust, Https, HttpsReport, HttpsTarget, MAX_LISTS_BYTES, distrust_lines, get_request,
+    trusting, user_text,
+};
 use tourmaline_link::{Instant, MacAddress};
 use tourmaline_manager::machine::{Phase, Timeouts};
 use tourmaline_manager::{Manager, OpenOnly, VolatileSecrets};
 use tourmaline_sim::{Lan, LanConfig, SimEthernet, TcpService};
 use tourmaline_stack::Stack;
-use tourmaline_tls::CrlError;
 use tourmaline_tls::TlsError;
+use tourmaline_tls::{CrlError, CrlRefusal};
 
 const MAC: MacAddress = MacAddress([0x52, 0x54, 0, 0x12, 0x34, 0x56]);
 const NAME: &str = "essai.silex";
@@ -48,7 +51,10 @@ fn run(
     root: &Authority,
     clock: fn() -> Option<u64>,
 ) -> Vec<HttpsReport> {
-    run_with(served, root, clock, &[])
+    // La politique stricte juge tout maillon : la liste de l'autorité,
+    // qui ne révoque rien, est toujours donnée.
+    let crl = root.revocation_list(&[]);
+    run_with(served, root, clock, &[&crl])
 }
 
 /// Comme [`run`], le client jugeant aussi la révocation par `crls`.
@@ -72,9 +78,9 @@ fn run_with(
         VolatileSecrets::default(),
         Timeouts::default(),
     );
-    let trusted = trusting(&URANDOM, clock, root.root().as_ref(), crls).unwrap();
-    assert_eq!(trusted.refused, [], "liste refusée à l'entrée");
-    let config = trusted.config;
+    let config = trusting(&URANDOM, clock, root.root().as_ref(), crls)
+        .unwrap()
+        .config;
     let target = HttpsTarget {
         address: gateway,
         port: PORT,
@@ -175,7 +181,11 @@ fn a_port_nobody_serves_is_a_failure_not_a_hang() {
 
 #[test]
 fn a_root_that_is_not_a_certificate_is_refused() {
-    assert!(trusting(&URANDOM, now, b"pas un certificat", &[]).is_err());
+    let crl = Authority::new().revocation_list(&[]);
+    assert!(matches!(
+        trusting(&URANDOM, now, b"pas un certificat", &[&crl]),
+        Err(Distrust::BadRoot)
+    ));
 }
 
 /// La liste de révocation de l'autorité d'essai (Tourmaline 0.8.0) : le
@@ -214,21 +224,194 @@ fn a_fresh_list_that_does_not_name_the_certificate_lets_the_page_through() {
     ));
 }
 
-/// Une liste illisible est refusée à l'entrée et dite, sans ôter les
-/// autres : le révoqué reste refusé.
+/// Une liste illisible ne laisse rien croire (Tourmaline 0.9.0, M1 de sa
+/// relecture) : chaque refus est rendu, avec son rang et sa raison, et
+/// aucune configuration n'est faite.
 #[test]
-fn an_unreadable_list_is_refused_at_entry_and_the_others_are_kept() {
+fn an_unreadable_list_makes_nothing_trusted_and_each_refusal_is_told() {
     let authority = Authority::new();
     let crl = authority.revocation_list(&[&REVOKED_SERIAL]);
-    let trusted = trusting(
+    let refused = trusting(
         &URANDOM,
         now,
         authority.root().as_ref(),
-        &[b"pas une liste", &crl],
-    )
-    .unwrap();
-    assert_eq!(trusted.refused, [CrlError::Malformed]);
-    assert_eq!(trusted.kept, 1);
+        &[b"pas une liste", &crl, b"ni celle-ci"],
+    );
+    let Err(Distrust::Refused(why)) = refused else {
+        panic!("une liste refusée a laissé une configuration : {refused:?}");
+    };
+    assert_eq!(
+        why,
+        [
+            CrlRefusal {
+                index: 0,
+                reason: CrlError::Malformed
+            },
+            CrlRefusal {
+                index: 2,
+                reason: CrlError::Malformed
+            },
+        ]
+    );
+}
+
+/// Une liste tronquée, comme celle du scénario `revocation-tronquee`.
+#[test]
+fn a_truncated_list_is_refused() {
+    let authority = Authority::new();
+    let crl = authority.revocation_list(&[&REVOKED_SERIAL]);
+    let cut = &crl[..crl.len() / 2];
+    assert!(matches!(
+        trusting(&URANDOM, now, authority.root().as_ref(), &[cut]),
+        Err(Distrust::Refused(_))
+    ));
+}
+
+/// Une entrée vide : une liste, refusée à l'entrée et dite (rang 0), et non
+/// « aucune liste ».
+#[test]
+fn an_empty_list_is_refused_and_told() {
+    let authority = Authority::new();
+    let refused = trusting(&URANDOM, now, authority.root().as_ref(), &[&[]]);
+    let Err(why) = refused else {
+        panic!("une liste vide a été prise")
+    };
+    assert_eq!(
+        why,
+        Distrust::Refused(vec![CrlRefusal {
+            index: 0,
+            reason: CrlError::Malformed
+        }])
+    );
+    assert_eq!(
+        distrust_lines(&why),
+        ["https probe FAILED: revocation list 0 refused (Malformed)"]
+    );
+}
+
+/// Politique stricte, le cas réel : une liste bien formée, mais d'une autre
+/// autorité ; aucune ne couvre l'émetteur du serveur, son certificat est
+/// refusé (`RevocationUnknown`) au lieu d'être accepté.
+#[test]
+fn a_list_of_another_authority_leaves_the_certificate_refused() {
+    let authority = Authority::new();
+    let stranger = Authority::named("Autre autorite d'essai");
+    let crl = stranger.revocation_list(&[&REVOKED_SERIAL]);
+    let served = Responder::new(&authority.issue(NAME, VALID), BODY);
+    let reports = run_with(Some(served), &authority, now, &[&crl]);
+    assert_eq!(reports, [HttpsReport::Refused(TlsError::RevocationUnknown)]);
+}
+
+/// Politique stricte : sans liste, rien n'est cru (et non « rien n'est jugé
+/// révoqué »).
+#[test]
+fn without_a_list_nothing_is_trusted() {
+    let authority = Authority::new();
+    assert!(matches!(
+        trusting(&URANDOM, now, authority.root().as_ref(), &[]),
+        Err(Distrust::NoList)
+    ));
+}
+
+/// Plus de listes que le tas de `reseau` n'en tient une fois analysées :
+/// refusées avant d'en lire un octet (ce ne sont pas des listes ici, et
+/// le refus n'est pas `Malformed`).
+#[test]
+fn lists_past_what_reseau_holds_are_refused_before_being_read() {
+    let authority = Authority::new();
+    let half = vec![0u8; MAX_LISTS_BYTES / 2 + 1];
+    let refused = trusting(&URANDOM, now, authority.root().as_ref(), &[&half, &half]);
+    assert!(
+        matches!(refused, Err(Distrust::TooLarge { total }) if total == 2 * half.len()),
+        "{refused:?}"
+    );
+}
+
+/// Une liste de presque toute la place que `reseau` lui donne est prise,
+/// et juge : le certificat qu'elle révoque est refusé.
+#[test]
+fn a_list_nearly_as_large_as_reseau_holds_is_taken_and_judges() {
+    let authority = Authority::new();
+    let crl = authority.revocation_list_of(&REVOKED_SERIAL, MAX_LISTS_BYTES - 1024);
+    assert!(
+        crl.len() <= MAX_LISTS_BYTES && crl.len() > MAX_LISTS_BYTES - 2048,
+        "{}",
+        crl.len()
+    );
+    let reports = run_with(
+        Some(Responder::new(
+            &authority.issue_numbered(NAME, VALID, &REVOKED_SERIAL),
+            BODY,
+        )),
+        &authority,
+        now,
+        &[&crl],
+    );
+    assert_eq!(reports, [HttpsReport::Refused(TlsError::Revoked)]);
+}
+
+/// Ce que le journal dit de chaque refus : un refus par ligne, rang et
+/// raison, sous la ligne du journal (120 octets).
+#[test]
+fn each_distrust_is_told_in_short_lines() {
+    let refused = Distrust::Refused(vec![
+        CrlRefusal {
+            index: 0,
+            reason: CrlError::Malformed,
+        },
+        CrlRefusal {
+            index: 3,
+            reason: CrlError::Duplicate { first: 1 },
+        },
+    ]);
+    assert_eq!(
+        distrust_lines(&refused),
+        [
+            "https probe FAILED: revocation list 0 refused (Malformed)",
+            "https probe FAILED: revocation list 3 refused (Duplicate { first: 1 })",
+        ]
+    );
+    assert_eq!(
+        distrust_lines(&Distrust::NoList),
+        ["https probe FAILED: no revocation list, the strict policy trusts no certificate"]
+    );
+    assert_eq!(
+        distrust_lines(&Distrust::TooLarge { total: 300_000 }),
+        ["https probe FAILED: revocation lists of 300000 bytes, reseau takes 131072 at most"]
+    );
+    assert_eq!(
+        distrust_lines(&Distrust::BadRoot),
+        ["https probe FAILED: test root refused"]
+    );
+    for line in distrust_lines(&refused) {
+        assert!(line.len() < 120);
+    }
+}
+
+/// Ce que l'utilisateur lira, le jour où une application montrera ces
+/// refus : la liste datée dans le futur, la liste refusée par le poste.
+#[test]
+fn the_two_new_refusals_have_their_sentence() {
+    assert_eq!(
+        user_text(&TlsError::RevocationListNotYetValid),
+        Some(
+            "La liste de révocation de l'autorité de ce site est datée dans le futur : \
+             l'horloge de ce poste est peut-être en retard. La connexion est refusée."
+        )
+    );
+    let refused = TlsError::RevocationListRefused(CrlRefusal {
+        index: 0,
+        reason: CrlError::Malformed,
+    });
+    assert_eq!(
+        user_text(&refused),
+        Some(
+            "Une liste de révocation installée sur ce poste est illisible : \
+             c'est une erreur de ce poste, pas du site. Aucune connexion sécurisée \
+             n'est possible avant qu'elle soit corrigée."
+        )
+    );
+    assert_eq!(user_text(&TlsError::Revoked), None);
 }
 
 #[test]
@@ -260,7 +443,8 @@ fn a_probe_waits_for_a_free_connection_instead_of_failing_at_once() {
         VolatileSecrets::default(),
         Timeouts::default(),
     );
-    let trusted = trusting(&URANDOM, now, authority.root().as_ref(), &[]).unwrap();
+    let crl = authority.revocation_list(&[]);
+    let trusted = trusting(&URANDOM, now, authority.root().as_ref(), &[&crl]).unwrap();
     let mut probe = Https::new(
         HttpsTarget {
             address: gateway,

@@ -340,6 +340,23 @@ impl Authority {
         seq(&[&tbs, &algorithm, &signature])
     }
 
+    /// Une liste qui révoque `revoked` et assez d'autres numéros (huit
+    /// octets, commençant par `0x7e`, qu'aucun certificat de l'essai ne
+    /// porte) pour mesurer environ `size` octets : de quoi éprouver la
+    /// mémoire de qui la lit.
+    #[must_use]
+    pub fn revocation_list_of(&self, revoked: &[u8], size: usize) -> Vec<u8> {
+        let base = self.revocation_list(&[revoked]).len();
+        // Une entrée : numéro de huit octets et date, environ 27 octets.
+        let more = size.saturating_sub(base) / 27;
+        let numbers: Vec<[u8; 8]> = (0..u64::try_from(more).unwrap_or(0))
+            .map(|n| (0x7e00_0000_0000_0000_u64 | n).to_be_bytes())
+            .collect();
+        let mut all: Vec<&[u8]> = vec![revoked];
+        all.extend(numbers.iter().map(<[u8; 8]>::as_slice));
+        self.revocation_list(&all)
+    }
+
     /// Garde l'autorité d'essai de Silex dans `dir` : sa clé et son
     /// certificat racine.
     ///

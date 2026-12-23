@@ -39,9 +39,26 @@ const REFUSALS: [(usize, &str, &str); 3] = [
     (3, "révoqué", "AlertReceived(CertificateRevoked)"),
 ];
 /// Nom de l'autre autorité.
-const STRANGER: &str = "Autre autorite d'essai";
+pub const STRANGER: &str = "Autre autorite d'essai";
 /// Délai d'une lecture, au-delà duquel une connexion est abandonnée.
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Ce que les serveurs doivent avoir vu à la fin d'un scénario.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Judge {
+    /// La page servie, les trois mauvais certificats refusés
+    /// ([`HttpsServers::check`]).
+    Served,
+    /// Aucune connexion : la sonde ne devait rien demander.
+    Untouched,
+    /// Politique stricte sans liste pour l'émetteur : la page et le
+    /// révoqué refusés comme d'une autorité inconnue, l'expiré et l'autre
+    /// autorité comme d'habitude ([`HttpsServers::unknown_status`]).
+    Unknown,
+}
+
+/// L'alerte du client qui ne peut juger la révocation (politique stricte).
+const UNKNOWN_STATUS: &str = "AlertReceived(UnknownCA)";
 
 /// Ce qu'un serveur a vu.
 #[derive(Debug, Default, Clone)]
@@ -111,14 +128,73 @@ impl HttpsServers {
             .map_or_else(|e| e.into_inner().clone(), |s| s.clone())
     }
 
-    /// Attend, `within` au plus, que [`HttpsServers::check`] passe : une
+    /// Aucun serveur n'a reçu de connexion : la sonde ne devait rien
+    /// demander (liste de révocation refusée ou absente).
+    ///
+    /// # Errors
+    /// Le premier serveur appelé.
+    pub fn untouched(&self) -> io::Result<()> {
+        for index in 0..self.seen.len() {
+            let seen = self.seen(index);
+            if seen.connections > 0 {
+                return Err(io::Error::other(format!(
+                    "le serveur HTTPS {index} a été appelé sans liste de révocation prise : {seen:?}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Le jugement `judge`.
+    ///
+    /// # Errors
+    /// Le premier écart.
+    pub fn judge(&self, judge: Judge) -> io::Result<()> {
+        match judge {
+            Judge::Served => self.check(),
+            Judge::Untouched => self.untouched(),
+            Judge::Unknown => self.unknown_status(),
+        }
+    }
+
+    /// Politique stricte, aucune liste pour l'émetteur des serveurs : chacun
+    /// est appelé et refusé sans poignée de main finie ni demande ; la page
+    /// et le révoqué reçoivent `unknown_ca`, les deux autres leur alerte
+    /// ordinaire.
+    ///
+    /// # Errors
+    /// Le premier serveur servi ou mal refusé.
+    pub fn unknown_status(&self) -> io::Result<()> {
+        let expected = [
+            (0, "de la page", UNKNOWN_STATUS),
+            REFUSALS[0],
+            REFUSALS[1],
+            (3, "révoqué", UNKNOWN_STATUS),
+        ];
+        for (index, what, alert) in expected {
+            let seen = self.seen(index);
+            if seen.connections == 0 || seen.handshaken || !seen.request.is_empty() {
+                return Err(io::Error::other(format!(
+                    "le serveur au certificat {what} n'a pas été refusé : {seen:?}"
+                )));
+            }
+            if seen.alert.as_deref() != Some(alert) {
+                return Err(io::Error::other(format!(
+                    "le serveur au certificat {what} n'a pas reçu l'alerte {alert} : {seen:?}"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Attend, `within` au plus, que le jugement `judge` passe : une
     /// alerte que Silex a envoyée en refusant arrive au serveur après la
     /// ligne de son journal, par l'émulateur puis le relais ; l'émulateur
     /// arrêté trop tôt la perdrait. Vrai si le jugement passe.
-    pub fn wait_judged(&self, within: std::time::Duration) -> bool {
+    pub fn wait_judged(&self, within: std::time::Duration, judge: Judge) -> bool {
         let deadline = std::time::Instant::now() + within;
         loop {
-            if self.check().is_ok() {
+            if self.judge(judge).is_ok() {
                 return true;
             }
             if std::time::Instant::now() >= deadline {
@@ -194,19 +270,30 @@ mod tests {
     /// Un client qui croit la racine d'essai et juge la révocation par sa
     /// liste, comme la sonde de l'image d'essai.
     fn client() -> Arc<ClientConfig> {
+        let crl = build::test_authority()
+            .unwrap()
+            .revocation_list(&[&REVOKED_SERIAL]);
+        client_with(crl, false)
+    }
+
+    /// Un client qui juge par `crl` ; `strict` : un émetteur qu'aucune liste
+    /// ne couvre est refusé, comme sous la politique stricte de Tourmaline.
+    fn client_with(crl: Vec<u8>, strict: bool) -> Arc<ClientConfig> {
         let authority = build::test_authority().unwrap();
         let mut roots = RootCertStore::empty();
         roots.add(authority.root().clone()).unwrap();
         let provider = Arc::new(onyx_rustls::provider(&URANDOM));
-        let crl = authority.revocation_list(&[&REVOKED_SERIAL]);
-        let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
+        let builder = rustls::client::WebPkiServerVerifier::builder_with_provider(
             Arc::new(roots),
             Arc::clone(&provider),
         )
-        .with_crls([rustls::pki_types::CertificateRevocationListDer::from(crl)])
-        .allow_unknown_revocation_status()
-        .build()
-        .unwrap();
+        .with_crls([rustls::pki_types::CertificateRevocationListDer::from(crl)]);
+        let builder = if strict {
+            builder
+        } else {
+            builder.allow_unknown_revocation_status()
+        };
+        let verifier = builder.build().unwrap();
         Arc::new(
             ClientConfig::builder_with_provider(provider)
                 .with_protocol_versions(&[&rustls::version::TLS13])
@@ -217,7 +304,11 @@ mod tests {
     }
 
     fn fetch(port: u16) -> io::Result<String> {
-        let conn = ClientConnection::new(client(), NAME.try_into().unwrap()).unwrap();
+        fetch_with(port, client())
+    }
+
+    fn fetch_with(port: u16, client: Arc<ClientConfig>) -> io::Result<String> {
+        let conn = ClientConnection::new(client, NAME.try_into().unwrap()).unwrap();
         let mut tls = StreamOwned::new(conn, TcpStream::connect(("127.0.0.1", port))?);
         tls.write_all(format!("GET / HTTP/1.1\r\nHost: {NAME}\r\n\r\n").as_bytes())?;
         let mut page = String::new();
@@ -243,9 +334,29 @@ mod tests {
             "autre autorité acceptée"
         );
         assert!(fetch(servers.ports()[3]).is_err(), "révoqué accepté");
-        assert!(servers.wait_judged(Duration::from_secs(5)));
+        assert!(servers.wait_judged(Duration::from_secs(5), Judge::Served));
         servers.check().unwrap();
+        assert!(servers.unknown_status().is_err(), "la page a été servie");
         assert_eq!(servers.token().len(), 16);
+    }
+
+    /// Politique stricte avec la liste d'une autre autorité : les quatre
+    /// refusés, la page et le révoqué par `unknown_ca`.
+    #[test]
+    fn a_strict_client_without_the_issuer_list_refuses_all_four() {
+        let servers = HttpsServers::start().unwrap();
+        assert!(servers.unknown_status().is_err(), "rien vu : refusé");
+        let crl = Authority::named(STRANGER).revocation_list(&[&REVOKED_SERIAL]);
+        let strict = client_with(crl, true);
+        for port in servers.ports() {
+            assert!(
+                fetch_with(port, Arc::clone(&strict)).is_err(),
+                "{port} servi"
+            );
+        }
+        assert!(servers.wait_judged(Duration::from_secs(5), Judge::Unknown));
+        assert!(servers.check().is_err());
+        assert!(servers.untouched().is_err());
     }
 
     /// Ce que les serveurs voient arrive après ce que Silex écrit à son
@@ -255,7 +366,7 @@ mod tests {
     fn waiting_for_the_judgement_ends_at_its_deadline() {
         let servers = HttpsServers::start().unwrap();
         let start = std::time::Instant::now();
-        assert!(!servers.wait_judged(Duration::from_millis(300)));
+        assert!(!servers.wait_judged(Duration::from_millis(300), Judge::Served));
         let waited = start.elapsed();
         assert!(waited >= Duration::from_millis(300) && waited < Duration::from_secs(2));
     }

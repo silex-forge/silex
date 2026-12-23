@@ -5,7 +5,9 @@
 //! avec sa raison.
 
 use alloc::format;
+use alloc::string::String;
 use alloc::sync::Arc;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::net::Ipv4Addr;
 
@@ -14,7 +16,7 @@ use rustls::pki_types::CertificateDer;
 use rustls::{ClientConfig, RootCertStore};
 use tourmaline_stack::Stack;
 use tourmaline_tls::{
-    CrlError, MissingStatus, RevocationLists, SecondsClock, TlsError, TlsState, TlsStream,
+    CrlRefusal, RevocationLists, RevocationPolicy, SecondsClock, TlsError, TlsState, TlsStream,
     client_config_with_revocation,
 };
 
@@ -25,61 +27,133 @@ const DEADLINE_MS: u64 = 30_000;
 /// Octets de réponse gardés au plus.
 const ANSWER_BYTES: usize = 64 * 1024;
 
+/// Octets de listes de révocation que `reseau` prend au plus, toutes
+/// ensemble. Mesuré sur l'hôte (essai `tests/memoire.rs`) : faire la
+/// configuration demande au tas un pic d'environ 10,6 fois la taille des
+/// listes, et en garde 4,7 fois. Le tas de `reseau` fait 4 Mio : avec
+/// 256 Kio de liste (pic de 2,8 Mio), `reseau` meurt sous QEMU (scénario
+/// `revocation-grande`, 2026-12-23) ; 128 Kio (pic de 1,4 Mio) tiennent.
+/// La borne de Tourmaline (4 Mio) ne lui convient pas.
+pub const MAX_LISTS_BYTES: usize = 128 * 1024;
+
 /// La demande envoyée.
 #[must_use]
 pub fn get_request(host: &str) -> Vec<u8> {
     format!("GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").into_bytes()
 }
 
-/// Une configuration de client, et ce qu'il est advenu des listes de
-/// révocation données.
+/// Une configuration de client, et combien de listes de révocation la
+/// jugent.
 #[derive(Debug)]
 pub struct Trusted {
     /// La configuration.
     pub config: Arc<ClientConfig>,
-    /// Listes gardées.
+    /// Listes gardées : toutes celles données.
     pub kept: usize,
-    /// Pourquoi chaque liste écartée l'a été, dans l'ordre.
-    pub refused: Vec<CrlError>,
+}
+
+/// Pourquoi aucune configuration n'est faite : rien n'est alors servi en
+/// HTTPS.
+#[derive(Debug, PartialEq)]
+pub enum Distrust {
+    /// La racine n'est pas un certificat.
+    BadRoot,
+    /// Aucune liste : la politique stricte ne croirait aucun certificat.
+    NoList,
+    /// Les listes passent [`MAX_LISTS_BYTES`] ensemble ; aucune n'est lue.
+    TooLarge {
+        /// Leur taille totale, en octets.
+        total: usize,
+    },
+    /// Des listes refusées à leur entrée : chacune, avec son rang et sa
+    /// raison, dans l'ordre.
+    Refused(Vec<CrlRefusal>),
+    /// `tourmaline-tls` a refusé la configuration.
+    Tls(TlsError),
 }
 
 /// Une configuration de client qui ne croit que la racine `root` (DER),
 /// à l'heure de `clock` (secondes depuis 1970), la cryptographie d'Onyx
-/// tirée de `entropy`, et juge la révocation de toute la chaîne par les
-/// listes `crls` (DER, Tourmaline 0.8.0). Une liste illisible est écartée
-/// et dite, les autres restent. Un certificat qu'aucune liste ne couvre
-/// est accepté (`MissingStatus::Accept`) : Silex ne tient pas encore à
-/// jour les listes des autorités publiques.
+/// tirée de `entropy`, et juge la révocation de toute la chaîne retenue par
+/// les listes `crls` (DER), sous la politique stricte de Tourmaline 0.9.0 :
+/// un maillon qu'aucune liste ne couvre est refusé. Une seule liste
+/// refusée, des listes trop grosses ou aucune liste : aucune
+/// configuration, donc rien de servi en HTTPS. Seule l'image d'essai s'en
+/// sert (sa racine et sa liste) ; l'image livrée n'a aucun client HTTPS.
 ///
 /// # Errors
-/// [`TlsError::BadCertificate`] si `root` n'est pas un certificat ;
-/// celles de `client_config_with_revocation`.
+/// Voir [`Distrust`].
 pub fn trusting(
     entropy: &'static dyn SharedEntropy,
     clock: fn() -> Option<u64>,
     root: &[u8],
     crls: &[&[u8]],
-) -> Result<Trusted, TlsError> {
+) -> Result<Trusted, Distrust> {
     let mut roots = RootCertStore::empty();
     roots
         .add(CertificateDer::from(root.to_vec()))
-        .map_err(|_| TlsError::BadCertificate)?;
-    let mut lists = RevocationLists::new(MissingStatus::Accept);
-    let mut refused = Vec::new();
-    let mut kept = 0;
-    for crl in crls {
-        match lists.add(crl) {
-            Ok(()) => kept += 1,
-            Err(why) => refused.push(why),
-        }
+        .map_err(|_| Distrust::BadRoot)?;
+    if crls.is_empty() {
+        return Err(Distrust::NoList);
+    }
+    let total = crls
+        .iter()
+        .map(|crl| crl.len())
+        .fold(0, usize::saturating_add);
+    if total > MAX_LISTS_BYTES {
+        return Err(Distrust::TooLarge { total });
+    }
+    let mut lists = RevocationLists::new(RevocationPolicy::Strict);
+    let refused: Vec<CrlRefusal> = crls.iter().filter_map(|crl| lists.add(crl).err()).collect();
+    if !refused.is_empty() {
+        return Err(Distrust::Refused(refused));
     }
     let config =
-        client_config_with_revocation(entropy, Arc::new(SecondsClock(clock)), roots, lists)?;
+        client_config_with_revocation(entropy, Arc::new(SecondsClock(clock)), roots, lists)
+            .map_err(Distrust::Tls)?;
     Ok(Trusted {
         config,
-        kept,
-        refused,
+        kept: crls.len(),
     })
+}
+
+/// Ce que le journal dit d'un refus de [`trusting`], une ligne par cause.
+#[must_use]
+pub fn distrust_lines(why: &Distrust) -> Vec<String> {
+    const AT: &str = "https probe FAILED";
+    match why {
+        Distrust::BadRoot => vec![format!("{AT}: test root refused")],
+        Distrust::NoList => vec![format!(
+            "{AT}: no revocation list, the strict policy trusts no certificate"
+        )],
+        Distrust::TooLarge { total } => vec![format!(
+            "{AT}: revocation lists of {total} bytes, reseau takes {MAX_LISTS_BYTES} at most"
+        )],
+        Distrust::Refused(refused) => refused
+            .iter()
+            .map(|r| format!("{AT}: revocation list {} refused ({:?})", r.index, r.reason))
+            .collect(),
+        Distrust::Tls(tls) => vec![format!("{AT}: configuration refused ({tls:?})")],
+    }
+}
+
+/// La phrase qu'une application montrera pour un refus de révocation que
+/// l'utilisateur ne peut pas deviner ; `None` pour les autres (aucune
+/// application ne montre encore un refus HTTPS).
+#[must_use]
+pub const fn user_text(why: &TlsError) -> Option<&'static str> {
+    match why {
+        TlsError::RevocationListNotYetValid => Some(
+            "La liste de révocation de l'autorité de ce site est datée dans le futur : \
+             l'horloge de ce poste est peut-être en retard. La connexion est refusée.",
+        ),
+        TlsError::RevocationListRefused(_) => Some(
+            "Une liste de révocation installée sur ce poste est illisible : \
+             c'est une erreur de ce poste, pas du site. Aucune connexion sécurisée \
+             n'est possible avant qu'elle soit corrigée.",
+        ),
+        _ => None,
+    }
 }
 
 /// Où la sonde va.

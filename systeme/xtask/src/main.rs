@@ -113,7 +113,7 @@ fn options(args: &[String]) -> io::Result<Options> {
 /// Construit tout, depuis les copies épinglées des dépôts frères ; avec
 /// `death`, le pilote PS/2 qui meurt sur commande (scénario de relance) ;
 /// avec `cut`, l'`ardoised` qui s'arrête à une étape de l'activation.
-fn parts(death: bool, cut: Option<build::Cut>) -> io::Result<build::Parts> {
+fn parts(death: bool, cut: Option<build::Cut>, crl: build::TestCrl) -> io::Result<build::Parts> {
     let stale = pins::stale(&build::copies());
     if !stale.is_empty() {
         return Err(io::Error::other(stale.join("\n")));
@@ -131,14 +131,20 @@ fn parts(death: bool, cut: Option<build::Cut>) -> io::Result<build::Parts> {
             eprintln!("{warning}");
         }
     }
-    build::build_all(death, cut)
+    build::build_all(death, cut, crl)
 }
 
 /// Construit tout et pose l'ESP ; rend son dossier. Avec `death`, l'ESP
 /// d'essai du scénario de relance, dans un autre dossier ; avec `cut`, celle
 /// d'un scénario de coupure de l'activation.
 fn esp(death: bool, cut: Option<build::Cut>) -> io::Result<PathBuf> {
-    let parts = parts(death, cut)?;
+    esp_with(death, cut, build::TestCrl::Revoking)
+}
+
+/// Comme [`esp`], l'image d'essai portant la liste de révocation `crl`
+/// (scénarios de révocation), dans un dossier à part.
+fn esp_with(death: bool, cut: Option<build::Cut>, crl: build::TestCrl) -> io::Result<PathBuf> {
+    let parts = parts(death, cut, crl)?;
     if cut.is_none() && build::carries_cut(&parts.boot_image) {
         return Err(io::Error::other(
             "l'image de démarrage porte l'ardoised coupé de l'activation : refusée",
@@ -149,7 +155,8 @@ fn esp(death: bool, cut: Option<build::Cut>) -> io::Result<PathBuf> {
         (true, None) => "esp-mort",
         (false, None) => "esp",
     };
-    let dir = build::work_dir().join(name);
+    let suffix = if death { crl.suffix() } else { "" };
+    let dir = build::work_dir().join(format!("{name}{suffix}"));
     build::write_esp(&dir, &parts)?;
     eprintln!(
         "ESP : {} (chargeur {} octets, noyau {}, image de démarrage {})",
@@ -192,7 +199,7 @@ fn key(options: &Options) -> io::Result<()> {
         println!("clé d'essai reprise : {}", out.display());
         return Ok(());
     }
-    let parts = parts(false, None)?;
+    let parts = parts(false, None, build::TestCrl::Revoking)?;
     if build::carries_cut(&parts.boot_image) {
         return Err(io::Error::other(
             "l'image de démarrage porte l'ardoised coupé de l'activation : pas de clé",
@@ -221,7 +228,7 @@ fn run(args: &[String]) -> io::Result<()> {
             &options.rigs[0],
         ),
         "capture" => capture(&options),
-        "test" => scenario::run(&esp, &options.rigs, &options.rest),
+        "test" => scenario::run(&esp_with, &options.rigs, &options.rest),
         "cle" => key(&options),
         // La table des révisions du README, tirée de l'épinglage.
         "revisions" => {

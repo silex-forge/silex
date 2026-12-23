@@ -538,3 +538,65 @@ Les clés gérées au bureau (Jaspe 0.72.0), la carte Wi-Fi Intel (Quartz
   l'image ; `quartz-iwld` sans carte attend au lieu de s'arrêter ; un
   essai de phrase bloque le bureau le temps d'Argon2id (environ 0,5 s) ;
   verrouiller ne ferme pas ce qui est à l'écran.
+
+## Suivi (Silex 0.47.0, 2026-12-23)
+
+Sujet sensible : confiance TLS et révocation. Adoption de Tourmaline
+0.9.0 (`a9df450`, étiquette `v0.9.0`), suites de sa relecture
+indépendante (`docs/audit/2026-12-23-revocation.md` dans Tourmaline).
+
+- *M1 de la relecture de Tourmaline, côté assemblage* :
+  `silex_reseau::trusting` rangeait chaque liste refusée dans `refused`
+  et la configuration se faisait quand même ; l'émetteur de la liste
+  refusée devenait « sans liste », donc accepté. Désormais une seule
+  liste refusée suffit : `trusting` rend `Distrust::Refused` avec chaque
+  refus (rang et raison), aucune configuration n'est faite et aucun HTTPS
+  n'est servi ; le journal dit chaque refus
+  (`https probe FAILED: revocation list 0 refused (Malformed)`). La
+  branche d'erreur qui disait à tort « test root refused » pour tout
+  refus ne le dit plus que d'une racine illisible. `Trusted.refused` est
+  retiré. Essais `an_unreadable_list_makes_nothing_trusted_…`,
+  `a_truncated_list_is_refused`, scénario `revocation-tronquee`.
+- *Politique* : stricte (`RevocationPolicy::Strict`) pour l'image
+  d'essai, seule à mener HTTPS : un maillon qu'aucune liste ne couvre
+  est refusé, et sans liste rien n'est cru (`Distrust::NoList`, essai
+  `without_a_list_nothing_is_trusted` ; la sonde disait « nothing judged
+  revoked » et continuait). Sous QEMU, une image d'essai sans liste ne
+  lance pas `reseau` : son manifeste demande l'entrée, et `init` refuse
+  (scénario `revocation-absente`, `init: reseau not started (boot entry
+  absent)`) ; le refus sans liste de la sonde n'y est donc pas joué. L'image livrée n'a aucun client HTTPS : elle ne juge
+  aucune révocation, et la politique laxiste n'est employée nulle part.
+  Décidé ainsi plutôt que « laxiste dite en limite » : il n'y a rien à
+  juger, et une politique laxiste ne protégerait que des émetteurs dont
+  aucune liste n'est installée.
+- *Mémoire* : le tas de `reseau` fait 4 Mio. Mesuré sur l'hôte (essai
+  `tests/memoire.rs`, allocateur qui compte) : la configuration demande
+  un pic d'environ 10,6 fois la taille des listes et en garde 4,7 fois.
+  Avec 256 Kio (la borne proposée), `reseau` meurt sous QEMU (scénario
+  `revocation-grande`, rouge) ; `reseau` ne prend donc pas plus de
+  128 Kio de listes ensemble (`MAX_LISTS_BYTES`, pic de 1,4 Mio), jugé
+  avant tout `add` (`Distrust::TooLarge`, essai
+  `lists_past_what_reseau_holds_are_refused_before_being_read`). Une
+  liste de près de 128 Kio (environ 4 800 numéros) est prise et juge
+  sous QEMU (`revocation-grande`, vert). Le surcoût de l'allocateur de
+  Basalte (classes de taille) n'est pas mesuré.
+- *Phrases* : `user_text` donne celles de `RevocationListNotYetValid`
+  (horloge peut-être en retard) et `RevocationListRefused` (erreur du
+  poste, pas du site), écrites au manuel ; aucune application ne montre
+  encore un refus HTTPS.
+- *Suites de la relecture de 6b5b61e* (m1 à m3) : la seule ligne
+  d'échec de la sonde tolérée au journal est désormais celle que le
+  scénario attend (`Rig::https_failure`, exacte, ou son début pour la
+  taille qui varie), et non toute ligne `https probe FAILED:` ; refus
+  joués : liste vide (essai de l'hôte), borne dépassée sous QEMU
+  (`revocation-trop-grande`), et le cas réel de la politique stricte,
+  liste bien formée d'une autre autorité (`revocation-etrangere` : la
+  page et le révoqué refusés, `RevocationUnknown`, alerte `unknown_ca`
+  vue par le serveur) ; README remis d'aplomb (ligne d'état, paragraphe
+  de la 0.43.0 qui disait accepté un certificat absent des listes).
+- *Non vérifié par l'assemblage* : le tas de la session TLS en plus du
+  pic de configuration ; les limites que Tourmaline écrit
+  (racine sans `cRLSign`, nom d'émetteur codé autrement que dans sa
+  liste, listes découpées par point de distribution, chemin croisé sous
+  la politique laxiste) ; la mémoire réelle du tas avec la grande liste
+  (seulement : le service ne meurt pas).

@@ -1,5 +1,78 @@
 # Changelog
 
+## 0.47.0 — 2026-12-23 · « Une liste refusée ne laisse rien passer »
+
+Sujet sensible : confiance TLS et révocation. L'assemblage adopte
+Tourmaline 0.9.0 et ferme, de son côté, le constat M1 de sa relecture :
+une liste de révocation refusée ne rend plus son émetteur « sans liste ».
+
+- **Tourmaline 0.9.0** (`a9df450`, étiquette `v0.9.0`, CI verte) :
+  `RevocationPolicy` (`Strict`, `Lenient`) remplace `MissingStatus` ;
+  `add` rend `CrlRefusal { index, reason }`, et une seule liste refusée
+  fait échouer la configuration (`TlsError::RevocationListRefused`) ;
+  `RevocationListNotYetValid` pour une liste émise dans le futur ;
+  `Overlapping` pour une liste complète et une liste découpée du même
+  émetteur. Onyx inchangée (0.16.1 prise par `git`, remplacée par la
+  0.17.0 épinglée).
+- **Rien n'est cru avec une liste refusée** (`silex_reseau::trusting`) :
+  `Result<Trusted, Distrust>` ; `Distrust::Refused` porte chaque refus,
+  rang et raison, et le journal les dit un par un
+  (`https probe FAILED: revocation list 0 refused (Malformed)`) ; aucune
+  configuration, aucune sonde HTTPS. La branche d'erreur ne dit plus
+  « test root refused » que d'une racine illisible (`Distrust::BadRoot`).
+  `Trusted.refused` disparaît. Essais rouges d'abord (la bibliothèque ne
+  se construisait plus contre la 0.9.0, puis les nouveaux essais).
+- **Politique stricte pour l'image d'essai** : un maillon qu'aucune liste
+  ne couvre est refusé ; sans liste, rien n'est cru
+  (`Distrust::NoList`), au lieu de « nothing judged revoked » (sous QEMU,
+  une image d'essai sans liste ne lance même pas `reseau`).
+  **L'image livrée n'a aucun client HTTPS** : elle ne juge aucune
+  révocation, et la politique laxiste n'est employée nulle part. C'est
+  dit tel quel dans les manuels, sans promettre plus.
+- **Borne mémoire de `reseau`** : pas plus de 128 Kio de listes ensemble
+  (`MAX_LISTS_BYTES`), jugé avant tout `add` (`Distrust::TooLarge`,
+  `revocation lists of N bytes, reseau takes 131072 at most`). Mesuré sur
+  l'hôte (essai `tests/memoire.rs`, allocateur qui compte) : faire la
+  configuration demande un pic d'environ 10,6 fois la taille des listes
+  et en garde 4,7 fois. Les 256 Kio proposés ne tiennent pas : avec une
+  liste de cette taille (pic de 2,8 Mio), `reseau` meurt sous QEMU dans
+  son tas de 4 Mio ; 128 Kio (pic de 1,4 Mio) tiennent. La borne de
+  Tourmaline (4 Mio) ne convient pas à `reseau`.
+- **Phrases pour l'utilisateur** (`user_text`, manuel) :
+  `RevocationListNotYetValid` (« La liste de révocation de l'autorité de
+  ce site est datée dans le futur : l'horloge de ce poste est peut-être
+  en retard. La connexion est refusée. ») et `RevocationListRefused`
+  (« Une liste de révocation installée sur ce poste est illisible : c'est
+  une erreur de ce poste, pas du site. Aucune connexion sécurisée n'est
+  possible avant qu'elle soit corrigée. »). Aucune application ne montre
+  encore un refus HTTPS.
+- **Scénarios** (55 en tout) : `revocation-etrangere` (politique stricte,
+  le cas réel : liste bien formée d'une autre autorité, prise ; la page et
+  le certificat révoqué refusés, `RevocationUnknown`, alerte `unknown_ca`
+  vue par le serveur, au lieu d'être acceptés), `revocation-trop-grande`
+  (liste d'un peu plus de 128 Kio : refusée avant d'être lue, taille et
+  borne dites, aucun serveur appelé), `revocation-tronquee` (liste coupée en son
+  milieu : la sonde échoue en le disant, aucun serveur HTTPS appelé,
+  l'écho se fait), `revocation-absente` (image d'essai sans liste :
+  `init` ne lance pas `reseau`, dont le manifeste demande l'entrée, et
+  rien ne mène HTTPS ; le refus sans liste de `trusting` n'est donc joué
+  que sur l'hôte),
+  `revocation-grande` (liste de près de 128 Kio, environ 4 800 numéros,
+  prise et jugée par `reseau` sous QEMU ; rouge à 256 Kio) ; `revocation` reste vert.
+  `build::TestCrl` choisit la liste de l'image d'essai, une ESP par
+  sorte, la seule ligne d'échec de la sonde tolérée au journal (exacte,
+  ou son début pour la taille qui varie) et ce que les serveurs HTTPS de
+  l'hôte doivent voir : la page servie, aucune connexion, ou les quatre
+  refusés. Essais de l'hôte : liste vide refusée et dite
+  (`revocation list 0 refused (Malformed)`), liste d'une autre autorité
+  qui laisse le certificat refusé (`RevocationUnknown`).
+- **Limites** : aucune liste publique ; les limites que Tourmaline écrit
+  (racine sans `cRLSign`, nom d'émetteur codé autrement que dans sa
+  liste, listes découpées) ne sont pas essayées par l'assemblage ; la
+  grande liste prouve que `reseau` tient, pas combien de son tas elle
+  prend ; le tas de la session TLS, en plus du pic de configuration,
+  n'est pas mesuré ; rien sur matériel réel.
+
 ## 0.46.2 — 2026-12-23 · « Effacer pour de bon, au bureau »
 
 Version d'adoption : Jaspe 0.72.2, rien d'autre ne change d'épinglage.

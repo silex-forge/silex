@@ -10,7 +10,7 @@ use std::time::Duration;
 use crate::build;
 use crate::disque::{self, Spare};
 use crate::echo::EchoServer;
-use crate::https::{BODY_PREFIX, HttpsServers};
+use crate::https::{BODY_PREFIX, HttpsServers, Judge};
 use crate::image;
 use crate::picture::Picture;
 use crate::qemu::{DISK_IMAGE, GPU_DEVICE, Machine, NetPorts, Rig, vnc_socket};
@@ -56,6 +56,8 @@ struct Scenario {
     /// L'`ardoised` de la partition s'arrête après cette étape de
     /// l'activation (voir [`build::CUT_STEPS`]) ; `None` : celui de version.
     cut: Option<&'static str>,
+    /// La liste de révocation de l'image d'essai (voir [`build::TestCrl`]).
+    crl: build::TestCrl,
     /// Premier démarrage.
     play: Play,
     /// Démarrages suivants, sur le même disque.
@@ -70,7 +72,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 50] = [
+const SCENARIOS: [Scenario; 55] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -84,6 +86,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: desktop,
         then: &[],
         verify: None,
@@ -101,6 +104,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: keyboard,
         then: &[],
         verify: None,
@@ -118,6 +122,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: keyboard_only,
         then: &[],
         verify: None,
@@ -135,6 +140,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: mouse,
         then: &[],
         verify: None,
@@ -152,6 +158,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: power_off,
         then: &[],
         verify: None,
@@ -169,6 +176,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: no_controller,
         then: &[],
         verify: None,
@@ -186,6 +194,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: usb_mouse,
         then: &[],
         verify: None,
@@ -203,6 +212,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: usb_keyboard,
         then: &[],
         verify: None,
@@ -220,6 +230,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: files,
         then: &[],
         verify: None,
@@ -237,6 +248,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: disk_read,
         then: &[],
         verify: None,
@@ -254,6 +266,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: notes,
         then: &[],
         verify: None,
@@ -271,6 +284,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: notes_question,
         then: &[],
         verify: None,
@@ -288,6 +302,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: notes_full,
         then: &[],
         verify: None,
@@ -305,6 +320,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: copy_quota,
         then: &[],
         verify: None,
@@ -322,6 +338,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: hardware,
         then: &[],
         verify: None,
@@ -339,6 +356,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: files_death,
         then: &[],
         verify: None,
@@ -356,6 +374,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: large_screen,
         then: &[],
         verify: None,
@@ -373,6 +392,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: safe_mode,
         then: &[],
         verify: None,
@@ -390,6 +410,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: diagnostic,
         then: &[],
         verify: None,
@@ -407,6 +428,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: chosen_mode,
         then: &[],
         verify: None,
@@ -424,6 +446,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: driver_death,
         then: &[],
         verify: None,
@@ -441,6 +464,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: kept_written,
         then: &[kept_read],
         verify: Some(kept_on_disk),
@@ -458,6 +482,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: cut_written,
         then: &[cut_read],
         verify: Some(cut_on_disk),
@@ -475,6 +500,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: foreign_refused,
         then: &[],
         verify: None,
@@ -492,6 +518,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: network,
         then: &[],
         verify: None,
@@ -509,6 +536,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: network_at_rest,
         then: &[],
         verify: None,
@@ -526,6 +554,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: settings_written,
         then: &[settings_read],
         verify: Some(settings_on_disk),
@@ -543,6 +572,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: private_refused,
         then: &[],
         verify: Some(private_on_disk),
@@ -560,6 +590,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: card,
         then: &[],
         verify: None,
@@ -577,6 +608,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: card_cursor,
         then: &[],
         verify: None,
@@ -594,6 +626,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: card_size,
         then: &[],
         verify: None,
@@ -611,6 +644,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: card_death,
         then: &[],
         verify: None,
@@ -628,6 +662,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: terminal_journal,
         then: &[],
         verify: None,
@@ -645,6 +680,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: monitor,
         then: &[],
         verify: None,
@@ -662,7 +698,98 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: revocation,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "revocation-tronquee",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: true,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Truncated,
+        play: revocation_truncated,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "revocation-absente",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Absent,
+        play: revocation_absent,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "revocation-grande",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: true,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Large,
+        play: revocation_large,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "revocation-trop-grande",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: true,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::TooLarge,
+        play: revocation_too_large,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "revocation-etrangere",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: true,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Stranger,
+        play: revocation_stranger,
         then: &[],
         verify: None,
     },
@@ -679,6 +806,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: true,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: chip_rights,
         then: &[],
         verify: None,
@@ -696,6 +824,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: intel_absent,
         then: &[],
         verify: None,
@@ -713,6 +842,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: keys_unreadable,
         then: &[],
         verify: None,
@@ -730,6 +860,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: encrypt_activate,
         then: &[encrypt_unlock, encrypt_relocked],
         verify: Some(activated_on_disk),
@@ -747,6 +878,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: encrypt_old_clear,
         then: &[],
         verify: Some(old_clear_on_disk),
@@ -764,6 +896,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: false,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: encrypt_without_random,
         then: &[],
         verify: Some(kept_on_disk),
@@ -781,6 +914,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: Some("alea"),
+        crl: build::TestCrl::Revoking,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_drawn],
         verify: Some(cut_drawn_on_disk),
@@ -798,6 +932,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: Some("superblocs"),
+        crl: build::TestCrl::Revoking,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_wiped],
         verify: Some(cut_clear_empty_on_disk),
@@ -815,6 +950,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: Some("blocs"),
+        crl: build::TestCrl::Revoking,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_wiped],
         verify: Some(cut_clear_empty_on_disk),
@@ -832,6 +968,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: Some("construit"),
+        crl: build::TestCrl::Revoking,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_built],
         verify: Some(cut_clear_empty_on_disk),
@@ -849,6 +986,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: Some("active"),
+        crl: build::TestCrl::Revoking,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_activated],
         verify: Some(cut_sealed_on_disk),
@@ -866,6 +1004,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: false,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: locked_without_random,
         then: &[],
         verify: Some(locked_without_random_on_disk),
@@ -883,6 +1022,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: false,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: cut_then_no_random,
         then: &[],
         verify: Some(locked_without_random_on_disk),
@@ -900,6 +1040,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: recovery_unlock,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -917,6 +1058,7 @@ const SCENARIOS: [Scenario; 50] = [
         decoy: false,
         rdrand: true,
         cut: None,
+        crl: build::TestCrl::Revoking,
         play: lock_on_demand,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -1138,6 +1280,9 @@ fn expected(line: &str, rig: &Rig) -> bool {
     (!rig.nvme && (line.contains(NO_DISK) || line.contains(NO_PARTITION)))
         || (rig.foreign && line.contains(FOREIGN))
         || (!rig.rdrand && line.contains(NO_ENTROPY_ACCOUNT))
+        || rig
+            .https_failure
+            .is_some_and(|failure| line.contains(failure))
 }
 
 /// Sans `rdrand`, Ardoise (0.21.4) refuse le compte d'un client dont le
@@ -3470,10 +3615,14 @@ impl TestServers {
 
     /// Les deux bouts jugés : ce que les serveurs ont reçu, et la page de
     /// la partie (son jeton) lue par la sonde, dite au journal du premier
-    /// démarrage.
-    fn check(&self, dir: &Path) -> io::Result<()> {
+    /// démarrage, quand la page doit être servie ; sinon le jugement
+    /// `judge` des serveurs HTTPS seul (aucun appelé, ou tous refusés).
+    fn check(&self, dir: &Path, judge: Judge) -> io::Result<()> {
         self.echo.check()?;
-        self.https.check()?;
+        self.https.judge(judge)?;
+        if judge != Judge::Served {
+            return Ok(());
+        }
         let log = fs::read_to_string(dir.join("serial-1.log"))?;
         let page = format!("{BODY_PREFIX}{}", self.https.token());
         let line = format!("{HTTPS_PAGE}{} bytes: {page}", page.len() + 1);
@@ -3823,6 +3972,12 @@ fn monitor_calls(log: &str, n: u32) -> io::Result<u64> {
 /// serveur voit l'alerte `certificate_revoked` sans poignée de main finie
 /// ni demande ([`HttpsServers::check`], jugé après le scénario).
 fn revocation(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    revocation_judged(machine, dir, rig)
+}
+
+/// Les quatre sondes HTTPS jugées sous la politique stricte : la page
+/// acceptée, le certificat révoqué refusé ; aucune liste refusée.
+fn revocation_judged(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau", &shown)?;
     machine.wait_for("reseau: https probe done", network_timeout(rig))?;
@@ -3830,17 +3985,123 @@ fn revocation(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         machine,
         rig,
         &[
-            "reseau: https: 1 revocation list kept, 0 refused".to_string(),
+            LIST_KEPT.to_string(),
             "reseau: https 10.0.2.100:443 (essai.silex): handshake done, TLS 1.3, certificate accepted".to_string(),
             "reseau: https 10.0.2.100:446 (essai.silex): refused (Revoked)".to_string(),
         ],
     )?;
     let log = machine.log();
-    check(
-        !log.contains("revocation list refused") && !log.contains("no revocation list"),
-        || format!("la liste de révocation n'a pas été prise :\n{log}"),
+    check(!log.contains("https probe FAILED"), || {
+        format!("la liste de révocation n'a pas été prise :\n{log}")
+    })
+}
+
+/// La liste de l'image, presque aussi grosse que ce que `reseau` prend
+/// (128 Kio, environ 4 800 numéros) : prise et jugée dans le tas de
+/// `reseau` (4 Mio), sans manque de mémoire.
+fn revocation_large(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    revocation_judged(machine, dir, rig)?;
+    let log = machine.log();
+    check(!log.contains("init: reseau exited"), || {
+        format!("reseau est mort avec la grande liste :\n{log}")
+    })
+}
+
+/// La liste de l'image coupée en son milieu : refusée à l'entrée, la sonde
+/// HTTPS échoue en le disant et n'appelle aucun serveur (jugé par
+/// `TestServers::check`) ; l'écho, lui, se fait.
+fn revocation_truncated(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    revocation_refused(
+        machine,
+        dir,
+        rig,
+        "reseau: https probe FAILED: revocation list 0 refused (Malformed)",
     )
 }
+
+/// Une liste un peu plus grosse que ce que `reseau` prend : refusée avant
+/// d'être lue, la sonde échoue en le disant (taille et borne) et n'appelle
+/// aucun serveur.
+fn revocation_too_large(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let start = build::TestCrl::TooLarge.failure().unwrap_or_default();
+    revocation_refused(machine, dir, rig, start)?;
+    let log = machine.log();
+    let bound = format!(", reseau takes {} at most", silex_reseau::MAX_LISTS_BYTES);
+    check(
+        log.lines()
+            .any(|line| line.contains(start) && line.ends_with(&bound)),
+        || format!("« {start}… {bound} » absent du journal :\n{log}"),
+    )
+}
+
+/// Politique stricte, le cas réel : la liste de l'image est bien formée,
+/// mais d'une autre autorité ; prise, elle ne couvre pas l'émetteur des
+/// serveurs d'essai, dont les certificats sont tous refusés — la page et
+/// le révoqué parce que leur révocation ne peut être jugée
+/// (`RevocationUnknown`, alerte `unknown_ca` vue par le serveur), au lieu
+/// d'être acceptés.
+fn revocation_stranger(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau", &shown)?;
+    machine.wait_for("reseau: https probe done", network_timeout(rig))?;
+    all_said(
+        machine,
+        rig,
+        &[
+            LIST_KEPT.to_string(),
+            "reseau: https 10.0.2.100:443 (essai.silex): refused (RevocationUnknown)".to_string(),
+            "reseau: https 10.0.2.100:446 (essai.silex): refused (RevocationUnknown)".to_string(),
+        ],
+    )?;
+    let log = machine.log();
+    for line in ["https probe FAILED", "certificate accepted", "answer 200"] {
+        check(!log.contains(line), || {
+            format!("« {line} » au journal avec la liste d'une autre autorité :\n{log}")
+        })?;
+    }
+    Ok(())
+}
+
+/// Pas de liste dans l'image d'essai : le manifeste la demande à
+/// `reseau`, et `init` ne le lance pas sans elle ; rien ne mène HTTPS (le
+/// refus de `trusting` sans liste, `Distrust::NoList`, n'est donc joué que
+/// par les essais de l'hôte).
+fn revocation_absent(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau", &shown)?;
+    machine.wait_for(RESEAU_WITHOUT_LIST, Duration::from_secs(30))?;
+    let log = machine.log();
+    for line in ["reseau: network card", "reseau: https", "https trusts"] {
+        check(!log.contains(line), || {
+            format!("« {line} » au journal sans liste de révocation :\n{log}")
+        })?;
+    }
+    Ok(())
+}
+
+/// `init` refuse de lancer `reseau` sans l'entrée de sa liste.
+const RESEAU_WITHOUT_LIST: &str = "init: reseau not started (boot entry absent)";
+
+fn revocation_refused(machine: &mut Machine, dir: &Path, rig: &Rig, why: &str) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau", &shown)?;
+    machine.wait_for(why, network_timeout(rig))?;
+    machine.wait_for(ECHOED, network_timeout(rig))?;
+    let log = machine.log();
+    for line in [
+        LIST_KEPT,
+        "https trusts the test root",
+        "reseau: https 10.0.2.100",
+    ] {
+        check(!log.contains(line), || {
+            format!("« {line} » au journal malgré la liste refusée :\n{log}")
+        })?;
+    }
+    Ok(())
+}
+
+/// La liste de l'autorité d'essai prise, sous la politique stricte.
+const LIST_KEPT: &str = "reseau: https: 1 revocation list kept, strict policy";
 
 /// Les droits par puce (Quartz 0.35.0) : le gestionnaire lit la table de
 /// l'image, un droit ; un contrôleur réseau « autre » d'un autre fabricant
@@ -4430,8 +4691,9 @@ fn play(
         // Ce que Silex a envoyé aux serveurs de l'hôte avant la fin du
         // scénario leur arrive encore : l'émulateur vit jusque-là
         // (jugement après, dans `run`).
-        if let (Ok(()), Some(servers)) = (&result, servers) {
-            servers.https.wait_judged(JUDGED_TIMEOUT);
+        let judge = scenario.crl.judge();
+        if let (Ok(()), Some(servers), true) = (&result, servers, judge != Judge::Untouched) {
+            servers.https.wait_judged(JUDGED_TIMEOUT, judge);
         }
         // QEMU fini, son image du disque est complète.
         drop(machine);
@@ -4465,12 +4727,15 @@ fn play(
     }
 }
 
+/// Une sorte d'image : essai de relance, coupure, liste de révocation.
+type ImageKind<'a> = (bool, Option<&'a str>, build::TestCrl);
+
 /// Joue sur chaque machine de `rigs` les scénarios nommés (tous si
 /// `names` est vide), une machine neuve pour chacun ; s'arrête au premier
 /// échec. `esp` construit l'ESP ordinaire (`false`) ou celle du scénario
 /// de relance (`true`) ; chacune n'est construite qu'au besoin, une fois.
 pub fn run(
-    esp: &dyn Fn(bool, Option<build::Cut>) -> io::Result<PathBuf>,
+    esp: &dyn Fn(bool, Option<build::Cut>, build::TestCrl) -> io::Result<PathBuf>,
     rigs: &[Rig],
     names: &[String],
 ) -> io::Result<()> {
@@ -4480,7 +4745,7 @@ pub fn run(
         })?;
     }
     // Les ESP des scénarios, construites une fois par sorte d'image.
-    let mut built: Vec<((bool, Option<&str>), PathBuf)> = Vec::new();
+    let mut built: Vec<(ImageKind<'_>, PathBuf)> = Vec::new();
     // Les disques des scénarios, fabriqués une fois ; chaque machine reçoit
     // une copie.
     let mut disks: Option<[PathBuf; 6]> = None;
@@ -4507,11 +4772,12 @@ pub fn run(
                 gpu: scenario.gpu,
                 decoy: scenario.decoy,
                 rdrand: scenario.rdrand,
+                https_failure: scenario.crl.failure(),
                 width,
                 height,
                 ..*rig
             };
-            let kind = (scenario.death, scenario.cut);
+            let kind = (scenario.death, scenario.cut, scenario.crl);
             let esp = if let Some((_, dir)) = built.iter().find(|(k, _)| *k == kind) {
                 dir.clone()
             } else {
@@ -4522,7 +4788,7 @@ pub fn run(
                     ),
                     None => None,
                 };
-                let dir = esp(scenario.death, cut)?;
+                let dir = esp(scenario.death, cut, scenario.crl)?;
                 built.push((kind, dir.clone()));
                 dir
             };
@@ -4567,7 +4833,7 @@ pub fn run(
             );
             // Seule l'image d'essai (`death`) porte la sonde qui les appelle.
             if let (Ok(()), Some(servers), true) = (&result, &servers, scenario.death) {
-                result = servers.check(&dir);
+                result = servers.check(&dir, scenario.crl.judge());
             }
             match result {
                 Ok(()) => println!("{title} : ok"),
