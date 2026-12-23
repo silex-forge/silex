@@ -485,6 +485,12 @@ Les clés gérées au bureau (Jaspe 0.72.0), la carte Wi-Fi Intel (Quartz
     mémoire DMA et ses tables sont à `devmgr`). À 376 Kio, le service
     finit en code 0 sans rien écrire : un manque de mémoire ressemble à
     un arrêt normal (signalé à Quartz).
+  - *Silex 0.46.2* : Jaspe 0.72.2 efface le texte des champs secrets,
+    leurs mises en forme et les tampons de fenêtre par écritures
+    volatiles ; ce qu'elle dit ne pas effacer (listes transitoires d'une
+    saisie montrée, caches de glyphes et de crénage, aperçus, tampon
+    d'écran de la plateforme) reste une limite, et rien n'est prouvé
+    sous QEMU.
   - *Non vérifié par la relecture, demandé à Ardoise* : la clé maîtresse
     est-elle effacée de la mémoire d'`ardoised` au verrouillage ?
     Réponse d'Ardoise : `Filesystem::lock` (`ardoise-core/src/cles.rs`)

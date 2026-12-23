@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.46.2 — 2026-12-23 · « Effacer pour de bon, au bureau »
+
+Version d'adoption : Jaspe 0.72.2, rien d'autre ne change d'épinglage.
+
+- **Jaspe 0.72.2** (`3c33039`, étiquette `v0.72.2` ; même
+  code que la 0.72.1, non publiée, plus son registre de Miri) : un seul
+  effacement non éliminable (`jaspe-wipe`, écritures volatiles), le
+  texte d'un champ secret et ses mises en forme effacés au retrait, à la
+  frappe et à la destruction, réserve fixe du champ (il refuse au-delà
+  plutôt que de se réallouer), tampons de fenêtre mis à zéro avant
+  d'être lâchés, texte juste pour `NoEntropy` (« ne peut pas tirer de
+  hasard »).
+- **La phrase la plus longue reste saisissable** : la réserve du champ
+  vaut sa borne (`MAX_PHRASE`, 128 octets) en clair et trois octets par
+  puce masquée ; Jaspe l'essaie en tapant deux fois la borne, et l'essai
+  de l'assemblage `the_longest_phrase_the_field_takes_is_one_ardoise_takes`
+  vérifie, contre la 0.72.2, que cette borne égale celle d'Ardoise et
+  qu'une phrase de cette longueur active, se change et rouvre par le
+  vrai serveur d'Ardoise.
+- **Limites** : ce que Jaspe dit ne pas effacer reste vrai (listes
+  transitoires de la mise en forme d'une saisie montrée, cache de
+  glyphes et de crénage, aperçus du sélecteur de fenêtres, tampon
+  d'écran de la plateforme) ; rien de cet effacement n'est prouvé sous
+  QEMU ni sur matériel réel.
+
 ## 0.46.1 — 2026-12-23 · « Le pilote qui sait s'arrêter »
 
 Version d'adoption : Quartz 0.38.2, rien d'autre ne change d'épinglage.

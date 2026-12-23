@@ -70,10 +70,15 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.46.2 adopte Jaspe 0.72.2 (code de la 0.72.1, non publiée) : le
+texte d'un champ secret et ses mises en forme sont effacés par écritures
+volatiles, le champ ne se réalloue jamais (il refuse au-delà de sa
+réserve), les tampons de fenêtre sont mis à zéro avant d'être lâchés.
+
 Silex 0.46.1 adopte Quartz 0.38.2 : sans carte AX211, `quartz-iwld`
 s'arrête proprement (code 0) au lieu d'attendre ; sa part DMA est de sa
 vraie taille ; son quota (512 Kio) est mesuré sans carte, 384 Kio au
-minimum. Jaspe reste en 0.72.0 (0.72.1 non publiée, CI rouge).
+minimum.
 
 Silex 0.46.0 adopte Jaspe 0.72.0, Quartz 0.38.1 et Ardoise 0.21.6 (tas d'`ardoised` effacé à chaque libération) : **« Réglages ›
 Sécurité »** change la phrase, donne une nouvelle clé de secours
@@ -134,7 +139,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 |---|---|---|---|---|
 | Basalte (noyau, `init`) | 0.33.0 | `409cf00` | **0.33.0** (`v0.33.0`) | Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.33.0 |
 | Galet (chargeur) | 0.11.0 | `72749ae` | **0.11.0** (`v0.11.0`) | quatre lots de l'audit clos |
-| Jaspe (bureau, applications) | 0.72.0 | `4bd4335` | **0.72.0** (`v0.72.0`) | clés au bureau (phrase, nouvelle clé de secours, verrouillage), relecture des réglages, confirmation de l'arrêt |
+| Jaspe (bureau, applications) | 0.72.2 | `3c33039` | **0.72.2** (`v0.72.2`) | clés au bureau (phrase, nouvelle clé de secours, verrouillage), relecture des réglages, confirmation de l'arrêt ; 0.72.2 : effacement non éliminable des champs secrets, de leurs mises en forme et des tampons de fenêtre, texte d'un champ secret jamais réalloué |
 | Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.38.2 | `fadd0e9` | **0.38.2** (`v0.38.2`) | `quartz-iwld` (Intel AX211) jusqu'à ALIVE, chargé ainsi sur une vraie carte par le banc de Quartz ; part DMA de sa vraie taille ; sans carte, il s'arrête ; micrologiciel Intel absent de l'image |
 | Ardoise (fichiers, ext4) | 0.21.6 | `bfa5ae3` | **0.21.5** (`v0.21.5` ; 0.21.6 poussée, étiquette à venir) | chiffrement au repos, tampons du client effacés, tas d'`ardoised` effacé à chaque libération (0.21.6) ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.8.0 | `ae1fe18` | **0.8.0** (`v0.8.0`) | — |
