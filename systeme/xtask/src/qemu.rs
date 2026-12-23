@@ -100,6 +100,10 @@ pub struct Rig {
     /// côté de la carte VGA du micrologiciel, montrée à un client VNC par
     /// la prise `vnc.sock` du dossier de la machine.
     pub gpu: bool,
+    /// Un contrôleur réseau « autre » (classe 02.80.00, celle du Wi-Fi)
+    /// qui n'est pas la puce RTL8851B : le commutateur `rocker` de QEMU
+    /// (1b36:0006). Le droit par puce du pilote Wi-Fi ne doit pas l'ouvrir.
+    pub decoy: bool,
 }
 
 impl Rig {
@@ -116,6 +120,7 @@ impl Rig {
         foreign: false,
         net: None,
         gpu: false,
+        decoy: false,
     };
 
     /// Nom court, pour les dossiers et les verdicts : `1280x800`, suivi de
@@ -148,6 +153,9 @@ impl Rig {
         }
         if self.gpu {
             label.push_str("-carte");
+        }
+        if self.decoy {
+            label.push_str("-leurre");
         }
         label
     }
@@ -200,8 +208,8 @@ pub const GUEST_ECHO: &str = "10.0.2.100:7";
 /// Adresse, vue de Silex, des serveurs HTTPS d'essai de l'hôte.
 const GUEST_SERVER: &str = "10.0.2.100";
 /// Leurs ports, vus de Silex : la page, le certificat expiré, l'autre
-/// autorité.
-pub const GUEST_HTTPS_PORTS: [u16; 3] = [443, 444, 445];
+/// autorité, le certificat révoqué.
+pub const GUEST_HTTPS_PORTS: [u16; crate::https::SERVERS] = [443, 444, 445, 446];
 
 /// Ports de l'hôte des serveurs d'essai du réseau.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -209,24 +217,41 @@ pub struct NetPorts {
     /// Le serveur d'écho TCP (10.0.2.100:7).
     pub echo: u16,
     /// Les serveurs HTTPS, dans l'ordre de [`GUEST_HTTPS_PORTS`].
-    pub https: [u16; 3],
+    pub https: [u16; crate::https::SERVERS],
 }
 
 impl NetPorts {
-    /// Les redirections de l'émulateur : de 10.0.2.100 vers l'hôte.
-    fn forwards(&self) -> String {
+    /// Les redirections de l'émulateur : de 10.0.2.100 vers l'hôte. L'écho
+    /// passe par une prise ouverte au démarrage, une seule connexion ;
+    /// chaque connexion HTTPS par le relais `relay` (ce programme, voir
+    /// [`crate::relais`]), lancé pour elle : elle finit, et sa place dans la
+    /// pile de Silex se rend.
+    fn forwards(&self, relay: &str) -> String {
         let mut rules = vec![format!(
             "guestfwd=tcp:{GUEST_ECHO}-tcp:127.0.0.1:{}",
             self.echo
         )];
         for (guest, host) in GUEST_HTTPS_PORTS.iter().zip(self.https) {
             rules.push(format!(
-                "guestfwd=tcp:{GUEST_SERVER}:{guest}-tcp:127.0.0.1:{host}"
+                "guestfwd=tcp:{GUEST_SERVER}:{guest}-cmd:{relay} {} {host}",
+                crate::relais::COMMAND
             ));
         }
         rules.join(",")
     }
 }
+/// Le programme du relais : celui-ci. Son chemin passe dans une option de
+/// l'émulateur, coupée aux virgules, et dans une commande, coupée aux
+/// espaces : il n'en porte pas.
+fn relay_program() -> String {
+    let path = std::env::current_exe().map_or_else(|_| "xtask".into(), |p| p.display().to_string());
+    assert!(
+        !path.contains([',', ' ']),
+        "chemin du relais sans virgule ni espace exigé : {path}"
+    );
+    path
+}
+
 /// Adresse de la carte réseau des scénarios.
 pub const GUEST_MAC: &str = "52:54:00:12:34:56";
 
@@ -246,6 +271,10 @@ pub fn vnc_socket(dir: &Path) -> PathBuf {
         .and_then(|here| path.strip_prefix(here).ok().map(Path::to_path_buf))
         .unwrap_or(path)
 }
+/// Le leurre de [`Rig::decoy`] : un commutateur Rocker sans port, de la
+/// classe 02.80.00 mais de 1b36:0006.
+pub const DECOY_DEVICE: &str = "rocker,name=leurre";
+
 /// Nom de la carte graphique virtio-gpu pour le moniteur.
 pub const GPU_DEVICE: &str = "gpu0";
 
@@ -295,11 +324,11 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
     ]);
     match rig.net {
         // Le réseau de l'émulateur (DHCP et DNS de QEMU) ; ce qui va vers
-        // 10.0.2.100 (7, 443, 444, 445) est suivi vers les serveurs d'essai
+        // 10.0.2.100 (7, 443, 444, 445, 446) est suivi vers les serveurs d'essai
         // de l'hôte.
         Some(ports) => args.extend([
             "-netdev".to_string(),
-            format!("user,id=net0,{}", ports.forwards()),
+            format!("user,id=net0,{}", ports.forwards(&relay_program())),
             "-device".to_string(),
             format!("virtio-net-pci,disable-legacy=on,netdev=net0,romfile=,mac={GUEST_MAC}"),
         ]),
@@ -322,6 +351,9 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
             "-device".to_string(),
             "nvme,serial=silex,drive=disque".to_string(),
         ]);
+    }
+    if rig.decoy {
+        args.extend(["-device".to_string(), DECOY_DEVICE.to_string()]);
     }
     if rig.gpu {
         args.extend([
@@ -649,13 +681,17 @@ mod tests {
             foreign: true,
             net: Some(NetPorts {
                 echo: 40007,
-                https: [40443, 40444, 40445],
+                https: [40443, 40444, 40445, 40446],
             }),
             gpu: true,
+            decoy: true,
         };
         let a = joined(&rig, Mode::Driven);
+        let relay = relay_program();
         let ordinary = joined(&Rig::DEFAULT, Mode::Driven);
         assert!(!ordinary.contains("xhci") && !ordinary.contains("nvme"));
+        assert!(!ordinary.contains("rocker"));
+        assert!(a.contains("-device rocker,name=leurre"), "{a}");
         assert!(ordinary.contains("-nic none") && !ordinary.contains("netdev"));
         assert!(!ordinary.contains("virtio-gpu") && !ordinary.contains("-vnc"));
         assert!(!a.contains("-nic none"), "{a}");
@@ -665,10 +701,14 @@ mod tests {
             "-m 256M",
             "VGA,xres=2560,yres=1600,vgamem_mb=16",
             "-drive if=none,id=disque,format=raw,file=/d/disque.img -device nvme,serial=silex,drive=disque",
-            "-netdev user,id=net0,guestfwd=tcp:10.0.2.100:7-tcp:127.0.0.1:40007,\
-             guestfwd=tcp:10.0.2.100:443-tcp:127.0.0.1:40443,\
-             guestfwd=tcp:10.0.2.100:444-tcp:127.0.0.1:40444,\
-             guestfwd=tcp:10.0.2.100:445-tcp:127.0.0.1:40445",
+            format!(
+                "-netdev user,id=net0,guestfwd=tcp:10.0.2.100:7-tcp:127.0.0.1:40007,\
+                 guestfwd=tcp:10.0.2.100:443-cmd:{relay} relais 40443,\
+                 guestfwd=tcp:10.0.2.100:444-cmd:{relay} relais 40444,\
+                 guestfwd=tcp:10.0.2.100:445-cmd:{relay} relais 40445,\
+                 guestfwd=tcp:10.0.2.100:446-cmd:{relay} relais 40446"
+            )
+            .as_str(),
             "-rtc base=utc",
             "-device virtio-net-pci,disable-legacy=on,netdev=net0,romfile=,mac=52:54:00:12:34:56",
             "-device virtio-gpu-pci,id=gpu0,xres=2560,yres=1600 -vnc unix:/d/vnc.sock,display=gpu0",
@@ -677,7 +717,7 @@ mod tests {
         }
         assert_eq!(
             rig.label(),
-            "2560x1600-tcg-256M-sans-ps2-usb-nvme-etrangere-reseau-carte"
+            "2560x1600-tcg-256M-sans-ps2-usb-nvme-etrangere-reseau-carte-leurre"
         );
         assert_eq!(Rig::DEFAULT.label(), "1360x768");
         let safe = Rig {

@@ -19,6 +19,7 @@ mod image;
 mod picture;
 mod pins;
 mod qemu;
+mod relais;
 mod scenario;
 mod vnc;
 
@@ -169,6 +170,10 @@ fn run(args: &[String]) -> io::Result<()> {
     let Some((command, rest)) = args.split_first() else {
         return Err(io::Error::other(USAGE));
     };
+    // Lancé par l'émulateur, pour une connexion : ni options ni sortie.
+    if command == relais::COMMAND {
+        return relais::run(rest);
+    }
     let options = options(rest)?;
     match command.as_str() {
         "build" => esp(false).map(|_| ()),

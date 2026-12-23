@@ -47,6 +47,8 @@ struct Scenario {
     /// Machine à carte graphique virtio-gpu de la définition du mode,
     /// montrée à un client VNC (voir [`Rig::gpu`]).
     gpu: bool,
+    /// Machine au leurre réseau « autre » (voir [`Rig::decoy`]).
+    decoy: bool,
     /// Premier démarrage.
     play: Play,
     /// Démarrages suivants, sur le même disque.
@@ -61,7 +63,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 32] = [
+const SCENARIOS: [Scenario; 35] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -72,6 +74,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: desktop,
         then: &[],
         verify: None,
@@ -86,6 +89,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: keyboard,
         then: &[],
         verify: None,
@@ -100,6 +104,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: keyboard_only,
         then: &[],
         verify: None,
@@ -114,6 +119,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: mouse,
         then: &[],
         verify: None,
@@ -128,6 +134,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: power_off,
         then: &[],
         verify: None,
@@ -142,6 +149,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: no_controller,
         then: &[],
         verify: None,
@@ -156,6 +164,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: usb_mouse,
         then: &[],
         verify: None,
@@ -170,6 +179,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: usb_keyboard,
         then: &[],
         verify: None,
@@ -184,6 +194,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: files,
         then: &[],
         verify: None,
@@ -198,6 +209,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: Some(Spare::Wiped),
         net: false,
         gpu: false,
+        decoy: false,
         play: disk_read,
         then: &[],
         verify: None,
@@ -212,6 +224,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: notes,
         then: &[],
         verify: None,
@@ -226,6 +239,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: notes_question,
         then: &[],
         verify: None,
@@ -240,6 +254,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: notes_full,
         then: &[],
         verify: None,
@@ -254,6 +269,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: copy_quota,
         then: &[],
         verify: None,
@@ -268,6 +284,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: hardware,
         then: &[],
         verify: None,
@@ -282,6 +299,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: files_death,
         then: &[],
         verify: None,
@@ -296,6 +314,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: large_screen,
         then: &[],
         verify: None,
@@ -310,6 +329,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: safe_mode,
         then: &[],
         verify: None,
@@ -324,6 +344,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: diagnostic,
         then: &[],
         verify: None,
@@ -338,6 +359,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: chosen_mode,
         then: &[],
         verify: None,
@@ -352,6 +374,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
+        decoy: false,
         play: driver_death,
         then: &[],
         verify: None,
@@ -366,6 +389,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: Some(Spare::Wiped),
         net: false,
         gpu: false,
+        decoy: false,
         play: kept_written,
         then: &[kept_read],
         verify: Some(kept_on_disk),
@@ -380,6 +404,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: Some(Spare::Wiped),
         net: false,
         gpu: false,
+        decoy: false,
         play: cut_written,
         then: &[cut_read],
         verify: Some(cut_on_disk),
@@ -394,6 +419,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: Some(Spare::Foreign),
         net: false,
         gpu: false,
+        decoy: false,
         play: foreign_refused,
         then: &[],
         verify: None,
@@ -408,6 +434,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: true,
         gpu: false,
+        decoy: false,
         play: network,
         then: &[],
         verify: None,
@@ -422,6 +449,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: Some(Spare::Wiped),
         net: false,
         gpu: false,
+        decoy: false,
         play: settings_written,
         then: &[settings_read],
         verify: Some(settings_on_disk),
@@ -436,6 +464,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: Some(Spare::Legacy),
         net: false,
         gpu: false,
+        decoy: false,
         play: private_refused,
         then: &[],
         verify: Some(private_on_disk),
@@ -450,6 +479,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: true,
+        decoy: false,
         play: card,
         then: &[],
         verify: None,
@@ -464,6 +494,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: true,
+        decoy: false,
         play: card_cursor,
         then: &[],
         verify: None,
@@ -478,6 +509,7 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: true,
+        decoy: false,
         play: card_size,
         then: &[],
         verify: None,
@@ -492,12 +524,28 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: true,
+        decoy: false,
         play: card_death,
         then: &[],
         verify: None,
     },
     Scenario {
-        name: "terminal",
+        name: "terminal-journal",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: false,
+        decoy: false,
+        play: terminal_journal,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "moniteur",
         i8042: true,
         mode: None,
         death: false,
@@ -506,7 +554,38 @@ const SCENARIOS: [Scenario; 32] = [
         disk: None,
         net: false,
         gpu: false,
-        play: terminal,
+        decoy: false,
+        play: monitor,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "revocation",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: true,
+        gpu: false,
+        decoy: false,
+        play: revocation,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "puces",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: false,
+        decoy: true,
+        play: chip_rights,
         then: &[],
         verify: None,
     },
@@ -2070,7 +2149,7 @@ fn network_timeout(rig: &Rig) -> Duration {
 }
 
 /// Les serveurs d'essai de l'hôte du scénario du réseau : l'écho TCP et
-/// les trois serveurs HTTPS.
+/// les quatre serveurs HTTPS.
 struct TestServers {
     echo: EchoServer,
     https: HttpsServers,
@@ -2105,6 +2184,10 @@ impl TestServers {
         })
     }
 }
+
+/// Attente, au plus, de ce que les serveurs de l'hôte doivent avoir vu une
+/// fois le scénario fini.
+const JUDGED_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Ce que la sonde écrit quand la page est lue, avant sa taille et sa
 /// première ligne.
@@ -2163,7 +2246,7 @@ fn network(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         format!("la sonde a échoué :\n{log}")
     })?;
     // HTTPS : l'heure de l'hôte, la racine d'essai seule, la page lue après
-    // la poignée de main, l'expiré et l'autre autorité refusés.
+    // la poignée de main, l'expiré, l'autre autorité et le révoqué refusés.
     machine.wait_for("reseau: https probe done", network_timeout(rig))?;
     let log = machine.log();
     clock_checked(&log)?;
@@ -2173,6 +2256,7 @@ fn network(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         HTTPS_PAGE,
         "reseau: https 10.0.2.100:444 (essai.silex): refused (CertificateExpired)",
         "reseau: https 10.0.2.100:445 (essai.silex): refused (UnknownIssuer)",
+        "reseau: https 10.0.2.100:446 (essai.silex): refused (Revoked)",
     ] {
         check(log.contains(line), || {
             format!("« {line} » absent du journal :\n{log}")
@@ -2215,22 +2299,22 @@ const OPEN_SETTINGS: [&str; 5] = ["meta_l", "r", "e", "g", "ret"];
 /// accents) ; clavier lu en AZERTY, la touche Q donne « a ».
 const OPEN_TERMINAL: [&str; 5] = ["meta_l", "n", "q", "l", "ret"];
 
-/// Une cellule du Terminal, en points à l'échelle 1 (Jaspe 0.67.0 :
-/// JetBrains Mono 13/20, avance de 8 points).
-const TERMINAL_CELL: (u32, u32) = (8, 20);
-
-/// « Terminal » (Jaspe 0.67.0), ouvert du lanceur, dans sa session d'écho
-/// (provisoire : Basalte n'a ni pty ni interpréteur de commandes), vérifié
-/// au pixel près. Taper `s` puis `i` dessine chaque lettre et avance le
-/// curseur ; les retaper deux cellules plus loin redessine exactement les
-/// mêmes points décalés de deux cellules (8 points à l'échelle) ; effacer
-/// rend exactement l'image d'avant ; Entrée ouvre la ligne suivante avec
-/// une invite identique, au point près, à celle du dessus, une ligne
-/// (20 points à l'échelle) plus bas.
-fn terminal(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+/// « Terminal » (Jaspe 0.69.0) branché au journal du noyau (capacité
+/// `log-read` du bureau, Basalte 0.31.0), ouvert du lanceur dans l'image
+/// d'essai. La fenêtre est celle de 80 × 24 cellules ; la session est en
+/// lecture seule : une touche tapée ne change pas un point tant que le
+/// journal n'a rien écrit de neuf ; puis F12 tue le pilote PS/2, `init` le
+/// relance, et les lignes que cela écrit au journal paraissent dans la
+/// fenêtre, qui change. Une relecture refusée n'écrirait qu'une phrase, une
+/// fois : la fenêtre ne changerait plus.
+fn terminal_journal(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let base = desktop_shown(machine, rig)?;
     save(dir, "1-bureau", &base)?;
+    // Le réseau fini (sans carte, il le dit vite), plus rien n'écrit au
+    // journal de lui-même.
+    machine.wait_for("init: reseau ended", network_timeout(rig))?;
     let open = after_keys(machine, dir, &OPEN_TERMINAL, "2-terminal")?;
+    machine.wait_for(TERMINAL_JOURNAL, Duration::from_secs(10))?;
     let window = open
         .changed_box(&base)
         .ok_or_else(|| refuse("ouvrir Terminal n'a rien changé".into()))?;
@@ -2240,83 +2324,210 @@ fn terminal(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         window.2 - window.0 > 80 * w && window.3 - window.1 > 24 * h,
         || format!("fenêtre {window:?} : pas une fenêtre de 80 × 24 cellules de {w} × {h}"),
     )?;
-    let typed = |machine: &mut Machine, key: &str, name: &str, before: &Picture| {
-        let after = after_keys(machine, dir, &[key], name)?;
-        let changed = after
-            .changed_box(before)
-            .ok_or_else(|| refuse(format!("la touche {key} n'a rien changé")))?;
-        Ok::<_, io::Error>((after, changed))
-    };
-    let (one, first) = typed(machine, "s", "3-s", &open)?;
-    let (two, second) = typed(machine, "i", "4-si", &one)?;
-    let (three, third) = typed(machine, "s", "5-sis", &two)?;
-    let (four, fourth) = typed(machine, "i", "6-sisi", &three)?;
-    // Une lettre et le curseur : au plus deux cellules d'une ligne, dans
-    // la fenêtre.
-    for (key, b) in [("s", first), ("i", second)] {
-        check(
-            b.2 - b.0 <= 2 * w
-                && b.3 - b.1 <= h
-                && b.0 >= window.0
-                && b.2 <= window.2
-                && b.1 >= window.1
-                && b.3 <= window.3,
-            || {
-                format!(
-                    "taper {key} a changé {b:?}, plus qu'une lettre et le curseur dans {window:?}"
-                )
-            },
-        )?;
+    // Lecture seule : rien ne bouge à la frappe, journal inchangé.
+    let mut quiet = None;
+    for attempt in 0..3 {
+        let before = still(machine, dir, &format!("3-avant-{attempt}"))?;
+        let said = machine.log().len();
+        let typed = after_keys(machine, dir, &["s"], &format!("4-frappe-{attempt}"))?;
+        if machine.log().len() == said {
+            quiet = Some(typed.changed_in(&before, window).unwrap_or(u64::MAX));
+            break;
+        }
     }
-    // Les mêmes lettres, deux cellules plus loin : les mêmes points.
-    let shift = i64::from(2 * w);
-    let moved = |b: (u32, u32, u32, u32)| (b.0 + 2 * w, b.1, b.2 + 2 * w, b.3);
-    check(third == moved(first) && fourth == moved(second), || {
-        format!("{third:?} et {fourth:?} : pas {first:?} et {second:?} deux cellules plus loin")
+    let n = quiet.ok_or_else(|| refuse("le journal écrit sans cesse : frappe non jugée".into()))?;
+    check(n == 0, || {
+        format!("une touche a changé {n} points d'un terminal en lecture seule")
     })?;
-    for (a, b, region, what) in [
-        (&open, &two, first, "avant le premier s"),
-        (&one, &three, first, "le s"),
-        (&one, &three, second, "avant le premier i"),
-        (&two, &four, second, "le i"),
+    let before = still(machine, dir, "5-avant-f12")?;
+    machine.key("f12")?;
+    machine.wait_for("init: ps2 exited", Duration::from_secs(20))?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while machine.log().matches("ps2: mouse ready").count() < 2 {
+        check(std::time::Instant::now() < deadline, || {
+            "le pilote relancé n'a pas remis la souris en service".to_string()
+        })?;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::thread::sleep(RESTART_PAUSE);
+    let after = still(machine, dir, "6-journal-neuf")?;
+    let n = after.changed_in(&before, window).unwrap_or(0);
+    check(n > 200, || {
+        format!("les lignes neuves du journal n'ont changé que {n} points du terminal")
+    })?;
+    let outside = after.changed(&before).unwrap_or(u64::MAX) - n;
+    check(outside == 0, || {
+        format!("{outside} points ont changé hors de la fenêtre du terminal")
+    })?;
+    let log = machine.log();
+    let killed = "ps2: FAILED killed by the scenario";
+    check(failures(&log, rig) == 1 && log.contains(killed), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })?;
+    check(!log.contains("panic"), || format!("panique :\n{log}"))
+}
+
+/// Ce que dit le bureau quand une fenêtre de « Terminal » ouvre le journal.
+const TERMINAL_JOURNAL: &str = "bureau: terminal reads the kernel journal";
+
+/// Une cellule du Terminal, en points à l'échelle 1 (Jaspe 0.67.0 :
+/// JetBrains Mono 13/20, avance de 8 points).
+const TERMINAL_CELL: (u32, u32) = (8, 20);
+
+/// Ouvre « Moniteur » depuis le lanceur : « mon » ne se trouve que dans son
+/// nom ; clavier lu en AZERTY, la touche `;` donne « m ».
+const OPEN_MONITOR: [&str; 5] = ["meta_l", "semicolon", "o", "n", "ret"];
+
+/// Les services que la liste des processus de « Moniteur » doit montrer,
+/// par leur nom de section du manifeste (Basalte 0.33.0) : ceux qui
+/// vivent sur la machine sans disque ni réseau (les services de fichiers
+/// du disque, `racine` et `reseau` y finissent, et un mort n'est pas
+/// montré).
+const MONITORED: [&str; 10] = [
+    "init",
+    "ps2",
+    "devmgr",
+    "inventory",
+    "memoire",
+    "arret",
+    "gpu",
+    "wifi",
+    "reglages",
+    "bureau",
+];
+
+/// « Moniteur » ouvert du lanceur, sur les mesures du noyau (capacité
+/// `stats` du bureau) : la fenêtre s'ouvre et change d'une seconde à
+/// l'autre ; le bureau dit ses trois premières mesures, dont le compte des
+/// appels croît, et la liste des processus porte les services attendus ;
+/// ce que le noyau ne mesure pas est dit au journal, jamais inventé.
+fn monitor(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let open = after_keys(machine, dir, &OPEN_MONITOR, "2-moniteur")?;
+    let window = open
+        .changed_box(&base)
+        .ok_or_else(|| refuse("ouvrir Moniteur n'a rien changé".into()))?;
+    let s = scale(rig);
+    check(
+        window.2 - window.0 > 400 * s && window.3 - window.1 > 300 * s,
+        || format!("fenêtre {window:?} : pas une fenêtre de Moniteur"),
+    )?;
+    machine.wait_for("bureau: monitor sample 3: ", monitor_timeout(rig))?;
+    let later = still(machine, dir, "3-trois-mesures")?;
+    let n = later.changed_in(&open, window).unwrap_or(0);
+    check(n > 0, || {
+        "Moniteur n'a pas bougé en trois mesures".to_string()
+    })?;
+    let log = machine.log();
+    for line in [
+        "bureau: monitor reads the kernel statistics",
+        "bureau: monitor: network bytes, disk bytes, file buffers and per-process IPC are not measured, shown as 0",
+        "bureau: monitor sample 1: 1 cores busy ",
     ] {
-        let n = a.moved_differs(b, region, shift, 0);
-        check(n == 0, || {
-            format!("{what} : {n} points diffèrent deux cellules plus loin")
+        check(log.contains(line), || {
+            format!("« {line} » absent du journal :\n{log}")
         })?;
     }
-    // Effacer la dernière lettre : exactement la fenêtre d'avant.
-    let erased = after_keys(machine, dir, &["backspace"], "7-efface")?;
-    let n = erased.changed_in(&three, window).unwrap_or(u64::MAX);
-    check(n == 0, || {
-        format!("après l'effacement, {n} points diffèrent de « sis »")
-    })?;
-    // Entrée : la ligne suivante, une invite au point près celle du
-    // dessus, une ligne plus bas.
-    let entered = after_keys(machine, dir, &["ret"], "8-entree")?;
-    let prompt = (first.0.saturating_sub(2 * w), first.1, first.2, first.3);
-    let drawn = (prompt.1..prompt.3)
-        .flat_map(|y| (prompt.0..prompt.2).map(move |x| (x, y)))
-        .any(|(x, y)| open.pixel(x, y) != open.pixel(prompt.0, prompt.1));
-    check(drawn && prompt.0 >= window.0, || {
-        format!("invite {prompt:?} : rien de dessiné")
-    })?;
-    let n = open.moved_differs(&entered, prompt, 0, i64::from(h));
-    check(n == 0, || {
-        format!("l'invite de la ligne suivante diffère de {n} points de celle du dessus")
-    })?;
-    let line = entered
-        .changed_box(&erased)
-        .ok_or_else(|| refuse("Entrée n'a rien changé".into()))?;
+    let calls: Vec<u64> = (1..=3)
+        .map(|n| monitor_calls(&log, n))
+        .collect::<io::Result<_>>()?;
     check(
-        line.3 - line.1 <= 2 * h && line.1 >= first.1.saturating_sub(h),
-        || format!("Entrée a changé {line:?}, plus que deux lignes"),
+        calls[0] > 0 && calls[0] < calls[1] && calls[1] < calls[2],
+        || format!("appels comptés {calls:?} : pas des mesures qui croissent"),
     )?;
-    let log = machine.log();
-    check(failures(&log, rig) == 0 && !log.contains("panic"), || {
+    let names: Vec<&str> = log
+        .lines()
+        .filter_map(|l| l.split("bureau: monitor processes:").nth(1))
+        .flat_map(str::split_whitespace)
+        .collect();
+    for service in MONITORED {
+        check(names.contains(&service), || {
+            format!("{service} absent de la liste des processus : {names:?}")
+        })?;
+    }
+    check(!names.contains(&"aiguillage"), || {
+        "un processus supprimé est montré".to_string()
+    })?;
+    check(failures(&log, rig) == 0 && !panicked(&log), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
 }
+
+/// Délai accordé aux trois mesures de « Moniteur » (une par seconde).
+fn monitor_timeout(rig: &Rig) -> Duration {
+    Duration::from_secs(if rig.kvm { 20 } else { 60 })
+}
+
+/// Les appels comptés par la mesure `n` que le bureau a dite.
+fn monitor_calls(log: &str, n: u32) -> io::Result<u64> {
+    let head = format!("bureau: monitor sample {n}: ");
+    log.lines()
+        .filter_map(|l| l.split(head.as_str()).nth(1))
+        .find_map(|part| part.split(" interrupts and ").nth(1))
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|calls| calls.parse().ok())
+        .ok_or_else(|| refuse(format!("compte d'appels de la mesure {n} absent :\n{log}")))
+}
+
+/// La révocation (Tourmaline 0.8.0) : la sonde HTTPS de l'image d'essai
+/// garde la liste de l'autorité d'essai, et refuse le certificat qu'elle
+/// révoque (port 446) quand le certificat valable reste accepté ; le
+/// serveur voit l'alerte `certificate_revoked` sans poignée de main finie
+/// ni demande ([`HttpsServers::check`], jugé après le scénario).
+fn revocation(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau", &shown)?;
+    machine.wait_for("reseau: https probe done", network_timeout(rig))?;
+    all_said(
+        machine,
+        rig,
+        &[
+            "reseau: https: 1 revocation list kept, 0 refused".to_string(),
+            "reseau: https 10.0.2.100:443 (essai.silex): handshake done, TLS 1.3, certificate accepted".to_string(),
+            "reseau: https 10.0.2.100:446 (essai.silex): refused (Revoked)".to_string(),
+        ],
+    )?;
+    let log = machine.log();
+    check(
+        !log.contains("revocation list refused") && !log.contains("no revocation list"),
+        || format!("la liste de révocation n'a pas été prise :\n{log}"),
+    )
+}
+
+/// Les droits par puce (Quartz 0.35.0) : le gestionnaire lit la table de
+/// l'image, un droit ; un contrôleur réseau « autre » d'un autre fabricant
+/// (leurre `rocker`, classe 02.80.00) n'est confié à personne : le pilote
+/// Wi-Fi, qui tient le droit n° 1 de cette classe, dit n'avoir aucune
+/// carte, et l'inventaire montre le leurre.
+fn chip_rights(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau", &shown)?;
+    machine.wait_for(
+        "wifi: no wireless card, serving none",
+        Duration::from_secs(30),
+    )?;
+    all_said(
+        machine,
+        rig,
+        &[
+            "devmgr: chip table read, 1 chip rights".to_string(),
+            // Les cinq fonctions de la machine q35 ordinaire, et le leurre :
+            // vu du gestionnaire et de l'inventaire.
+            "devmgr: 6 PCI functions".to_string(),
+            "inventory: 12 lines, 6 PCI functions".to_string(),
+        ],
+    )?;
+    let log = machine.log();
+    check(!log.contains("given to class 02.80.00"), || {
+        format!("le leurre a été confié au pilote Wi-Fi :\n{log}")
+    })?;
+    check(
+        !log.contains("chip table refused") && !log.contains("no chip table"),
+        || format!("table des droits par puce absente ou refusée :\n{log}"),
+    )
+}
+
 /// Ce que `reglagesd` dit quand le fichier des réglages est sur la
 /// partition d'essai.
 const SETTINGS_ON_DISK: &str = "reglages: settings kept on the test partition";
@@ -2810,11 +3021,18 @@ fn play(
     dir: &Path,
     rig: &Rig,
     before: Option<&[u8]>,
+    servers: Option<&TestServers>,
 ) -> io::Result<()> {
     let boots = std::iter::once(scenario.play).chain(scenario.then.iter().copied());
     for (n, boot) in boots.enumerate() {
         let mut machine = Machine::start(esp, dir, rig)?;
         let result = boot(&mut machine, dir, rig);
+        // Ce que Silex a envoyé aux serveurs de l'hôte avant la fin du
+        // scénario leur arrive encore : l'émulateur vit jusque-là
+        // (jugement après, dans `run`).
+        if let (Ok(()), Some(servers)) = (&result, servers) {
+            servers.https.wait_judged(JUDGED_TIMEOUT);
+        }
         // QEMU fini, son image du disque est complète.
         drop(machine);
         let serial = dir.join("serial.log");
@@ -2884,6 +3102,7 @@ pub fn run(
                 foreign: scenario.disk == Some(Spare::Foreign),
                 net: None,
                 gpu: scenario.gpu,
+                decoy: scenario.decoy,
                 width,
                 height,
                 ..*rig
@@ -2924,7 +3143,14 @@ pub fn run(
                 net: servers.as_ref().map(TestServers::ports),
                 ..*rig
             };
-            let mut result = play(scenario, &esp, &dir, rig, before.as_deref());
+            let mut result = play(
+                scenario,
+                &esp,
+                &dir,
+                rig,
+                before.as_deref(),
+                servers.as_ref(),
+            );
             if let (Ok(()), Some(servers)) = (&result, &servers) {
                 result = servers.check(&dir);
             }

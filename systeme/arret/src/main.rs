@@ -10,7 +10,8 @@
 //! La carte doit être éteinte avant la machine : DMA arrêté, MAC éteinte.
 //! Sinon, prêtée à QEMU, elle reste dans un état que Linux ne sait pas
 //! reprendre, et elle ne survit pas à une remise à zéro. Sans carte ou
-//! sans pilote, la machine s'éteint quand même (protocole :
+//! sans pilote, ou un pilote qui ne répond pas en 2 s (`call_until`,
+//! Basalte 0.30.0), la machine s'éteint quand même (protocole :
 //! [`silex_pilotes::arret`]).
 #![no_std]
 #![no_main]
@@ -20,11 +21,11 @@ use basalte_manifest::StartWord;
 use basalte_manifest::start::{START_BYTES, StartBlock, start_block_address};
 use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{
-    Error, INFO_NOTIFICATION, POWER_OFF, call, debug_write, log_write, message_info, process_exit,
-    receive, reply, system_power,
+    Error, INFO_NOTIFICATION, POWER_OFF, call_until, clock_now, debug_write, log_write,
+    message_info, process_exit, receive, reply, system_power,
 };
 use quartz_wire::{Call, Words, frames};
-use silex_pilotes::arret::{self, Machine};
+use silex_pilotes::arret::{self, Machine, Unanswered, WIFI_DEADLINE_NS};
 use silex_pilotes::manifeste::service;
 
 /// Borne du tas (un morceau de 2 Mio, l'unité de Basalte) : il ne grandit
@@ -53,14 +54,29 @@ struct Basalte {
     power: u64,
     /// Point d'appel du pilote Wi-Fi.
     wifi: u64,
+    /// Page du tampon de messages du fil (échéance de `call_until`).
+    messages: u64,
 }
 
 impl Machine for Basalte {
-    fn wifi_power_down(&mut self) -> Option<Words> {
+    fn wifi_power_down(&mut self) -> Result<Words, Unanswered> {
         let info = message_info(0, 0, frames::LABEL, false);
-        call(self.wifi, info, frames::power_down_request())
-            .ok()
-            .map(|answer| answer.words)
+        let deadline = clock_now(0).map_or(u64::MAX, |now| now.saturating_add(WIFI_DEADLINE_NS));
+        // SAFETY: page du tampon de messages de ce seul fil, projetée en
+        // lecture et écriture par `init` pour la vie du processus.
+        match unsafe {
+            call_until(
+                self.messages,
+                self.wifi,
+                info,
+                frames::power_down_request(),
+                deadline,
+            )
+        } {
+            Ok(answer) => Ok(answer.words),
+            Err(Error::TimedOut) => Err(Unanswered::Late),
+            Err(_) => Err(Unanswered::Gone),
+        }
     }
 
     fn power_off(&mut self) -> u64 {
@@ -95,6 +111,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         wifi: block
             .handle(Cap::Endpoint(service("wifi")))
             .map_or(0, u64::from),
+        messages,
     };
     loop {
         let message = match receive(u64::from(endpoint), u64::MAX) {

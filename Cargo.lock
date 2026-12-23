@@ -51,14 +51,15 @@ dependencies = [
 
 [[package]]
 name = "ardoise-core"
-version = "0.18.0"
+version = "0.21.0"
 dependencies = [
  "ardoise-format",
+ "onyx-crypto",
 ]
 
 [[package]]
 name = "ardoise-disk"
-version = "0.18.0"
+version = "0.21.0"
 dependencies = [
  "ardoise-core",
  "ardoise-format",
@@ -67,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "ardoise-ext4"
-version = "0.18.0"
+version = "0.21.0"
 dependencies = [
  "ardoise-core",
  "ardoise-format",
@@ -75,20 +76,33 @@ dependencies = [
 
 [[package]]
 name = "ardoise-format"
-version = "0.18.0"
+version = "0.21.0"
 
 [[package]]
 name = "ardoise-proto"
-version = "0.18.0"
+version = "0.21.0"
 
 [[package]]
 name = "ardoise-serve"
-version = "0.18.0"
+version = "0.21.0"
 dependencies = [
  "ardoise-core",
  "ardoise-ext4",
  "ardoise-format",
  "ardoise-proto",
+]
+
+[[package]]
+name = "argon2"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "134c52ddac6d63c576bef8168db10c83c49c26444ecbc68060fef078925a901c"
+dependencies = [
+ "base64ct",
+ "blake2",
+ "cpufeatures",
+ "password-hash",
+ "zeroize",
 ]
 
 [[package]]
@@ -99,40 +113,40 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "basalte-abi"
-version = "0.29.0"
+version = "0.33.0"
 
 [[package]]
 name = "basalte-arch"
-version = "0.29.0"
+version = "0.33.0"
 
 [[package]]
 name = "basalte-boot-info"
-version = "0.29.0"
+version = "0.33.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-bootimg"
-version = "0.29.0"
+version = "0.33.0"
 
 [[package]]
 name = "basalte-elf"
-version = "0.29.0"
+version = "0.33.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-heap"
-version = "0.29.0"
+version = "0.33.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-image"
-version = "0.29.0"
+version = "0.33.0"
 dependencies = [
  "basalte-boot-info",
  "basalte-bootimg",
@@ -142,14 +156,14 @@ dependencies = [
 
 [[package]]
 name = "basalte-manifest"
-version = "0.29.0"
+version = "0.33.0"
 dependencies = [
  "basalte-abi",
 ]
 
 [[package]]
 name = "basalte-sys"
-version = "0.29.0"
+version = "0.33.0"
 dependencies = [
  "basalte-abi",
  "basalte-heap",
@@ -172,6 +186,15 @@ name = "bitflags"
 version = "1.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a"
+
+[[package]]
+name = "blake2"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b5d4d889834ee8ecfc0f8426ad30faf7cdcb10f741a8e6d7224d95325479f6f"
+dependencies = [
+ "digest",
+]
 
 [[package]]
 name = "block-buffer"
@@ -592,8 +615,9 @@ dependencies = [
 
 [[package]]
 name = "jaspe-bureau"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
+ "jaspe-charts",
  "jaspe-desktop",
  "jaspe-geom",
  "jaspe-iconpark",
@@ -610,8 +634,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "jaspe-charts"
+version = "0.69.0"
+dependencies = [
+ "jaspe-geom",
+ "jaspe-raster",
+ "jaspe-text",
+ "jaspe-theme",
+]
+
+[[package]]
 name = "jaspe-desktop"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-gpu",
@@ -625,7 +659,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-display"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -635,11 +669,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-geom"
-version = "0.68.0"
+version = "0.69.0"
 
 [[package]]
 name = "jaspe-gpu"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -647,7 +681,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-iconpark"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-icons",
  "jaspe-svg-subset",
@@ -655,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-icons"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -665,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-layout"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-theme",
@@ -673,22 +707,22 @@ dependencies = [
 
 [[package]]
 name = "jaspe-raster"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-geom",
 ]
 
 [[package]]
 name = "jaspe-reglages"
-version = "0.68.0"
+version = "0.69.0"
 
 [[package]]
 name = "jaspe-reseau"
-version = "0.68.0"
+version = "0.69.0"
 
 [[package]]
 name = "jaspe-svg-subset"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -696,7 +730,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-text"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -704,11 +738,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-theme"
-version = "0.68.0"
+version = "0.69.0"
 
 [[package]]
 name = "jaspe-ui"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-display",
  "jaspe-geom",
@@ -721,11 +755,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-vt"
-version = "0.68.0"
+version = "0.69.0"
 
 [[package]]
 name = "jaspe-widgets"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -736,7 +770,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-wire"
-version = "0.68.0"
+version = "0.69.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -773,11 +807,12 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "onyx-crypto"
-version = "0.16.1"
+version = "0.17.0"
 dependencies = [
  "aes",
  "aes-gcm",
  "aes-kw",
+ "argon2",
  "chacha20",
  "chacha20poly1305",
  "curve25519-dalek",
@@ -796,7 +831,7 @@ dependencies = [
 
 [[package]]
 name = "onyx-rustls"
-version = "0.16.1"
+version = "0.17.0"
 dependencies = [
  "onyx-crypto",
  "rustls",
@@ -832,6 +867,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "password-hash"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
+dependencies = [
+ "phc",
+]
+
+[[package]]
 name = "pbkdf2"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -848,6 +892,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a6305423e0e7738146434843d1694d621cce767262b2a86910beab705e4493d9"
 dependencies = [
  "base64ct",
+]
+
+[[package]]
+name = "phc"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
+dependencies = [
+ "base64ct",
+ "ctutils",
 ]
 
 [[package]]
@@ -928,15 +982,15 @@ dependencies = [
 
 [[package]]
 name = "quartz-fb"
-version = "0.34.0"
+version = "0.35.0"
 
 [[package]]
 name = "quartz-hid"
-version = "0.34.0"
+version = "0.35.0"
 
 [[package]]
 name = "quartz-wire"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "quartz-fb",
  "quartz-hid",
@@ -1143,7 +1197,7 @@ dependencies = [
 
 [[package]]
 name = "silex-arret"
-version = "0.42.0"
+version = "0.43.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1153,7 +1207,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.42.0"
+version = "0.43.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1173,7 +1227,7 @@ dependencies = [
 
 [[package]]
 name = "silex-messages"
-version = "0.42.0"
+version = "0.43.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1183,11 +1237,12 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.42.0"
+version = "0.43.0"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
  "ardoise-serve",
+ "basalte-abi",
  "jaspe-bureau",
  "jaspe-desktop",
  "jaspe-geom",
@@ -1203,7 +1258,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pki-essai"
-version = "0.42.0"
+version = "0.43.0"
 dependencies = [
  "ed25519-dalek",
  "onyx-crypto",
@@ -1213,7 +1268,7 @@ dependencies = [
 
 [[package]]
 name = "silex-racine"
-version = "0.42.0"
+version = "0.43.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1224,7 +1279,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reglages"
-version = "0.42.0"
+version = "0.43.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1236,7 +1291,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reseau"
-version = "0.42.0"
+version = "0.43.0"
 dependencies = [
  "basalte-abi",
  "basalte-manifest",
@@ -1339,11 +1394,11 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-link"
-version = "0.7.0"
+version = "0.8.0"
 
 [[package]]
 name = "tourmaline-manager"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "onyx-crypto",
  "tourmaline-link",
@@ -1351,7 +1406,7 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-sim"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "heapless",
  "onyx-crypto",
@@ -1363,7 +1418,7 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-stack"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "smoltcp",
  "tourmaline-link",
@@ -1372,17 +1427,18 @@ dependencies = [
 
 [[package]]
 name = "tourmaline-tls"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "onyx-rustls",
  "rustls",
+ "rustls-webpki",
  "tourmaline-stack",
  "webpki-roots",
 ]
 
 [[package]]
 name = "tourmaline-wpa"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "onyx-crypto",
  "tourmaline-link",
@@ -1520,7 +1576,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.42.0"
+version = "0.43.0"
 dependencies = [
  "ardoise-core",
  "ardoise-disk",
@@ -1535,6 +1591,7 @@ dependencies = [
  "silex-pilotes",
  "silex-pki-essai",
  "silex-reseau",
+ "tourmaline-tls",
 ]
 
 [[package]]

@@ -4,7 +4,10 @@
 //!   sur disque par [`Authority::save`] (dans `target/`, jamais commitée)
 //!   et relue par [`Authority::load`] ;
 //! - [`Authority::issue`] : un certificat de serveur au nom demandé,
-//!   [`VALID`] ou [`EXPIRED`] ;
+//!   [`VALID`] ou [`EXPIRED`] ; [`Authority::issue_numbered`] : de même, au
+//!   numéro de série donné ([`REVOKED_SERIAL`]) ;
+//! - [`Authority::revocation_list`] : sa liste de révocation (CRL v2,
+//!   RFC 5280 § 5), signée par elle, qui nomme les numéros donnés ;
 //! - [`Responder`] : un serveur HTTPS d'une page, sans entrée-sortie, qui
 //!   dit ce qu'il a vu (poignée de main finie, demande reçue, alerte du
 //!   client).
@@ -108,6 +111,11 @@ pub const VALID: Validity = Validity {
     until: "491231235959Z",
 };
 
+/// Numéro de série du certificat que la liste de l'autorité d'essai
+/// révoque : fixe, pour que la liste posée dans l'image d'essai et le
+/// serveur du scénario parlent du même certificat.
+pub const REVOKED_SERIAL: [u8; 16] = *b"\x5e\x11\xe0revoque-essai";
+
 /// Du 1er janvier 2020 au 1er janvier 2021 : expiré.
 pub const EXPIRED: Validity = Validity {
     from: "200101000000Z",
@@ -144,6 +152,7 @@ const OID_COMMON_NAME: &[u8] = &[0x06, 0x03, 0x55, 0x04, 0x03];
 const OID_BASIC_CONSTRAINTS: &[u8] = &[0x06, 0x03, 0x55, 0x1d, 0x13];
 const OID_SUBJECT_ALT_NAME: &[u8] = &[0x06, 0x03, 0x55, 0x1d, 0x11];
 const OID_EXT_KEY_USAGE: &[u8] = &[0x06, 0x03, 0x55, 0x1d, 0x25];
+const OID_CRL_NUMBER: &[u8] = &[0x06, 0x03, 0x55, 0x1d, 0x14];
 const OID_SERVER_AUTH: &[u8] = &[0x06, 0x08, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01];
 
 fn name(common_name: &str) -> Vec<u8> {
@@ -159,6 +168,7 @@ fn extension(oid: &[u8], critical: bool, value: &[u8]) -> Vec<u8> {
 /// Certificat de `subject` (clé publique `public`) signé par `issuer_key`
 /// au nom `issuer`.
 fn certificate(
+    serial: &[u8],
     subject: &str,
     public: [u8; 32],
     issuer: &str,
@@ -166,14 +176,11 @@ fn certificate(
     validity: Validity,
     extensions: &[Vec<u8>],
 ) -> CertificateDer<'static> {
-    let mut serial = random::<16>();
-    // Positif et sans zéro de tête.
-    serial[0] = (serial[0] & 0x7f) | 0x01;
     let algorithm = seq(&[OID_ED25519]);
     let public = der(0x03, &[&[0u8][..], &public].concat());
     let tbs = seq(&[
         &der(0xa0, &der(0x02, &[2])),
-        &der(0x02, &serial),
+        &der(0x02, serial),
         &algorithm,
         &name(issuer),
         &seq(&[
@@ -192,6 +199,13 @@ fn certificate(
         &[&[0u8][..], &issuer_key.0.sign(&tbs).to_bytes()].concat(),
     );
     CertificateDer::from(seq(&[&tbs, &algorithm, &signature]))
+}
+
+/// Un numéro de série tiré au hasard, positif et sans zéro de tête.
+fn random_serial() -> [u8; 16] {
+    let mut serial = random::<16>();
+    serial[0] = (serial[0] & 0x7f) | 0x01;
+    serial
 }
 
 // --- L'autorité ---------------------------------------------------------------
@@ -236,6 +250,7 @@ impl Authority {
     pub fn named(name: &str) -> Self {
         let key = Key::random();
         let root = certificate(
+            &random_serial(),
             name,
             key.public(),
             name,
@@ -263,8 +278,16 @@ impl Authority {
     /// Un certificat de serveur au nom DNS `dns_name`, signé par elle.
     #[must_use]
     pub fn issue(&self, dns_name: &str, validity: Validity) -> Served {
+        self.issue_numbered(dns_name, validity, &random_serial())
+    }
+
+    /// Comme [`Authority::issue`], au numéro de série `serial` (positif,
+    /// sans zéro de tête).
+    #[must_use]
+    pub fn issue_numbered(&self, dns_name: &str, validity: Validity, serial: &[u8]) -> Served {
         let key = Key::random();
         let leaf = certificate(
+            serial,
             dns_name,
             key.public(),
             &self.name,
@@ -283,6 +306,38 @@ impl Authority {
             chain: vec![leaf, self.root.clone()],
             key,
         }
+    }
+
+    /// Sa liste de révocation (CRL v2, RFC 5280 § 5, DER), signée par elle,
+    /// valable de 2020 à 2049 comme [`VALID`], qui révoque les numéros
+    /// `revoked` (numéro de liste 1).
+    #[must_use]
+    pub fn revocation_list(&self, revoked: &[&[u8]]) -> Vec<u8> {
+        let algorithm = seq(&[OID_ED25519]);
+        let entries: Vec<Vec<u8>> = revoked
+            .iter()
+            .map(|number| seq(&[&der(0x02, number), &der(0x17, VALID.from.as_bytes())]))
+            .collect();
+        let mut tbs = vec![
+            der(0x02, &[1]),
+            algorithm.clone(),
+            name(&self.name),
+            der(0x17, VALID.from.as_bytes()),
+            der(0x17, VALID.until.as_bytes()),
+        ];
+        if !entries.is_empty() {
+            tbs.push(seq(&entries.iter().map(Vec::as_slice).collect::<Vec<_>>()));
+        }
+        tbs.push(der(
+            0xa0,
+            &seq(&[&extension(OID_CRL_NUMBER, false, &der(0x02, &[1]))]),
+        ));
+        let tbs = seq(&tbs.iter().map(Vec::as_slice).collect::<Vec<_>>());
+        let signature = der(
+            0x03,
+            &[&[0u8][..], &self.key.0.sign(&tbs).to_bytes()].concat(),
+        );
+        seq(&[&tbs, &algorithm, &signature])
     }
 
     /// Garde l'autorité d'essai de Silex dans `dir` : sa clé et son

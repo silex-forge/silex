@@ -36,11 +36,14 @@
 //! Construit avec `essai-sonde` (image d'essai seulement), il résout
 //! `localhost` une fois connecté et fait passer un écho TCP de 4 096
 //! octets par le serveur d'essai que l'émulateur fait suivre de
-//! 10.0.2.100:7 vers l'hôte, puis mène trois sondes HTTPS (TLS 1.3 de
+//! 10.0.2.100:7 vers l'hôte, puis mène quatre sondes HTTPS (TLS 1.3 de
 //! Tourmaline, hasard du processeur, heure murale de Basalte) vers les
-//! ports 443, 444 et 445 de 10.0.2.100, en ne croyant que la racine
-//! d'essai de l'image (entrée `reseau-racine-essai`) : la page lue, un
-//! certificat expiré et celui d'une autre autorité refusés ; sur une
+//! ports 443, 444, 445 et 446 de 10.0.2.100, en ne croyant que la racine
+//! d'essai de l'image (entrée `reseau-racine-essai`) et en jugeant la
+//! révocation par la liste de l'autorité d'essai (entrée
+//! `reseau-revocation-essai`, Tourmaline 0.8.0) : la page lue, un
+//! certificat expiré, celui d'une autre autorité et celui que la liste
+//! révoque refusés ; sur une
 //! carte Wi-Fi, il résout
 //! `example.com` et lui demande `HEAD /` au port 80, à travers Internet.
 #![no_std]
@@ -288,8 +291,8 @@ mod sonde {
     use onyx_rustls::SharedEntropy;
     use rustls::ClientConfig;
     use silex_reseau::{
-        Https, HttpsReport, HttpsTarget, Probe, Report, TEST_ROOT_ENTRY, Target, Web, WebReport,
-        trusting,
+        Https, HttpsReport, HttpsTarget, Probe, Report, TEST_CRL_ENTRY, TEST_ROOT_ENTRY, Target,
+        Web, WebReport, trusting,
     };
     use tourmaline_stack::Stack;
 
@@ -299,6 +302,8 @@ mod sonde {
 
     /// Où l'entrée de la racine d'essai est projetée, en lecture.
     const ROOT_VA: u64 = 382 << 30;
+    /// Où l'entrée de la liste de révocation d'essai est projetée.
+    const CRL_VA: u64 = 383 << 30;
 
     /// Marque lue dans l'image : cette construction n'est pas livrable.
     #[used]
@@ -338,17 +343,22 @@ mod sonde {
 
     /// Le nom que portent les certificats du serveur HTTPS d'essai.
     const HTTPS_NAME: &str = "essai.silex";
-    /// Les trois serveurs HTTPS de l'hôte que l'émulateur fait suivre de
+    /// Les quatre serveurs HTTPS de l'hôte que l'émulateur fait suivre de
     /// 10.0.2.100 : la page (certificat valable de l'autorité d'essai), un
     /// certificat expiré de la même autorité, un certificat valable d'une
-    /// autre autorité.
-    const HTTPS_PORTS: [u16; 3] = [443, 444, 445];
+    /// autre autorité, un certificat valable que la liste de l'autorité
+    /// d'essai révoque.
+    const HTTPS_PORTS: [u16; 4] = [443, 444, 445, 446];
 
-    /// Les trois sondes HTTPS, l'une après l'autre.
+    /// Les quatre sondes HTTPS, l'une après l'autre.
     pub struct Sequence {
         config: Arc<ClientConfig>,
         next: usize,
         running: Option<Https>,
+        /// Les sondes finies, menées jusqu'à la fermeture de leur
+        /// connexion : la pile n'en tient que `MAX_TCP`, et une connexion
+        /// ne rend sa place qu'une fois fermée des deux côtés.
+        closing: alloc::vec::Vec<Https>,
     }
 
     impl Sequence {
@@ -368,16 +378,35 @@ mod sonde {
                 Some(seconds) => say(&format!("clock utc {seconds}")),
                 None => say("clock utc unknown, every certificate will be refused"),
             }
-            match trusting(&RDRAND, utc_seconds, root) {
-                Ok(config) => {
+            // La liste de révocation de l'autorité d'essai : sans elle, rien
+            // n'est jugé révoqué (dit au journal).
+            let crl = boot_entry(block, TEST_CRL_ENTRY, CRL_VA);
+            if crl.is_none() {
+                say("https: no revocation list in the boot image, nothing judged revoked");
+            }
+            let crls: &[&[u8]] = match &crl {
+                Some(list) => core::slice::from_ref(list),
+                None => &[],
+            };
+            match trusting(&RDRAND, utc_seconds, root, crls) {
+                Ok(trusted) => {
                     say(&format!(
                         "https trusts the test root only ({} bytes)",
                         root.len()
                     ));
+                    say(&format!(
+                        "https: {} revocation list kept, {} refused",
+                        trusted.kept,
+                        trusted.refused.len()
+                    ));
+                    for why in &trusted.refused {
+                        say(&format!("https: revocation list refused ({why:?})"));
+                    }
                     Some(Self {
-                        config,
+                        config: trusted.config,
                         next: 0,
                         running: None,
+                        closing: alloc::vec::Vec::new(),
                     })
                 }
                 Err(why) => {
@@ -387,8 +416,11 @@ mod sonde {
             }
         }
 
-        /// Un pas ; vrai une fois les trois finies.
+        /// Un pas ; vrai une fois les quatre finies.
         pub fn step(&mut self, stack: &mut Stack, now: u64) -> bool {
+            for done in &mut self.closing {
+                done.poll(stack, now);
+            }
             let Some(&port) = HTTPS_PORTS.get(self.next) else {
                 return true;
             };
@@ -429,10 +461,12 @@ mod sonde {
                 }
             };
             if finished {
-                // La sonde finie ferme sa session : un dernier pas pour que
-                // `close_notify` parte, puis la suivante.
+                // La sonde finie ferme sa session (`close_notify`, puis FIN)
+                // aux pas suivants ; la suivante part aussitôt.
                 running.poll(stack, now);
-                self.running = None;
+                if let Some(done) = self.running.take() {
+                    self.closing.push(done);
+                }
                 self.next = self.next.saturating_add(1);
                 if self.next == HTTPS_PORTS.len() {
                     say("https probe done");

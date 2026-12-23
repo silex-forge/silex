@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
+basalte-abi = { path = "../../freres/basalte/lib/abi" }
 jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
 jaspe-desktop = { path = "../../freres/jaspe/crates/jaspe-desktop" }
 jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }

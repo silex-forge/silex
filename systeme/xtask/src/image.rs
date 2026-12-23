@@ -13,10 +13,14 @@ const RESEAU_ENTRY: &str = "boot-entry:reseau-wifi,";
 /// entière.
 const WIFI_ENTRY: &str = ", boot-entry:rtw8851b_fw]";
 
+/// La table des droits par puce du gestionnaire de périphériques
+/// (Quartz 0.35.0), posée dans chaque image comme entrée `chip_rights`.
+pub const CHIP_RIGHTS: &str = include_str!("../../manifestes/puces.txt");
+
 /// Le manifeste de l'image : celui du dépôt pour la clé ; pour l'image
 /// d'essai (`test`), `reseau` reçoit en plus l'entrée de la racine de
-/// l'autorité d'essai, que sa sonde HTTPS croit seule, et qui n'est que
-/// dans cette image. Sans micrologiciel dans l'image (`firmware` faux),
+/// l'autorité d'essai, que sa sonde HTTPS croit seule, et celle de sa
+/// liste de révocation, qui ne sont que dans cette image. Sans micrologiciel dans l'image (`firmware` faux),
 /// le pilote Wi-Fi perd sa capacité d'entrée : l'assemblage refuse une
 /// entrée absente, et le pilote le dit au journal au lieu de lire.
 pub fn manifest(test: bool, firmware: bool) -> String {
@@ -27,8 +31,9 @@ pub fn manifest(test: bool, firmware: bool) -> String {
     }
     if test {
         let with_root = format!(
-            "{RESEAU_ENTRY} boot-entry:{},",
-            silex_reseau::TEST_ROOT_ENTRY
+            "{RESEAU_ENTRY} boot-entry:{}, boot-entry:{},",
+            silex_reseau::TEST_ROOT_ENTRY,
+            silex_reseau::TEST_CRL_ENTRY
         );
         assert_eq!(text.matches(RESEAU_ENTRY).count(), 1);
         text = text.replacen(RESEAU_ENTRY, &with_root, 1);
@@ -139,7 +144,7 @@ mod tests {
     use basalte_manifest::{Band, Cap, Service, entry_tag, text};
 
     use super::*;
-    use crate::build::FIRMWARE_ENTRY;
+    use crate::build::{CHIP_RIGHTS_ENTRY, FIRMWARE_ENTRY};
 
     /// Les classes PCI exactes de `registry:` (Quartz 0.33.0) : classe de
     /// base, sous-classe, interface ; `LIST` est le droit de lister.
@@ -147,7 +152,10 @@ mod tests {
     const NVME: u32 = 0x01_0802;
     const GPU: u32 = 0x03_8000;
     const ETHERNET: u32 = 0x02_0000;
-    const WIFI: u32 = 0x02_8000;
+    /// Le droit par puce n° 1 de la classe réseau « autre » (Quartz
+    /// 0.35.0 : `n << 24 | classe`), que la table `chip_rights` ouvre à la
+    /// seule puce Wi-Fi RTL8851B (`10ec:b851`).
+    const WIFI: u32 = 0x0102_8000;
     const LIST: u32 = 0x100_0000;
 
     /// Les services du manifeste, cherchés par leur nom ; leur indice est
@@ -183,7 +191,8 @@ mod tests {
                 Cap::DeviceRoot,
                 Cap::Dma,
                 Cap::IrqRoot,
-                Cap::Log
+                Cap::Log,
+                Cap::BootEntry(entry_tag(CHIP_RIGHTS_ENTRY)),
             ]
         );
         assert_eq!(inventory.source(), "quartz-inventory");
@@ -218,8 +227,10 @@ mod tests {
         // services de fichiers, le pilote de la carte graphique,
         // l'inventaire, les réglages, le réseau et l'arrêt : ni port ni
         // interruption, ni périphérique, ni disque, ni l'arrêt lui-même.
-        // Onze capacités, lues par leur capacité (`Handles` de
-        // `systeme/bureau/src/main.rs`) : l'ordre ne fixe plus rien.
+        // Les statistiques du système et la relecture du journal du noyau
+        // (« Moniteur » et « Terminal »). Treize capacités, lues par leur
+        // capacité (`Handles` de `systeme/bureau/src/main.rs`) : l'ordre ne
+        // fixe plus rien.
         assert_eq!(
             bureau.caps(),
             [
@@ -234,6 +245,8 @@ mod tests {
                 Cap::Endpoint(index("reglages")),
                 Cap::Endpoint(index("reseau")),
                 Cap::Endpoint(index("arret")),
+                Cap::Stats,
+                Cap::LogRead,
             ]
         );
         assert_eq!(bureau.band, Band::Session);
@@ -462,6 +475,7 @@ mod tests {
             let mut wanted = vec![Cap::BootEntry(entry_tag(silex_reseau::SAVED_ENTRY))];
             if test {
                 wanted.push(Cap::BootEntry(entry_tag(silex_reseau::TEST_ROOT_ENTRY)));
+                wanted.push(Cap::BootEntry(entry_tag(silex_reseau::TEST_CRL_ENTRY)));
             }
             assert_eq!(entries_of("reseau"), wanted, "{which}");
             let firmware_cap = Cap::BootEntry(entry_tag(FIRMWARE_ENTRY));
@@ -470,14 +484,43 @@ mod tests {
                 if firmware { vec![firmware_cap] } else { vec![] },
                 "{which}"
             );
+            assert_eq!(
+                entries_of("devmgr"),
+                [Cap::BootEntry(entry_tag(CHIP_RIGHTS_ENTRY))],
+                "{which}"
+            );
             for s in services {
                 let any = s.caps().iter().any(|c| matches!(c, Cap::BootEntry(_)));
-                let reads = s.name() == "reseau" || (s.name() == "wifi" && firmware);
+                let reads =
+                    ["reseau", "devmgr"].contains(&s.name()) || (s.name() == "wifi" && firmware);
                 assert_eq!(any, reads, "{} ({which})", s.name());
             }
         }
         // Le manifeste de la clé, avec son micrologiciel, est celui du dépôt.
         assert_eq!(manifest(false, true), BUREAU_MANIFEST);
+    }
+
+    /// Les deux lectures du noyau qui révèlent toute la machine — les
+    /// statistiques du système (`stats` : noms et activité de chaque
+    /// processus) et la relecture du journal (`log-read` : tout ce
+    /// qu'écrivent le noyau et les services) — ne sont qu'au bureau, qui
+    /// les montre (« Moniteur », « Terminal »), sur les quatre manifestes.
+    #[test]
+    fn statistics_and_the_journal_are_read_by_the_desktop_alone() {
+        for (test, firmware) in [(false, true), (true, true), (false, false), (true, false)] {
+            let text = manifest(test, firmware);
+            let parsed = text::parse(&text).unwrap();
+            for s in parsed.services() {
+                for cap in [Cap::Stats, Cap::LogRead] {
+                    assert_eq!(
+                        s.caps().contains(&cap),
+                        s.name() == "bureau",
+                        "{} : {cap:?} (essai {test}, micrologiciel {firmware})",
+                        s.name()
+                    );
+                }
+            }
+        }
     }
 
     /// Aucune classe n'est tenue deux fois : chaque pilote est le seul
@@ -601,6 +644,8 @@ mod tests {
                 "Framebuffer" => Cap::Framebuffer,
                 "Power" => Cap::Power,
                 "BootImage" => Cap::BootImage,
+                "Stats" => Cap::Stats,
+                "LogRead" => Cap::LogRead,
                 other => panic!("{dir} : capacité {other} à relever"),
             };
             read.push(cap);
@@ -658,7 +703,7 @@ mod tests {
     fn each_service_holds_only_what_it_uses() {
         let shipped = text::parse(BUREAU_MANIFEST).unwrap();
         let shipped: usize = shipped.services().iter().map(|s| s.caps().len()).sum();
-        assert_eq!(shipped, 71);
+        assert_eq!(shipped, 74);
         let text = manifest(true, true);
         let manifest = text::parse(&text).unwrap();
         let services = manifest.services();
@@ -687,6 +732,7 @@ mod tests {
                     Cap::Dma,
                     Cap::IrqRoot,
                     Cap::Log,
+                    Cap::BootEntry(entry_tag(CHIP_RIGHTS_ENTRY)),
                 ],
             ),
             ("xhci", vec![Cap::Receive, registry(XHCI), Cap::Log]),
@@ -731,7 +777,7 @@ mod tests {
         }
         assert_eq!(services.len(), foreign.len() + silex.len());
         let total: usize = services.iter().map(|s| s.caps().len()).sum();
-        assert_eq!((total, services.len()), (72, 18));
+        assert_eq!((total, services.len()), (76, 18));
     }
 
     /// La carte graphique : son pilote la reçoit seul du gestionnaire

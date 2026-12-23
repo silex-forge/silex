@@ -1,5 +1,108 @@
 # Changelog
 
+## 0.43.0 — 2026-12-23 · « Ce que le noyau sait, montré »
+
+- L'assemblage adopte **Basalte 0.33.0** (`409cf00`), **Quartz 0.35.0**
+  (`9d6a8b3`, sur `main` sans étiquette, vérifié par `git ls-remote`),
+  **Ardoise 0.21.0** (`8d62c79`), **Onyx 0.17.0** (`a7dd424`),
+  **Tourmaline 0.8.0** (`ae1fe18`) et **Jaspe 0.69.0** (`8619b36`). Galet
+  inchangé (0.8.1).
+- **Moniteur au lanceur, sur les mesures du noyau** : nouvelle source
+  `silex_pilotes::mesures::KernelMetrics`, bâtie sur la capacité `stats`
+  (Basalte 0.32.0) : occupation de chaque cœur (pages `STATS_CPU`),
+  interruptions et appels comptés, mémoire du noyau, des pilotes et des
+  services (`STATS_MEMORY`, pages des processus), chaque processus vivant
+  par son nom de section, sa mémoire, son quota et ses poignées
+  (`STATS_PROCESSES`, morts tus, noms filtrés, lecture bornée). La première
+  lecture ne sert que de base ; une mesure par seconde ensuite ; version
+  de page inconnue ou capacité refusée : aucune mesure. Octets du réseau et
+  du disque, tampons de fichiers et appels par processus ne sont mesurés
+  par personne : à zéro, et le bureau le dit au journal
+  (`bureau: monitor: … are not measured, shown as 0`). Le bureau dit ses
+  trois premières mesures au journal, chaque mesure sur sa ligne.
+- **Terminal branché au journal** : `silex_pilotes::journal::KernelJournal`
+  relit le journal du noyau par la capacité `log-read` (Basalte 0.31.0)
+  depuis son début, morceaux de 256 octets, octets perdus dits
+  (`… N octets perdus …`), refus dit une fois. Chaque fenêtre de Terminal
+  est la session du journal de Jaspe 0.69.0, en lecture seule ; l'ancienne
+  session d'écho n'est plus atteinte.
+- **`stats` et `log-read` au bureau seul** (treize capacités) : l'essai
+  `statistics_and_the_journal_are_read_by_the_desktop_alone` les cherche
+  dans les quatre manifestes possibles ; l'essai de lecture des sources
+  exige que le bureau les lise.
+- **Droits par puce (Quartz 0.35.0)** : table
+  `systeme/manifestes/puces.txt` (`0x01028000 = 10ec:b851`, ASCII seul),
+  posée dans chaque image comme entrée `chip_rights` (`CHIP_RIGHTS_ENTRY`),
+  lue par le seul `devmgr` (`boot-entry:chip_rights`) ; le pilote Wi-Fi
+  tient `registry:0x01028000`, le droit n° 1 de la classe 02.80.00 : la
+  seule puce RTL8851B. Quota du gestionnaire gardé à 1 Mio : Basalte
+  0.33.0 lui débite les tables de l'IOMMU (3 à 5 pages par fonction, une
+  de plus par tranche de 2 Mio attachée) ; Quartz en mesure 412 Kio au
+  moins ; restent 612 Kio, 153 pages, de quoi cinq fonctions et plus de
+  250 Mio attachés. Essais de l'image : la table est dans chaque image,
+  ASCII, un seul droit.
+- **Révocation (Tourmaline 0.8.0)** : `silex_reseau::trusting` prend des
+  listes de révocation (DER), écarte et dit une liste illisible
+  (`Trusted { config, kept, refused }`), accepte un certificat qu'aucune
+  liste ne couvre (`MissingStatus::Accept`). L'autorité d'essai
+  (`silex-pki-essai`) signe sa liste (CRL v2, Ed25519,
+  `Authority::revocation_list`) et émet à un numéro donné
+  (`issue_numbered`, `REVOKED_SERIAL`) ; l'image d'essai seule porte la
+  liste (entrée `reseau-revocation-essai`, `TEST_CRL_ENTRY`), que la sonde
+  HTTPS passe à Tourmaline (`https: 1 revocation list kept, 0 refused`).
+  Quatrième serveur HTTPS de l'hôte (10.0.2.100:446) au certificat
+  révoqué : refusé (`refused (Revoked)`), le serveur reçoit
+  `certificate_revoked` ; un client aveugle à la révocation fait échouer
+  le jugement (essai rouge).
+- **Connexions qui finissent** : la redirection d'un port vers une prise
+  de l'hôte (`guestfwd=…-tcp:`) ne fermait jamais ses connexions, et la
+  pile de Tourmaline n'en tient que quatre : la cinquième n'ouvrait pas.
+  Chaque connexion HTTPS passe désormais par le relais
+  `cargo xtask relais <port>` que QEMU lance pour elle
+  (`guestfwd=…-cmd:`), chaque morceau vidé aussitôt (essai rouge : une
+  réponse restée en tampon) ; la sonde HTTPS mène chaque sonde finie
+  jusqu'à la fermeture de sa connexion, et attend une place libre jusqu'à
+  son échéance au lieu d'échouer aussitôt (essai rouge dans le réseau
+  simulé). L'émulateur n'est arrêté qu'une fois que les serveurs de
+  l'hôte ont vu ce qu'ils doivent voir (30 s au plus) : sans KVM, en
+  2560 × 1600, l'alerte du dernier refus se perdait avec lui.
+- **Ardoise 0.21.0** : les services d'Ardoise reçoivent les moteurs
+  logiciels de la cryptographie d'Onyx que la configuration d'Ardoise pose
+  pour la cible nue (`ARDOISE_RUSTFLAGS`, essai qui relit
+  `.cargo/config.toml` d'Ardoise) ; sans eux, `rustc` 1.96.0 plantait sur
+  Poly1305. Pont des refus complet, sans cas par défaut : chaque `Status`
+  a son `FilesError` (verrouillé, intégrité rompue, entropie absente :
+  « indisponible » tant que Jaspe n'a pas de cas « verrouillé »). La table
+  des clients ne donne `+cles` (gestion des clés) à personne. L'explorateur de Jaspe 0.69.0 trie lui-même ses listes,
+  dont l'ordre n'est plus celui des noms.
+- **Échéances (limite L2 levée)** : `arret` appelle le pilote Wi-Fi par
+  `call_until` (Basalte 0.30.0), 2 s au plus : un pilote bloqué n'empêche
+  plus l'arrêt (`wifi driver did not answer within 2 s, card left as it
+  is`) ; le bureau attend `arret` 5 s au plus, puis dit « power off
+  without effect » au lieu de se figer (marge vérifiée à la compilation).
+- **Scénarios** (35) : `moniteur` (fenêtre ouverte par « mon », qui change ;
+  trois mesures dont le compte des appels croît ; dix services attendus
+  dans la liste), `terminal-journal` (remplace `terminal` : fenêtre de
+  80 × 24 cellules, une touche ne change aucun point, les lignes de la
+  relance du pilote PS/2 paraissent dans la fenêtre et nulle part
+  ailleurs), `revocation` (liste gardée, valable accepté, révoqué refusé,
+  alerte côté serveur), `puces` (table lue, un contrôleur « autre » d'un
+  autre fabricant, leurre `rocker` 1b36:0006, confié à personne) ; le
+  scénario `reseau` exige aussi le refus du révoqué.
+- **Limites** : pas de téléchargement des listes de révocation publiques
+  (seule la liste d'essai, dans l'image d'essai) ; **volume non chiffré**
+  (Ardoise 0.21.0 sait chiffrer au repos, mais le dialogue de
+  déverrouillage arrive avec Jaspe 0.70.0, non publiée ;
+  `SILEX_WIFI_RESEAU` inchangé, la phrase d'une clé qui en porte une reste
+  en clair) ; réseau, disque et tampons non mesurés dans Moniteur, faute de
+  mesure « indisponible » par domaine dans Jaspe 0.69.0 ; le journal que
+  montre Terminal porte ce que les services y écrivent (noms des réseaux
+  Wi-Fi balayés compris). Rien n'est essayé sur matériel réel.
+- Porte verte : essais de l'hôte, 35 scénarios en 1360 × 768 et
+  2560 × 1600 sous KVM et sans KVM, scénarios `bureau` et `copie-quota`
+  sans micrologiciel ; clé fabriquée et vérifiée. README, page d'état,
+  manuel et revue de sécurité à jour.
+
 ## 0.42.0 — 2026-12-22 · « Chacun sa classe, rien que son entrée »
 
 - L'assemblage adopte **Quartz 0.34.0** (`a7ff40d`) et **Jaspe 0.68.0**

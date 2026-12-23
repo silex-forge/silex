@@ -35,3 +35,7 @@ silex-pki-essai = { path = "../pki-essai" }
 # pour lire leurs poignées (vérifié contre celui de Basalte).
 silex-pilotes = { path = "../pilotes" }
 silex-reseau = { path = "../reseau" }
+
+[dev-dependencies]
+# La liste de révocation de l'image d'essai, relue comme Tourmaline la prend.
+tourmaline-tls = { path = "../../freres/tourmaline/crates/tourmaline-tls" }

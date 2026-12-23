@@ -8,7 +8,9 @@
 //! services de fichiers d'Ardoise (`ardoised` sur la partition d'essai, et
 //! en mémoire), le pilote de la carte graphique, l'inventaire de Quartz
 //! (« Matériel »), `reglagesd` (Réglages), `reseau` (son panneau Réseau) et
-//! `arret`. Chaque poignée est lue par sa capacité ([`Handles`]), jamais
+//! `arret`, et deux lectures du noyau, à lui seul : les statistiques du
+//! système (`stats`, pour « Moniteur ») et la relecture du journal
+//! (`log-read`, pour « Terminal »). Chaque poignée est lue par sa capacité ([`Handles`]), jamais
 //! par son rang. Aucun port, aucune ligne d'interruption, aucun
 //! périphérique. Le tampon d'écran
 //! hérité du micrologiciel est tenu par le compositeur lui-même (décision
@@ -56,13 +58,14 @@ use basalte_manifest::{Cap, StartWord};
 use basalte_sys::heap::{ProcessHeap, heap_words};
 use basalte_sys::{
     ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, LOG_LINE_MAX, MAX_MAP_PAGES, Rights, call,
-    clock_now, debug_write, handle_close, handle_duplicate, handle_info, log_write, memory_map,
-    message_info, notification_create, process_exit, wait,
+    call_until, clock_now, debug_write, handle_close, handle_duplicate, handle_info, log_read,
+    log_write, memory_map, message_info, notification_create, process_exit, stats_read, wait,
 };
 use carte::GpuCard;
+use jaspe_bureau::terminal::Journal;
 use jaspe_bureau::{
-    ABOUT, DeviceEvent, Files, Layout, Look, Platform, Request, Screen, Services, Setup, Time,
-    scale_for,
+    ABOUT, DeviceEvent, Files, Layout, Look, MetricsSource, Platform, Request, Sample, Screen,
+    Services, Setup, Time, scale_for,
 };
 use jaspe_geom::{Rect, Size};
 use jaspe_gpu::Card;
@@ -76,7 +79,9 @@ use silex_pilotes::arret;
 use silex_pilotes::files::ArdoiseFiles;
 use silex_pilotes::input::{Found, Translator};
 use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts};
+use silex_pilotes::journal::{self, Chunk, KernelJournal, LogRead};
 use silex_pilotes::manifeste::service;
+use silex_pilotes::mesures::{self, KernelMetrics, PAGE_BYTES, Stats};
 use silex_pilotes::notice;
 use silex_pilotes::octets::{Bytes, REGLAGES_LABEL, RESEAU_LABEL};
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
@@ -186,6 +191,12 @@ struct Handles {
     reseau: u64,
     /// L'arrêt de la machine.
     arret: u64,
+    /// Les statistiques du système (`stats`, Basalte 0.32.0), pour
+    /// « Moniteur ».
+    stats: u64,
+    /// La relecture du journal du noyau (`log-read`, Basalte 0.31.0), pour
+    /// « Terminal ».
+    log_read: u64,
 }
 
 impl Handles {
@@ -205,6 +216,8 @@ impl Handles {
             reglages: endpoint(service("reglages")),
             reseau: endpoint(service("reseau")),
             arret: endpoint(service("arret")),
+            stats: cap(Cap::Stats),
+            log_read: cap(Cap::LogRead),
         }
     }
 }
@@ -434,6 +447,8 @@ struct Desk {
     gpu: GpuCard,
     /// Point d'appel du service d'arrêt.
     arret: u64,
+    /// Page du tampon de messages du fil (échéance de `call_until`).
+    messages: u64,
 }
 
 impl Desk {
@@ -595,9 +610,18 @@ impl Platform for Desk {
                     }
                 }
                 // `arret` éteint la carte Wi-Fi puis la machine ; il ne
-                // répond que si la machine ne s'éteint pas.
+                // répond que si la machine ne s'éteint pas. Un `arret` qui
+                // ne répond pas à l'échéance ne fige plus le bureau (L2).
                 let info = message_info(0, 0, arret::LABEL, false);
-                let refusal = match call(self.arret, info, arret::request()) {
+                let deadline = clock_now(0).map_or(u64::MAX, |now| {
+                    now.saturating_add(arret::DESKTOP_DEADLINE_NS)
+                });
+                // SAFETY: page du tampon de messages de ce seul fil, projetée
+                // en lecture et écriture par `init` pour la vie du processus.
+                let answer = unsafe {
+                    call_until(self.messages, self.arret, info, arret::request(), deadline)
+                };
+                let refusal = match answer {
                     Ok(answer) => {
                         Error::from_code(answer.words[0]).unwrap_or(Error::InvalidArgument)
                     }
@@ -611,6 +635,124 @@ impl Platform for Desk {
                 self.display.notice(notice::NO_POWER_OFF);
             }
         }
+    }
+}
+
+/// Copie le début du tampon de messages du fil (page `messages`) dans
+/// `out`, aussitôt après l'appel qui l'a écrit.
+fn copy_messages(messages: u64, out: &mut [u8]) {
+    for (offset, byte) in (0..).zip(out.iter_mut()) {
+        // SAFETY: au plus 256 octets au début de la page du tampon de
+        // messages qu'`init` a projetée en lecture et écriture pour la vie
+        // du processus ; ce seul fil y lit, juste après l'appel au noyau
+        // qui les y a posés, avant tout autre appel.
+        *byte = unsafe { ((messages + offset) as *const u8).read_volatile() };
+    }
+}
+
+/// La capacité `stats` du bureau : chaque page de `stats_read` est
+/// copiée du tampon de messages.
+struct KernelStats {
+    handle: u64,
+    messages: u64,
+}
+
+impl Stats for KernelStats {
+    fn read(&mut self, page: u64, arg: u64, out: &mut [u8; PAGE_BYTES]) -> Option<(u64, bool)> {
+        let read = stats_read(self.handle, page, arg).ok()?;
+        copy_messages(self.messages, out);
+        Some(read)
+    }
+}
+
+/// La capacité `log-read` du bureau : chaque morceau de `log_read` est
+/// copié du tampon de messages.
+struct KernelLog {
+    handle: u64,
+    messages: u64,
+}
+
+impl LogRead for KernelLog {
+    fn read(&mut self, cursor: u64, out: &mut [u8; journal::CHUNK]) -> Option<Chunk> {
+        let read = log_read(self.handle, cursor).ok()?;
+        let len = usize::try_from(read.len).map_or(journal::CHUNK, |n| n.min(journal::CHUNK));
+        copy_messages(self.messages, out.get_mut(..len).unwrap_or_default());
+        Some(Chunk {
+            len,
+            next: read.next,
+            lost: read.lost,
+        })
+    }
+}
+
+/// Mesures dites au journal par fenêtre de « Moniteur ».
+const REPORTED_SAMPLES: u8 = 3;
+
+/// La source de « Moniteur » : les mesures du noyau, dont les premières
+/// de chaque fenêtre sont dites au journal (cœurs, mémoire, puis les noms
+/// des processus, en lignes du journal de taille bornée).
+struct Reported {
+    inner: KernelMetrics<KernelStats>,
+    told: u8,
+}
+
+impl Reported {
+    fn open(handles: &Handles, messages: u64) -> Self {
+        say(b"monitor reads the kernel statistics");
+        say_parts(&[b"monitor: ", mesures::UNMEASURED.as_bytes()]);
+        Self {
+            inner: KernelMetrics::new(KernelStats {
+                handle: handles.stats,
+                messages,
+            }),
+            told: 0,
+        }
+    }
+
+    fn report(&mut self, sample: &Sample) {
+        self.told = self.told.saturating_add(1);
+        let line = mesures::describe(sample);
+        let (head, names) = line.split_once(": ").unwrap_or((&line, ""));
+        // Chaque mesure sur sa ligne : une ligne du journal fait au plus
+        // 120 octets.
+        for part in head.split(", ") {
+            say(format!("monitor sample {}: {part}", self.told).as_bytes());
+        }
+        // Les noms, par lignes du journal de taille bornée.
+        let mut chunk = String::new();
+        for name in names.split(' ') {
+            if chunk.len() + name.len() > 80 {
+                say(format!("monitor processes:{chunk}").as_bytes());
+                chunk.clear();
+            }
+            chunk.push(' ');
+            chunk.push_str(name);
+        }
+        say(format!("monitor processes:{chunk}").as_bytes());
+        // Image d'essai : le compte de chaque processus, une fois, pour
+        // juger les quotas du manifeste sur pièce.
+        #[cfg(feature = "essai-plein")]
+        if self.told == 1 {
+            for p in &sample.processes {
+                say(format!(
+                    "monitor account {} {} of {} KiB",
+                    p.name,
+                    p.quota_used / 1024,
+                    p.quota / 1024
+                )
+                .as_bytes());
+            }
+        }
+    }
+}
+
+impl MetricsSource for Reported {
+    fn sample(&mut self, now_ms: u64) -> Option<Sample> {
+        let sample = self.inner.sample(now_ms)?;
+        if self.told < REPORTED_SAMPLES {
+            self.report(&sample);
+        }
+        Some(sample)
     }
 }
 
@@ -698,6 +840,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         keeper: None,
         gpu: GpuCard::new(handles.gpu, messages),
         arret: handles.arret,
+        messages,
     };
     // Premier échange avec les pilotes : abonnement, puis un délai borné
     // pour qu'un clavier ou une souris se présente.
@@ -801,12 +944,23 @@ extern "C" fn basalte_main(word: u64) -> ! {
                 RESEAU_LABEL,
             ),
         )))),
-        // Provisoire : Basalte n'a ni pty ni interpréteur de commandes, ni
-        // appel pour relire le journal. Sans programme ni journal, chaque
-        // fenêtre de « Terminal » est une session d'écho de Jaspe : elle
-        // répète ce qu'on tape, ligne par ligne, et ne lance rien.
+        // Basalte n'a ni pty ni interpréteur de commandes : sans
+        // programme, chaque fenêtre de « Terminal » montre le journal du
+        // noyau, relu par la capacité `log-read` (Basalte 0.31.0), en lecture
+        // seule ; rien de ce qui est tapé n'est lu.
         terminal: None,
-        journal: None,
+        journal: Some(Box::new(move || {
+            say(b"terminal reads the kernel journal");
+            Box::new(KernelJournal::new(KernelLog {
+                handle: handles.log_read,
+                messages,
+            })) as Box<dyn Journal>
+        })),
+        // « Moniteur » : les mesures du noyau par la capacité `stats`
+        // (Basalte 0.32.0), une source par fenêtre.
+        metrics: Some(Box::new(move || {
+            Box::new(Reported::open(&handles, messages)) as Box<dyn MetricsSource>
+        })),
     };
     match jaspe_bureau::run_with(&mut desk, setup, services) {
         Ok(()) => fail(b"desktop stopped", FAILED_STOPPED),

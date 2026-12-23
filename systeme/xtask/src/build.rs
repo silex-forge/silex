@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use basalte_image::{KERNEL_RUSTFLAGS, TARGET, USER_RUSTFLAGS};
-use silex_pki_essai::{Authority, ROOT_FILE};
-use silex_reseau::{NO_SAVED_NETWORK, SAVED_ENTRY, TEST_ROOT_ENTRY};
+use silex_pki_essai::{Authority, REVOKED_SERIAL, ROOT_FILE};
+use silex_reseau::{NO_SAVED_NETWORK, SAVED_ENTRY, TEST_CRL_ENTRY, TEST_ROOT_ENTRY};
 
 use crate::image;
 
@@ -196,6 +196,26 @@ const RESEAU_RUSTFLAGS: &[&str] = &[
     "curve25519_dalek_backend=\"serial\"",
 ];
 
+/// Drapeaux des services d'Ardoise : ceux de tout programme, plus les
+/// moteurs logiciels qu'Onyx exige sur la cible nue, que la configuration
+/// d'Ardoise (`.cargo/config.toml`) pose et que `RUSTFLAGS` remplacerait :
+/// Ardoise 0.21.0 chiffre au repos (Poly1305, ChaCha20, SHA-2).
+const ARDOISE_RUSTFLAGS: &[&str] = &[
+    "-C",
+    "relocation-model=pie",
+    "-C",
+    "link-arg=-zseparate-loadable-segments",
+    "--cfg",
+    "poly1305_backend=\"soft\"",
+    "--cfg",
+    "chacha20_backend=\"soft\"",
+    "--cfg",
+    "sha2_backend=\"soft\"",
+];
+
+/// Entrée de l'image qui porte la table des droits par puce du
+/// gestionnaire de périphériques (Quartz 0.35.0, [`image::CHIP_RIGHTS`]).
+pub const CHIP_RIGHTS_ENTRY: &str = "chip_rights";
 /// Entrée de l'image qui porte le micrologiciel de la carte Wi-Fi.
 pub const FIRMWARE_ENTRY: &str = "rtw8851b_fw";
 /// Variable qui désigne le micrologiciel (vide : aucun ; `.bin`, ou `.zst` décompressé
@@ -267,15 +287,22 @@ pub fn test_authority() -> io::Result<Authority> {
     Ok(authority)
 }
 
-/// Les données de l'image : le micrologiciel de la carte Wi-Fi s'il est
-/// là, le réseau enregistré si on l'a désigné ([`NO_SAVED_NETWORK`]
-/// sinon : l'entrée que `reseau` reçoit est toujours là) ; pour l'image d'essai
+/// Les données de l'image : la table des droits par puce du gestionnaire
+/// de périphériques, le micrologiciel de la carte Wi-Fi s'il est là, le
+/// réseau enregistré si on l'a désigné ([`NO_SAVED_NETWORK`] sinon :
+/// l'entrée que `reseau` reçoit est toujours là) ; pour l'image d'essai
 /// seulement (`death`), la racine de l'autorité d'essai, que la sonde
-/// HTTPS de `reseau` croit seule.
+/// HTTPS de `reseau` croit seule, et sa liste de révocation, qui révoque
+/// [`REVOKED_SERIAL`].
 fn image_data(death: bool) -> io::Result<Vec<(&'static str, Vec<u8>)>> {
-    let mut data = Vec::new();
+    let mut data = vec![(CHIP_RIGHTS_ENTRY, image::CHIP_RIGHTS.as_bytes().to_vec())];
     if death {
-        data.push((TEST_ROOT_ENTRY, test_authority()?.root().as_ref().to_vec()));
+        let authority = test_authority()?;
+        data.push((TEST_ROOT_ENTRY, authority.root().as_ref().to_vec()));
+        data.push((
+            TEST_CRL_ENTRY,
+            authority.revocation_list(&[&REVOKED_SERIAL]),
+        ));
     }
     if let Some(firmware) = wifi_firmware()? {
         data.push((FIRMWARE_ENTRY, firmware));
@@ -407,7 +434,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         artifact: "ext4d",
         target: TARGET,
         features: &[],
-        flags: USER_RUSTFLAGS,
+        flags: ARDOISE_RUSTFLAGS,
         target_name: "ardoise",
         env: &[],
     })?;
@@ -447,7 +474,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         artifact: "ardoised",
         target: TARGET,
         features: &[PARTITION_FEATURE],
-        flags: USER_RUSTFLAGS,
+        flags: ARDOISE_RUSTFLAGS,
         target_name: "ardoise",
         env: &clients,
     })?;
@@ -457,7 +484,7 @@ pub fn build_all(death: bool) -> io::Result<Parts> {
         artifact: "ardoised",
         target: TARGET,
         features: if death { &[DEATH_FEATURE] } else { &[] },
-        flags: USER_RUSTFLAGS,
+        flags: ARDOISE_RUSTFLAGS,
         target_name: if death {
             "ardoise-mort"
         } else {
@@ -609,6 +636,71 @@ mod tests {
             .unwrap();
         assert_eq!(root, test_authority().unwrap().root().as_ref());
         assert_eq!(fs::read(tls_dir().join(ROOT_FILE)).unwrap(), root);
+    }
+
+    /// La liste de révocation de l'autorité d'essai n'entre que dans
+    /// l'image d'essai ; Tourmaline la prend, et elle nomme le certificat
+    /// que sert le quatrième serveur du scénario.
+    #[test]
+    fn only_the_test_image_carries_the_test_revocation_list() {
+        let shipped = image_data(false).unwrap();
+        assert!(shipped.iter().all(|(name, _)| *name != TEST_CRL_ENTRY));
+        let test = image_data(true).unwrap();
+        let crl = &test
+            .iter()
+            .find(|(name, _)| *name == TEST_CRL_ENTRY)
+            .unwrap()
+            .1;
+        let mut lists = tourmaline_tls::RevocationLists::new(tourmaline_tls::MissingStatus::Accept);
+        lists.add(crl).unwrap();
+        assert!(
+            crl.windows(REVOKED_SERIAL.len())
+                .any(|w| w == REVOKED_SERIAL)
+        );
+    }
+
+    /// Les services d'Ardoise gardent les drapeaux de tout programme et
+    /// reçoivent chaque moteur logiciel que la configuration d'Ardoise pose
+    /// pour la cible nue : `RUSTFLAGS` la remplace.
+    #[test]
+    fn ardoise_keeps_the_bare_target_flags_of_its_own_configuration() {
+        assert!(ARDOISE_RUSTFLAGS.starts_with(USER_RUSTFLAGS));
+        let config =
+            fs::read_to_string(sibling("ardoise").unwrap().join(".cargo/config.toml")).unwrap();
+        let bare = config.split("[target.x86_64-unknown-none]").nth(1).unwrap();
+        let wanted: Vec<&str> = bare
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("\"--cfg\", '"))
+            .filter_map(|l| l.split('\'').next())
+            .collect();
+        assert!(!wanted.is_empty(), "{bare}");
+        for cfg in wanted {
+            assert!(ARDOISE_RUSTFLAGS.contains(&cfg), "{cfg} manque");
+        }
+    }
+
+    /// La table des droits par puce est dans chaque image, telle que Quartz
+    /// 0.35.0 la lit : ASCII seul, un seul droit, celui du pilote Wi-Fi
+    /// (n° 1 de la classe 0x028000) pour la seule puce RTL8851B.
+    #[test]
+    fn every_image_carries_the_chip_table_of_one_right() {
+        for death in [false, true] {
+            let data = image_data(death).unwrap();
+            let tables: Vec<_> = data
+                .iter()
+                .filter(|(n, _)| *n == CHIP_RIGHTS_ENTRY)
+                .collect();
+            assert_eq!(tables.len(), 1);
+            let table = &tables[0].1;
+            assert!(table.is_ascii());
+            let rights: Vec<&str> = std::str::from_utf8(table)
+                .unwrap()
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .collect();
+            assert_eq!(rights, ["0x01028000 = 10ec:b851"]);
+        }
     }
 
     /// L'entrée du réseau enregistré est toujours là, pour la clé comme

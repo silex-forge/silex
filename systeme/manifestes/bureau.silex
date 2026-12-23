@@ -52,11 +52,23 @@ restart = 5/30s
 # racine des interruptions) et ne confie à un pilote que les contrôleurs de
 # sa classe PCI exacte : `registry:<valeur>` est un droit (Quartz 0.33.0),
 # base << 16 | sous-classe << 8 | interface, ou 0x1000000 pour lister. Une
-# classe n'est tenue que par un service. Limites dites par Quartz : pas
-# d'IOMMU, BAR 0 entier.
+# classe n'est tenue que par un service. Droit par puce (Quartz 0.35.0) :
+# `registry:<n << 24 | classe>` n'ouvre que les puces que la table
+# `chip_rights` de l'image lui associe (`systeme/manifestes/puces.txt`,
+# posée par `cargo xtask`, lue par lui seul : `boot-entry:chip_rights`) ;
+# sans table, ou table refusée, un tel droit n'ouvre rien. Limites dites
+# par Quartz : sans IOMMU utilisable, aucune protection du DMA ; BAR 0
+# entier.
+#
+# Quota : depuis Basalte 0.33.0, il paie les tables de l'IOMMU de chaque
+# fonction confiée (3 à 5 pages, plus une par tranche de 2 Mio de mémoire
+# attachée). Quartz mesure 412 Kio au moins ; 1 Mio laisse 612 Kio, soit
+# 153 pages : les tables de cinq fonctions (25 pages) et de plus de 250 Mio
+# de mémoire attachée, quand l'image de la carte graphique (2560 × 1600)
+# n'en demande que 16.
 [devmgr]
 source = boot:quartz-devmgr
-caps = [receive, acpi, device-root, dma, irq-root, log]
+caps = [receive, acpi, device-root, dma, irq-root, log, boot-entry:chip_rights]
 quota = 1M
 priority = service
 restart = 5/30s
@@ -160,11 +172,16 @@ after = [ps2, xhci, fs, memoire, gpu, inventory, reglages, arret]
 # `endpoint:inventory` : « Matériel » ; `endpoint:reglages` : Réglages ;
 # `endpoint:reseau` : son panneau Réseau ; `endpoint:arret` : le bouton
 # d'arrêt du panneau (l'arrêt et le pilote Wi-Fi sont chez `arret`) ;
-# `endpoint:gpu` : la carte graphique, dont il est le seul client. Onze
-# capacités (Basalte 0.27.0 en permet 32), chacune lue par sa capacité.
+# `endpoint:gpu` : la carte graphique, dont il est le seul client ;
+# `stats` : les statistiques du système, pour « Moniteur » (noms et
+# activité de chaque processus, Basalte 0.32.0) ; `log-read` : la relecture
+# du journal du noyau, pour « Terminal » (Basalte 0.31.0). Ces deux-là
+# révèlent toute la machine : il est le seul à les tenir, et ni l'une ni
+# l'autre ne se donne (`+give` refusé). Treize capacités (Basalte 0.27.0
+# en permet 32), chacune lue par sa capacité.
 # Des fichiers, il n'appelle que les deux services d'Ardoise : aucun droit
 # sur le disque.
-caps = [framebuffer, log, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:memoire, endpoint:gpu, endpoint:inventory, endpoint:reglages, endpoint:reseau, endpoint:arret]
+caps = [framebuffer, log, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:memoire, endpoint:gpu, endpoint:inventory, endpoint:reglages, endpoint:reseau, endpoint:arret, stats, log-read]
 # Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
 # débité de ce quota ; plus le binaire (polices et icônes) et la marge.
 quota = 152M
@@ -233,8 +250,10 @@ priority = service
 restart = 5/30s
 
 # Pilote Wi-Fi de Quartz (puce RTL8851B, porté de rtw89) : il reçoit sa
-# carte du gestionnaire (classe 0x028000 : les contrôleurs réseau
-# « autres », jamais la carte filaire) et lit son micrologiciel, que
+# carte du gestionnaire par le droit par puce n° 1 de la classe 0x028000
+# (`registry:0x01028000`, Quartz 0.35.0) : seulement la puce que la table
+# `chip_rights` nomme (10ec:b851), ni la carte filaire ni un autre
+# contrôleur réseau « autre » ; et il lit son micrologiciel, que
 # Realtek distribue, par la seule entrée `rtw8851b_fw` de l'image de
 # démarrage (`boot-entry:`, Quartz 0.34.0 : il ne voit ni la table de
 # l'image ni les autres entrées ; jamais versé dans un dépôt). Sans
@@ -246,7 +265,7 @@ restart = 5/30s
 [wifi]
 source = boot:quartz-wifid
 after = [devmgr]
-caps = [receive, registry:0x028000, log, boot-entry:rtw8851b_fw]
+caps = [receive, registry:0x01028000, log, boot-entry:rtw8851b_fw]
 quota = 2M
 priority = service
 restart = 5/30s

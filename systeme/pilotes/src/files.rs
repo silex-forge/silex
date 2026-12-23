@@ -234,7 +234,9 @@ impl<F: Files> Files for FillOnDemand<F> {
     }
 }
 
-/// Ce que l'explorateur entend d'un échec du client.
+/// Ce que l'explorateur entend d'un échec du client. Chaque `Status`
+/// d'Ardoise a son bras, sans bras par défaut : un `Status` neuf ne
+/// compile pas sans son sens.
 fn refusal<E>(error: Error<E>) -> FilesError {
     match error {
         Error::Refused(status) => match status {
@@ -244,11 +246,27 @@ fn refusal<E>(error: Error<E>) -> FilesError {
             Status::NotAFile => FilesError::IsDir,
             Status::NotEmpty => FilesError::NotEmpty,
             Status::InvalidName => FilesError::BadName,
-            Status::NoSpace => FilesError::Full,
+            // Au-delà des limites du format : le fichier ne tient pas.
+            Status::NoSpace | Status::TooLarge => FilesError::Full,
             Status::QuotaExceeded => FilesError::QuotaExceeded,
             Status::ReadOnly => FilesError::ReadOnly,
-            Status::Denied => FilesError::Denied,
-            _ => FilesError::Unavailable,
+            // Un déplacement interdit (dans son propre sous-arbre, vers un
+            // autre domaine) ou une phrase fausse : des refus.
+            Status::Denied | Status::InvalidMove | Status::BadSecret => FilesError::Denied,
+            // Volume verrouillé (Jaspe 0.69.0 n'a pas `Locked`, il arrive
+            // avec la 0.70.0), abîmé, sans aléa, étranger, ou service qui
+            // plafonne : il ne sert pas cette demande.
+            Status::Locked
+            | Status::Integrity
+            | Status::Corrupted
+            | Status::Io
+            | Status::NoEntropy
+            | Status::Unsupported
+            | Status::Limit
+            | Status::TooManyHandles
+            | Status::BadHandle
+            | Status::BadRequest
+            | Status::NotALink => FilesError::Unavailable,
         },
         // Le chemin ne s'écrit pas dans un message : il n'est pas parti.
         Error::Unsendable => FilesError::BadName,
@@ -727,6 +745,45 @@ mod tests {
         }
     }
 
+    /// Chaque `Status` d'Ardoise 0.21.0 a son sens pour l'explorateur
+    /// (Jaspe 0.69.0) : un fichier au-delà des limites du format ne tient
+    /// pas sur le volume, un déplacement interdit ou une phrase fausse sont
+    /// des refus ; le volume verrouillé, abîmé ou sans aléa ne sert pas
+    /// (Jaspe 0.69.0 n'a pas encore `Locked`). Le pont n'a plus de bras par
+    /// défaut : un `Status` neuf ne compile pas sans son sens.
+    #[test]
+    fn every_status_of_ardoise_0_21_has_an_explicit_meaning() {
+        let heard = |status| refusal::<()>(Error::Refused(status));
+        for (status, meaning) in [
+            (Status::NotFound, FilesError::NotFound),
+            (Status::Exists, FilesError::Exists),
+            (Status::NotADirectory, FilesError::NotDir),
+            (Status::NotAFile, FilesError::IsDir),
+            (Status::NotEmpty, FilesError::NotEmpty),
+            (Status::InvalidName, FilesError::BadName),
+            (Status::NoSpace, FilesError::Full),
+            (Status::TooLarge, FilesError::Full),
+            (Status::QuotaExceeded, FilesError::QuotaExceeded),
+            (Status::ReadOnly, FilesError::ReadOnly),
+            (Status::Denied, FilesError::Denied),
+            (Status::InvalidMove, FilesError::Denied),
+            (Status::BadSecret, FilesError::Denied),
+            (Status::Locked, FilesError::Unavailable),
+            (Status::Integrity, FilesError::Unavailable),
+            (Status::Corrupted, FilesError::Unavailable),
+            (Status::Io, FilesError::Unavailable),
+            (Status::NoEntropy, FilesError::Unavailable),
+            (Status::Unsupported, FilesError::Unavailable),
+            (Status::Limit, FilesError::Unavailable),
+            (Status::TooManyHandles, FilesError::Unavailable),
+            (Status::BadHandle, FilesError::Unavailable),
+            (Status::BadRequest, FilesError::Unavailable),
+            (Status::NotALink, FilesError::Unavailable),
+        ] {
+            assert_eq!(heard(status), meaning, "{status:?}");
+        }
+    }
+
     /// Image d'essai : un dossier « essai-quota » épuise la part du
     /// client ; ce qui crée ou écrit est ensuite refusé par le quota, ce
     /// qui lit, défait ou renomme passe encore.
@@ -765,6 +822,7 @@ mod tests {
                 objects: 12,
             },
             adopt: Vec::new(),
+            keys: false,
         }];
         server.admit(&table[0], 2).unwrap();
         assert_eq!(server.account(&table, 2).len(), 1);

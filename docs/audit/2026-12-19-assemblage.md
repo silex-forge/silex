@@ -229,3 +229,44 @@ Quartz 0.33.0 et 0.34.0, adoptés par la 0.42.0, ferment trois limites.
   lecture du vrai micrologiciel par la fenêtre de `boot-entry:` n'ont été
   essayées ; le scénario `bureau` ne voit que la longueur exacte du fichier
   au journal (sans carte).
+
+## Suivi (Silex 0.43.0, 2026-12-23)
+
+Basalte 0.30.0 à 0.33.0, Quartz 0.35.0, Ardoise 0.21.0, Onyx 0.17.0,
+Tourmaline 0.8.0 et Jaspe 0.69.0, adoptés par la 0.43.0.
+
+- **L2 — levée.** `arret` appelle le pilote Wi-Fi par `call_until`
+  (échéance absolue, 2 s, `silex_pilotes::arret::WIFI_DEADLINE_NS`) : un
+  pilote bloqué donne `wifi driver did not answer within 2 s, card left as
+  it is` et la machine s'éteint quand même. Le bureau attend `arret` 5 s
+  au plus (`DESKTOP_DEADLINE_NS`, au moins une seconde de plus que
+  l'attente du pilote, vérifié à la compilation) ; passé ce délai, il dit
+  `power off without effect` et un bandeau, au lieu de se figer. Les
+  autres appels du bureau (fichiers, réglages, réseau, inventaire)
+  restent sans échéance : un service vivant qui ne répond pas fige encore
+  le bureau. **Non prouvé** : aucun scénario ne bloque le pilote Wi-Fi.
+- **Deux capacités qui voient toute la machine.** `stats` (statistiques
+  par processus, noms compris) et `log-read` (relecture du journal du
+  noyau) ne vont qu'au bureau ; Basalte les refuse à la bande `app` et
+  refuse `+give`. L'essai `statistics_and_the_journal_are_read_by_the_desktop_alone`
+  joue les quatre manifestes. Entrée hostile : une page de `stats` d'une
+  version inconnue ne donne aucune mesure ; un nom de processus est
+  filtré (`[a-z0-9-]`, autre octet remplacé) ; les processus sont lus
+  86 fois au plus et 256 gardés au plus ; un morceau du journal plus long
+  que 256 octets est borné ; les octets de contrôle du journal sont
+  montrés, jamais exécutés (Jaspe). Ce que montre Terminal est ce que
+  chaque service écrit au journal, noms des réseaux Wi-Fi balayés compris
+  (jamais une phrase : `reseau` ne l'écrit pas).
+- **Droits par puce.** Le pilote Wi-Fi ne reçoit plus que la puce
+  `10ec:b851` (table `chip_rights`, lue par le seul gestionnaire) : une
+  autre carte de la classe 02.80.00 n'est confiée à personne (scénario
+  `puces`). La table de l'image est celle du dépôt, ASCII, un droit ;
+  le témoin `0x02020000` de Quartz n'y est pas repris.
+- **Révocation.** `reseau` juge la révocation de toute la chaîne par les
+  listes qu'il a ; une liste illisible est écartée et dite, sans ôter les
+  autres. Limite : seule la liste de l'autorité d'essai, dans l'image
+  d'essai ; aucune liste publique n'est tenue à jour, et un certificat
+  qu'aucune liste ne couvre est accepté.
+- **L7 — inchangée.** Ardoise 0.21.0 sait chiffrer le volume, mais
+  l'assemblage ne l'active pas : le dialogue de déverrouillage arrive
+  avec Jaspe 0.70.0. La table des clients ne donne `+cles` à personne.

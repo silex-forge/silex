@@ -13,6 +13,10 @@
 //!   événements du bureau (`jaspe_desktop::DeviceEvent`) ;
 //! - [`settings`] : le magasin des réglages que sert `reglagesd`, un
 //!   fichier entier sur Ardoise et les lignes d'« À propos » ;
+//! - [`journal`] : le journal du noyau relu par la capacité `log-read`,
+//!   pour la session du journal de « Terminal » ;
+//! - [`mesures`] : les mesures de « Moniteur », tirées de la capacité
+//!   `stats` du noyau ;
 //! - [`manifeste`] : l'indice de chaque service du manifeste de
 //!   l'assemblage, par lequel un processus lit ses poignées par leur
 //!   capacité ;
@@ -34,7 +38,9 @@ pub mod disk;
 pub mod files;
 pub mod input;
 pub mod inventory;
+pub mod journal;
 pub mod manifeste;
+pub mod mesures;
 pub mod notice;
 pub mod octets;
 pub mod screen;

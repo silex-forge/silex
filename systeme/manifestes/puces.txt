@@ -1,0 +1,10 @@
+# Table des droits par puce du gestionnaire de peripheriques de Quartz
+# (0.35.0), posee dans l'image comme entree `chip_rights`, que seul
+# `devmgr` lit (`boot-entry:chip_rights`). Une ligne par droit :
+# `<valeur de registry:> = <fabricant>:<produit>` en hexadecimal. ASCII seul,
+# commentaires compris : un octet non ASCII ou une ligne fausse fait
+# refuser toute la table.
+#
+# Droit n 1 de la classe reseau "autre" (0x028000) : la seule puce Wi-Fi
+# RTL8851B (Realtek, 10ec:b851), que tient le pilote Wi-Fi.
+0x01028000 = 10ec:b851
