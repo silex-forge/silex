@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.45.0</span>
+      <span class="version">0.45.1</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -145,7 +145,7 @@
             <li><strong>Volume chiffré, machine sans aléa.</strong> La phrase juste ouvre le volume s'il n'y a rien à chiffrer de neuf ; rien ne s'y écrit alors (le bureau dit « lecture seule »). S'il reste un dossier chiffré à faire (activation coupée juste après sa dernière étape), Ardoise 0.21.4 refuse le déverrouillage (« clients not all admitted again, status 23 ») et le volume reste fermé. Ardoise 0.21.3 faisait alors <code>home</code> en clair et Notes y écrivait en clair (scénario <code>chiffre-coupe-sans-alea</code>, constat de sa relecture, corrigé).</li>
             <li><strong>Ce qu'Ardoise refuse (depuis la 0.21.4).</strong> Un volume chiffré dont <code>home</code> est en clair est refusé au démarrage, il est à reformater (le bureau montre le bandeau de partition refusée). Sans table de clients, <code>home</code> n'est donné à personne sur un volume chiffré. Une réadmission en échec fatal reverrouille le volume. Un client dont le compte n'est pas vérifié reçoit <code>Denied</code> à toute demande de données. Chaque échec de réadmission est au journal : <code>clients not all admitted again, status &lt;code&gt;</code> (<code>NoEntropy</code> = 23).</li>
             <li><strong>Ce qui reste lisible sans la clé.</strong> Le chiffrement cache le contenu des fichiers et les noms scellés, rien d'autre. Sans la clé, n'importe qui qui lit la partition voit : la racine du volume ; tout <code>system/</code> (dont <code>system/version</code>) ; les noms des clients sous <code>prive/</code> (<code>bureau</code>, <code>reglages</code>, <code>reseau</code>) ; la table des domaines, avec l'usage et les limites de chacun ; et, pour chaque objet, sa taille, ses dates de création et de modification et sa place dans l'arbre. Il ne voit ni les noms scellés ni le contenu. Combien de fichiers vous avez, leur taille et quand vous les avez écrits ne sont donc pas secrets.</li>
-            <li><strong>Secrets d'essai.</strong> La phrase que tapent les scénarios est tirée à la construction dans <code>target/silex/cles-essai/</code>, jamais commitée ; <code>cargo xtask cle</code> refuse une clé USB dont un fichier la porte.</li>
+            <li><strong>Secrets d'essai.</strong> La phrase que tapent les scénarios est tirée à la construction dans <code>target/silex/cles-essai/</code>, jamais commitée ; <code>cargo xtask cle</code> refuse une clé USB dont un fichier la porte. Dans un arbre neuf, sans secret tiré ni image de disque d'essai dans <code>target/silex</code>, il n'y a rien à chercher et la commande le dit (<samp>aucun secret d'essai dans cet arbre : rien à chercher</samp>) ; une image d'essai sans ses secrets fait échouer la clé (0.45.1). Le mot de passe Wi-Fi d'essai n'est cherché que s'il est donné par <code>SILEX_SECRET_WIFI</code> ; <code>ssid=</code> l'est toujours.</li>
           </ul>
         </aside>
       </section>

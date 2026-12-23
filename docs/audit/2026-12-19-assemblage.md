@@ -333,8 +333,14 @@ Le chiffrement au repos activé, relu service par service.
   chaque scénario cherche la phrase, la phrase fausse et la clé de
   secours au journal). Les secrets d'essai sont tirés dans `target/`,
   jamais commités, créés en 0600, et cherchés sur la clé par `cargo
-  xtask cle` (texte, clé brute de 32 octets, UTF-16 ; échec si les secrets
-  manquent, au lieu de passer à vide : m5) et par la porte. Une autre forme
+  xtask cle` (texte, clé brute de 32 octets, UTF-16) et par la porte.
+  Trois cas depuis la 0.45.1 : aucun secret tiré ni trace d'essai dans
+  `target/silex` (arbre neuf), rien à chercher, et c'est dit ; secrets
+  présents, cherchés ; trace d'essai (dossier `cles-essai/` non vide,
+  image `disque/*.img`, `test-disque/*.img` ou
+  `scenarios/*/*.img`) sans ses secrets, échec, au lieu de passer à vide
+  (m5). La 0.45.0 échouait aussi dans un arbre neuf, où rien ne pouvait
+  fuir : sa clé ne se fabriquait pas, elle n'a pas été étiquetée. Une autre forme
   (compressée, chiffrée) ne serait pas reconnue : c'est un filet, rien dans
   la construction de l'ESP ne lit ce dossier.
 - **Entrée hostile** : une clé de secours mal formée est refusée avant

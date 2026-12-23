@@ -117,6 +117,19 @@ jobs:
       - name: essais de l'hôte
         run: cargo test --locked --offline -p xtask -p silex-pilotes -p silex-reseau -p silex-pki-essai
 
+      # La clé comme dans un arbre neuf : sans aucune trace d'essai du
+      # chiffrement (secrets tirés, images de disque des scénarios, que le
+      # cache de `target` a pu rendre), avant les scénarios. La 0.45.0 ne
+      # se fabriquait pas ainsi ; `outils/cle-arbre-propre.sh` (porte
+      # locale) le joue dans un arbre git vraiment neuf.
+      - name: clé d'un arbre sans essai
+        run: |
+          rm -rf target/silex/cles-essai target/silex/disque target/silex/test-disque target/silex/scenarios target/silex/cle-sans-essai
+          cargo xtask cle --out target/silex/cle-sans-essai </dev/null 2>&1 | tee target/silex/cle-sans-essai.log
+          grep -q "aucun secret d'essai dans cet arbre : rien à chercher" target/silex/cle-sans-essai.log
+          (cd target/silex/cle-sans-essai && sha256sum -c --quiet SHA256SUMS)
+          if grep -rqaF 'ssid=' target/silex/cle-sans-essai; then exit 1; fi
+
       # Sans KVM : chaque attente du banc a son délai d'émulation pure
       # (300 s) ; le travail entier est borné par `timeout-minutes`.
       - name: scénarios sans KVM

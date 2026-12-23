@@ -279,8 +279,11 @@ redit les révisions de son image.
 
 Depuis la 0.45.0, une version est dite prête après une porte courte :
 essais de l'hôte, clippy, et les quarante-sept scénarios sous KVM en
-1360 × 768. En ligne, la CI rejoue la porte du code, les scénarios sans KVM
-et la fabrication de la clé ; la seconde résolution et le reste passent la
+1360 × 768, puis la clé fabriquée dans un arbre git neuf
+(`outils/cle-arbre-propre.sh`, depuis la 0.45.1 : la clé de la 0.45.0 ne
+se fabriquait pas sans scénario joué avant). En ligne, la CI rejoue la
+porte du code, la clé sans trace d'essai avant les scénarios, les
+scénarios sans KVM et la clé après eux ; la seconde résolution et le reste passent la
 nuit, sur une seconde machine, sans bloquer.
 
 Aucune clé postérieure à la 0.22.0 n'a de résultat rapporté sur matériel

@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.45.1 — 2026-12-23 · « La clé, depuis un arbre neuf »
+
+La 0.45.0 n'a pas été étiquetée : dans un arbre neuf (procédure de
+publication, et celle du README pour un utilisateur : `outils/freres.sh`
+puis `cargo xtask cle`), la clé ne se fabriquait pas. Le contrôle des
+secrets d'essai, durci par la relecture (m5 : ne pas passer à vide),
+échouait dès que la phrase d'essai manquait, même là où aucun scénario
+n'avait tourné et où rien ne pouvait donc fuir.
+
+- **Trois cas** (`xtask::secrets::search`), décidés sur ce qui existe
+  dans `target/silex` (`secrets::traces`), pas sur une supposition :
+  (a) aucun secret tiré et aucune trace d'essai — la clé se fabrique et
+  la commande dit « aucun secret d'essai dans cet arbre : rien à
+  chercher » ; (b) secrets présents — cherchés sous leurs cinq formes
+  (phrase et clé de secours en texte et en UTF-16, clé brute), échec si
+  un fichier de la clé en porte un ; (c) une trace existe (dossier
+  `cles-essai/` non vide, image de disque `disque/*.img`,
+  `test-disque/*.img` ou `scenarios/*/*.img`, seuls endroits où les
+  secrets entrent, `chiffre.img` étant chiffrée sous la phrase) mais
+  la phrase ou la clé de secours manque ou est abîmée — échec, traces
+  nommées. L'ESP et la clé ne sont pas des traces : l'image de
+  démarrage se construit sans lire le dossier des secrets.
+- **Wi-Fi** : `cargo xtask cle` cherche toujours `ssid=` (réseau
+  enregistré) et cherche le mot de passe Wi-Fi d'essai seulement s'il
+  est donné par `SILEX_SECRET_WIFI` ; une clé publique n'en a pas
+  besoin, et la commande dit quand il n'est pas donné.
+- **Essais rouges d'abord** : les trois cas et le contrôle Wi-Fi
+  (fonctions absentes, compilation rouge), puis la vraie procédure
+  rejouée dans un arbre git neuf, rouge sur la 0.45.0 (le message
+  ci-dessus), verte sur la 0.45.1.
+- **`outils/cle-arbre-propre.sh`** : la clé comme un utilisateur la
+  fabrique (arbre git neuf détaché sur `HEAD`, `outils/freres.sh`,
+  `cargo xtask cle` sans `SILEX_WIFI_RESEAU`, sommes, `ssid=`, et le
+  mot de passe Wi-Fi d'essai s'il est donné). La porte locale le joue.
+- **CI** : nouvelle étape « clé d'un arbre sans essai », avant les
+  scénarios, après avoir retiré de `target/silex` les secrets et images
+  d'essai que le cache a pu rendre ; elle exige la phrase du cas (a).
+  La CI ne jouait la clé qu'après les scénarios, où les secrets
+  existent : c'est pourquoi elle était verte sur la 0.45.0. Elle ne
+  rejoue pas un arbre git vraiment neuf (le cache de compilation est
+  gardé) : la porte locale le fait.
+- Limites inchangées de la 0.45.0 (voir ci-dessous) ; rien sur matériel
+  réel.
+
 ## 0.45.0 — 2026-12-23 · « Vos fichiers sous une phrase »
 
 Le chiffrement au repos s'active : au bureau, par une phrase secrète,

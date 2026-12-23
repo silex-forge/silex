@@ -499,13 +499,36 @@ pub fn write(dir: &Path, parts: &Parts, version: &str, secrets: &Path) -> io::Re
     update(dir, &lot, &mut |_| Ok(()))
 }
 
-/// Aucun secret d'essai (phrase et clé de secours du chiffrement des
-/// scénarios, en texte, brute ou en UTF-16) sur la clé publiée : refusé
-/// avant toute écriture ; sans ces secrets, pas de clé non plus.
+/// Aucun secret d'essai sur la clé publiée, refusé avant toute écriture :
+/// phrase et clé de secours du chiffrement des scénarios (en texte, brute
+/// ou en UTF-16), réseau enregistré (`ssid=`), et le mot de passe Wi-Fi
+/// d'essai quand l'environnement le donne ([`crate::secrets::WIFI_SECRET_VAR`]).
+/// Trois cas pour le chiffrement ([`crate::secrets::search`]) : aucun
+/// secret ni trace dans l'arbre, rien à chercher (dit) ; secrets présents,
+/// cherchés ; trace sans ses secrets, refusé.
 fn refuse_carriers(lot: &[(String, Vec<u8>)], secrets: &Path) -> io::Result<()> {
-    match crate::secrets::carrier(secrets, lot).map_err(io::Error::other)? {
+    use crate::secrets::{Search, WIFI_SECRET_VAR, search, wifi_carrier};
+    match search(secrets, lot).map_err(io::Error::other)? {
+        Search::Carrier(path) => {
+            return Err(io::Error::other(format!(
+                "{path} porte un secret d'essai du chiffrement : pas de clé"
+            )));
+        }
+        Search::NothingDrawn => {
+            eprintln!("aucun secret d'essai dans cet arbre : rien à chercher");
+        }
+        Search::Clean => {}
+    }
+    let wifi = std::env::var_os(WIFI_SECRET_VAR);
+    let wifi = wifi.as_ref().map(|s| s.as_encoded_bytes());
+    if wifi.is_none_or(<[u8]>::is_empty) {
+        eprintln!(
+            "mot de passe Wi-Fi d'essai non donné ({WIFI_SECRET_VAR}) : seul « ssid= » est cherché"
+        );
+    }
+    match wifi_carrier(lot, wifi) {
         Some(path) => Err(io::Error::other(format!(
-            "{path} porte un secret d'essai du chiffrement : pas de clé"
+            "{path} porte un réseau Wi-Fi enregistré ou le mot de passe Wi-Fi d'essai : pas de clé"
         ))),
         None => Ok(()),
     }
