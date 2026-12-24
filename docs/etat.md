@@ -1,4 +1,4 @@
-# État de la version 0.45.x
+# État de la version 0.48.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -161,21 +161,22 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version épinglée | Révision épinglée | Dernière version publiée | Notes |
 |---|---|---|---|---|
-| Basalte (noyau, `init`) | 0.33.0 | `409cf00` | **0.33.0** (`v0.33.0`) | Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.33.0 |
+| Basalte (noyau, `init`) | 0.33.0 | `409cf00` | **0.34.0** (`v0.34.0`) | 0.34.0 : caches devant le tas central ; Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.33.0 |
 | Galet (chargeur) | 0.11.0 | `72749ae` | **0.11.0** (`v0.11.0`) | quatre lots de l'audit clos |
-| Jaspe (bureau, applications) | 0.72.2 | `3c33039` | **0.72.2** (`v0.72.2`) | clés au bureau (phrase, nouvelle clé de secours, verrouillage), relecture des réglages, confirmation de l'arrêt ; 0.72.2 : effacement non éliminable des champs secrets, de leurs mises en forme et des tampons de fenêtre, texte d'un champ secret jamais réalloué |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.39.1 | `25bdd17` | 0.39.1 | `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
-| Ardoise (fichiers, ext4) | 0.21.6 | `bfa5ae3` | **0.21.5** (`v0.21.5` ; 0.21.6 poussée, étiquette à venir) | chiffrement au repos, tampons du client effacés, tas d'`ardoised` effacé à chaque libération (0.21.6) ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
-| Tourmaline (réseau, TLS) | 0.9.1 | `a4095e1` | **0.9.1** (`v0.9.1`) | révocation durcie : une liste refusée fait échouer la configuration, politique stricte pour l'image d'essai |
+| Jaspe (bureau, applications) | 0.72.2 | `3c33039` | **0.73.1** (`v0.73.1`) | épinglée en 0.72.2 (clés au bureau, relecture des réglages, confirmation de l'arrêt, effacement non éliminable des champs secrets et tampons de fenêtre) ; 0.73.0 vide les vues de fichiers au verrouillage et 0.73.1 met à jour les icônes de la charte |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.39.1 | `25bdd17` | **0.39.1** (`v0.39.1`) | `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
+| Ardoise (fichiers, ext4) | 0.21.6 | `bfa5ae3` | **0.21.6** (`v0.21.6`) | chiffrement au repos, tampons du client effacés, tas d'`ardoised` effacé à chaque libération (0.21.6) ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
+| Tourmaline (réseau, TLS) | 0.9.1 | `a4095e1` | **0.9.2** (`v0.9.2`) | épinglée en 0.9.1 (révocation durcie, politique stricte pour l'image d'essai) ; 0.9.2 exprime la règle de mémoire des listes de révocation en constantes publiques et borne la poignée de main |
 | Onyx (cryptographie) | 0.17.0 | `a7dd424` | **0.17.0** (`v0.17.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
-| Grès (communs) | révision de 0.5.0 (`gres-gpt`, `gres-crc32`) | `b50220c` | **0.5.2** (`v0.5.2`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.2 (`bac927d`) |
+| Grès (communs) | révision de 0.5.0 (`gres-gpt`, `gres-crc32`) | `b50220c` | **0.7.0** (`v0.7.0`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.2 (`bac927d`) ; 0.7.0 ajoute `gres-wipe` (effacement non éliminable) |
 
 Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
 `gres-crc32`), la bibliothèque commune de Silex, à la révision de `v0.5.0`.
-Hors de l'assemblage, versions publiées au 2026-12-23 : **Pyrite 0.19.1**
-(`v0.19.1`, « Le noyau de Cranelift sur quatre cœurs »), **Géode 0.5.1**
+Hors de l'assemblage, versions publiées au 2026-12-24 : **Pyrite 0.20.1**
+(`v0.20.1`, « Une porte qui reprend »), **Géode 0.5.1**
 (`v0.5.1`, « Miri dans les temps ») et **Obsidienne 0.2.12** (`v0.2.12`,
-« Le verrou »). La source des révisions épinglées est
+« Le verrou »). Dernière version publiée de Silex : **0.48.0** (`v0.48.0`,
+« La carte Intel initialisée, hors de la clé »). La source des révisions épinglées est
 [`dependances.toml`](../dependances.toml) ; le `LISEZMOI.md` de chaque clé
 redit les révisions de son image.
 

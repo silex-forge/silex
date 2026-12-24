@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.48.2 — 2026-12-24 · « Versions publiées à jour »
+
+Version documentaire (aucun changement de code ni d'épinglage).
+
+- **`README.md`, `docs/etat.md`, `docs/README.md` et `docs/manual/*.html`**
+  remis à l'heure des versions publiées au 24 décembre 2026, en distinguant
+  chaque fois la version publiée d'un projet frère de la révision épinglée
+  par l'assemblage dans `dependances.toml` : Silex **0.48.0**, Galet
+  **0.11.0**, Basalte **0.34.0** (épinglée 0.33.0), Jaspe **0.73.1**
+  (épinglée 0.72.2), Quartz **0.39.1**, Ardoise **0.21.6**, Géode **0.5.1**,
+  Obsidienne **0.2.12**, Onyx **0.17.0**, Pyrite **0.20.1**, Grès **0.7.0**
+  (épinglée à la révision de 0.5.0) et Tourmaline **0.9.2** (épinglée 0.9.1).
+- Version portée à `0.48.2` dans `VERSION`, `Cargo.toml`, `Cargo.lock` et
+  les en-têtes du manuel ; `dependances.toml` inchangé.
+
 ## 0.48.1 — 2026-12-24 · « Le journal se tait, Matériel parle »
 
 Sujets sensibles : des données privées sortaient au journal ; un nouveau
