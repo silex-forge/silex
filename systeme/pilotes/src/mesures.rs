@@ -1,10 +1,10 @@
-//! Les mesures de « Moniteur » (Jaspe 0.69.0), tirées de la capacité
+//! Les mesures de « Moniteur » (Jaspe 0.74.0), tirées de la capacité
 //! `stats` de Basalte (0.32.0, `stats_read`) : temps de chaque cœur,
 //! interruptions et appels `call` servis, mémoire en pages, et la liste
 //! des processus par leur nom.
 //!
-//! Rien n'est inventé. Ce que le noyau ne mesure pas reste à zéro et est
-//! dit tel ([`UNMEASURED`]) : octets du réseau et du disque (aucun service
+//! Rien n'est inventé. Ce que le noyau ne mesure pas est `None` et se
+//! montre « non mesuré » ([`UNMEASURED`]) : octets du réseau et du disque (aucun service
 //! de Silex ne les expose), tampons de fichiers, appels IPC par processus.
 //! La première lecture ne sert que de point de départ : l'occupation d'un
 //! cœur est une différence entre deux lectures, la fenêtre attend donc une
@@ -27,8 +27,8 @@ pub const PAGE_BYTES: usize = (STATS_PROCESS_BYTES * STATS_PROCESSES_PER_READ) a
 const PAGE: u64 = 4096;
 /// Intervalle entre deux mesures, en millisecondes.
 const INTERVAL_MS: u64 = 1000;
-/// Ce que le noyau ne mesure pas, et que la source rend à zéro.
-pub const UNMEASURED: &str = "kernel memory, network bytes, disk bytes, file buffers and per-process IPC are not measured, shown as 0";
+/// Ce que le noyau ne mesure pas, et que la source rend `None`.
+pub const UNMEASURED: &str = "kernel memory, network bytes, disk bytes, file buffers and per-process IPC are not measured, and said so";
 
 /// Les processus de Quartz, pilotes de matériel : leur mémoire compte dans
 /// celle « des pilotes et des tampons DMA » (noms des sections du
@@ -191,7 +191,7 @@ fn process(record: &[u8]) -> Option<ProcessSample> {
         quota_used: pages.saturating_mul(PAGE),
         quota: word(record, 5).saturating_mul(PAGE),
         caps: u32::try_from(word(record, 6)).unwrap_or(u32::MAX),
-        ipc: 0,
+        ipc: None,
     })
 }
 
@@ -229,14 +229,15 @@ impl<S: Stats> MetricsSource for KernelMetrics<S> {
             // Pas mesurée. Totales − libres − débitées ne la donne pas : une
             // mémoire est débitée en entier à sa création et prise au
             // premier accès, la différence tombait à zéro (jusqu'à 0.48.0).
-            mem_kernel: 0,
+            mem_kernel: None,
             mem_services: charged.saturating_sub(drivers),
-            mem_buffers: 0,
+            mem_buffers: None,
             mem_drivers: drivers.min(charged),
-            net_rx: 0,
-            net_tx: 0,
-            disk_read: 0,
-            disk_write: 0,
+            mem_free: Some(pages(2)),
+            net_rx: None,
+            net_tx: None,
+            disk_read: None,
+            disk_write: None,
             irq: cores.irq,
             ipc: cores.calls,
             processes,
@@ -415,13 +416,15 @@ mod tests {
         // Pilotes : ps2 (40) et gpu (50) ; débitées 300 ; prises 400.
         assert_eq!(s.mem_drivers, 90 * 4096);
         assert_eq!(s.mem_services, 210 * 4096);
-        // La mémoire du noyau n'est pas mesurée (Basalte 0.33 ne la donne
+        // La mémoire du noyau n'est pas mesurée (Basalte 0.35 ne la donne
         // pas) : jamais déduite, et le journal le dit.
-        assert_eq!(s.mem_kernel, 0);
+        assert_eq!(s.mem_kernel, None);
+        // La libre est celle que le noyau compte, pas un reste.
+        assert_eq!(s.mem_free, Some(600 * 4096));
         assert!(UNMEASURED.contains("kernel memory"));
         assert_eq!(
             (s.mem_buffers, s.net_rx, s.net_tx, s.disk_read, s.disk_write),
-            (0, 0, 0, 0, 0)
+            (None, None, None, None, None)
         );
         // Le mort (racine) n'est pas montré ; l'ordre est celui de création.
         let names: Vec<&str> = s.processes.iter().map(|p| p.name.as_str()).collect();
@@ -432,7 +435,7 @@ mod tests {
         assert_eq!(bureau.quota_used, 200 * 4096);
         assert_eq!(bureau.quota, 38912 * 4096);
         assert_eq!(bureau.caps, 11);
-        assert_eq!(bureau.ipc, 0);
+        assert_eq!(bureau.ipc, None);
         assert_eq!(
             describe(&s),
             "2 cores busy 750/0 per mille, 9 interrupts and 19 calls so far, memory 1200 of 4000 KiB charged, 4 processes: init ps2 bureau gpu"

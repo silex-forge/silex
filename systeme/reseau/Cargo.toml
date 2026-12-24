@@ -57,6 +57,7 @@ tourmaline-tls = { path = "../../freres/tourmaline/crates/tourmaline-tls" }
 tourmaline-wpa = { path = "../../freres/tourmaline/crates/tourmaline-wpa", optional = true }
 
 [dev-dependencies]
+silex-pilotes = { path = "../pilotes" }
 silex-pki-essai = { path = "../pki-essai" }
 tourmaline-sim = { path = "../../freres/tourmaline/crates/tourmaline-sim" }
 tourmaline-wpa = { path = "../../freres/tourmaline/crates/tourmaline-wpa" }

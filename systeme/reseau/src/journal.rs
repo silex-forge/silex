@@ -17,7 +17,7 @@ use core::ops::Deref;
 use jaspe_reseau::Status;
 use tourmaline_link::{Bss, MacAddress, Security, Ssid};
 use tourmaline_manager::machine::{Failure, Phase, PromptReason};
-use tourmaline_manager::{Event, Ipv4Config};
+use tourmaline_manager::{Announcement, Event, Ipv4Config};
 
 use crate::kept::Keeping;
 use crate::saved::SavedError;
@@ -158,6 +158,18 @@ pub fn event(event: &Event) -> Option<Line> {
     Some(Line::fixed(line))
 }
 
+/// Un réseau protégé rejoint sans que l'annonce de sa balise ait pu être
+/// comparée au message 3 : le pilote ne la rapporte pas.
+#[must_use]
+pub const fn announcement(of: Announcement) -> Option<Line> {
+    match of {
+        Announcement::Unverifiable => Some(Line::fixed(
+            "connected, announced security not verifiable (not reported by the driver)",
+        )),
+        Announcement::None | Announcement::Verified => None,
+    }
+}
+
 /// Ce que le panneau Réseau montre : l'état et l'adresse, jamais le nom.
 #[must_use]
 pub fn panel(status: &Status) -> Line {
@@ -188,6 +200,21 @@ pub fn opened(read: usize, adopted: usize, keeping: Keeping) -> Line {
         "volume open: {read} saved networks read again, {adopted} taken back, {}",
         keeping.line()
     ))
+}
+
+/// `twins` jumeaux moins protégés de réseaux retenus, rejoints volume
+/// fermé, oubliés au déverrouillage, coupure confirmée par la carte.
+#[must_use]
+pub fn twins(twins: usize) -> Line {
+    Line::made(format!(
+        "{twins} less protected twins of saved networks dropped, connection cut"
+    ))
+}
+
+/// La carte n'a pas confirmé la coupure d'un jumeau.
+#[must_use]
+pub const fn uncut() -> Line {
+    Line::fixed("twin of a saved network: cut NOT confirmed by the card, port kept closed")
 }
 
 /// Le pilote de la carte est revenu après `tries` essais.

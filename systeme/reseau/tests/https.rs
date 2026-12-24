@@ -16,7 +16,7 @@ use tourmaline_manager::{Manager, OpenOnly, VolatileSecrets};
 use tourmaline_sim::{Lan, LanConfig, SimEthernet, TcpService};
 use tourmaline_stack::Stack;
 use tourmaline_tls::TlsError;
-use tourmaline_tls::{CrlError, CrlRefusal};
+use tourmaline_tls::{CrlError, CrlRefusal, Crypto};
 
 const MAC: MacAddress = MacAddress([0x52, 0x54, 0, 0x12, 0x34, 0x56]);
 const NAME: &str = "essai.silex";
@@ -74,11 +74,11 @@ fn run_with(
     let mut manager = Manager::new(
         link,
         OpenOnly,
-        Stack::new(MAC, 0x5eed),
+        Stack::new(MAC, Box::new(tourmaline_sim::SeededEntropy::new(0x5eed))),
         VolatileSecrets::default(),
         Timeouts::default(),
     );
-    let config = trusting(&URANDOM, clock, root.root().as_ref(), crls)
+    let config = trusting(&Crypto::new(&URANDOM), clock, root.root().as_ref(), crls)
         .unwrap()
         .config;
     let target = HttpsTarget {
@@ -173,7 +173,8 @@ fn a_port_nobody_serves_is_a_failure_not_a_hang() {
     assert!(
         matches!(
             reports.as_slice(),
-            [HttpsReport::Failed(_) | HttpsReport::Refused(TlsError::Protocol)]
+            [HttpsReport::Failed(_)
+                | HttpsReport::Refused(TlsError::Protocol | TlsError::TimedOut)]
         ),
         "{reports:?}"
     );
@@ -183,7 +184,7 @@ fn a_port_nobody_serves_is_a_failure_not_a_hang() {
 fn a_root_that_is_not_a_certificate_is_refused() {
     let crl = Authority::new().revocation_list(&[]);
     assert!(matches!(
-        trusting(&URANDOM, now, b"pas un certificat", &[&crl]),
+        trusting(&Crypto::new(&URANDOM), now, b"pas un certificat", &[&crl]),
         Err(Distrust::BadRoot)
     ));
 }
@@ -232,7 +233,7 @@ fn an_unreadable_list_makes_nothing_trusted_and_each_refusal_is_told() {
     let authority = Authority::new();
     let crl = authority.revocation_list(&[&REVOKED_SERIAL]);
     let refused = trusting(
-        &URANDOM,
+        &Crypto::new(&URANDOM),
         now,
         authority.root().as_ref(),
         &[b"pas une liste", &crl, b"ni celle-ci"],
@@ -262,7 +263,12 @@ fn a_truncated_list_is_refused() {
     let crl = authority.revocation_list(&[&REVOKED_SERIAL]);
     let cut = &crl[..crl.len() / 2];
     assert!(matches!(
-        trusting(&URANDOM, now, authority.root().as_ref(), &[cut]),
+        trusting(
+            &Crypto::new(&URANDOM),
+            now,
+            authority.root().as_ref(),
+            &[cut]
+        ),
         Err(Distrust::Refused(_))
     ));
 }
@@ -272,7 +278,12 @@ fn a_truncated_list_is_refused() {
 #[test]
 fn an_empty_list_is_refused_and_told() {
     let authority = Authority::new();
-    let refused = trusting(&URANDOM, now, authority.root().as_ref(), &[&[]]);
+    let refused = trusting(
+        &Crypto::new(&URANDOM),
+        now,
+        authority.root().as_ref(),
+        &[&[]],
+    );
     let Err(why) = refused else {
         panic!("une liste vide a été prise")
     };
@@ -308,7 +319,7 @@ fn a_list_of_another_authority_leaves_the_certificate_refused() {
 fn without_a_list_nothing_is_trusted() {
     let authority = Authority::new();
     assert!(matches!(
-        trusting(&URANDOM, now, authority.root().as_ref(), &[]),
+        trusting(&Crypto::new(&URANDOM), now, authority.root().as_ref(), &[]),
         Err(Distrust::NoList)
     ));
 }
@@ -320,7 +331,12 @@ fn without_a_list_nothing_is_trusted() {
 fn lists_past_what_reseau_holds_are_refused_before_being_read() {
     let authority = Authority::new();
     let half = vec![0u8; MAX_LISTS_BYTES / 2 + 1];
-    let refused = trusting(&URANDOM, now, authority.root().as_ref(), &[&half, &half]);
+    let refused = trusting(
+        &Crypto::new(&URANDOM),
+        now,
+        authority.root().as_ref(),
+        &[&half, &half],
+    );
     assert!(
         matches!(refused, Err(Distrust::TooLarge { total }) if total == 2 * half.len()),
         "{refused:?}"
@@ -423,7 +439,7 @@ fn the_request_names_the_host_and_closes() {
 }
 
 /// Les connexions TCP de la pile sont comptées (`MAX_TCP`) et une
-/// connexion fermée ne rend sa place qu'une fois sa fermeture finie : la
+/// connexion sans réponse garde la sienne jusqu'à son échéance : la
 /// sonde qui suit trois autres attend une place jusqu'à son échéance au
 /// lieu d'échouer aussitôt.
 #[test]
@@ -439,12 +455,18 @@ fn a_probe_waits_for_a_free_connection_instead_of_failing_at_once() {
     let mut manager = Manager::new(
         link,
         OpenOnly,
-        Stack::new(MAC, 0x5eed),
+        Stack::new(MAC, Box::new(tourmaline_sim::SeededEntropy::new(0x5eed))),
         VolatileSecrets::default(),
         Timeouts::default(),
     );
     let crl = authority.revocation_list(&[]);
-    let trusted = trusting(&URANDOM, now, authority.root().as_ref(), &[&crl]).unwrap();
+    let trusted = trusting(
+        &Crypto::new(&URANDOM),
+        now,
+        authority.root().as_ref(),
+        &[&crl],
+    )
+    .unwrap();
     let mut probe = Https::new(
         HttpsTarget {
             address: gateway,
@@ -463,19 +485,26 @@ fn a_probe_waits_for_a_free_connection_instead_of_failing_at_once() {
             continue;
         }
         if taken.is_empty() {
-            // Toutes les places prises, vers un port sans service.
-            while let Ok(id) = manager.ip_mut().tcp_connect(gateway, 9) {
-                taken.push(id);
+            // Toutes les places prises, vers une machine absente : une
+            // connexion refusée rendrait la sienne aussitôt.
+            let [a, b, c, _] = gateway.octets();
+            let nobody = std::net::Ipv4Addr::new(a, b, c, 200);
+            for _ in 0..tourmaline_stack::MAX_TCP {
+                taken.push(manager.ip_mut().tcp_connect(nobody, 9).unwrap());
             }
-            assert_eq!(taken.len(), tourmaline_stack::MAX_TCP);
+            assert!(manager.ip_mut().tcp_connect(gateway, PORT).is_err());
         }
         if now == 5_000 {
-            manager.ip_mut().tcp_close(taken[0]);
+            // Toutes : `smoltcp` ne pose qu'une question ARP par seconde,
+            // et une machine absente prendrait celle de la passerelle.
+            for id in &taken {
+                manager.ip_mut().tcp_abort(*id);
+            }
         }
         if let Some(report) = probe.poll(manager.ip_mut(), now) {
             assert!(
                 now > 5_000,
-                "rendu avant qu'une place se libère : {report:?}"
+                "à {now} ms, avant qu'une place se libère : {report:?}"
             );
             let last = !matches!(report, HttpsReport::Open);
             reports.push(report);

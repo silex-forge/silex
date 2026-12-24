@@ -50,8 +50,8 @@ pub const TEST_CRL_ENTRY: &str = "reseau-revocation-essai";
 pub const SAVED_ENTRY: &str = "reseau-wifi";
 
 pub use https::{
-    Distrust, Https, HttpsReport, HttpsTarget, MAX_LISTS_BYTES, Trusted, distrust_lines,
-    get_request, trusting, user_text,
+    Distrust, HEAP_BYTES, Https, HttpsReport, HttpsTarget, LISTS_HEAP_PEAK, MAX_LISTS_BYTES,
+    Trusted, distrust_lines, get_request, trusting, user_text,
 };
 pub use panel::{Panel, Tracker};
 pub use port::{OpenError, Port, RETRY_FIRST_MS, RETRY_MAX_MS, Recovery, Window};

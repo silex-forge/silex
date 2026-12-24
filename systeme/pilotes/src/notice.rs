@@ -47,6 +47,20 @@ pub const NO_INPUT: &str =
 /// Dit que la machine ne s'est pas éteinte à la demande.
 pub const NO_POWER_OFF: &str =
     "Cette machine ne s'éteint pas à la demande : maintenir le bouton d'alimentation.";
+/// Dit qu'un réseau retenu se montre moins protégé qu'il ne l'était : le
+/// rejoindre serait un déclassement, refusé.
+pub const WEAKER_NETWORK: &str = "Réseau refusé : il était mieux protégé quand il a été retenu. Pour le rejoindre, oubliez-le d'abord.";
+/// Dit au déverrouillage qu'un réseau du même nom qu'un réseau retenu,
+/// mais moins protégé, avait été rejoint : il est coupé et oublié.
+pub const TWIN_NETWORK: &str = "Réseau coupé : un réseau retenu porte ce nom, mais protégé. Un faux point d'accès est possible.";
+/// Dit que la carte n'a pas confirmé la coupure d'un tel réseau : plus rien
+/// ne passe par elle en attendant.
+pub const UNCUT_NETWORK: &str =
+    "Coupure non confirmée d'un faux réseau possible : le Wi-Fi reste fermé en attendant.";
+/// Dit que les réseaux retenus ne sont pas encore connus : aucun jumeau ne
+/// peut être reconnu, et un réseau ouvert rejoint n'est pas retenu.
+pub const UNKNOWN_NETWORKS: &str =
+    "Volume verrouillé : réseaux retenus encore inconnus, un réseau ouvert ne sera pas retenu.";
 /// Ce que l'explorateur dit du volume de la partition d'essai.
 pub const PARTITION_VOLUME: &str =
     "Partition d'essai « silex-essai » : les fichiers restent après l'arrêt.";
@@ -157,7 +171,16 @@ mod tests {
 
     #[test]
     fn every_notice_fits_an_800_point_screen_without_being_cut() {
-        let texts = [STARTING, NO_INPUT, BACK, NO_POWER_OFF];
+        let texts = [
+            STARTING,
+            NO_INPUT,
+            BACK,
+            NO_POWER_OFF,
+            WEAKER_NETWORK,
+            TWIN_NETWORK,
+            UNCUT_NETWORK,
+            UNKNOWN_NETWORKS,
+        ];
         for text in texts {
             let wide = render(4000, text).unwrap();
             let (_, last) = ink_columns(&wide, 4000).unwrap();

@@ -663,7 +663,8 @@ Tourmaline 0.9.1 (`a4095e1`, `v0.9.1`).
   `reseau`, plus 21 Kio de pointe par session TLS : dans la moitié de son
   tas de 4 Mio (essai `the_bound_keeps_the_rule_of_tourmaline_within_half_the_heap`) ;
   le pic mesuré par l'assemblage (10,6 fois) reste sous la règle (13
-  fois pour une liste). Borne inchangée.
+  fois pour une liste). Borne inchangée. *Corrigé en 0.48.3 : cette
+  règle était fausse, voir plus bas.*
 - *Non vérifié par l'assemblage* : tout ce qui demande la vraie carte
   (ALIVE, PNVM donné, NVM, adresse masquée, carte rendue : banc VFIO de
   Quartz du 24/12, images de `3ba6882`) ; le quota avec carte (512 Kio
@@ -729,3 +730,121 @@ disque et les tables SMBIOS ; données privées au journal.
   `endpoint:materiel` et rien d'autre.
 - *Non vérifié* : ces corrections sur une vraie machine ; un vrai SMBIOS
   de constructeur (QEMU et OVMF seulement).
+
+## Suivi (Silex 0.48.3, 2026-12-24)
+
+Sujets sensibles : chiffrement au repos, données hostiles sur le disque,
+réseau, aléa. Les 0.48.1 et 0.48.2 n'ont pas été étiquetées : le contrôle du
+journal, durci, refuse l'adresse entière qu'écrit `quartz-netd` 0.39.1.
+Constats des frères repris de leurs CHANGELOG, non rejoués ici sauf
+mention.
+
+- *Ardoise 0.21.7 et 0.21.8* : un fichier chiffré repassé « en clair »
+  disque éteint est refusé (A1) ; une poignée dérivée d'avant une relance
+  d'`ardoised` n'ouvre plus le dossier d'un autre (A2, jamais joué sous
+  QEMU) ; un dossier qui se contient n'est plus parcouru sans fin (A3) ;
+  une application n'occupe plus toutes les sessions (A4) ; deux dossiers
+  privés échangés disque éteint sont refusés (M1), **sur un volume activé
+  depuis cette version seulement**.
+- **Reste ouvert : les volumes chiffrés d'avant.** Leurs comptes ne sont
+  liés à personne ; l'échange y reste possible jusqu'au reformatage, avec
+  une phrase nouvelle (avec la même, une ancienne copie du disque
+  s'ouvrirait). `ardoised` le dit au journal : exigé par
+  `chiffre-non-lie` sur un volume réellement écrit par la 0.21.6, interdit
+  dans tous les autres scénarios. Le bureau ne le montre pas encore
+  (demandé à Jaspe). Un volume entièrement remplacé par un volume en clair
+  reste servi en clair : non fermé.
+- *Règle de mémoire fausse, corrigée* : Tourmaline 0.9.1 donnait 6 fois le
+  total des listes plus 7 fois la plus grande ; une liste peut coûter
+  jusqu'à 13,9 fois sa taille, et la règle de la 0.9.2, gardée depuis, en compte 16. Pour
+  la borne de 128 Kio : 2,1 Mio au pire, plus 512 Kio pour une session TLS,
+  soit moins des trois quarts des 4 Mio de `reseau`, jugé à la
+  construction. Aucune panne ne l'avait montré. Le reste du tas (pile
+  réseau) et le surcoût de l'allocateur ne sont pas mesurés.
+- **Dette datée : l'aléa de TLS** (constat d'Onyx, 2026-12-24).
+  `silex_reseau` donne à `rustls` les octets de `rdrand` seul, à chaque
+  tirage, sans mélange : **toléré pour l'essai, non conforme**. Une
+  faiblesse ou une panne silencieuse de cette source serait celle de toutes
+  les connexions. Portée aujourd'hui : la sonde de l'image d'essai ;
+  l'image livrée n'a aucun client HTTPS. Échéance : **avant tout client
+  HTTPS livré dans l'image**. Demandé : un générateur gardé pour la vie du
+  processus, ensemencé par plusieurs sources mêlées (RDSEED, `rdrand`,
+  graine gardée sur le volume et réécrite à chaque démarrage, gigue),
+  `rdrand` frais mêlé à chaque tirage, refus tant qu'il n'est pas
+  ensemencé (D-ALEA des [exigences](../exigences-entre-projets.md)).
+- *Basalte 0.35.0* : tables de pages d'une projection paresseuse payées à
+  la projection, et non à la première faute ; `NOTIFY_ORPHANED` : le bureau
+  garde sa propre poignée d'envoi de la notification qu'il attend, il
+  n'est donc pas concerné (lu, pas essayé).
+- *Jaspe 0.73.0* : au verrouillage, Fichiers et Notes effacent ce qu'elles
+  montrent (essais de Jaspe sur l'hôte) ; un texte modifié de Notes reste
+  en mémoire, caché ; un texte copié par un Terminal peut rester au
+  presse-papiers. Le bureau relit l'état des clés quatre fois par
+  seconde ; un service des clés muet vaut « verrouillé ».
+- *Tourmaline 0.10.0 à 0.14.0* : une connexion refusée ou muette rend sa
+  place (quatre suffisaient à bloquer tout TCP) ; un message non
+  authentifié n'efface plus la phrase Wi-Fi ; ports, identifiants DNS et
+  numéros de séquence ne sortent plus d'un générateur devinable ; ce qui
+  n'est pas attendu est jeté sans réponse. Essais de Tourmaline sur
+  l'hôte. Ici, `reseau` coupe ce qu'il abandonne et tire à chaque fois du
+  processeur, à défaut de l'horloge (dit au journal).
+- *Déclassement Wi-Fi* : un réseau retenu n'est plus rejoint sous une
+  sécurité plus faible. Le protocole de Jaspe n'a qu'un refus ; `reseau`
+  dit pourquoi au bureau par un second protocole (deux octets, sans nom ni
+  adresse : `silex_pilotes::reseau::State`), et un bandeau le montre. Il
+  attend si « aucune entrée » ou « état des clés illisible » est à
+  l'écran ; le journal le dit aussitôt. La reconnexion automatique ignore
+  le jumeau en silence. Phrase dans Réglages demandée à Jaspe (J-DECL).
+- *Volume fermé au démarrage* (relecture de la 0.48.3) : les réseaux
+  retenus n'étant pas lisibles, un jumeau ouvert choisi par l'utilisateur
+  était rejoint, puis écrit à la place du réseau protégé au
+  déverrouillage : phrase perdue, jumeau rejoint seul ensuite. Corrigé,
+  essai vu rouge : le réseau protégé l'emporte, le jumeau est oublié et sa
+  coupure demandée avant toute écriture, un réseau ouvert rejoint volume
+  fermé n'est pas retenu.
+- *Fermeture que rien ne montre* (seconde relecture) : l'état du volume est
+  relu toutes les deux secondes ; fermé puis rouvert entre deux contrôles,
+  il laissait retenir un réseau ouvert choisi dans l'intervalle. Corrigé,
+  essais vus rouges : la décision se prend à l'écriture, après relecture du
+  fichier (`Keeper::update`) ; illisible, rien n'est écrit et le réseau
+  ouvert reste de session ; un bloc protégé du fichier n'est ni abaissé ni
+  effacé, sauf oubli demandé et écrit ; un fichier au bloc refusé n'est
+  jamais réécrit. Si le volume se rouvre entre la connexion et l'écriture du
+  même tour de boucle, un réseau ouvert que le fichier ne connaît pas est
+  retenu : le fichier a été lu après la connexion, aucun jumeau ne passe.
+- *Coupure non confirmée* (seconde relecture) : une carte qui refuse la
+  désassociation y restait associée, et le port rouvert rendait le lien.
+  Corrigé, essai vu rouge : port neutre (`Port::uncut`), coupure redemandée
+  à chaque reprise, jumeau annoncé coupé seulement après confirmation,
+  bandeau sinon. Limite : `reseau` ne peut pas faire taire la carte, qui
+  peut rester associée ; aucune donnée de Silex n'y passe.
+- *Boucle du bureau* : l'état de `reseau` est attendu 5 ms au plus chaque
+  seconde ; 250 ms seulement après un refus que l'utilisateur vient de
+  provoquer.
+- **Reste du volume fermé au démarrage** : avant le déverrouillage, le jumeau peut être
+  rejoint à la demande et voir le trafic de cette connexion ; un bandeau
+  prévient. Le savoir demanderait d'écrire en clair le nom des réseaux
+  retenus : refusé.
+- **Dette datée (2026-12-24) : politique réseau non branchée.**
+  `tourmaline-policy` (qui a droit à quel réseau) et `tourmaline-sockets`
+  (prises par capacité) existent et ne sont branchées à aucun service.
+  Portée aujourd'hui : aucune application n'a le réseau, `reseau` seul
+  tient la pile. Échéance : **avant qu'une application reçoive le réseau**
+  (D-POL).
+- **Dette datée (2026-12-24) : compteur de la clé de groupe Wi-Fi**
+  (D-RSC). Tourmaline le lit dans le message 3, authentifié, et le donne à
+  `install_keys` ; le protocole de Quartz 0.39 n'a pas de champ pour lui,
+  `reseau` le laisse tomber. Une trame de diffusion ancienne pourrait être
+  rejouée jusqu'à la première reçue. Échéance : Quartz 0.40.0.
+- **Dette datée (2026-12-24) : élément RSN de la balise** (D-RSN). Le
+  pilote ne le rapporte pas : le message 3 n'est jugé que sur CCMP et la
+  clé partagée (T6 de Tourmaline non fermé sur matériel). Dit au journal à
+  chaque connexion protégée, pas à l'écran.
+- *Onyx 0.18.0* : rupture d'interface sans effet sur l'assemblage.
+- *Fermé* : les noms et adresses écrits au journal par les pilotes (Quartz
+  0.39.2) ; `quartz-netd` jugé sous QEMU, `quartz-wifid` par les essais de
+  Quartz seulement, à revoir sur une vraie carte. *Encore ouvert* :
+  `endpoint:disk` trop large pour `materiel` (D-MAT).
+- *Non joué* : le déclassement et son bandeau sous QEMU ou sur une carte
+  réelle (pas de Wi-Fi simulé dans le banc) ; l'échange de deux dossiers privés sous QEMU, une poignée
+  dérivée après la relance d'`ardoised`, tout essai sur une vraie machine.

@@ -26,6 +26,7 @@ use alloc::vec::Vec;
 use jaspe_bureau::Section;
 use quartz_wire::inventory::{self, Link};
 
+use crate::inventory::NONE;
 use crate::octets::Wire;
 
 /// Étiquette des messages du service `materiel` : « SM », version 1.
@@ -140,17 +141,29 @@ fn string(strings: &[u8], index: u8) -> String {
 /// au premier appel sans réponse, on ne lui demande plus rien.
 pub fn lines<L: Link>(disk: &mut L, firmware: Option<&Firmware>) -> Vec<Line> {
     let mut out = Vec::new();
-    let count = inventory::count(disk).unwrap_or(0).min(DISKS);
-    for index in 0..count {
+    let count = inventory::count(disk);
+    let mut answered = count.is_ok();
+    for index in 0..count.unwrap_or(0).min(DISKS) {
         match inventory::line(disk, index) {
             Ok(line) if line.section == inventory::Section::Storage => out.push(Line {
                 section: Section::Storage,
                 label: String::from(line.label()),
                 value: String::from(line.value()),
             }),
-            Err(inventory::Error::Link(_)) => break,
+            Err(inventory::Error::Link(_)) => {
+                answered = false;
+                break;
+            }
             Ok(_) | Err(_) => {}
         }
+    }
+    // Un relais présent sans disque le dit ; muet, il ne prouve rien.
+    if answered && out.is_empty() {
+        out.push(Line {
+            section: Section::Storage,
+            label: String::new(),
+            value: String::from(NONE),
+        });
     }
     if let Some(firmware) = firmware {
         for (label, value) in [("vendor", &firmware.vendor), ("version", &firmware.version)] {
@@ -373,6 +386,24 @@ mod tests {
         }
     }
 
+    /// Un relais présent qui n'a trouvé aucun disque le dit ; un relais muet
+    /// ne dit rien (« Non disponible » à l'écran).
+    #[test]
+    fn no_disk_is_said_and_a_silent_relay_says_nothing() {
+        let none = lines(&mut Relay(Some(Catalog::new()), 0), None);
+        assert_eq!(none.len(), 1);
+        assert_eq!(
+            (
+                none[0].section,
+                none[0].label.as_str(),
+                none[0].value.as_str()
+            ),
+            (Section::Storage, "", "aucun")
+        );
+        assert!(lines(&mut Relay(None, 0), None).is_empty());
+        assert!(lines(&mut disk(), None).iter().all(|l| l.value != "aucun"));
+    }
+
     /// Le service, dans le processus de l'essai.
     struct Service {
         disk: Relay,
@@ -420,9 +451,11 @@ mod tests {
             line(Section::Firmware, "version", "V1.23"),
         ];
         assert_eq!(shown(&mut service), expected);
-        // Un disque parti entre deux ouvertures n'est plus montré.
+        // Un disque parti entre deux ouvertures n'est plus montré : aucun.
         service.disk = Relay(Some(Catalog::new()), 0);
-        assert_eq!(shown(&mut service), expected[1..]);
+        let mut none = expected.clone();
+        none[0] = line(Section::Storage, "", NONE);
+        assert_eq!(shown(&mut service), none);
         // Un relais muet : un seul appel, le micrologiciel reste.
         service.disk = Relay(None, 0);
         assert_eq!(shown(&mut service), expected[1..]);

@@ -312,7 +312,10 @@ fn network(config: LanConfig) -> Net {
     Manager::new(
         port(config),
         OpenOnly,
-        Stack::new(MacAddress(MAC), 0x5eed),
+        Stack::new(
+            MacAddress(MAC),
+            Box::new(tourmaline_sim::SeededEntropy::new(0x5eed)),
+        ),
         VolatileSecrets::default(),
         Timeouts::default(),
     )

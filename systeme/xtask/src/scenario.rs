@@ -76,7 +76,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 58] = [
+const SCENARIOS: [Scenario; 59] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -1142,6 +1142,25 @@ const SCENARIOS: [Scenario; 58] = [
         verify: Some(recovery_on_disk),
     },
     Scenario {
+        name: "chiffre-non-lie",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Unbound),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        play: unbound_volume_said,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
         name: "verrouiller",
         i8042: true,
         mode: None,
@@ -2041,6 +2060,52 @@ fn locked_without_random(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Re
     try_save_then_power_off(machine, dir, rig, &phrase)
 }
 
+/// Un volume chiffré activé avant Ardoise 0.21.8 : ses dossiers privés ne
+/// sont liés à aucun client, et le journal le dit au démarrage. Il s'ouvre
+/// comme avant.
+fn unbound_volume_said(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_with_dialog(machine, rig)?;
+    save(dir, "1-ferme", &shown)?;
+    machine.wait_for(UNBOUND_ACCOUNTS, keys_timeout(rig))?;
+    for c in disque::UNBOUND_PHRASE.chars() {
+        // Le clavier du bureau est lu en AZERTY.
+        machine.key(&match c {
+            'a' => "q".to_string(),
+            '\'' => "4".to_string(),
+            ' ' => "spc".to_string(),
+            c => c.to_string(),
+        })?;
+    }
+    machine.key("ret")?;
+    machine.wait_for(KEYS_UNLOCKED, keys_timeout(rig))?;
+    let open = changed_from(machine, &shown)?;
+    save(dir, "2-ouvert", &open)
+}
+
+/// Ce qu'`ardoised` (0.21.8) écrit devant un volume chiffré d'avant ; le
+/// journal y met le nom du service (`fs: `) à la place d'`ardoised: `.
+const UNBOUND_ACCOUNTS: &str = "encrypted volume made before 0.21.8, private folders NOT bound";
+/// Ses autres lignes neuves : un compte refait, des poignées dérivées ni
+/// données ni coupées. Aucun scénario n'y mène.
+const ARDOISE_ALARMS: [&str; 4] = [
+    "empty folder of refused account",
+    "neither clock nor randomness for an epoch, no derived handle",
+    "derived handles of a previous run not revoked, none will be given",
+    "a derived handle could not be revoked, will be tried again",
+];
+
+/// Le journal ne porte aucune alerte d'Ardoise que le disque n'explique
+/// pas ; `unbound` : le volume est d'avant la 0.21.8, et doit être dit tel.
+fn ardoise_quiet(log: &str, unbound: bool) -> io::Result<()> {
+    check(log.contains(UNBOUND_ACCOUNTS) == unbound, || {
+        format!("volume d'avant Ardoise 0.21.8 : {unbound} attendu, le journal dit l'inverse")
+    })?;
+    match ARDOISE_ALARMS.iter().find(|alarm| log.contains(**alarm)) {
+        Some(alarm) => Err(refuse(format!("alerte d'Ardoise au journal : « {alarm} »"))),
+        None => Ok(()),
+    }
+}
+
 /// Notes : « bonjour » et le motif, enregistrés sous « essai.txt » si le
 /// volume l'accepte ; puis Silex + Maj + Q ; si Notes demande quoi faire du
 /// texte, « Ne pas enregistrer », puis Silex + Maj + Q de nouveau.
@@ -2216,9 +2281,9 @@ const OPEN_SECURITY: [&str; 9] = [
 /// L'état des clés illisible au démarrage (image d'essai : le bureau le
 /// rend illisible pour ses lectures du démarrage, Ardoise ne sachant pas
 /// le faire) : le bandeau le dit dès la première image, rien n'est tenu
-/// pour ouvert et aucune phrase n'est demandée ; « Réglages › Sécurité »
-/// relit l'état, la lecture réussit, le bandeau part et le bureau reprend
-/// ses lignes.
+/// pour ouvert et aucune phrase n'est demandée ; le bureau relit l'état de
+/// lui-même (Jaspe 0.73.0), sans une touche : quand la lecture réussit, le
+/// bandeau part et le bureau reprend ses lignes.
 fn keys_unreadable(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_with_dialog(machine, rig)?;
     save(dir, "1-bandeau", &shown)?;
@@ -2258,15 +2323,9 @@ fn keys_unreadable(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
             format!("« {line} » : une phrase a été demandée devant un état illisible")
         })?;
     }
-    let opened = after_keys(machine, dir, &OPEN_SETTINGS, "2-reglages")?;
-    let panel = after_keys(machine, dir, &OPEN_SECURITY, "3-securite")?;
-    let n = panel.changed(&opened).unwrap_or(0);
-    check(n > 1_000, || {
-        format!("le panneau Sécurité n'a changé que {n} points des réglages")
-    })?;
     machine.wait_for("bureau: keys: state read again, band lifted", KEYS_TIMEOUT)?;
     all_said(machine, rig, &[KEYS_CLEAR.to_string()])?;
-    let lifted = still(machine, dir, "4-sans-bandeau")?;
+    let lifted = still(machine, dir, "2-sans-bandeau")?;
     let share = band_share(&lifted);
     check(share < 100, || {
         format!("le bandeau reste après la relecture ({share} ‰ des dernières lignes)")
@@ -4009,7 +4068,7 @@ fn monitor(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let log = machine.log();
     for line in [
         "bureau: monitor reads the kernel statistics",
-        "bureau: monitor: kernel memory, network bytes, disk bytes, file buffers and per-process IPC are not measured, shown as 0",
+        "bureau: monitor: kernel memory, network bytes, disk bytes, file buffers and per-process IPC are not measured, and said so",
         "bureau: monitor sample 1: 1 cores busy ",
     ] {
         check(log.contains(line), || {
@@ -4917,6 +4976,7 @@ fn play(
         }
         result
             .and_then(|()| discret::journal(&log))
+            .and_then(|()| ardoise_quiet(&log, scenario.disk == Some(Spare::Unbound)))
             .map_err(|e| refuse(format!("démarrage {} : {e}", n + 1)))?;
     }
     let Some(before) = before else {
@@ -4935,7 +4995,14 @@ fn play(
         }
         // `system/version` est en clair sur tout volume, chiffré compris
         // (Ardoise 0.21.3 le pose dès l'étape `construit`).
-        disque::spare_file(&after, "system/version").map_err(refuse)?;
+        // Celui d'Ardoise 0.21.6, fait par son essai, n'en a pas : il est
+        // relu sain et toujours chiffré.
+        if scenario.disk == Some(Spare::Unbound) {
+            let (sealed, _) = disque::spare_state(&after, &[]).map_err(refuse)?;
+            check(sealed, || "le volume n'est plus chiffré".to_string())?;
+        } else {
+            disque::spare_file(&after, "system/version").map_err(refuse)?;
+        }
     }
     match scenario.verify {
         Some(verify) => verify(before, &after),
@@ -4965,7 +5032,7 @@ pub fn run(
     let mut built: Vec<(ImageKind<'_>, PathBuf)> = Vec::new();
     // Les disques des scénarios, fabriqués une fois ; chaque machine reçoit
     // une copie.
-    let mut disks: Option<[PathBuf; 6]> = None;
+    let mut disks: Option<[PathBuf; 7]> = None;
     for (i, rig) in rigs.iter().enumerate() {
         for scenario in &SCENARIOS {
             let name = scenario.name;
@@ -5064,9 +5131,23 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCK_SLACK_SECS, Rig, announced_screen, clock_checked, failed, failures, launcher_steps,
-        panicked,
+        ARDOISE_ALARMS, CLOCK_SLACK_SECS, Rig, UNBOUND_ACCOUNTS, announced_screen, ardoise_quiet,
+        clock_checked, failed, failures, launcher_steps, panicked,
     };
+
+    /// Les cinq lignes neuves d'Ardoise 0.21.8 : celle d'un volume non lié
+    /// n'est admise, et exigée, que devant un tel volume ; les autres jamais.
+    #[test]
+    fn the_new_lines_of_ardoise_are_judged() {
+        let unbound = format!("fs: x\r\n{UNBOUND_ACCOUNTS} to their application\r\n");
+        assert!(ardoise_quiet("fs: x\r\n", false).is_ok());
+        assert!(ardoise_quiet(&unbound, true).is_ok());
+        assert!(ardoise_quiet(&unbound, false).is_err());
+        assert!(ardoise_quiet("fs: x\r\n", true).is_err());
+        for alarm in ARDOISE_ALARMS {
+            assert!(ardoise_quiet(&format!("fs: {alarm}\r\n"), false).is_err());
+        }
+    }
 
     fn host_now() -> u64 {
         std::time::SystemTime::now()

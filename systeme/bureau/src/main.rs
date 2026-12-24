@@ -86,6 +86,7 @@ use silex_pilotes::manifeste::service;
 use silex_pilotes::mesures::{self, KernelMetrics, PAGE_BYTES, Stats};
 use silex_pilotes::notice;
 use silex_pilotes::octets::{Bytes, REGLAGES_LABEL, RESEAU_LABEL, Unanswered};
+use silex_pilotes::reseau::{Band, Downgrades, STATE_LABEL, State, Watch};
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
 use silex_pilotes::settings::{Ask, LockNotice, LockTold, about_lines};
 
@@ -118,6 +119,14 @@ const NS_PER_MS: u64 = 1_000_000;
 /// Plus longue attente sans lire le pilote : relancé, il ne connaît plus
 /// son abonné et ne le réveille pas.
 const POLL_NS: u64 = 200 * NS_PER_MS;
+/// Tous les combien l'état de `reseau` est relu.
+const NETWORK_STATE_NS: u64 = 1_000 * NS_PER_MS;
+/// Ce que la boucle du bureau attend cette réponse, au plus : moins d'une
+/// image. `reseau` attend presque toujours une demande et répond aussitôt ;
+/// manquée, la question est reposée au tour suivant de ce rythme.
+const NETWORK_POLL_NS: u64 = 5 * NS_PER_MS;
+/// La même attente après un refus que l'utilisateur vient de recevoir.
+const NETWORK_WAIT_NS: u64 = 250 * NS_PER_MS;
 /// Lectures de l'état des clés au démarrage quand il est illisible, et
 /// la pause entre deux (relecture de Silex 0.45.0).
 const KEY_STATE_TRIES: u32 = 3;
@@ -127,11 +136,11 @@ const KEY_STATE_PAUSE_NS: u64 = 200 * NS_PER_MS;
 /// au démarrage.
 #[cfg(feature = "essai-plein")]
 const UNREADABLE_MARK: &str = ".essai-cles-illisibles";
-/// Lectures de l'état qui échouent alors : les trois du démarrage et celle
-/// de Jaspe à l'ouverture de la session ; « Réglages › Sécurité » relit
-/// jusqu'à ce qu'une réussisse.
+/// Lectures de l'état qui échouent alors : les trois du démarrage, puis
+/// vingt secondes de celles du bureau, qui relit l'état quatre fois par
+/// seconde (Jaspe 0.73.0).
 #[cfg(feature = "essai-plein")]
-const UNREADABLE_READS: u32 = KEY_STATE_TRIES + 1;
+const UNREADABLE_READS: u32 = KEY_STATE_TRIES + 80;
 /// Événements pris au pilote par tour : un pilote bavard ne retient pas
 /// le bureau.
 const PUMP_MAX: u32 = 1024;
@@ -286,6 +295,15 @@ impl quartz_wire::inventory::Link for InventoryWire {
         unsafe { call_until(self.messages, self.endpoint, info, words, deadline) }
             .map(|reply| reply.words)
     }
+}
+
+/// L'état de `reseau`, attendu `wait` nanosecondes au plus.
+fn network_state(mut wire: BytesWire, wait: u64) -> Option<State> {
+    let deadline = clock_now(0).ok()?.saturating_add(wait);
+    let mut reply = Vec::new();
+    wire.exchange_until(STATE_LABEL, &[], &mut reply, deadline)
+        .ok()?;
+    State::decode(&reply)
 }
 
 /// Le point d'appel vers `materiel`, à échéance.
@@ -545,6 +563,16 @@ struct Desk {
     /// Une lecture de l'état des clés a réussi depuis le démarrage
     /// (`silex_pilotes::keys::Heard`).
     keys_read: Rc<Cell<bool>>,
+    /// Ce que le bureau a appris du réseau (`silex_pilotes::reseau`).
+    network: Rc<Watch>,
+    /// Le dernier bandeau du réseau écrit au journal.
+    network_said: Option<Band>,
+    /// Celui qui est à l'écran.
+    network_band: Option<Band>,
+    /// Quand relire l'état de `reseau` (ns).
+    network_next: u64,
+    /// Le point d'appel de `reseau`.
+    reseau: BytesWire,
     /// Un verrouillage a réussi depuis le dernier tour
     /// (`silex_pilotes::keys::Locks`).
     locked_now: Rc<Cell<bool>>,
@@ -588,7 +616,7 @@ impl Desk {
     }
 
     /// Retire le bandeau « état des clés illisible » dès qu'une lecture de
-    /// l'état réussit (« Réglages › Sécurité » la refait) : la part de
+    /// l'état réussit (le bureau la refait quatre fois par seconde) : la part de
     /// l'écran revient au bureau, que Jaspe redessine en entier.
     fn lift_unread_band(&mut self) {
         if self.unread_band && self.keys_read.get() {
@@ -596,6 +624,46 @@ impl Desk {
             self.display.settle(false);
             say(b"keys: state read again, band lifted");
         }
+    }
+
+    /// Relit de temps en temps où en est `reseau`, sans figer le bureau :
+    /// sans réponse en [`NETWORK_POLL_NS`] (pas de carte : le service a
+    /// fini), ce qui est su reste, et il est rappelé plus tard.
+    fn follow_network(&mut self) {
+        let now = clock_now(0).unwrap_or(0);
+        if now < self.network_next {
+            return;
+        }
+        self.network_next = now.saturating_add(NETWORK_STATE_NS);
+        if let Some(state) = network_state(self.reseau, NETWORK_POLL_NS) {
+            self.network.learn(state);
+        }
+    }
+
+    /// Dit par un bandeau ce que le panneau Réseau ne sait pas dire
+    /// ([`Watch`]) : réseau refusé ou coupé parce qu'il est moins protégé
+    /// que le réseau retenu, réseaux retenus pas encore connus. « Aucune
+    /// entrée » et « état des clés illisible » gardent leur place : seul le
+    /// journal le dit alors, et le bandeau vient quand ils sont partis.
+    fn tell_network(&mut self) {
+        let band = self.network.band();
+        if band != self.network_said {
+            self.network_said = band;
+            if let Some(band) = band {
+                say(band.line().as_bytes());
+            }
+        }
+        let held = self.unread_band || (self.started && self.found.all() == Presence::NONE);
+        if held || band == self.network_band {
+            return;
+        }
+        match band {
+            Some(band) => self.display.notice(band.text()),
+            None => {
+                self.display.settle(false);
+            }
+        }
+        self.network_band = band;
     }
 
     /// Prend à chaque pilote les événements qu'il a, [`PUMP_MAX`] au plus.
@@ -660,8 +728,10 @@ impl Desk {
         if all == Presence::NONE {
             self.noticed = true;
             self.unread_band = false;
+            self.network_band = None;
             self.display.notice(notice::NO_INPUT);
         } else if self.noticed {
+            self.network_band = None;
             self.display.notice(notice::BACK);
         }
     }
@@ -735,6 +805,8 @@ impl Platform for Desk {
             self.pump();
         }
         self.lift_unread_band();
+        self.follow_network();
+        self.tell_network();
         self.forget_on_lock();
         true
     }
@@ -1002,6 +1074,14 @@ extern "C" fn basalte_main(word: u64) -> ! {
         messages,
         unread_band: false,
         keys_read: Rc::new(Cell::new(false)),
+        network: Rc::default(),
+        network_said: None,
+        network_band: None,
+        network_next: 0,
+        reseau: BytesWire {
+            buffer,
+            endpoint: handles.reseau,
+        },
         locked_now: Rc::new(Cell::new(false)),
         lock_notice: LockNotice::default(),
         settings: None,
@@ -1213,14 +1293,22 @@ extern "C" fn basalte_main(word: u64) -> ! {
             include_str!("../../../dependances.toml"),
             env!("CARGO_PKG_VERSION"),
         ),
-        network: Some(Rc::new(RefCell::new(jaspe_reseau::Client::new(
-            Bytes::new(
+        network: Some(Rc::new(RefCell::new(Downgrades::new(
+            jaspe_reseau::Client::new(Bytes::new(
                 BytesWire {
                     buffer,
                     endpoint: handles.reseau,
                 },
                 RESEAU_LABEL,
-            ),
+            )),
+            move || {
+                let wire = BytesWire {
+                    buffer,
+                    endpoint: handles.reseau,
+                };
+                network_state(wire, NETWORK_WAIT_NS)
+            },
+            Rc::clone(&desk.network),
         )))),
         // Basalte n'a ni pty ni interpréteur de commandes : sans
         // programme, chaque fenêtre de « Terminal » montre le journal du

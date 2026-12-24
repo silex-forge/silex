@@ -76,26 +76,24 @@ use silex_messages::{Buffer, FilesWire, receive_bytes, reply_bytes};
 use silex_pilotes::files::ArdoiseFiles;
 use silex_pilotes::manifeste::service;
 use silex_pilotes::octets::RESEAU_LABEL;
+use silex_pilotes::reseau::{STATE_LABEL, State};
 use silex_pilotes::settings::{FileBackend, keeps_file};
 use silex_reseau::journal::Line;
 use silex_reseau::kept::{
-    Keeper, SAVED_FILE, Saved, Turn, Volume, forget_secrets, missing, profile, wipe,
+    Cut, Cuts, Keeper, SAVED_FILE, Saved, Turn, Volume, adopt, forget_secrets, take_back, wipe,
 };
 use silex_reseau::{
-    OpenError, Panel, Port, Recovery, SAVED_ENTRY, Tracker, Window, journal, saved_entry,
+    HEAP_BYTES, OpenError, Panel, Port, Recovery, SAVED_ENTRY, Tracker, Window, journal,
+    saved_entry,
 };
-use tourmaline_link::{Instant, Link, LinkKind, Ssid};
+use tourmaline_link::{Instant, Link, LinkKind};
 use tourmaline_manager::machine::Timeouts;
-use tourmaline_manager::{
-    Authenticator, IpLayer, Manager, Passphrase, SecretId, SecretStore, VolatileSecrets,
-};
+use tourmaline_manager::{Event, Manager, VolatileSecrets};
 use tourmaline_stack::Stack;
 use tourmaline_wpa::{NonceSource, Wpa2Supplicant};
 
-/// Borne du tas : la pile TCP/IP, ses files et deux tampons de 16 Kio par
-/// connexion.
-const HEAP_BYTES: usize = 4 << 20;
-
+/// Le tas ([`HEAP_BYTES`]) : la pile TCP/IP, ses files et deux tampons de
+/// 16 Kio par connexion.
 #[global_allocator]
 static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
 
@@ -230,16 +228,22 @@ struct Nonces;
 
 impl NonceSource for Nonces {
     fn fill(&mut self, out: &mut [u8; 32]) {
-        let mut mix = clock_now(0).unwrap_or(0) ^ 0xA076_1D64_78BD_642F;
-        for chunk in out.chunks_mut(8) {
-            let word = hardware_random().unwrap_or_else(|| {
-                mix = mix.wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29)
-                    ^ clock_now(0).unwrap_or(0);
-                mix
-            });
-            for (byte, value) in chunk.iter_mut().zip(word.to_le_bytes()) {
-                *byte = value;
-            }
+        random_bytes(out);
+    }
+}
+
+/// Octets imprévisibles : le générateur du processeur, à défaut l'horloge
+/// mêlée (dit au journal au démarrage). Ne bloque jamais.
+fn random_bytes(out: &mut [u8]) {
+    let mut mix = clock_now(0).unwrap_or(0) ^ 0xA076_1D64_78BD_642F;
+    for chunk in out.chunks_mut(8) {
+        let word = hardware_random().unwrap_or_else(|| {
+            mix =
+                mix.wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29) ^ clock_now(0).unwrap_or(0);
+            mix
+        });
+        for (byte, value) in chunk.iter_mut().zip(word.to_le_bytes()) {
+            *byte = value;
         }
     }
 }
@@ -292,6 +296,7 @@ mod sonde {
         Web, WebReport, distrust_lines, trusting,
     };
     use tourmaline_stack::Stack;
+    use tourmaline_tls::Crypto;
 
     use basalte_manifest::start::StartBlock;
 
@@ -389,7 +394,7 @@ mod sonde {
                 Some(list) => core::slice::from_ref(list),
                 None => &[],
             };
-            match trusting(&RDRAND, utc_seconds, root, crls) {
+            match trusting(&Crypto::new(&RDRAND), utc_seconds, root, crls) {
                 Ok(trusted) => {
                     say(&Line::probe(format!(
                         "https trusts the test root only ({} bytes)",
@@ -420,6 +425,8 @@ mod sonde {
             for done in &mut self.closing {
                 done.poll(stack, now);
             }
+            // Sa place rendue, une sonde rend aussi sa session.
+            self.closing.retain(|done| !done.is_released());
             let Some(&port) = HTTPS_PORTS.get(self.next) else {
                 return true;
             };
@@ -620,18 +627,17 @@ extern "C" fn basalte_main(word: u64) -> ! {
     let mac = port.mac();
     let wifi = port.kind() == LinkKind::Wifi;
     say(&journal::card(wifi, mac));
-    // Graine des numéros de transaction et de séquence : le processeur, à
-    // défaut l'horloge (dit au journal).
-    let seed = hardware_random().unwrap_or_else(|| {
+    // Ports, identifiants DNS et numéros de séquence sont tirés à chaque
+    // connexion et à chaque question : du processeur, à défaut de l'horloge.
+    if hardware_random().is_none() {
         say(&Line::fixed(
             "no hardware random numbers, clock used as seed",
         ));
-        clock_now(0).unwrap_or(0) ^ 0x9E37_79B9_7F4A_7C15
-    });
+    }
     let mut manager = Manager::new(
         port,
         Wpa2Supplicant::new(Nonces),
-        Stack::new(mac, seed),
+        Stack::new(mac, Box::new(random_bytes)),
         VolatileSecrets::default(),
         Timeouts::default(),
     );
@@ -643,7 +649,9 @@ extern "C" fn basalte_main(word: u64) -> ! {
             None => say(&Line::fixed("no saved wifi network in the boot image")),
             Some(Err(why)) => say(&journal::refused(why)),
             Some(Ok((ssid, passphrase))) => {
-                adopt(&mut manager, ssid, passphrase);
+                if !adopt(&mut manager, ssid, passphrase) {
+                    say(&Line::fixed("passphrase not stored"));
+                }
                 say(&journal::saved(&ssid, true));
             }
         }
@@ -665,7 +673,9 @@ extern "C" fn basalte_main(word: u64) -> ! {
         say(&journal::refused(why));
     }
     for (ssid, passphrase) in found {
-        adopt(&mut manager, ssid, passphrase);
+        if !adopt(&mut manager, ssid, passphrase) {
+            say(&Line::fixed("passphrase not stored"));
+        }
         say(&journal::saved(&ssid, false));
     }
     let Some(endpoint) = block.handle(Cap::Receive).map(u64::from) else {
@@ -687,6 +697,8 @@ extern "C" fn basalte_main(word: u64) -> ! {
     let mut shown = None;
     let mut recovery = Recovery::Alive;
     let mut lock_check = 0;
+    // Jumeaux oubliés, dits coupés au bureau une fois la carte d'accord.
+    let mut cuts = Cuts::default();
     loop {
         let now = now_ms();
         // Le volume fermé à la demande : les phrases Wi-Fi que `reseau`
@@ -713,15 +725,17 @@ extern "C" fn basalte_main(word: u64) -> ! {
                         say(&journal::refused(why));
                     }
                     let read = found.len();
-                    let profiles = manager.profiles().clone();
-                    let taken = missing(found, &profiles, manager.secrets_mut());
-                    let adopted = taken.len();
-                    for (ssid, passphrase) in taken {
-                        adopt(&mut manager, ssid, passphrase);
-                    }
-                    say(&journal::opened(read, adopted, keeper.keeping()));
+                    let taken =
+                        take_back(&mut manager, &mut keeper, found, Instant::from_millis(now));
+                    say(&journal::opened(read, taken.adopted, keeper.keeping()));
+                    cuts.dropped(taken.twins);
                 }
             }
+        }
+        match cuts.observe(manager.link().uncut()) {
+            None => {}
+            Some(Cut::Confirmed(twins)) => say(&journal::twins(twins)),
+            Some(Cut::Unconfirmed) => say(&journal::uncut()),
         }
         // Un pilote mort est relancé par `init` sur le même point d'appel :
         // le port est rouvert, à des délais bornés, sans relancer `reseau`.
@@ -750,7 +764,14 @@ extern "C" fn basalte_main(word: u64) -> ! {
             tracker.observe(&event);
             changed = true;
             match journal::event(&event) {
-                Some(line) => say(&line),
+                Some(line) => {
+                    say(&line);
+                    if matches!(event, Event::Connected(_))
+                        && let Some(line) = journal::announcement(manager.status().announcement)
+                    {
+                        say(&line);
+                    }
+                }
                 // Un balayage fini : une ligne par point d'accès.
                 None => {
                     for (rank, bss) in (1..).zip(manager.networks()) {
@@ -787,7 +808,15 @@ extern "C" fn basalte_main(word: u64) -> ! {
         let deadline = clock_now(0).unwrap_or(0).saturating_add(TICK_NS);
         if let Some(mut asked) = receive_bytes(buffer, endpoint, deadline) {
             answer.clear();
-            if asked.label == RESEAU_LABEL {
+            if asked.label == STATE_LABEL {
+                let state = State {
+                    unknown_yet: wifi && keeper.unknown_yet(),
+                    downgrade: tracker.downgrade(),
+                    uncut: cuts.unconfirmed(),
+                    twins: cuts.confirmed(),
+                };
+                answer.extend_from_slice(&state.encode());
+            } else if asked.label == RESEAU_LABEL {
                 let mut panel = Panel {
                     manager: &mut manager,
                     tracker: &mut tracker,
@@ -806,8 +835,8 @@ extern "C" fn basalte_main(word: u64) -> ! {
             }
             // La demande a pu porter une phrase secrète.
             wipe(&mut asked.bytes);
-            reply_bytes(buffer, RESEAU_LABEL, &answer);
-            changed = true;
+            reply_bytes(buffer, asked.label, &answer);
+            changed |= asked.label == RESEAU_LABEL;
         }
         if changed {
             let profiles = manager.profiles().clone();
@@ -835,22 +864,4 @@ fn volume(stat: Result<(), FilesError>) -> Volume {
         Err(FilesError::Locked) => Volume::Locked,
         Err(_) => Volume::Unknown,
     }
-}
-
-/// Ajoute un réseau gardé au gestionnaire : son profil, et sa phrase
-/// dans le magasin des secrets (jamais au journal).
-fn adopt<L: Link, A: Authenticator, I: IpLayer>(
-    manager: &mut Manager<L, A, I, VolatileSecrets>,
-    ssid: Ssid,
-    passphrase: Option<Passphrase>,
-) {
-    if let Some(passphrase) = &passphrase
-        && manager
-            .secrets_mut()
-            .store(&SecretId::wifi(&ssid), passphrase)
-            .is_err()
-    {
-        say(&Line::fixed("passphrase not stored"));
-    }
-    manager.add_profile(profile(ssid, passphrase.as_ref()));
 }

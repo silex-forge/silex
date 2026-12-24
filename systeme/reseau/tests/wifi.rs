@@ -63,6 +63,8 @@ struct Driver {
     memory: Memory,
     card: SimWifi,
     found: Vec<Bss>,
+    /// La carte refuse de quitter le réseau : elle y reste.
+    refuse_leave: bool,
 }
 
 fn code(security: Security) -> wifi::Security {
@@ -156,6 +158,7 @@ impl Driver {
                 self.server.set_link(state == wifi::Association::Associated);
                 Server::association(state)
             }
+            Action::Disassociate if self.refuse_leave => frames::done(false),
             Action::Disassociate => {
                 self.card.disassociate();
                 frames::done(true)
@@ -164,7 +167,8 @@ impl Driver {
                 let keys = self.bytes(SEND_OFFSET, 32);
                 frames::done(
                     self.card
-                        .install_keys(&keys[..16], &keys[16..], group_index)
+                        // Quartz 0.39 ne transmet pas le compteur de groupe.
+                        .install_keys(&keys[..16], &keys[16..], group_index, 0)
                         .is_ok(),
                 )
             }
@@ -205,6 +209,7 @@ fn ap(last: u8, name: &str, signal_dbm: i8, passphrase: Option<&str>) -> AccessP
             channel: 6,
             signal_dbm,
             security,
+            rsne: None,
         },
         passphrase.map(str::as_bytes),
         Lan::new(LanConfig::default()),
@@ -219,6 +224,7 @@ fn port(aps: Vec<AccessPoint>) -> (Port<Driver, Shared>, WifiHandle) {
         memory: memory.clone(),
         card,
         found: Vec::new(),
+        refuse_leave: false,
     };
     (Port::open(driver, Shared(memory), 77).unwrap(), handle)
 }
@@ -263,7 +269,7 @@ fn keys_must_be_ccmp_and_are_not_left_in_the_window() {
     let (mut port, handle) = port(vec![ap(1, "Maison", -50, Some("cle-de-maison"))]);
     let wifi = port.wifi().unwrap();
     assert_eq!(
-        wifi.install_keys(&[1; 32], &[2; 16], 1),
+        wifi.install_keys(&[1; 32], &[2; 16], 1, 0),
         Err(LinkError::Rejected)
     );
     assert_eq!(handle.installed_keys(), None);
@@ -280,7 +286,10 @@ fn the_manager_joins_a_wpa2_network_through_the_card() {
     let mut net: Net = Manager::new(
         port,
         Wpa2Supplicant::new(CounterNonces::new(0x3c)),
-        Stack::new(MacAddress(MAC), 0x5eed),
+        Stack::new(
+            MacAddress(MAC),
+            Box::new(tourmaline_sim::SeededEntropy::new(0x5eed)),
+        ),
         VolatileSecrets::default(),
         Timeouts::default(),
     );
@@ -311,6 +320,62 @@ fn the_manager_joins_a_wpa2_network_through_the_card() {
     }
 }
 
+/// Un tour de la boucle du service, reprise du port comprise.
+fn turn(net: &mut Net, now: u64) {
+    net.link_mut().recover(now);
+    net.link_mut().refresh();
+    net.poll(Instant::from_millis(now));
+}
+
+/// La carte refuse de quitter le réseau : rien ne dit que la coupure est
+/// faite, donc plus aucune trame ne passe, dans aucun sens, et le port n'est
+/// pas rouvert tant qu'elle n'est pas confirmée. Confirmée, il resert.
+#[test]
+fn a_cut_the_card_refuses_leaves_the_port_dead_until_confirmed() {
+    let (port, _) = port(vec![ap(1, "Maison", -50, None)]);
+    let mut net: Net = Manager::new(
+        port,
+        Wpa2Supplicant::new(CounterNonces::new(0x3c)),
+        Stack::new(
+            MacAddress(MAC),
+            Box::new(tourmaline_sim::SeededEntropy::new(0x5eed)),
+        ),
+        VolatileSecrets::default(),
+        Timeouts::default(),
+    );
+    net.add_profile(Profile::wifi(ssid("Maison"), Security::Open));
+    let mut now = 0;
+    while net.status().phase != Phase::Connected {
+        assert!(now < 10_000, "pas connecté : {:?}", net.status());
+        turn(&mut net, now);
+        now += 10;
+    }
+    net.link_mut().link_mut().refuse_leave = true;
+    net.forget(&ssid("Maison"), Instant::from_millis(now));
+    for _ in 0..1_000 {
+        turn(&mut net, now);
+        now += 10;
+        assert!(net.link().uncut());
+        assert!(!net.link().is_up(), "lien rendu sans coupure confirmée");
+        assert_eq!(net.link_mut().transmit(&[0; 60]), Err(LinkError::Down));
+        assert_eq!(net.link_mut().receive(&mut [0; 1514]), None);
+        assert_ne!(net.status().phase, Phase::Connected);
+    }
+    net.link_mut().link_mut().refuse_leave = false;
+    for _ in 0..300 {
+        turn(&mut net, now);
+        now += 10;
+    }
+    assert!(!net.link().uncut(), "jamais redemandée");
+    assert!(!net.link().is_up(), "la carte tient encore le réseau");
+    net.add_profile(Profile::wifi(ssid("Maison"), Security::Open));
+    for _ in 0..3_000 {
+        turn(&mut net, now);
+        now += 10;
+    }
+    assert_eq!(net.status().phase, Phase::Connected);
+}
+
 /// Tout ce que le service dit d'une vie en Wi-Fi — carte, balayage, phrase
 /// demandée, refusée puis donnée, adresse, réseaux enregistrés, panneau —
 /// ne porte ni nom de réseau, ni adresse de borne entière, ni phrase, ni
@@ -326,7 +391,10 @@ fn the_journal_never_names_a_network_nor_an_access_point() {
     let mut net: Net = Manager::new(
         port,
         Wpa2Supplicant::new(CounterNonces::new(0x3c)),
-        Stack::new(MacAddress(MAC), 0x5eed),
+        Stack::new(
+            MacAddress(MAC),
+            Box::new(tourmaline_sim::SeededEntropy::new(0x5eed)),
+        ),
         VolatileSecrets::default(),
         Timeouts::default(),
     );
@@ -353,7 +421,9 @@ fn the_journal_never_names_a_network_nor_an_access_point() {
             }
         }
         if !asked && !net.networks().is_empty() {
-            asked = net.connect(&ssid(names[0]), Instant::from_millis(now));
+            asked = net
+                .connect(&ssid(names[0]), Instant::from_millis(now))
+                .is_ok();
         }
         if net.status().phase == Phase::AwaitingPassphrase {
             // La mauvaise d'abord, puis la bonne.
@@ -383,6 +453,8 @@ fn the_journal_never_names_a_network_nor_an_access_point() {
         Some(names[0]),
         "l'écran, lui, le montre"
     );
+    // Quartz ne rapporte pas l'élément RSN : la connexion le dit.
+    lines.extend(journal::announcement(net.status().announcement));
     lines.push(journal::panel(&status));
     let lines: Vec<String> = lines.iter().map(|line| String::from(&**line)).collect();
 
@@ -395,6 +467,7 @@ fn the_journal_never_names_a_network_nor_an_access_point() {
         "passphrase needed, none saved",
         "passphrase needed, the last one was refused",
         "Connected",
+        "connected, announced security not verifiable (not reported by the driver)",
     ] {
         assert!(
             lines.iter().any(|l| l == expected),

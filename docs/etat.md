@@ -70,6 +70,20 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.48.3 adopte Basalte 0.35.0, Galet 0.11.1, Jaspe 0.74.0, Ardoise
+0.21.8, Quartz 0.39.2, Tourmaline 0.14.0 et Onyx 0.18.0 : le Moniteur écrit **« non
+mesuré »** au lieu de zéro ; sur un volume chiffré activé depuis cette
+version, **chaque dossier privé est lié au nom de son service** (un volume
+plus ancien se lit comme avant, sans cette protection, et `ardoised` le
+dit) ; **rien ne répond à ce que Silex n'a pas demandé** sur le réseau, et un
+réseau retenu n'est plus rejoint moins protégé qu'il ne l'était, dès que
+le volume qui le retient est ouvert (avant, un bandeau prévient, et un
+jumeau rejoint est oublié au déverrouillage ; sa coupure n'est annoncée que
+confirmée par la carte) ; Galet essaie d'autres modes d'écran quand celui de la dalle est
+refusé. Les 0.48.1 et 0.48.2 ont été poussées mais jamais étiquetées : le
+contrôle durci du journal refusait l'adresse entière qu'écrit le pilote
+filaire de Quartz 0.39.1.
+
 Silex 0.48.1 corrige ce que le premier essai du Wi-Fi sur un portable
 (24 décembre 2026) a montré de l'assemblage : `reseau` n'écrit plus au
 journal ni nom de réseau, ni adresse de borne entière (contrôle joué après
@@ -161,13 +175,13 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version épinglée | Révision épinglée | Dernière version publiée | Notes |
 |---|---|---|---|---|
-| Basalte (noyau, `init`) | 0.33.0 | `409cf00` | **0.34.0** (`v0.34.0`) | 0.34.0 : caches devant le tas central ; Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.33.0 |
-| Galet (chargeur) | 0.11.0 | `72749ae` | **0.11.0** (`v0.11.0`) | quatre lots de l'audit clos |
-| Jaspe (bureau, applications) | 0.72.2 | `3c33039` | **0.73.1** (`v0.73.1`) | épinglée en 0.72.2 (clés au bureau, relecture des réglages, confirmation de l'arrêt, effacement non éliminable des champs secrets et tampons de fenêtre) ; 0.73.0 vide les vues de fichiers au verrouillage et 0.73.1 met à jour les icônes de la charte |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.39.1 | `25bdd17` | **0.39.1** (`v0.39.1`) | `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
-| Ardoise (fichiers, ext4) | 0.21.6 | `bfa5ae3` | **0.21.6** (`v0.21.6`) | chiffrement au repos, tampons du client effacés, tas d'`ardoised` effacé à chaque libération (0.21.6) ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
-| Tourmaline (réseau, TLS) | 0.9.1 | `a4095e1` | **0.9.2** (`v0.9.2`) | épinglée en 0.9.1 (révocation durcie, politique stricte pour l'image d'essai) ; 0.9.2 exprime la règle de mémoire des listes de révocation en constantes publiques et borne la poignée de main |
-| Onyx (cryptographie) | 0.17.0 | `a7dd424` | **0.17.0** (`v0.17.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
+| Basalte (noyau, `init`) | 0.35.0 | `16a32c2` | **0.35.0** (`v0.35.0`) | tables de pages payées à la projection, notification orpheline dite ; Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.35.0 |
+| Galet (chargeur) | 0.11.1 | `398eb3e` | **0.11.1** (`v0.11.1`) | mode d'écran posé jugé, le suivant essayé ; effet sur le portable non prouvé |
+| Jaspe (bureau, applications) | 0.74.0 | `dcc1d4a` | **0.74.0** (`v0.74.0`) | « non mesuré » au Moniteur, fenêtre « Journal du système », vues de fichiers vidées au verrouillage |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.39.2 | `b3e1d32` | **0.39.2** (`v0.39.2`) | ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
+| Ardoise (fichiers, ext4) | 0.21.8 | `0736294` | **0.21.8** (`v0.21.8`) | dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
+| Tourmaline (réseau, TLS) | 0.14.0 | `8d418e1` | **0.14.0** (`v0.14.0`) | délais et abandon partout, déclassement Wi-Fi refusé, filtre du trafic entrant ; client HTTP, politique et prises réseau non branchés |
+| Onyx (cryptographie) | 0.18.0 | `d86354a` | **0.18.0** (`v0.18.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
 | Grès (communs) | révision de 0.5.0 (`gres-gpt`, `gres-crc32`) | `b50220c` | **0.7.0** (`v0.7.0`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.2 (`bac927d`) ; 0.7.0 ajoute `gres-wipe` (effacement non éliminable) |
 
 Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
@@ -193,7 +207,8 @@ redit les révisions de son image.
   aux services (celle du noyau n'est pas mesurée), chaque processus vivant par son nom, sa mémoire, son
   quota et ses poignées, mesurés par le noyau une fois par seconde.
   Octets du réseau et du disque, tampons de fichiers et appels par
-  processus ne sont mesurés par personne : montrés à zéro, dit au journal.
+  processus ne sont mesurés par personne : écrits « non mesuré » (Jaspe
+  0.74.0), dit au journal.
 - **Quotas** (0.41.0, Ardoise 0.18.0) : bureau 2 Gio et 200 000
   fichiers, `reseau` et `reglagesd` 256 Kio et 32 fichiers chacun, leur
   place gardée ; comptes dits au journal (`fs: quota of …`), gardés sur
@@ -284,11 +299,12 @@ redit les révisions de son image.
 | Matériel ouvert, liste qui défile | oui (`materiel`) | **vu** (clé 0.22.0) |
 | Matériel : disque, périphériques USB et micrologiciel renseignés (0.48.1) | oui (`materiel-complet`) | **non** : la clé du 24 décembre les disait « Non disponible », la correction n'y a pas été revue |
 | Journal sans nom de réseau, phrase ni adresse entière dans les lignes de l'assemblage (0.48.1) | oui (chaque scénario ; `wifi-journal` avec un réseau enregistré) ; balayage et connexion Wi-Fi : essai de l'hôte seulement | pas essayé |
+| Volume chiffré d'avant Ardoise 0.21.8 : ouvert, et dit non lié au journal (0.48.3) | oui (`chiffre-non-lie`) | **non** |
 | Chiffrement : activation par une phrase, clé de secours, phrase fausse refusée, ouverture | oui (`chiffre`, `chiffre-secours`, `chiffre-ancien-clair`, `chiffre-sans-alea`) | **non** |
 | Coupure à chacune des cinq étapes de l'activation : quatre états sains | oui (`chiffre-coupure-alea`, `-superblocs`, `-blocs`, `-construit`, `-active`) | **non** |
 | Souris USB | oui (`usb`) | **vu** (clé 0.22.0) |
 | Arrêt par le bouton du panneau | oui (`arret`, par le clavier) | **vu** (clé 0.22.0) |
-| Mode natif de l'écran, échelles 2 et 3 | oui (passage en 2560 × 1600 ; `grand-ecran` en 3840 × 2160) | **non** : resté en 800 × 600 avec Galet 0.6.0 et avant, cause inconnue ; Galet 0.8.1 pas essayé |
+| Mode natif de l'écran, échelles 2 et 3 | oui (passage en 2560 × 1600 ; `grand-ecran` en 3840 × 2160) | **non** : resté en 800 × 600 (clés 0.14.3, 0.22.0 et du 24 décembre 2026) ; Galet 0.11.1, qui corrige des causes possibles, pas essayé |
 | Ligne « Écran : … » du menu, mode du micrologiciel jamais réduit, plafond de 3840 × 2400 (Galet 0.8) | en partie : la ligne et le plafond par les captures et `grand-ecran` ; le mode gardé parce que plus grand n'est prouvé que par les essais de Galet sur l'hôte | pas essayé |
 | Rapport d'écran, choix manuel du mode | oui (`diagnostic`, `mode-choisi`) | pas de résultat rapporté |
 | Mode sûr (Échap) | oui (`mode-sur`) | pas essayé |
@@ -373,14 +389,17 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   presse-papiers du système. Le journal qu'il montre porte ce que les
   services y écrivent. Depuis la 0.48.1, les services de l'assemblage n'y
   mettent ni nom de réseau ni adresse entière ; les pilotes de Quartz
-  0.39.1 (`quartz-wifid`, `quartz-netd`) le font encore, jusqu'à l'adoption
-  de Quartz 0.39.2.
+  (`quartz-wifid`, `quartz-netd`) non plus depuis la 0.48.3 (Quartz 0.39.2).
 - `materiel` tient `endpoint:disk`, qui permet de lire tout le disque,
   pour n'en lire que la description : dette, 0.49.0 visée.
 - Moniteur : mémoire du noyau, réseau, disque, tampons de fichiers et
-  appels par processus à zéro (non mesurés, dit au journal ; l'écran écrit
-  encore « Noyau 0 o ») ; Jaspe 0.69.0 n'a pas de mesure
-  « indisponible » par domaine.
+  appels par processus ne sont pas mesurés ; l'écran l'écrit.
+- Volume chiffré activé avant Ardoise 0.21.8 (Silex 0.48.2 et avant) :
+  ses dossiers privés ne sont liés à aucun service ; qui écrit le disque
+  éteint peut encore les échanger. `ardoised` le dit au journal, le bureau
+  ne le montre pas encore. Remède : reformater, avec une phrase nouvelle.
+- Aléa de TLS : `rdrand` seul, toléré pour la sonde d'essai, non
+  conforme ; à remplacer avant tout client HTTPS dans l'image livrée.
 - Révocation : seule la liste de l'autorité d'essai, dans l'image
   d'essai, jugée sous la politique stricte (un certificat qu'aucune liste
   ne couvre est refusé) ; aucune liste publique téléchargée ; l'image
@@ -388,7 +407,7 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   Tourmaline 0.9.0 reprises : une racine sans `cRLSign`, un nom
   d'émetteur codé autrement que dans sa liste, les listes découpées ;
   rien de cela n'est essayé par l'assemblage.
-- Chiffrement : L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles. Le réseau Wi-Fi enregistré est relu dès le déverrouillage, comme les réglages (depuis la 0.46.0) ; au verrouillage, `reseau` oublie ses phrases au plus 2 s après, et une connexion en cours reste. Le délai entre essais de phrase est compté par le bureau, en mémoire : il repart de zéro au redémarrage ; un essai coûte en plus environ 0,5 s d'Argon2id (0,4 à 0,6 s sous QEMU/KVM, scénario `chiffre`), pendant lesquels le bureau ne répond pas. Un état des clés illisible n'est jamais traité comme ouvert ni ne fait demander de phrase ; « Réglages › Sécurité » le relit et le bandeau s'efface quand la relecture réussit, mais la note de l'explorateur reste celle du démarrage. Le dialogue se rouvre à chaque démarrage tant que le volume est en clair ; `rdrand` est la seule source d'aléa ; une mémoire flash peut garder d'anciens blocs en clair ; rien n'est essayé sur la partition d'un vrai disque. « Verrouiller maintenant » n'est pas un verrouillage d'écran : ce qui est déjà ouvert reste affiché (Jaspe n'offre pas au bureau de fermer une fenêtre) ; `reglagesd` revient aux valeurs du schéma et `reseau` oublie les phrases Wi-Fi qu'il tient, jusqu'à la phrase (réglages relus ; réseaux, non). Changer la phrase et obtenir une nouvelle clé de secours sont essayés sur l'hôte (service des clés contre le vrai serveur d'Ardoise), pas par un scénario ; le verrouillage a son scénario (`verrouiller`).
+- Chiffrement : L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles. Le réseau Wi-Fi enregistré est relu dès le déverrouillage, comme les réglages (depuis la 0.46.0) ; au verrouillage, `reseau` oublie ses phrases au plus 2 s après, et une connexion en cours reste. Le délai entre essais de phrase est compté par le bureau, en mémoire : il repart de zéro au redémarrage ; un essai coûte en plus environ 0,5 s d'Argon2id (0,4 à 0,6 s sous QEMU/KVM, scénario `chiffre`), pendant lesquels le bureau ne répond pas. Un état des clés illisible n'est jamais traité comme ouvert ni ne fait demander de phrase ; le bureau le relit de lui-même (quatre fois par seconde depuis la 0.48.3) et le bandeau s'efface quand la relecture réussit, mais la note de l'explorateur reste celle du démarrage. Le dialogue se rouvre à chaque démarrage tant que le volume est en clair ; `rdrand` est la seule source d'aléa ; une mémoire flash peut garder d'anciens blocs en clair ; rien n'est essayé sur la partition d'un vrai disque. « Verrouiller maintenant » n'est pas un verrouillage d'écran : les autres fenêtres restent affichées ; Fichiers et Notes se vident (Jaspe 0.73.0, adoptée en 0.48.3 ; essayé par Jaspe sur l'hôte, pas jugé à l'écran sous QEMU), et un texte modifié de Notes reste en mémoire sans être montré ; `reglagesd` revient aux valeurs du schéma et `reseau` oublie les phrases Wi-Fi qu'il tient, jusqu'à la phrase (réglages relus ; réseaux, non). Changer la phrase et obtenir une nouvelle clé de secours sont essayés sur l'hôte (service des clés contre le vrai serveur d'Ardoise), pas par un scénario ; le verrouillage a son scénario (`verrouiller`).
 - Micrologiciels : seulement par option explicite (`--micrologiciel-intel`, refusée par `cle` ; `--micrologiciel-realtek`) ; sans option, la clé n'a ni micrologiciel Intel ni, depuis la 0.48.0, Realtek ; avec `--micrologiciel-realtek`, sa licence est exigée et copiée sur la clé avec `MICROLOGICIELS.txt` ; la clé de la CI n'en a aucun (contrôlé). Le micrologiciel Realtek est vérifié par l'analyse du pilote, mais jamais chargé sur une carte par l'assemblage. Wi-Fi Intel : le micrologiciel et le PNVM d'Intel ne sont pas dans l'image publiée (entrées `iwl_ucode` et `iwl_pnvm` absentes, droits non donnés, contrôlé par `cargo xtask cle`) ; sans carte, `quartz-iwld` le dit et s'arrête. Avec eux, la carte est initialisée puis rendue (ALIVE, PNVM, NVM, adresse), sans balayage, association ni émission : prouvé par le banc VFIO de Quartz le 24 décembre (images de `3ba6882`), pas par l'assemblage, qui n'a jamais touché la carte ; sous QEMU, l'assemblage ne prouve que la remise et la lecture des fichiers d'essai, sans carte (`wifi-intel-essai`). Quota de 512 Kio : 428 Kio au minimum sans carte et 436 Kio avec les deux fichiers (mesures de Quartz 0.39.0, mêmes sources que la 0.39.1 ; l'assemblage n'a pas remesuré), 512 Kio suffisants sur la vraie carte.
 - Reprise du réseau après la mort du pilote : prouvée sur l'hôte
   seulement (pilote simulé, deuxième bail) ; aucun scénario ne tue
@@ -425,7 +444,7 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   demandé par le bureau.
 - Les applications sont dans le processus du bureau : pas encore un
   processus par application.
-- Un seul cœur ordonnancé ; 256 Mio de mémoire au moins.
+- Un seul cœur ordonnancé ; 384 Mio de mémoire au moins.
 - Le chargeur n'est pas signé : Secure Boot doit être désactivé.
 - Ni comptes, ni shell (Terminal sans programme), ni bibliothèque standard, ni compilateur, ni
   installation d'applications.

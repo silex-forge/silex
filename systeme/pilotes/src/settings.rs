@@ -299,6 +299,8 @@ mod tests {
         );
         let real = about_lines(include_str!("../../../dependances.toml"), "x");
         assert_eq!(real.len(), 9, "{real:?}");
+        // Jaspe reconnaît sa ligne à ce nom exact, et n'ajoute pas la sienne.
+        assert!(real.iter().any(|(name, _)| name == "Jaspe"));
         // Silex en tête, et chaque nom une seule fois.
         assert_eq!(real[0], (String::from("Silex"), String::from("x")));
         for (at, (name, _)) in real.iter().enumerate() {

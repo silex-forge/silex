@@ -14,9 +14,10 @@
 //! ```
 //!
 //! Ce dossier, Ardoise ne le donne qu'à l'étiquette de `reseau` : ni le
-//! bureau ni `reglagesd` ne l'atteignent. Les phrases y restent en clair
-//! au repos, lisibles par `ardoised` et par qui lit la partition : le
-//! chiffrement viendra avec Obsidienne et Onyx. Les tampons
+//! bureau ni `reglagesd` ne l'atteignent. Sur un volume
+//! protégé par une phrase, le fichier est chiffré au repos par Ardoise ;
+//! sur un volume en clair, les phrases sont lisibles par qui lit la
+//! partition. Les tampons
 //! qui l'ont porté sont remis à zéro dès qu'ils ne servent plus ; la
 //! phrase n'est jamais écrite au journal.
 
@@ -25,8 +26,10 @@ use alloc::vec::Vec;
 
 use jaspe_reglages::Backend;
 use jaspe_reglages::file::MAX_FILE;
-use tourmaline_link::{Security, Ssid};
-use tourmaline_manager::{Passphrase, Profile, Profiles, SecretId, SecretStore};
+use tourmaline_link::{Instant, Link, Security, Ssid};
+use tourmaline_manager::{
+    Authenticator, IpLayer, Manager, Passphrase, Profile, Profiles, SecretId, SecretStore,
+};
 
 use crate::saved::{SavedError, saved_network};
 
@@ -56,19 +59,24 @@ pub fn encode(profiles: &Profiles, secrets: &mut impl SecretStore) -> Vec<u8> {
         } else {
             None
         };
-        if !out.is_empty() {
-            out.push(b'\n');
-        }
-        out.extend_from_slice(b"ssid=");
-        out.extend_from_slice(name);
-        out.push(b'\n');
-        if let Some(secret) = secret {
-            out.extend_from_slice(b"psk=");
-            out.extend_from_slice(secret.expose());
-            out.push(b'\n');
-        }
+        push_block(&mut out, &profile.ssid, secret.as_ref());
     }
     out
+}
+
+/// Ajoute à `out` le bloc d'un réseau.
+fn push_block(out: &mut Vec<u8>, ssid: &Ssid, secret: Option<&Passphrase>) {
+    if !out.is_empty() {
+        out.push(b'\n');
+    }
+    out.extend_from_slice(b"ssid=");
+    out.extend_from_slice(ssid.as_bytes());
+    out.push(b'\n');
+    if let Some(secret) = secret {
+        out.extend_from_slice(b"psk=");
+        out.extend_from_slice(secret.expose());
+        out.push(b'\n');
+    }
 }
 
 /// Les réseaux du texte, dans l'ordre ; un bloc refusé est sauté et sa
@@ -121,10 +129,12 @@ pub fn forget_secrets(profiles: &Profiles, secrets: &mut impl SecretStore) -> us
 }
 
 /// Parmi les réseaux relus du fichier après un déverrouillage, ceux qui
-/// manquent à la mémoire : absents, ou protégés dont la phrase a été
-/// oubliée au verrouillage. Ce que la mémoire tient déjà (ajouté ou changé
-/// pendant la fermeture) est plus récent et reste ; ce qui n'est pas
-/// rendu est effacé ici.
+/// manquent à la mémoire : absents, protégés dont la phrase a été oubliée
+/// au verrouillage, ou protégés alors que la mémoire tient sous leur nom un
+/// réseau moins protégé (un jumeau ouvert, rejoint tant que le fichier ne
+/// se lisait pas). Ce que la mémoire tient déjà d'autre (une phrase donnée
+/// pendant la fermeture) est plus récent et reste ; ce qui n'est pas rendu
+/// est effacé ici.
 pub fn missing(
     found: Vec<(Ssid, Option<Passphrase>)>,
     profiles: &Profiles,
@@ -134,12 +144,17 @@ pub fn missing(
         .into_iter()
         .filter(|(ssid, passphrase)| {
             profiles.iter().find(|p| p.ssid == *ssid).is_none_or(|p| {
-                p.security.needs_passphrase()
-                    && passphrase.is_some()
-                    && secrets.load(&SecretId::wifi(ssid)).is_none()
+                passphrase.is_some()
+                    && (lowers(p.security, Security::Wpa2Personal)
+                        || secrets.load(&SecretId::wifi(ssid)).is_none())
             })
         })
         .collect()
+}
+
+/// `new` protège-t-elle moins que `known` ?
+fn lowers(new: Security, known: Security) -> bool {
+    !new.is_no_weaker_than(known)
 }
 
 /// Le profil d'un réseau gardé.
@@ -151,6 +166,132 @@ pub fn profile(ssid: Ssid, passphrase: Option<&Passphrase>) -> Profile {
         Security::Open
     };
     Profile::wifi(ssid, security)
+}
+
+/// Ajoute un réseau gardé au gestionnaire : son profil, et sa phrase dans
+/// le magasin des secrets ; faux si le magasin a refusé la phrase. Un
+/// réseau déjà connu mieux protégé reste tel quel.
+pub fn adopt<L: Link, A: Authenticator, I: IpLayer, S: SecretStore>(
+    manager: &mut Manager<L, A, I, S>,
+    ssid: Ssid,
+    passphrase: Option<Passphrase>,
+) -> bool {
+    let new = profile(ssid, passphrase.as_ref());
+    if let Some(known) = manager.profiles().find(&ssid)
+        && lowers(new.security, known.security)
+    {
+        return true;
+    }
+    let stored = passphrase.as_ref().is_none_or(|secret| {
+        manager
+            .secrets_mut()
+            .store(&SecretId::wifi(&ssid), secret)
+            .is_ok()
+    });
+    manager.add_profile(new);
+    stored
+}
+
+/// Ce que [`take_back`] a fait.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Taken {
+    /// Réseaux du fichier repris.
+    pub adopted: usize,
+    /// Parmi eux, ceux dont un jumeau moins protégé avait pris la place :
+    /// il est oublié et la coupure de sa connexion demandée ; [`Cuts`] dit
+    /// si elle est confirmée.
+    pub twins: usize,
+}
+
+/// Reprend du fichier relu au déverrouillage (`found`) ce qui manque au
+/// gestionnaire. Un réseau protégé du fichier l'emporte toujours sur un
+/// jumeau moins protégé rejoint entre-temps : le jumeau est oublié, et la
+/// coupure de sa connexion demandée, avant toute réécriture. Un réseau ouvert que le fichier
+/// ne connaît pas reste utilisable, mais n'est pas gardé
+/// ([`Keeper::update`]).
+pub fn take_back<L: Link, A: Authenticator, I: IpLayer, S: SecretStore>(
+    manager: &mut Manager<L, A, I, S>,
+    keeper: &mut Keeper,
+    found: Vec<(Ssid, Option<Passphrase>)>,
+    now: Instant,
+) -> Taken {
+    let profiles = manager.profiles().clone();
+    keeper.session = profiles
+        .iter()
+        .filter(|p| p.security == Security::Open && !found.iter().any(|(s, _)| *s == p.ssid))
+        .map(|p| p.ssid)
+        .collect();
+    let taken = missing(found, &profiles, manager.secrets_mut());
+    let mut done = Taken {
+        adopted: taken.len(),
+        twins: 0,
+    };
+    for (ssid, passphrase) in taken {
+        let new = profile(ssid, passphrase.as_ref()).security;
+        if let Some(known) = profiles.find(&ssid)
+            && lowers(known.security, new)
+        {
+            manager.forget(&ssid, now);
+            done.twins += 1;
+        }
+        adopt(manager, ssid, passphrase);
+    }
+    done
+}
+
+/// Les jumeaux oubliés au déverrouillage, et ce que l'on sait de leur
+/// coupure : elle n'est annoncée que confirmée par la carte.
+#[derive(Debug, Default)]
+pub struct Cuts {
+    waiting: usize,
+    unconfirmed: bool,
+    confirmed: u8,
+}
+
+/// Ce que [`Cuts::observe`] a de neuf à dire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cut {
+    /// Autant de jumeaux coupés, confirmé par la carte.
+    Confirmed(usize),
+    /// La carte n'a pas confirmé : le port est neutralisé en attendant.
+    Unconfirmed,
+}
+
+impl Cuts {
+    /// `twins` jumeaux viennent d'être oubliés.
+    pub const fn dropped(&mut self, twins: usize) {
+        self.waiting = self.waiting.saturating_add(twins);
+    }
+
+    /// `uncut` : le port attend encore la confirmation d'une coupure
+    /// ([`crate::Port::uncut`]).
+    pub fn observe(&mut self, uncut: bool) -> Option<Cut> {
+        if self.waiting == 0 {
+            return None;
+        }
+        if uncut {
+            let first = !self.unconfirmed;
+            self.unconfirmed = true;
+            return first.then_some(Cut::Unconfirmed);
+        }
+        self.unconfirmed = false;
+        let twins = core::mem::take(&mut self.waiting);
+        let more = u8::try_from(twins).unwrap_or(u8::MAX);
+        self.confirmed = self.confirmed.saturating_add(more);
+        Some(Cut::Confirmed(twins))
+    }
+
+    /// Une coupure de jumeau reste à confirmer.
+    #[must_use]
+    pub const fn unconfirmed(&self) -> bool {
+        self.unconfirmed
+    }
+
+    /// Jumeaux dont la coupure est confirmée, depuis le lancement.
+    #[must_use]
+    pub const fn confirmed(&self) -> u8 {
+        self.confirmed
+    }
 }
 
 /// Empreinte d'un texte (FNV-1a) : savoir qu'il a changé sans le garder.
@@ -208,6 +349,15 @@ pub struct Keeper {
     watch: Option<Box<dyn Backend>>,
     /// Le volume était ouvert au dernier état connu.
     open: bool,
+    /// Le fichier a été lu au moins une fois : les réseaux retenus sont
+    /// connus, au moins par leur nom.
+    read: bool,
+    /// Noms que porte le fichier, à sa dernière lecture ou écriture.
+    known: Vec<Ssid>,
+    /// Réseaux ouverts rejoints pendant que le fichier ne se lisait pas :
+    /// jamais écrits, tant qu'ils ne sont pas oubliés puis choisis de
+    /// nouveau.
+    session: Vec<Ssid>,
 }
 
 /// L'état du volume, tel que le service de fichiers le dit.
@@ -238,53 +388,68 @@ impl Keeper {
     /// Relit le fichier de `backend` (aucun : en mémoire) et rend les
     /// réseaux lus. Un volume qui ne se lit pas n'est jamais réécrit.
     pub fn open(backend: Option<Box<dyn Backend>>) -> (Self, Read) {
-        let memory = |keeping, watch, open| Self {
+        let mut keeper = Self {
             backend: None,
-            keeping,
+            keeping: Keeping::Memory,
             last: fingerprint(b""),
-            watch,
-            open,
-        };
-        let Some(mut backend) = backend else {
-            return (
-                memory(Keeping::Memory, None, false),
-                (Vec::new(), Vec::new()),
-            );
-        };
-        let Ok(text) = backend.load() else {
-            return (
-                memory(Keeping::DiskFailed, Some(backend), false),
-                (Vec::new(), Vec::new()),
-            );
-        };
-        let mut text = text.unwrap_or_default();
-        // `FileBackend` rend un octet de plus que la borne d'un fichier
-        // trop grand : lu en partie, il ferait adopter un réseau coupé (une
-        // phrase tronquée). Refusé en entier, et jamais réécrit.
-        if text.len() > MAX_FILE {
-            wipe(&mut text);
-            return (
-                memory(Keeping::DiskFailed, Some(backend), true),
-                (Vec::new(), alloc::vec![SavedError::TooLarge]),
-            );
-        }
-        let read = decode(&text);
-        let last = fingerprint(&text);
-        wipe(&mut text);
-        let keeper = Self {
-            backend: Some(backend),
-            keeping: Keeping::Disk,
-            last,
             watch: None,
-            open: true,
+            open: false,
+            read: false,
+            known: Vec::new(),
+            session: Vec::new(),
+        };
+        let Some(mut file) = backend else {
+            return (keeper, (Vec::new(), Vec::new()));
+        };
+        let read = match file.load() {
+            Ok(text) => {
+                keeper.open = true;
+                keeper.read = true;
+                keeper.take(file, text)
+            }
+            Err(_) => {
+                keeper.set_aside(file);
+                (Vec::new(), Vec::new())
+            }
         };
         (keeper, read)
+    }
+
+    /// Le fichier n'est plus écrit, seulement relu.
+    fn set_aside(&mut self, file: Box<dyn Backend>) {
+        self.watch = Some(file);
+        self.keeping = Keeping::DiskFailed;
+    }
+
+    /// Reprend le fichier dont `text` vient d'être lu : inscriptible s'il
+    /// s'est lu en entier, mis de côté sinon (réécrit, il perdrait ce qui
+    /// a été refusé).
+    fn take(&mut self, file: Box<dyn Backend>, text: Option<Vec<u8>>) -> Read {
+        let mut text = text.unwrap_or_default();
+        self.last = fingerprint(&text);
+        let read = parse(&mut text);
+        self.known = read.0.iter().map(|(ssid, _)| *ssid).collect();
+        if read.1.is_empty() {
+            self.backend = Some(file);
+            self.keeping = Keeping::Disk;
+        } else {
+            self.set_aside(file);
+        }
+        read
     }
 
     /// Où sont gardés les réseaux.
     #[must_use]
     pub const fn keeping(&self) -> Keeping {
         self.keeping
+    }
+
+    /// Un fichier existe peut-être, mais ne s'est encore jamais lu (volume
+    /// fermé) : les réseaux retenus ne sont pas connus, et un jumeau d'un
+    /// des leurs ne peut pas être reconnu.
+    #[must_use]
+    pub const fn unknown_yet(&self) -> bool {
+        self.watch.is_some() && !self.read
     }
 
     /// Suit l'état du volume que dit le service de fichiers. Fermé
@@ -327,48 +492,123 @@ impl Keeper {
             return Turn::Same;
         };
         self.open = true;
-        let mut text = text.unwrap_or_default();
-        if text.len() > MAX_FILE {
-            wipe(&mut text);
-            self.watch = Some(file);
-            self.keeping = Keeping::DiskFailed;
-            return Turn::Opened((Vec::new(), alloc::vec![SavedError::TooLarge]));
-        }
-        let read = decode(&text);
-        self.last = fingerprint(&text);
-        wipe(&mut text);
-        if read.1.is_empty() {
-            self.backend = Some(file);
-            self.keeping = Keeping::Disk;
-        } else {
-            // Réécrit, il perdrait les blocs refusés.
-            self.watch = Some(file);
-            self.keeping = Keeping::DiskFailed;
-        }
-        Turn::Opened(read)
+        self.read = true;
+        Turn::Opened(self.take(file, text))
     }
 
-    /// Réécrit le fichier si les réseaux à garder ont changé.
+    /// Réécrit le fichier si les réseaux à garder ont changé. Il est relu
+    /// juste avant, sans se fier au dernier état connu du volume (fermé puis
+    /// rouvert entre deux contrôles, il ne montre rien) :
+    ///
+    /// - il ne se lit pas : rien n'est écrit, et tout réseau ouvert qu'il
+    ///   ne portait pas n'est plus gardé, jusqu'à être oublié puis choisi
+    ///   de nouveau ;
+    /// - il ne se lit pas en entier : il n'est plus jamais écrit ;
+    /// - il porte protégé un réseau que la mémoire dit moins protégé, ou
+    ///   dont elle n'a plus la phrase : le bloc du fichier reste.
     pub fn update(&mut self, profiles: &Profiles, secrets: &mut impl SecretStore) -> Saved {
-        let Some(backend) = self.backend.as_mut() else {
+        let Some(mut file) = self.backend.take() else {
             return Saved::Unchanged;
         };
-        let mut text = encode(profiles, secrets);
-        let now = fingerprint(&text);
-        let saved = if now == self.last {
+        self.session.retain(|ssid| {
+            let known = profiles.find(ssid);
+            known.is_some_and(|p| p.security == Security::Open)
+        });
+        let mut text = self.text(profiles, secrets, &[]);
+        let wanted = fingerprint(&text);
+        wipe(&mut text);
+        if wanted == self.last {
+            self.backend = Some(file);
+            return Saved::Unchanged;
+        }
+        let Ok(before) = file.load() else {
+            self.hold(profiles);
+            self.backend = Some(file);
+            return Saved::Refused;
+        };
+        let mut before = before.unwrap_or_default();
+        let on_disk = fingerprint(&before);
+        let (found, refused) = parse(&mut before);
+        if !refused.is_empty() {
+            self.set_aside(file);
+            return Saved::Refused;
+        }
+        self.known = found.iter().map(|(ssid, _)| *ssid).collect();
+        // Absent de la mémoire, un réseau du fichier a été oublié à la
+        // demande : seul ce qu'elle tient encore est protégé ici.
+        let guarded: Vec<_> = missing(found, profiles, secrets)
+            .into_iter()
+            .filter(|(ssid, _)| profiles.find(ssid).is_some())
+            .collect();
+        let mut text = self.text(profiles, secrets, &guarded);
+        let saved = if fingerprint(&text) == on_disk {
             Saved::Unchanged
         } else if text.len() > MAX_FILE {
             // Il ne serait relu qu'en partie : le fichier d'avant reste.
             Saved::TooLarge
-        } else if backend.save(&text).is_ok() {
-            self.last = now;
+        } else if file.save(&text).is_ok() {
+            self.known = decode(&text).0.iter().map(|(ssid, _)| *ssid).collect();
             Saved::Written
         } else {
+            self.hold(profiles);
             Saved::Refused
         };
         wipe(&mut text);
+        if matches!(saved, Saved::Unchanged | Saved::Written) {
+            self.last = wanted;
+        }
+        self.backend = Some(file);
         saved
     }
+
+    /// Le texte à garder : les réseaux de la mémoire, sauf ceux de la
+    /// session, et `guarded`, blocs du fichier qui l'emportent sur elle.
+    fn text(
+        &self,
+        profiles: &Profiles,
+        secrets: &mut impl SecretStore,
+        guarded: &[(Ssid, Option<Passphrase>)],
+    ) -> Vec<u8> {
+        let mut kept = Profiles::default();
+        for profile in profiles.iter() {
+            let ssid = profile.ssid;
+            if !self.session.contains(&ssid) && !guarded.iter().any(|(s, _)| *s == ssid) {
+                kept.add(profile.clone());
+            }
+        }
+        let mut text = encode(&kept, secrets);
+        for (ssid, secret) in guarded {
+            push_block(&mut text, ssid, secret.as_ref());
+        }
+        text
+    }
+
+    /// Le fichier ne se lit ou ne s'écrit pas : les réseaux ouverts qu'il
+    /// ne portait pas ne vivent que le temps de la session.
+    fn hold(&mut self, profiles: &Profiles) {
+        for profile in profiles.iter() {
+            let ssid = profile.ssid;
+            if profile.security == Security::Open
+                && !self.known.contains(&ssid)
+                && !self.session.contains(&ssid)
+            {
+                self.session.push(ssid);
+            }
+        }
+    }
+}
+
+/// Lit le texte du fichier, puis l'efface. `FileBackend` rend un octet de
+/// plus que la borne d'un fichier trop grand : lu en partie, il ferait
+/// adopter un réseau coupé (une phrase tronquée) ; il est refusé en entier.
+fn parse(text: &mut [u8]) -> Read {
+    let read = if text.len() > MAX_FILE {
+        (Vec::new(), alloc::vec![SavedError::TooLarge])
+    } else {
+        decode(text)
+    };
+    wipe(text);
+    read
 }
 
 #[cfg(test)]
@@ -379,6 +619,25 @@ mod tests {
     use core::cell::RefCell;
     use jaspe_reglages::BackendError;
     use tourmaline_manager::VolatileSecrets;
+
+    /// Une coupure n'est comptée qu'une fois confirmée ; en attendant, le
+    /// doute est dit une fois. Sans jumeau, l'état du port n'intéresse pas.
+    #[test]
+    fn a_cut_is_counted_only_once_confirmed() {
+        let mut cuts = Cuts::default();
+        assert_eq!(cuts.observe(true), None);
+        assert!(!cuts.unconfirmed());
+        cuts.dropped(1);
+        assert_eq!(cuts.observe(true), Some(Cut::Unconfirmed));
+        assert_eq!(cuts.observe(true), None);
+        assert_eq!((cuts.unconfirmed(), cuts.confirmed()), (true, 0));
+        assert_eq!(cuts.observe(false), Some(Cut::Confirmed(1)));
+        assert_eq!((cuts.unconfirmed(), cuts.confirmed()), (false, 1));
+        assert_eq!(cuts.observe(false), None);
+        cuts.dropped(2);
+        assert_eq!(cuts.observe(false), Some(Cut::Confirmed(2)));
+        assert_eq!(cuts.confirmed(), 3);
+    }
 
     fn ssid(name: &str) -> Ssid {
         Ssid::new(name.as_bytes()).unwrap()

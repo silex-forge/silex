@@ -1,5 +1,104 @@
 # Changelog
 
+## 0.48.3 — 2026-12-24 · « Non mesuré, et dit »
+
+Sujets sensibles : chiffrement au repos (dossiers privés liés à leur
+service), données hostiles sur le disque, réseau (ce que la machine révèle,
+déclassement Wi-Fi), dettes écrites (aléa de TLS, politique réseau).
+
+**Les 0.48.1 et 0.48.2 n'ont pas été étiquetées.** Elles ont été poussées
+par erreur avant l'adoption de Quartz 0.39.2 : le contrôle du journal,
+durci en 0.48.1, refuse l'adresse matérielle entière qu'écrit le pilote
+filaire de Quartz 0.39.1, et neuf scénarios à carte réseau échouaient, à
+raison. Leur contenu est dans cette version ; leurs entrées restent plus
+bas.
+
+- **Briques adoptées** : Basalte 0.35.0 (`16a32c2`), Galet 0.11.1
+  (`398eb3e`), Jaspe 0.74.0 (`dcc1d4a`), Ardoise 0.21.8 (`0736294`),
+  Quartz 0.39.2 (`b3e1d32`), Tourmaline 0.14.0 (`8d418e1`), Onyx 0.18.0 (`d86354a`).
+- **Les pilotes se taisent aussi** (Quartz 0.39.2) : `quartz-wifid` et
+  `quartz-netd` n'écrivent plus ni nom de réseau ni adresse entière au
+  journal. Les neuf scénarios à carte réseau repassent, contrôle du
+  journal inchangé. `quartz-wifid` n'a pas été rejoué sur une vraie carte.
+- **Moniteur : « non mesuré »** au lieu de zéro pour ce que personne ne
+  mesure (mémoire du noyau, réseau, disque, tampons de fichiers, appels par
+  processus) : « Noyau 0 o » est corrigé à l'écran. La mémoire libre est
+  celle que le noyau compte.
+- **Matériel** : un service qui répond sans rien trouver dit « Aucun » ; un
+  service muet, « Non disponible ».
+- **État des clés relu par le bureau** (Jaspe 0.73.0, quatre fois par
+  seconde) : le bandeau « État des clés illisible » part de lui-même, sans
+  ouvrir « Réglages › Sécurité », et un verrouillage vide les vues de
+  Fichiers et Notes. Le scénario `cles-illisibles` l'exige.
+- **Terminal** : la fenêtre s'appelle « Journal du système » (Jaspe).
+- **Dossiers privés liés** (Ardoise 0.21.8) : sur un volume chiffré activé
+  depuis cette version, deux dossiers privés échangés disque éteint sont
+  refusés. **Un volume chiffré avant n'a pas cette protection** : il se lit
+  et s'écrit comme avant ; pour l'avoir, le reformater avec une phrase
+  **nouvelle**. Le nom d'un client de fichiers dans le manifeste devient
+  une identité durable. Ne pas revenir à une image plus ancienne sur un
+  volume activé depuis cette version.
+- **Scénario `chiffre-non-lie`** : un volume réellement écrit par Ardoise
+  0.21.6 s'ouvre, et `ardoised` dit au journal qu'il n'est pas lié ; cette
+  ligne et quatre autres alarmes d'`ardoised` font échouer tout autre
+  scénario. 59 en tout.
+- **Règle de mémoire des listes de révocation** : celle de Tourmaline
+  0.9.1, recopiée ici, était fausse. `reseau` prend celle de Tourmaline
+  (0.9.2 et suivantes) par ses constantes, jugée à la construction ; la borne de 128 Kio tient.
+- **Silence au non-sollicité** (Tourmaline 0.14.0) : ping, port fermé,
+  protocole inconnu, réponse jamais demandée sont jetés sans réponse.
+  Aucun scénario n'attendait de réponse à un ping ni de RST de Silex :
+  aucun n'a changé pour cela.
+- **Déclassement Wi-Fi refusé et dit** (Tourmaline 0.10.0) : un réseau
+  retenu ne se rejoint plus sous une sécurité plus faible (un jumeau
+  ouvert d'un réseau protégé). Demandé par l'utilisateur, le refus est dit
+  par un bandeau, même après « Verrouiller maintenant » : `reseau` dit
+  lui-même au bureau pourquoi il refuse. La reconnexion automatique, elle,
+  ignore le jumeau sans rien dire.
+- **Volume encore fermé au démarrage** : les réseaux retenus ne sont pas
+  connus, et un jumeau ouvert ne peut pas être reconnu. Le bureau le dit
+  par un bandeau dès que le panneau Réseau sert. Un réseau ouvert rejoint
+  dans cet état n'est plus retenu. Au déverrouillage, le réseau protégé
+  l'emporte : son jumeau est oublié, un bandeau le dit, et la phrase
+  retenue n'est plus effacée (elle l'était). Aucune des sources de réseaux
+  retenus n'abaisse plus un réseau connu.
+- **Volume fermé puis rouvert en moins de deux secondes** : `reseau` ne le
+  voyait pas, et retenait un réseau ouvert choisi dans l'intervalle. Il
+  relit maintenant le fichier juste avant chaque écriture. Illisible : rien
+  n'est écrit, et le réseau ouvert ne vaut que pour la session. Un réseau
+  protégé du fichier l'emporte sur un réseau ouvert du même nom ou sur une
+  phrase que la mémoire n'a plus. Un fichier dont un bloc est refusé n'est
+  plus réécrit, dès le démarrage (il perdait ce bloc).
+- **Coupure confirmée, ou dite non confirmée** : une carte qui refusait de
+  quitter un réseau y restait, et son port était rouvert. Le port reste
+  maintenant fermé (aucune trame, aucune connexion), la coupure est
+  redemandée jusqu'à confirmation, et un bandeau dit celle d'un jumeau
+  tant qu'elle n'est pas confirmée. Ce que la carte elle-même émet
+  pendant ce temps n'est pas de son ressort.
+- **Bureau** : l'état de `reseau`, relu chaque seconde, est attendu 5 ms au
+  plus, au lieu de 250.
+- **Mémoire** : README, état et manuels disaient 256 Mio ; il en faut 384.
+- Réglages garde la phrase générale de Jaspe en attendant la sienne. Ce
+  qui touche au Wi-Fi ici est essayé sur l'hôte ; ni sous QEMU, ni sur
+  une carte réelle.
+- **Connexions bornées** : les sondes de `reseau` coupent ce qu'elles
+  abandonnent (connexion, question DNS) au lieu de le fermer poliment.
+  Ports, identifiants DNS et numéros de séquence sont tirés à neuf du
+  processeur, plus d'une graine unique.
+- **Annonce non vérifiable** : à la connexion à un réseau protégé, le
+  journal dit que la sécurité annoncée n'a pas pu être vérifiée (le pilote
+  ne rapporte pas l'élément RSN).
+- **Dettes écrites** : `tourmaline-policy` et `tourmaline-sockets` non
+  branchées ; compteur de la clé de groupe non transmis au pilote
+  (Quartz 0.40.0).
+- **Résolution** (Galet 0.11.1) : le mode d'écran posé est jugé, le suivant
+  essayé. L'effet sur le portable resté en 800 × 600 n'est pas prouvé.
+- **Dette écrite** : l'aléa de TLS vient de `rdrand` seul, toléré pour la
+  sonde d'essai, non conforme ; à remplacer avant tout client HTTPS dans
+  l'image livrée (D-ALEA).
+- README, manuels et page d'état relus : les briques sont dites une fois,
+  publiées et épinglées ; seul Grès 0.7.0 est plus récent que l'épinglage.
+
 ## 0.48.2 — 2026-12-24 · « Versions publiées à jour »
 
 Version documentaire (aucun changement de code ni d'épinglage).

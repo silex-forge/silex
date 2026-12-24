@@ -11,13 +11,13 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::net::Ipv4Addr;
 
-use onyx_rustls::SharedEntropy;
 use rustls::pki_types::CertificateDer;
 use rustls::{ClientConfig, RootCertStore};
 use tourmaline_stack::Stack;
 use tourmaline_tls::{
-    CrlRefusal, RevocationLists, RevocationPolicy, SecondsClock, TlsError, TlsState, TlsStream,
-    client_config_with_revocation,
+    CrlRefusal, Crypto, MAX_CRLS, RevocationLists, RevocationPolicy, SESSION_HEAP_MAX,
+    SecondsClock, TlsError, TlsState, TlsStream, client_config_with_revocation,
+    revocation_heap_peak,
 };
 
 use crate::http_status;
@@ -33,12 +33,23 @@ const ANSWER_BYTES: usize = 64 * 1024;
 /// listes, et en garde 4,7 fois. Le tas de `reseau` fait 4 Mio : avec
 /// 256 Kio de liste (pic de 2,8 Mio), `reseau` meurt sous QEMU (scénario
 /// `revocation-grande`, 2026-12-23) ; 128 Kio (pic de 1,4 Mio) tiennent.
-/// La règle de Tourmaline 0.9.1 (6 fois le total plus 7 fois la plus grande
-/// liste) donne au pire 1,6 Mio pour 128 Kio, plus 21 Kio de pointe par
-/// session TLS : dans la moitié du tas (essai
-/// `the_bound_keeps_the_rule_of_tourmaline_within_half_the_heap`). La borne
-/// de Tourmaline (4 Mio) ne lui convient pas.
+/// La borne de Tourmaline (4 Mio) ne lui convient pas ; sa règle de mémoire
+/// juge celle-ci à la construction ([`LISTS_HEAP_PEAK`]).
 pub const MAX_LISTS_BYTES: usize = 128 * 1024;
+
+/// Octets du tas de `reseau`.
+pub const HEAP_BYTES: usize = 4 << 20;
+
+/// Le plus haut du tas pour les listes de [`MAX_LISTS_BYTES`], quelle que
+/// soit leur forme : la règle de Tourmaline (0.9.2,
+/// [`revocation_heap_peak`]) au pire, autant de listes qu'elle en prend et
+/// une seule qui fait presque toute la taille. Celle de la 0.9.1, recopiée
+/// ici jusqu'à la 0.48.2, était fausse (13 fois la taille, 16 en vérité).
+pub const LISTS_HEAP_PEAK: usize = revocation_heap_peak(MAX_CRLS, MAX_LISTS_BYTES, MAX_LISTS_BYTES);
+
+// Les listes et la pire session TLS, comme si elles étaient ensemble :
+// trois quarts du tas au plus, le reste à la pile réseau et au service.
+const _: () = assert!(LISTS_HEAP_PEAK + SESSION_HEAP_MAX <= HEAP_BYTES / 4 * 3);
 
 /// La demande envoyée.
 #[must_use]
@@ -78,7 +89,8 @@ pub enum Distrust {
 
 /// Une configuration de client qui ne croit que la racine `root` (DER),
 /// à l'heure de `clock` (secondes depuis 1970), la cryptographie d'Onyx
-/// tirée de `entropy`, et juge la révocation de toute la chaîne retenue par
+/// de `crypto` (faite une fois par processus), et juge la révocation de toute
+/// la chaîne retenue par
 /// les listes `crls` (DER), sous la politique stricte de Tourmaline 0.9.0 :
 /// un maillon qu'aucune liste ne couvre est refusé. Une seule liste
 /// refusée, des listes trop grosses ou aucune liste : aucune
@@ -88,7 +100,7 @@ pub enum Distrust {
 /// # Errors
 /// Voir [`Distrust`].
 pub fn trusting(
-    entropy: &'static dyn SharedEntropy,
+    crypto: &Crypto,
     clock: fn() -> Option<u64>,
     root: &[u8],
     crls: &[&[u8]],
@@ -112,9 +124,8 @@ pub fn trusting(
     if !refused.is_empty() {
         return Err(Distrust::Refused(refused));
     }
-    let config =
-        client_config_with_revocation(entropy, Arc::new(SecondsClock(clock)), roots, lists)
-            .map_err(Distrust::Tls)?;
+    let config = client_config_with_revocation(crypto, Arc::new(SecondsClock(clock)), roots, lists)
+        .map_err(Distrust::Tls)?;
     Ok(Trusted {
         config,
         kept: crls.len(),
@@ -217,12 +228,28 @@ impl Https {
         }
     }
 
+    /// La sonde échoue d'elle-même : la connexion est coupée tout de suite
+    /// et sa place rendue, sans attendre le pair.
+    fn give_up(&mut self, stack: &mut Stack, why: &'static str) -> Option<HttpsReport> {
+        if let Some(stream) = self.stream.as_mut() {
+            stream.abort(stack);
+        }
+        self.done = true;
+        Some(HttpsReport::Failed(why))
+    }
+
     fn finish(&mut self, report: HttpsReport) -> Option<HttpsReport> {
         if let Some(stream) = self.stream.as_mut() {
             stream.close();
         }
         self.done = true;
         Some(report)
+    }
+
+    /// La place de la connexion est rendue : plus rien à mener.
+    #[must_use]
+    pub fn is_released(&self) -> bool {
+        self.done && self.stream.as_ref().is_none_or(TlsStream::is_released)
     }
 
     /// Un pas, à l'instant `now` (ms), une fois l'adresse obtenue ; rend ce
@@ -237,7 +264,7 @@ impl Https {
         }
         let deadline = *self.deadline.get_or_insert(now.saturating_add(DEADLINE_MS));
         if now > deadline {
-            return self.finish(HttpsReport::Failed("timeout"));
+            return self.give_up(stack, "timeout");
         }
         if self.stream.is_none() {
             match TlsStream::connect(
@@ -252,7 +279,7 @@ impl Https {
                 // finissent de se fermer) : réessayé au pas suivant,
                 // jusqu'à l'échéance.
                 Err(_) if now < deadline => return None,
-                Err(_) => return self.finish(HttpsReport::Failed("connection not opened")),
+                Err(_) => return self.give_up(stack, "connection not opened"),
             }
         }
         let stream = self.stream.as_mut()?;
@@ -264,7 +291,7 @@ impl Https {
                 break;
             }
             if self.answer.len().saturating_add(n) > ANSWER_BYTES {
-                return self.finish(HttpsReport::Failed("answer too long"));
+                return self.give_up(stack, "answer too long");
             }
             self.answer
                 .extend_from_slice(buffer.get(..n).unwrap_or(&[]));

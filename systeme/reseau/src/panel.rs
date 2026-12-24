@@ -17,7 +17,7 @@ use jaspe_reseau::{
 use tourmaline_link::{Instant, Link, LinkKind, Ssid};
 use tourmaline_manager::machine::{self, PromptReason};
 use tourmaline_manager::{
-    Authenticator, Event, IpLayer, Manager, Passphrase, SecretId, SecretStore,
+    Authenticator, ConnectError, Event, IpLayer, Manager, Passphrase, SecretId, SecretStore,
 };
 
 /// Ce que les événements du gestionnaire ont dit et que l'état ne garde
@@ -26,9 +26,17 @@ use tourmaline_manager::{
 pub struct Tracker {
     prompt: Option<Prompt>,
     failure: Option<Failure>,
+    downgrade: bool,
 }
 
 impl Tracker {
+    /// La dernière connexion demandée a été refusée parce que le réseau est
+    /// retenu mieux protégé qu'il ne se montre.
+    #[must_use]
+    pub const fn downgrade(&self) -> bool {
+        self.downgrade
+    }
+
     /// Retient ce qu'un événement apprend à l'interface.
     pub fn observe(&mut self, event: &Event) {
         match event {
@@ -53,6 +61,7 @@ impl Tracker {
     /// Une demande de l'utilisateur : l'échec d'avant n'est plus à dire.
     fn asked(&mut self) {
         self.failure = None;
+        self.downgrade = false;
     }
 }
 
@@ -177,12 +186,20 @@ impl<L: Link, A: Authenticator, I: IpLayer, S: SecretStore> Network for Panel<'_
             return Err(Error::Refused);
         }
         let ssid = self.seen(ssid)?;
-        if self.manager.connect(&ssid, self.now) {
-            Ok(())
-        } else {
-            // Vu, mais d'une sécurité qui n'est pas prise en charge.
-            Err(Error::Refused)
-        }
+        self.manager
+            .connect(&ssid, self.now)
+            .map_err(|why| match why {
+                ConnectError::NotSeen => Error::Unknown,
+                // Vu, mais d'une sécurité qui n'est pas prise en charge, ou
+                // plus faible que celle sous laquelle il est retenu : le
+                // protocole de Jaspe n'a qu'un mot pour les deux ; le bureau
+                // demande lequel (`silex_pilotes::reseau::State`).
+                ConnectError::Unsupported => Error::Refused,
+                ConnectError::Downgrade => {
+                    self.tracker.downgrade = true;
+                    Error::Refused
+                }
+            })
     }
 
     fn passphrase(&mut self, ssid: &str, secret: &[u8], remember: bool) -> Result<(), Error> {

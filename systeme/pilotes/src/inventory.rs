@@ -67,7 +67,7 @@ impl<L: Link, W: Wire> MachineInventory<L, W> {
 }
 
 /// Rien de tel dans la machine.
-const NONE: &str = "aucun";
+pub(crate) const NONE: &str = "aucun";
 
 /// Les pilotes qui ont le périphérique que `has` lit.
 fn drivers(inputs: Inputs, has: fn(&Presence) -> bool) -> &'static str {

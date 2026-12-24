@@ -39,8 +39,12 @@ pub struct Port<L, W> {
     link: L,
     window: W,
     client: Client,
-    /// Faux une fois que le pilote a cessé de répondre.
+    /// Faux une fois que le pilote a cessé de répondre : le port est
+    /// neutre, aucune trame n'y passe.
     alive: bool,
+    /// Une désassociation demandée n'est pas confirmée : le port reste
+    /// neutre jusqu'à ce qu'elle le soit.
+    uncut: bool,
     /// L'association, relue au pilote par [`Port::refresh`].
     association: Association,
     /// La poignée de la mémoire de la fenêtre, redonnée au pilote relancé.
@@ -98,6 +102,7 @@ impl<L: frames::Link, W: Window> Port<L, W> {
             window,
             client,
             alive: true,
+            uncut: false,
             association: Association::Idle,
             memory,
             retry: Retry::default(),
@@ -109,7 +114,9 @@ impl<L: frames::Link, W: Window> Port<L, W> {
     /// nouveau et la fenêtre redonnée. Le premier essai est fait aussitôt,
     /// les suivants à des délais qui doublent depuis [`RETRY_FIRST_MS`],
     /// jamais plus de [`RETRY_MAX_MS`]. Un pilote qui répond n'avoir pas
-    /// de carte arrête les essais pour de bon. À appeler à chaque tour,
+    /// de carte arrête les essais pour de bon. Une coupure restée sans
+    /// confirmation ([`Port::uncut`]) est redemandée d'abord : le port n'est
+    /// pas rouvert avant. À appeler à chaque tour,
     /// avant le gestionnaire ; `now_ms` est l'heure en millisecondes.
     pub fn recover(&mut self, now_ms: u64) -> Recovery {
         if self.retry.no_card {
@@ -143,7 +150,11 @@ impl<L: frames::Link, W: Window> Port<L, W> {
         {
             return Recovery::Waiting;
         }
+        if self.uncut && client.disassociate(&mut self.link).is_err() {
+            return Recovery::Waiting;
+        }
         self.client = client;
+        self.uncut = false;
         self.alive = true;
         self.association = Association::Idle;
         // Le compte des essais reste lisible jusqu'à la prochaine perte.
@@ -159,6 +170,13 @@ impl<L: frames::Link, W: Window> Port<L, W> {
     #[must_use]
     pub const fn tries(&self) -> u32 {
         self.retry.tries
+    }
+
+    /// La carte n'a pas confirmé la dernière coupure demandée : elle tient
+    /// peut-être encore le réseau, et plus rien ne passe par ce port.
+    #[must_use]
+    pub const fn uncut(&self) -> bool {
+        self.uncut
     }
 
     /// Relit au pilote l'état de l'association (Wi-Fi seulement), que
@@ -203,6 +221,10 @@ impl<L: frames::Link, W: Window> Port<L, W> {
                 channel: bss.channel,
                 signal_dbm: bss.signal_dbm,
                 security: security(bss.security),
+                // Le pilote de Quartz ne rapporte pas l'élément RSN de la
+                // balise : le message 3 n'est jugé que sur CCMP et la clé
+                // partagée (dette D-RSN de la revue de sécurité).
+                rsne: None,
             })
         }))
     }
@@ -268,6 +290,9 @@ impl<L: frames::Link, W: Window> Link for Port<L, W> {
         if !(MIN_FRAME..=MAX_FRAME).contains(&len) {
             return Err(LinkError::BadFrame);
         }
+        if !self.alive {
+            return Err(LinkError::Down);
+        }
         if !self.window.store(SEND_OFFSET, frame) {
             return Err(LinkError::Down);
         }
@@ -288,6 +313,9 @@ impl<L: frames::Link, W: Window> Link for Port<L, W> {
     }
 
     fn receive(&mut self, buffer: &mut [u8]) -> Option<usize> {
+        if !self.alive {
+            return None;
+        }
         match self.client.receive(&mut self.link) {
             Ok(Some((len, _))) => {
                 let target = buffer.get_mut(..len)?;
@@ -312,6 +340,9 @@ impl<L: frames::Link, W: Window> Link for Port<L, W> {
 
 impl<L: frames::Link, W: Window> Wifi for Port<L, W> {
     fn start_scan(&mut self) -> Result<(), LinkError> {
+        if !self.alive {
+            return Err(LinkError::Down);
+        }
         match self.client.scan(&mut self.link) {
             Ok(true) => Ok(()),
             Ok(false) => Err(LinkError::Busy),
@@ -343,6 +374,9 @@ impl<L: frames::Link, W: Window> Wifi for Port<L, W> {
     }
 
     fn associate(&mut self, bss: &Bss) -> Result<(), LinkError> {
+        if !self.alive {
+            return Err(LinkError::Down);
+        }
         let name = bss.ssid.as_bytes();
         let mut ssid = [0; SSID_MAX];
         ssid.get_mut(..name.len())
@@ -378,7 +412,8 @@ impl<L: frames::Link, W: Window> Wifi for Port<L, W> {
     }
 
     fn disassociate(&mut self) {
-        if self.client.disassociate(&mut self.link).is_err() {
+        self.uncut = self.client.disassociate(&mut self.link).is_err();
+        if self.uncut {
             self.lost();
         } else {
             self.association = Association::Idle;
@@ -390,6 +425,10 @@ impl<L: frames::Link, W: Window> Wifi for Port<L, W> {
         pairwise: &[u8],
         group: &[u8],
         group_index: u8,
+        // Le compteur de réception de la clé de groupe : le protocole des
+        // trames de Quartz (0.39) n'a pas de champ pour lui. Dette D-RSC de
+        // la revue de sécurité : à transmettre tel quel dès Quartz 0.40.0.
+        _group_rsc: u64,
     ) -> Result<(), LinkError> {
         let key = usize::try_from(wifi::CCMP_KEY_BYTES).map_err(|_| LinkError::Rejected)?;
         if pairwise.len() != key || group.len() != key {

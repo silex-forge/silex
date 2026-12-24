@@ -84,7 +84,10 @@ fn run(config: LanConfig, name: &'static str) -> Vec<WebReport> {
     let mut net = Manager::new(
         port,
         OpenOnly,
-        Stack::new(MacAddress(MAC), 0x5eed),
+        Stack::new(
+            MacAddress(MAC),
+            Box::new(tourmaline_sim::SeededEntropy::new(0x5eed)),
+        ),
         VolatileSecrets::default(),
         Timeouts::default(),
     );

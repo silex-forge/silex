@@ -98,6 +98,9 @@ pub enum Spare {
     /// [`UNREADABLE_MARK`] : le bureau de l'image d'essai rend alors l'état
     /// des clés illisible le temps du démarrage.
     Unreadable,
+    /// Un volume chiffré activé par Ardoise 0.21.6 ([`UNBOUND_VOLUME`]) :
+    /// ses dossiers privés ne sont liés à aucun client.
+    Unbound,
 }
 
 impl Spare {
@@ -111,6 +114,7 @@ impl Spare {
             Self::Encrypted => 3,
             Self::EncryptedNoHome => 4,
             Self::Unreadable => 5,
+            Self::Unbound => 6,
         }
     }
 }
@@ -226,7 +230,7 @@ fn encrypted_volume(readmit: bool) -> io::Result<Vec<u8>> {
         .ok_or_else(|| failed("pas de bureau dans la table"))?;
     let admit = |server: &Shared| -> io::Result<()> {
         let mut s = server.borrow_mut();
-        s.allow_derive();
+        s.allow_derive(1);
         for client in &table {
             s.admit(client, 5).map_err(failed)?;
         }
@@ -300,6 +304,32 @@ fn encrypted_volume(readmit: bool) -> io::Result<Vec<u8>> {
         .into_device();
     let mut volume = vec![0u8; at(SPARE_SECTORS * SECTOR)];
     ardoise_core::read_bytes(&device, 0, &mut volume).map_err(failed)?;
+    Ok(volume)
+}
+
+/// Le volume chiffré qu'Ardoise 0.21.6 a écrit pour les essais d'Ardoise
+/// (phrase publique, aléa fixé : aucun secret) : son nombre de blocs, puis
+/// chaque bloc non nul, précédé de son numéro.
+const UNBOUND_VOLUME: &[u8] =
+    include_bytes!("../../../freres/ardoise/crates/ardoise-serve/tests/fixtures/volume-0.21.6.img");
+/// Sa phrase, publique.
+pub const UNBOUND_PHRASE: &str = "phrase d'essai du service";
+
+/// [`UNBOUND_VOLUME`] déplié.
+fn unbound_volume() -> io::Result<Vec<u8>> {
+    let bad = || io::Error::other("volume d'Ardoise 0.21.6 mal formé");
+    let number = |bytes: &[u8]| -> io::Result<usize> {
+        let word = bytes.first_chunk::<4>().ok_or_else(bad)?;
+        usize::try_from(u32::from_le_bytes(*word)).map_err(|_| bad())
+    };
+    let mut volume = vec![0u8; number(UNBOUND_VOLUME)? * 4096];
+    for record in UNBOUND_VOLUME[4..].chunks(4 + 4096) {
+        let start = number(record)? * 4096;
+        volume
+            .get_mut(start..start + 4096)
+            .ok_or_else(bad)?
+            .copy_from_slice(record.get(4..4 + 4096).ok_or_else(bad)?);
+    }
     Ok(volume)
 }
 
@@ -482,11 +512,12 @@ fn ext4(
 /// ([`Spare::Encrypted`]), et `chiffre-sans-home.img`, le même tel qu'une
 /// coupure le laisse juste après l'activation ([`Spare::EncryptedNoHome`]),
 /// et `cles-illisibles.img`, le volume d'avant marqué
-/// ([`Spare::Unreadable`]).
+/// ([`Spare::Unreadable`]), et `chiffre-non-lie.img`, au volume chiffré
+/// d'Ardoise 0.21.6 ([`Spare::Unbound`]).
 /// Rend leurs chemins, dans l'ordre de
 /// [`Spare::index`]. Les volumes ext4 sont vérifiés par `e2fsck`, sans rien
 /// y écrire. Des fichiers d'image seulement, jamais un disque réel.
-pub fn make(dir: &Path) -> io::Result<[PathBuf; 6]> {
+pub fn make(dir: &Path) -> io::Result<[PathBuf; 7]> {
     if dir.exists() {
         fs::remove_dir_all(dir)?;
     }
@@ -541,7 +572,19 @@ pub fn make(dir: &Path) -> io::Result<[PathBuf; 6]> {
     let mut disk = fs::read(&wiped)?;
     put(&mut disk, SPARE_FIRST * SECTOR, &encrypted_volume(false)?);
     fs::write(&no_home, disk)?;
-    for image in [&wiped, &foreign, &legacy, &encrypted, &no_home, &unreadable] {
+    let unbound = dir.join("chiffre-non-lie.img");
+    let mut disk = fs::read(&wiped)?;
+    put(&mut disk, SPARE_FIRST * SECTOR, &unbound_volume()?);
+    fs::write(&unbound, disk)?;
+    for image in [
+        &wiped,
+        &foreign,
+        &legacy,
+        &encrypted,
+        &no_home,
+        &unreadable,
+        &unbound,
+    ] {
         let bytes = fs::metadata(image)?.len();
         if bytes != SECTORS * SECTOR {
             return Err(io::Error::other(format!(
@@ -551,7 +594,9 @@ pub fn make(dir: &Path) -> io::Result<[PathBuf; 6]> {
             )));
         }
     }
-    Ok([wiped, foreign, legacy, encrypted, no_home, unreadable])
+    Ok([
+        wiped, foreign, legacy, encrypted, no_home, unreadable, unbound,
+    ])
 }
 
 /// Les octets de la partition d'essai.
@@ -736,7 +781,15 @@ mod tests {
     #[test]
     fn the_disk_is_made_without_privileges_and_keeps_its_table() {
         let dir = crate::build::work_dir().join("test-disque");
-        let [wiped, foreign, legacy, encrypted, no_home, unreadable] = make(&dir).unwrap();
+        let [
+            wiped,
+            foreign,
+            legacy,
+            encrypted,
+            no_home,
+            unreadable,
+            unbound,
+        ] = make(&dir).unwrap();
         let disk = fs::read(&wiped).unwrap();
         // `mke2fs` a écrit dans la partition, pas dans la table.
         assert_eq!(disk[..2 * 512], gpt_disk(SECTORS, &parts())[..2 * 512]);
@@ -762,6 +815,19 @@ mod tests {
             examine(&MemDevice::from_bytes(spare(&foreign))),
             Ok(Content::Foreign(_))
         ));
+        // Le volume chiffré d'Ardoise 0.21.6 : dans la partition d'essai
+        // seulement, reconnu, et ses comptes liés à personne.
+        let unbound = fs::read(&unbound).unwrap();
+        assert_eq!(changed_outside_spare(&disk, &unbound), None);
+        let bound = |disk: &[u8]| {
+            let writer = ardoise_core::FsWriter::mount(
+                MemDevice::from_bytes(spare(disk)),
+                ardoise_core::WriteOptions::default(),
+            );
+            writer.unwrap().accounts_bound().unwrap()
+        };
+        assert!(!bound(&unbound));
+        assert!(bound(&fs::read(&encrypted).unwrap()));
         // Le volume d'avant : dans la partition d'essai seulement, sain, ses
         // deux fichiers dans `home`.
         let legacy = fs::read(&legacy).unwrap();

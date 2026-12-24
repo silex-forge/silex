@@ -83,7 +83,10 @@ impl Probe {
 
     fn fail(&mut self, stack: &mut Stack, why: &'static str) -> Option<Report> {
         if let State::Connecting(id) | State::Echo(id) = self.state {
-            stack.tcp_close(id);
+            stack.tcp_abort(id);
+        }
+        if let State::Resolving(query) = self.state {
+            stack.forget_query(query);
         }
         self.state = State::Done;
         Some(Report::Failed(why))

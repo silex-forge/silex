@@ -943,7 +943,7 @@ mod tests {
     fn admit(server: &Shared) {
         let table = parse_table(TABLE).unwrap();
         let mut s = server.borrow_mut();
-        s.allow_derive();
+        s.allow_derive(1);
         for admission in &table {
             s.admit(admission, 5).unwrap();
         }

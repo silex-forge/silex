@@ -4,16 +4,16 @@
 # sont pris par chemin (`freres/<nom>`, posés par outils/freres.sh) ; la
 # ligne `# publication : …` de chaque table, et la date ci-dessous, font la
 # table des révisions du README (`cargo xtask revisions`).
-# publication vérifiée le 2026-12-23
+# publication vérifiée le 2026-12-24
 format = 1
 licence_depot = "MIT OR Apache-2.0"
 
 [[dependance]]
 nom = "ardoise"
 url = "https://github.com/silex-forge/ardoise"
-sha = "bfa5ae3fc74846b0c60fd2033ce55f380d363a91"
-version = "0.21.6"
-# publication : branche `main` (bfa5ae3, étiquette `v0.21.6` à venir, CI verte exigée)
+sha = "0736294118393569e45c919c630ced5d84f21359"
+version = "0.21.8"
+# publication : étiquette `v0.21.8`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -21,9 +21,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "basalte"
 url = "https://github.com/silex-forge/basalte"
-sha = "409cf00ea57f32a222f00c02597d5c133c48e77a"
-version = "0.33.0"
-# publication : étiquette `v0.33.0`
+sha = "16a32c2fbfae498fc627c54def187789f02043c3"
+version = "0.35.0"
+# publication : étiquette `v0.35.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -31,9 +31,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "galet"
 url = "https://github.com/silex-forge/galet"
-sha = "72749ae5787f141adcaa20e6df9f59422020759b"
-version = "0.11.0"
-# publication : étiquette `v0.11.0`
+sha = "398eb3ed0a599c98bb9b30259c817e53a02a3290"
+version = "0.11.1"
+# publication : étiquette `v0.11.1`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -41,9 +41,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "jaspe"
 url = "https://github.com/silex-forge/jaspe"
-sha = "3c33039b8c107656d6b88b715822f79935e2558e"
-version = "0.72.2"
-# publication : étiquette `v0.72.2`
+sha = "dcc1d4a21a8fd3b7cd1f7e750d9df8382f809001"
+version = "0.74.0"
+# publication : étiquette `v0.74.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -51,9 +51,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "onyx"
 url = "https://github.com/silex-forge/onyx"
-sha = "a7dd424de2c1ac3245f231a42db2684dde78e072"
-version = "0.17.0"
-# publication : étiquette `v0.17.0`
+sha = "d86354a9307b28e0761d08950157fc2b87ceed49"
+version = "0.18.0"
+# publication : étiquette `v0.18.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -61,9 +61,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "quartz"
 url = "https://github.com/silex-forge/quartz"
-sha = "25bdd170deaa08cdd47d14ceec07cef06f130798"
-version = "0.39.1"
-# publication : étiquette `v0.39.1`
+sha = "b3e1d3262c868063775b5334e1b6a1ce9e7938e6"
+version = "0.39.2"
+# publication : étiquette `v0.39.2`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -71,9 +71,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "tourmaline"
 url = "https://github.com/silex-forge/tourmaline"
-sha = "a4095e1e3bf1120c9026063e81bdc0076a85dda0"
-version = "0.9.1"
-# publication : étiquette `v0.9.1`
+sha = "8d418e11a1cf81247f73bb1e2b2fdcece5374087"
+version = "0.14.0"
+# publication : étiquette `v0.14.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
