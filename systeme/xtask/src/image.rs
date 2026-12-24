@@ -17,18 +17,62 @@ const WIFI_ENTRY: &str = ", boot-entry:rtw8851b_fw]";
 /// (Quartz 0.35.0), posée dans chaque image comme entrée `chip_rights`.
 pub const CHIP_RIGHTS: &str = include_str!("../../manifestes/puces.txt");
 
-/// Le manifeste de l'image : celui du dépôt pour la clé ; pour l'image
+/// Capacités du pilote Intel dans le manifeste du dépôt : son
+/// micrologiciel et son PNVM par leurs entrées seules (Quartz 0.39.1).
+const IWL_ENTRIES: &str = ", boot-entry:iwl_ucode, boot-entry:iwl_pnvm]";
+
+/// Les micrologiciels que porte l'image ; chacun donne au pilote qui le lit
+/// la capacité de son entrée, et elle seule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Firmware {
+    /// Celui de la carte Realtek (`rtw8851b_fw`).
+    pub wifi: bool,
+    /// Celui de la carte Intel AX211 (`iwl_ucode`).
+    pub iwl_ucode: bool,
+    /// Le PNVM de la carte Intel (`iwl_pnvm`).
+    pub iwl_pnvm: bool,
+}
+
+#[cfg(test)]
+impl Firmware {
+    /// Tous : le manifeste du dépôt.
+    pub const ALL: Self = Self {
+        wifi: true,
+        iwl_ucode: true,
+        iwl_pnvm: true,
+    };
+    /// Aucun.
+    pub const NONE: Self = Self {
+        wifi: false,
+        iwl_ucode: false,
+        iwl_pnvm: false,
+    };
+}
+
+/// Le manifeste de l'image : celui du dépôt, moins les entrées de
+/// micrologiciel que l'image ne porte pas ; pour l'image
 /// d'essai (`test`), `reseau` reçoit en plus l'entrée de la racine de
 /// l'autorité d'essai, que sa sonde HTTPS croit seule, et celle de sa
-/// liste de révocation, qui ne sont que dans cette image. Sans micrologiciel dans l'image (`firmware` faux),
-/// le pilote Wi-Fi perd sa capacité d'entrée : l'assemblage refuse une
-/// entrée absente, et le pilote le dit au journal au lieu de lire.
-pub fn manifest(test: bool, firmware: bool) -> String {
+/// liste de révocation, qui ne sont que dans cette image. Un micrologiciel
+/// absent retire au pilote sa capacité d'entrée : `init` ne lance pas un
+/// service dont une entrée manque, et le pilote dit au journal qu'il n'a
+/// pas de micrologiciel au lieu de lire.
+pub fn manifest(test: bool, firmware: Firmware) -> String {
     assert_eq!(BUREAU_MANIFEST.matches(WIFI_ENTRY).count(), 1);
+    assert_eq!(BUREAU_MANIFEST.matches(IWL_ENTRIES).count(), 1);
     let mut text = BUREAU_MANIFEST.to_string();
-    if !firmware {
+    if !firmware.wifi {
         text = text.replacen(WIFI_ENTRY, "]", 1);
     }
+    let mut intel = String::new();
+    if firmware.iwl_ucode {
+        intel.push_str(", boot-entry:iwl_ucode");
+    }
+    if firmware.iwl_pnvm {
+        intel.push_str(", boot-entry:iwl_pnvm");
+    }
+    intel.push(']');
+    text = text.replacen(IWL_ENTRIES, &intel, 1);
     if test {
         let with_root = format!(
             "{RESEAU_ENTRY} boot-entry:{}, boot-entry:{},",
@@ -147,7 +191,7 @@ mod tests {
     use basalte_manifest::{Band, Cap, Service, entry_tag, text};
 
     use super::*;
-    use crate::build::{CHIP_RIGHTS_ENTRY, FIRMWARE_ENTRY};
+    use crate::build::{CHIP_RIGHTS_ENTRY, FIRMWARE_ENTRY, IWL_PNVM_ENTRY, IWL_UCODE_ENTRY};
 
     /// Les classes PCI exactes de `registry:` (Quartz 0.33.0) : classe de
     /// base, sous-classe, interface ; `LIST` est le droit de lister.
@@ -407,14 +451,21 @@ mod tests {
             ]
         );
         assert_eq!(service(wifi).after, 1 << devmgr);
-        // Le pilote de la carte Intel AX211 (Quartz 0.38.0) : sa puce
-        // seule, après le gestionnaire, jamais relancé, et personne ne
-        // l'appelle (il ne sert encore rien).
+        // Le pilote de la carte Intel AX211 (Quartz 0.39.1) : sa puce
+        // seule et, au manifeste du dépôt, ses deux entrées de
+        // micrologiciel ; après le gestionnaire, jamais relancé, et
+        // personne ne l'appelle (il ne sert encore rien).
         let iwl = index("iwl");
         assert_eq!(service(iwl).source(), "quartz-iwld");
         assert_eq!(
             service(iwl).caps(),
-            [Cap::Receive, Cap::Registry(devmgr, IWL), Cap::Log]
+            [
+                Cap::Receive,
+                Cap::Registry(devmgr, IWL),
+                Cap::Log,
+                Cap::BootEntry(entry_tag(IWL_UCODE_ENTRY)),
+                Cap::BootEntry(entry_tag(IWL_PNVM_ENTRY))
+            ]
         );
         assert_eq!(service(iwl).after, 1 << devmgr);
         assert!(
@@ -470,14 +521,14 @@ mod tests {
     /// table de l'image ni les autres entrées ; dans l'image d'essai
     /// seulement, `reseau` lit aussi la racine de l'autorité d'essai de sa
     /// sonde HTTPS. Sans micrologiciel dans l'image, le pilote Wi-Fi ne tient
-    /// plus aucune entrée. Joué sur les quatre manifestes possibles.
+    /// plus aucune entrée. Joué sur les douze manifestes possibles.
     #[test]
     fn nobody_holds_the_whole_boot_image_and_each_entry_has_one_reader() {
-        for (test, firmware) in [(false, true), (true, true), (false, false), (true, false)] {
+        for (test, firmware) in every_manifest() {
             let text = manifest(test, firmware);
             let parsed = text::parse(&text).unwrap();
             let services = parsed.services();
-            let which = format!("essai {test}, micrologiciel {firmware}");
+            let which = format!("essai {test}, micrologiciels {firmware:?}");
             for s in services {
                 assert!(
                     !s.caps().contains(&Cap::BootImage),
@@ -502,9 +553,23 @@ mod tests {
             let firmware_cap = Cap::BootEntry(entry_tag(FIRMWARE_ENTRY));
             assert_eq!(
                 entries_of("wifi"),
-                if firmware { vec![firmware_cap] } else { vec![] },
+                if firmware.wifi {
+                    vec![firmware_cap]
+                } else {
+                    vec![]
+                },
                 "{which}"
             );
+            // Le pilote Intel ne lit que les entrées que l'image porte : sans
+            // elles, aucun droit (une entrée absente empêche le lancement).
+            let mut intel = Vec::new();
+            if firmware.iwl_ucode {
+                intel.push(Cap::BootEntry(entry_tag(IWL_UCODE_ENTRY)));
+            }
+            if firmware.iwl_pnvm {
+                intel.push(Cap::BootEntry(entry_tag(IWL_PNVM_ENTRY)));
+            }
+            assert_eq!(entries_of("iwl"), intel, "{which}");
             assert_eq!(
                 entries_of("devmgr"),
                 [Cap::BootEntry(entry_tag(CHIP_RIGHTS_ENTRY))],
@@ -512,23 +577,64 @@ mod tests {
             );
             for s in services {
                 let any = s.caps().iter().any(|c| matches!(c, Cap::BootEntry(_)));
-                let reads =
-                    ["reseau", "devmgr"].contains(&s.name()) || (s.name() == "wifi" && firmware);
+                let reads = ["reseau", "devmgr"].contains(&s.name())
+                    || (s.name() == "wifi" && firmware.wifi)
+                    || (s.name() == "iwl" && (firmware.iwl_ucode || firmware.iwl_pnvm));
                 assert_eq!(any, reads, "{} ({which})", s.name());
             }
         }
-        // Le manifeste de la clé, avec son micrologiciel, est celui du dépôt.
-        assert_eq!(manifest(false, true), BUREAU_MANIFEST);
+        // Le manifeste du dépôt est celui d'une image qui porte tous les
+        // micrologiciels ; la clé publiée n'a jamais ceux d'Intel.
+        assert_eq!(manifest(false, Firmware::ALL), BUREAU_MANIFEST);
+    }
+
+    /// Les manifestes possibles : essai ou non, chaque micrologiciel
+    /// présent ou absent (le PNVM n'entre qu'avec son micrologiciel).
+    fn every_manifest() -> Vec<(bool, Firmware)> {
+        let mut all = Vec::new();
+        for test in [false, true] {
+            for wifi in [false, true] {
+                for (iwl_ucode, iwl_pnvm) in [(false, false), (true, false), (true, true)] {
+                    all.push((
+                        test,
+                        Firmware {
+                            wifi,
+                            iwl_ucode,
+                            iwl_pnvm,
+                        },
+                    ));
+                }
+            }
+        }
+        all
+    }
+
+    /// Le manifeste de la clé publiée : le pilote Intel n'y tient que sa
+    /// puce et son journal, comme avant la 0.48.0.
+    #[test]
+    fn without_intel_files_the_intel_driver_holds_its_chip_and_log_only() {
+        let firmware = Firmware {
+            wifi: true,
+            iwl_ucode: false,
+            iwl_pnvm: false,
+        };
+        let text = manifest(false, firmware);
+        assert!(text.contains("caps = [receive, registry:0x03028000, log]\n"));
+        assert!(!text.contains("boot-entry:iwl_ucode"));
+        assert!(!text.contains("boot-entry:iwl_pnvm"));
+        assert!(BUREAU_MANIFEST.contains(
+            "caps = [receive, registry:0x03028000, log, boot-entry:iwl_ucode, boot-entry:iwl_pnvm]\n"
+        ));
     }
 
     /// Les deux lectures du noyau qui révèlent toute la machine — les
     /// statistiques du système (`stats` : noms et activité de chaque
     /// processus) et la relecture du journal (`log-read` : tout ce
     /// qu'écrivent le noyau et les services) — ne sont qu'au bureau, qui
-    /// les montre (« Moniteur », « Terminal »), sur les quatre manifestes.
+    /// les montre (« Moniteur », « Terminal »), sur les douze manifestes.
     #[test]
     fn statistics_and_the_journal_are_read_by_the_desktop_alone() {
-        for (test, firmware) in [(false, true), (true, true), (false, false), (true, false)] {
+        for (test, firmware) in every_manifest() {
             let text = manifest(test, firmware);
             let parsed = text::parse(&text).unwrap();
             for s in parsed.services() {
@@ -536,7 +642,7 @@ mod tests {
                     assert_eq!(
                         s.caps().contains(&cap),
                         s.name() == "bureau",
-                        "{} : {cap:?} (essai {test}, micrologiciel {firmware})",
+                        "{} : {cap:?} (essai {test}, micrologiciels {firmware:?})",
                         s.name()
                     );
                 }
@@ -773,8 +879,8 @@ mod tests {
         ];
         for (what, text) in [
             ("clé", BUREAU_MANIFEST.to_string()),
-            ("essai", manifest(true, true)),
-            ("sans micrologiciel", manifest(false, false)),
+            ("essai", manifest(true, Firmware::ALL)),
+            ("sans micrologiciel", manifest(false, Firmware::NONE)),
         ] {
             let parsed = text::parse(&text).unwrap();
             assert_eq!(holders(parsed.services()), expected, "{what}");
@@ -788,15 +894,16 @@ mod tests {
     /// qui n'est ni l'un ni l'autre, ou une capacité de plus, fait échouer
     /// l'essai ; l'autorité totale est comptée (75 capacités en 19
     /// processus avec l'aiguillage, en 0.38.0 ; 79 en 19 en 0.46.0, avec
-    /// le pilote de la carte Intel). Relevé sur le manifeste de
+    /// le pilote de la carte Intel ; 81 en 0.48.0, avec ses deux entrées de
+    /// micrologiciel). Relevé sur le manifeste de
     /// l'image d'essai, dont `reseau` lit aussi la racine d'essai de sa
     /// sonde ; celui de la clé n'en diffère que par elle.
     #[test]
     fn each_service_holds_only_what_it_uses() {
         let shipped = text::parse(BUREAU_MANIFEST).unwrap();
         let shipped: usize = shipped.services().iter().map(|s| s.caps().len()).sum();
-        assert_eq!(shipped, 77);
-        let text = manifest(true, true);
+        assert_eq!(shipped, 79);
+        let text = manifest(true, Firmware::ALL);
         let manifest = text::parse(&text).unwrap();
         let services = manifest.services();
         let index = by_name(services);
@@ -837,9 +944,18 @@ mod tests {
             ("ext4", vec![Cap::Receive, to("disk"), Cap::Log]),
             ("gpu", vec![Cap::Receive, registry(GPU), Cap::Log]),
             ("net", vec![Cap::Receive, registry(ETHERNET), Cap::Log]),
-            // Sans micrologiciel Intel dans l'image (0.46.0) : pas
-            // d'entrée `iwl_ucode`, le pilote s'en tient à l'identification.
-            ("iwl", vec![Cap::Receive, registry(IWL), Cap::Log]),
+            // Avec le micrologiciel Intel et son PNVM (0.48.0, Quartz
+            // 0.39.1) : ses deux entrées, et rien d'autre.
+            (
+                "iwl",
+                vec![
+                    Cap::Receive,
+                    registry(IWL),
+                    Cap::Log,
+                    Cap::BootEntry(entry_tag(IWL_UCODE_ENTRY)),
+                    Cap::BootEntry(entry_tag(IWL_PNVM_ENTRY)),
+                ],
+            ),
             (
                 "wifi",
                 vec![
@@ -872,7 +988,7 @@ mod tests {
         }
         assert_eq!(services.len(), foreign.len() + silex.len());
         let total: usize = services.iter().map(|s| s.caps().len()).sum();
-        assert_eq!((total, services.len()), (79, 19));
+        assert_eq!((total, services.len()), (81, 19));
     }
 
     /// La carte graphique : son pilote la reçoit seul du gestionnaire

@@ -496,7 +496,17 @@ pub fn write(dir: &Path, parts: &Parts, version: &str, secrets: &Path) -> io::Re
     }
     let lot = lot(parts, version);
     refuse_carriers(&lot, secrets)?;
-    update(dir, &lot, &mut |_| Ok(()))
+    update(dir, &lot, &mut |_| Ok(()))?;
+    // Une clé qui portait un micrologiciel et n'en porte plus : sa licence
+    // et le texte qui le disait passent au secours, sans quoi ils
+    // mentiraient.
+    for name in [build::LICENCE_FILE, build::FIRMWARE_NOTE_FILE] {
+        let current = dir.join(name);
+        if current.exists() && !lot.iter().any(|(path, _)| path == name) {
+            shift(&current, &dir.join(BACKUP).join(name))?;
+        }
+    }
+    Ok(())
 }
 
 /// Aucun secret d'essai sur la clé publiée, refusé avant toute écriture :
@@ -765,6 +775,7 @@ mod tests {
             loader: b"abc".to_vec(),
             kernel: vec![2; 10],
             boot_image: vec![3; 20],
+            files: Vec::new(),
         };
         write(&dir, &parts, "9.8.7", &drawn()).unwrap();
         // Ce qui était là reste.
@@ -816,6 +827,43 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Une clé avec micrologiciel porte sa licence et le texte qui le dit,
+    /// sous leurs sommes ; refaite sans micrologiciel, ces deux fichiers
+    /// quittent la racine (passés au secours) : ils mentiraient.
+    #[test]
+    fn a_key_without_firmware_keeps_no_licence_of_a_former_one() {
+        let dir = build::work_dir().join("test-cle-micrologiciel");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let files = vec![
+            (build::LICENCE_FILE.to_string(), b"licence".to_vec()),
+            (build::FIRMWARE_NOTE_FILE.to_string(), b"porte".to_vec()),
+        ];
+        let with = Parts {
+            loader: b"abc".to_vec(),
+            kernel: vec![2; 10],
+            boot_image: vec![3; 20],
+            files,
+        };
+        write(&dir, &with, "9.8.7", &drawn()).unwrap();
+        assert_eq!(fs::read(dir.join(build::LICENCE_FILE)).unwrap(), b"licence");
+        let sums = fs::read_to_string(dir.join(SUMS)).unwrap();
+        assert!(sums.contains(build::LICENCE_FILE) && sums.contains(build::FIRMWARE_NOTE_FILE));
+        let without = Parts {
+            files: Vec::new(),
+            ..with
+        };
+        write(&dir, &without, "9.8.7", &drawn()).unwrap();
+        for name in [build::LICENCE_FILE, build::FIRMWARE_NOTE_FILE] {
+            assert!(!dir.join(name).exists(), "{name} resté");
+            assert!(
+                dir.join(BACKUP).join(name).is_file(),
+                "{name} pas au secours"
+            );
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn an_image_with_a_test_program_makes_no_key() {
         let dir = build::work_dir().join("test-cle-essai");
@@ -826,6 +874,7 @@ mod tests {
             loader: b"abc".to_vec(),
             kernel: vec![2; 10],
             boot_image,
+            files: Vec::new(),
         };
         assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err());
         assert!(!dir.join("silex/boot.img").exists());
@@ -845,6 +894,7 @@ mod tests {
             loader: b"abc".to_vec(),
             kernel: vec![2; 10],
             boot_image,
+            files: Vec::new(),
         };
         assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err());
         assert!(!dir.join("silex/boot.img").exists());
@@ -910,6 +960,7 @@ mod tests {
             loader: vec![byte; 3],
             kernel: vec![byte; 10],
             boot_image: vec![byte; 20],
+            files: Vec::new(),
         }
     }
 

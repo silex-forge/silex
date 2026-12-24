@@ -133,6 +133,9 @@ pub struct Parts {
     pub loader: Vec<u8>,
     pub kernel: Vec<u8>,
     pub boot_image: Vec<u8>,
+    /// Fichiers posés à la racine de l'ESP et de la clé : licence d'un
+    /// micrologiciel porté et texte qui le dit (aucun sans micrologiciel).
+    pub files: Vec<(String, Vec<u8>)>,
 }
 
 /// Fonctionnalité du pilote PS/2 de Quartz qui le fait mourir une fois, à
@@ -284,54 +287,391 @@ const ARDOISE_RUSTFLAGS: &[&str] = &[
 pub const CHIP_RIGHTS_ENTRY: &str = "chip_rights";
 /// Entrée de l'image qui porte le micrologiciel de la carte Wi-Fi.
 pub const FIRMWARE_ENTRY: &str = "rtw8851b_fw";
-/// Variable qui désigne le micrologiciel (vide : aucun ; `.bin`, ou `.zst` décompressé
-/// par `zstd`) ; à défaut, celui que Linux installe.
+/// Variable qui désigne le micrologiciel Realtek (`.bin`, ou `.zst`
+/// décompressé par `zstd`) ; à défaut, celui que Linux installe. Lue
+/// seulement avec [`REALTEK_OPTION`].
 pub const FIRMWARE_VAR: &str = "SILEX_WIFI_FW";
 /// Micrologiciel installé par Linux (paquet `linux-firmware`).
 const FIRMWARE_PATHS: [&str; 2] = [
     "/usr/lib/firmware/rtw89/rtw8851b_fw-1.bin",
     "/usr/lib/firmware/rtw89/rtw8851b_fw-1.bin.zst",
 ];
+/// Variable qui désigne le texte de licence du micrologiciel Realtek
+/// (`LICENCE.rtlwifi_firmware.txt` de `linux-firmware`) ; à défaut, celui
+/// que le paquet installe. Exigé avec [`REALTEK_OPTION`].
+pub const LICENCE_VAR: &str = "SILEX_WIFI_LICENCE";
+/// Où les paquets de `linux-firmware` installent ce texte.
+const LICENCE_PATHS: [&str; 3] = [
+    "/usr/share/licenses/linux-firmware-realtek/LICENCE.rtlwifi_firmware.txt",
+    "/usr/share/licenses/linux-firmware/LICENCE.rtlwifi_firmware.txt",
+    "/usr/lib/firmware/LICENCE.rtlwifi_firmware.txt",
+];
+/// Nom du texte de licence posé à la racine de l'ESP et de la clé.
+pub const LICENCE_FILE: &str = "LICENCE.rtlwifi_firmware.txt";
+/// Texte posé à côté, qui dit que l'image porte ce micrologiciel.
+pub const FIRMWARE_NOTE_FILE: &str = "MICROLOGICIELS.txt";
+/// Taille au plus du texte de licence.
+const LICENCE_MAX: u64 = 64 << 10;
+/// Entrée de l'image qui porte le micrologiciel de la carte Intel AX211.
+pub const IWL_UCODE_ENTRY: &str = "iwl_ucode";
+/// Entrée de l'image qui porte le PNVM de la carte Intel AX211.
+pub const IWL_PNVM_ENTRY: &str = "iwl_pnvm";
+/// Variable qui désigne le micrologiciel Intel (`.ucode`, ou `.zst`),
+/// lue seulement avec [`INTEL_OPTION`] ; jamais cherché ailleurs.
+pub const IWL_UCODE_VAR: &str = "SILEX_IWL_UCODE";
+/// Variable qui désigne le PNVM Intel (`.pnvm` ou `.zst`), lue seulement
+/// avec [`INTEL_OPTION`].
+pub const IWL_PNVM_VAR: &str = "SILEX_IWL_PNVM";
+/// Option de `cargo xtask build` et `run` qui fait entrer dans l'image le
+/// micrologiciel et le PNVM d'Intel ; `cle` (la clé publiée) la refuse.
+pub const INTEL_OPTION: &str = "--micrologiciel-intel";
+/// Option qui fait entrer dans l'image le micrologiciel Realtek.
+pub const REALTEK_OPTION: &str = "--micrologiciel-realtek";
+/// Taille au plus d'un micrologiciel, lu ou décompressé (le fichier 89
+/// d'Intel fait environ 1,9 Mio, celui de Realtek environ 1,2 Mio).
+pub const FIRMWARE_MAX: u64 = 8 << 20;
+/// Taille au plus d'un PNVM (celui de l'AX211 fait 55 072 octets ; le
+/// pilote n'en prend que 128 Kio par partie).
+pub const PNVM_MAX: u64 = 1 << 20;
 /// Variable qui désigne le fichier du réseau enregistré (`ssid=`,
 /// `psk=`) ; sans elle, l'image n'en porte aucun.
 pub const SAVED_VAR: &str = "SILEX_WIFI_RESEAU";
 
-/// Où est le micrologiciel : le fichier que désigne `wanted`
-/// ([`FIRMWARE_VAR`]) ; une variable vide veut une image sans
-/// micrologiciel (la capacité du pilote est alors retirée du manifeste) ;
-/// sinon le premier de `installed` qui existe.
-fn firmware_path(wanted: Option<std::ffi::OsString>, installed: &[PathBuf]) -> Option<PathBuf> {
-    match wanted {
-        Some(path) if path.is_empty() => None,
-        Some(path) => Some(PathBuf::from(path)),
-        None => installed.iter().find(|path| path.is_file()).cloned(),
+/// Les micrologiciels demandés par la ligne de commande : sans l'option,
+/// rien n'entre, quoi que dise l'environnement.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Wanted {
+    /// [`REALTEK_OPTION`].
+    pub realtek: bool,
+    /// [`INTEL_OPTION`].
+    pub intel: bool,
+}
+
+/// Les micrologiciels d'une image, et ce qu'il faut en dire à qui la
+/// construit.
+#[derive(Debug, Default)]
+pub struct Firmwares {
+    /// Entrées de l'image (nom, octets).
+    pub entries: Vec<(&'static str, Vec<u8>)>,
+    /// Fichiers à poser à côté de l'image ([`Parts::files`]).
+    pub files: Vec<(String, Vec<u8>)>,
+    /// Lignes à écrire sur la sortie : variables ignorées, licence.
+    pub notices: Vec<String>,
+}
+
+/// Ce que `linux-firmware` a installé sur la machine de construction : où
+/// chercher le micrologiciel Realtek et sa licence sans variable.
+pub struct Installed<'a> {
+    pub firmware: &'a [PathBuf],
+    pub licence: &'a [PathBuf],
+}
+
+#[cfg(test)]
+impl Installed<'_> {
+    /// Rien d'installé.
+    pub const NONE: Installed<'static> = Installed {
+        firmware: &[],
+        licence: &[],
+    };
+}
+
+/// Les micrologiciels de l'image : pour l'image d'essai (`test`), aucun,
+/// l'environnement ignoré ; sinon ceux que `wanted` demande, désignés par
+/// `env` (ou, pour Realtek, pris dans `installed`), lus bornés et vérifiés.
+/// Le micrologiciel Realtek exige son texte de licence, joint à l'image
+/// avec un texte qui dit qu'elle le porte. Une variable posée sans son
+/// option est ignorée, et c'est dit.
+///
+/// # Errors
+/// Option sans ses fichiers (licence comprise), fichier illisible, trop
+/// gros ou mal formé : l'erreur nomme la variable et le fichier.
+pub fn firmwares(
+    test: bool,
+    wanted: Wanted,
+    env: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+    installed: &Installed,
+) -> io::Result<Firmwares> {
+    let mut out = Firmwares::default();
+    let given = |name: &str| env(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let posed: Vec<&str> = [FIRMWARE_VAR, LICENCE_VAR, IWL_UCODE_VAR, IWL_PNVM_VAR]
+        .into_iter()
+        .filter(|name| env(name).is_some())
+        .collect();
+    if test {
+        if !posed.is_empty() {
+            out.notices.push(format!(
+                "{} posée(s) mais ignorée(s) : l'image d'essai ne porte aucun micrologiciel",
+                posed.join(", ")
+            ));
+        }
+        return Ok(out);
+    }
+    let found = |var: &str, paths: &[PathBuf]| {
+        given(var).or_else(|| paths.iter().find(|p| p.is_file()).cloned())
+    };
+    if wanted.realtek {
+        let path = found(FIRMWARE_VAR, installed.firmware).ok_or_else(|| {
+            io::Error::other(format!(
+                "{REALTEK_OPTION} : ni {FIRMWARE_VAR} ni micrologiciel installé"
+            ))
+        })?;
+        let licence = found(LICENCE_VAR, installed.licence).ok_or_else(|| {
+            io::Error::other(format!(
+                "{REALTEK_OPTION} : licence du micrologiciel introuvable, ni {LICENCE_VAR} ni {LICENCE_FILE} installé par linux-firmware : refusé"
+            ))
+        })?;
+        let bytes = read_firmware(&path, FIRMWARE_VAR, FIRMWARE_MAX)?;
+        check_realtek(&bytes, &path)?;
+        let text = read_firmware(&licence, LICENCE_VAR, LICENCE_MAX)?;
+        check_licence(&text, &licence)?;
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        out.notices.push(format!(
+            "image avec micrologiciel Realtek ({name}, {} octets dans l'image) : licence {LICENCE_FILE} jointe, ne pas publier sans elle",
+            bytes.len()
+        ));
+        out.files.push((LICENCE_FILE.to_string(), text));
+        out.files.push((
+            FIRMWARE_NOTE_FILE.to_string(),
+            firmware_note(&name, bytes.len()),
+        ));
+        out.entries.push((FIRMWARE_ENTRY, bytes));
+    } else {
+        let realtek: Vec<&str> = [FIRMWARE_VAR, LICENCE_VAR]
+            .into_iter()
+            .filter(|name| env(name).is_some())
+            .collect();
+        if !realtek.is_empty() {
+            out.notices.push(format!(
+                "{} posée(s) mais ignorée(s) sans {REALTEK_OPTION}",
+                realtek.join(", ")
+            ));
+        }
+    }
+    if wanted.intel {
+        let missing = |name: &str| {
+            io::Error::other(format!(
+                "{INTEL_OPTION} : {name} attendue (fichier non vide)"
+            ))
+        };
+        let ucode = given(IWL_UCODE_VAR).ok_or_else(|| missing(IWL_UCODE_VAR))?;
+        let pnvm = given(IWL_PNVM_VAR).ok_or_else(|| missing(IWL_PNVM_VAR))?;
+        let ucode_bytes = read_firmware(&ucode, IWL_UCODE_VAR, FIRMWARE_MAX)?;
+        check_ucode(&ucode_bytes, &ucode)?;
+        let pnvm_bytes = read_firmware(&pnvm, IWL_PNVM_VAR, PNVM_MAX)?;
+        check_pnvm(&pnvm_bytes, &pnvm)?;
+        out.entries.push((IWL_UCODE_ENTRY, ucode_bytes));
+        out.entries.push((IWL_PNVM_ENTRY, pnvm_bytes));
+        out.notices.push(
+            "image avec micrologiciel Intel : ne pas publier sans la licence LICENCE.iwlwifi_firmware de linux-firmware ; la clé publiée n'en porte jamais"
+                .to_string(),
+        );
+    } else {
+        let intel: Vec<&str> = [IWL_UCODE_VAR, IWL_PNVM_VAR]
+            .into_iter()
+            .filter(|name| env(name).is_some())
+            .collect();
+        if !intel.is_empty() {
+            out.notices.push(format!(
+                "{} posée(s) mais ignorée(s) sans {INTEL_OPTION}",
+                intel.join(", ")
+            ));
+        }
+    }
+    Ok(out)
+}
+
+/// Les micrologiciels de l'image livrée que la ligne de commande demande,
+/// l'environnement du processus lu ; les avis écrits sur la sortie
+/// d'erreur.
+///
+/// # Errors
+/// Celles de [`firmwares`].
+fn shipped_firmwares(test: bool, wanted: Wanted) -> io::Result<Firmwares> {
+    let firmware: Vec<PathBuf> = FIRMWARE_PATHS.iter().map(PathBuf::from).collect();
+    let licence: Vec<PathBuf> = LICENCE_PATHS.iter().map(PathBuf::from).collect();
+    let installed = Installed {
+        firmware: &firmware,
+        licence: &licence,
+    };
+    let found = firmwares(test, wanted, &|name| std::env::var_os(name), &installed)?;
+    for notice in &found.notices {
+        eprintln!("{notice}");
+    }
+    Ok(found)
+}
+
+/// Le micrologiciel Realtek est-il un fichier qu'accepte le pilote ?
+/// Vérifié par l'analyse même de Quartz (`quartz_rtw89::firmware`) : une
+/// entrée au moins, pour une version de puce quelconque, doit se lire
+/// (la version de la puce n'est connue qu'à l'exécution).
+fn check_realtek(bytes: &[u8], path: &Path) -> io::Result<()> {
+    use quartz_rtw89::firmware::{Image, select};
+    let mut last = None;
+    for cv in 0..=u8::MAX {
+        match select(bytes, cv).and_then(Image::parse) {
+            Ok(_) => return Ok(()),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(io::Error::other(format!(
+        "{FIRMWARE_VAR} ({}) : pas un micrologiciel rtw89 accepté ({last:?})",
+        path.display()
+    )))
+}
+
+/// Le texte de licence est-il celui de Realtek ? Un texte, qui nomme
+/// Realtek ; rien de plus n'est vérifié.
+fn check_licence(text: &[u8], path: &Path) -> io::Result<()> {
+    match std::str::from_utf8(text) {
+        Ok(t) if t.contains("Realtek") => Ok(()),
+        _ => Err(io::Error::other(format!(
+            "{LICENCE_VAR} ({}) : pas le texte de licence de Realtek ({LICENCE_FILE})",
+            path.display()
+        ))),
     }
 }
 
-/// Le micrologiciel de la carte Wi-Fi, lu là où on l'a désigné ou là où
-/// Linux l'a installé ; `None` s'il n'y en a pas : le pilote le dira.
-/// Jamais versé dans un dépôt : il n'entre que dans l'image.
-pub fn wifi_firmware() -> io::Result<Option<Vec<u8>>> {
-    let installed: Vec<PathBuf> = FIRMWARE_PATHS.iter().map(PathBuf::from).collect();
-    let found = firmware_path(std::env::var_os(FIRMWARE_VAR), &installed);
-    let Some(path) = found else {
-        return Ok(None);
-    };
-    if path.extension().is_some_and(|ext| ext == "zst") {
-        let out = Command::new("zstd")
-            .args(["-dc", "--"])
-            .arg(&path)
-            .stdin(Stdio::null())
-            .output()?;
-        if !out.status.success() {
-            return Err(io::Error::other(format!(
-                "{} : zstd a échoué",
+/// Le texte qui dit, à côté de l'image, qu'elle porte le micrologiciel
+/// Realtek et sous quelle licence.
+fn firmware_note(name: &str, len: usize) -> Vec<u8> {
+    format!(
+        "Cette image porte le micrologiciel Realtek de la carte Wi-Fi RTL8851BE\n\
+         (entrée {FIRMWARE_ENTRY} de silex/boot.img, tirée de {name}, {len} octets),\n\
+         tel que linux-firmware le distribue, non modifié. Il est sous la licence\n\
+         de Realtek jointe ({LICENCE_FILE}) : qui distribue cette image doit y\n\
+         joindre ce texte. Elle ne porte aucun micrologiciel Intel.\n"
+    )
+    .into_bytes()
+}
+
+/// Le `.ucode` est-il un micrologiciel qu'accepte le pilote ? Vérifié par
+/// l'analyse même de Quartz (`quartz_iwlwifi::ucode`).
+fn check_ucode(bytes: &[u8], path: &Path) -> io::Result<()> {
+    quartz_iwlwifi::ucode::Ucode::parse(bytes)
+        .map(|_| ())
+        .map_err(|e| {
+            io::Error::other(format!(
+                "{IWL_UCODE_VAR} ({}) : pas un micrologiciel iwlwifi accepté ({e:?})",
                 path.display()
+            ))
+        })
+}
+
+/// Le PNVM est-il un fichier qu'accepte le pilote ? Vérifié en entier par
+/// l'analyse de Quartz (`quartz_iwlwifi::pnvm::Pnvm::largest`).
+fn check_pnvm(bytes: &[u8], path: &Path) -> io::Result<()> {
+    quartz_iwlwifi::pnvm::Pnvm::largest(bytes, true)
+        .map(|_| ())
+        .map_err(|e| {
+            io::Error::other(format!(
+                "{IWL_PNVM_VAR} ({}) : pas un PNVM accepté ({e:?})",
+                path.display()
+            ))
+        })
+}
+
+/// Les fichiers Intel d'essai : un `.ucode` et un PNVM faits par le script
+/// de Quartz (`scripts/ucode-essai.py` de sa copie épinglée), octets
+/// reconnaissables au format d'iwlwifi, rien d'Intel. Écrits sous
+/// `target/silex/iwl-essai/`.
+///
+/// # Errors
+/// Le script absent ou en échec.
+fn test_intel() -> io::Result<Vec<(&'static str, Vec<u8>)>> {
+    let (ucode, pnvm) = test_intel_files()?;
+    Ok(vec![
+        (IWL_UCODE_ENTRY, fs::read(ucode)?),
+        (IWL_PNVM_ENTRY, fs::read(pnvm)?),
+    ])
+}
+
+/// Les chemins des fichiers Intel d'essai, fabriqués s'il le faut.
+fn test_intel_files() -> io::Result<(PathBuf, PathBuf)> {
+    let script = sibling("quartz")?.join("scripts/ucode-essai.py");
+    let dir = work_dir().join("iwl-essai");
+    fs::create_dir_all(&dir)?;
+    let (ucode, pnvm) = (dir.join("essai.ucode"), dir.join("essai.pnvm"));
+    for (out, flag) in [(&ucode, false), (&pnvm, true)] {
+        let mut command = Command::new("python3");
+        command.arg("-I").arg(&script);
+        if flag {
+            command.arg("--pnvm");
+        }
+        let status = command.arg(out).stdin(Stdio::null()).status()?;
+        if !status.success() {
+            return Err(io::Error::other(format!(
+                "{} : échec ({status})",
+                script.display()
             )));
         }
-        return Ok(Some(out.stdout));
     }
-    fs::read(&path).map(Some)
+    Ok((ucode, pnvm))
+}
+
+/// Un fichier de micrologiciel désigné par `var`, décompressé par `zstd`
+/// s'il finit en `.zst`, refusé au-delà de `limit` octets (lu ou
+/// décompressé, sans en garder plus). L'erreur nomme la variable et le
+/// fichier.
+fn read_firmware(path: &Path, var: &str, limit: u64) -> io::Result<Vec<u8>> {
+    use std::io::Read;
+    let named = |what: String| io::Error::other(format!("{var} ({}) : {what}", path.display()));
+    let mut bytes = Vec::new();
+    if path.extension().is_some_and(|ext| ext == "zst") {
+        let mut child = Command::new("zstd")
+            .args(["-dc", "--"])
+            .arg(path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| named(format!("zstd : {e}")))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| named("zstd sans sortie".to_string()))?;
+        let read = stdout.take(limit.saturating_add(1)).read_to_end(&mut bytes);
+        let over = bytes.len() as u64 > limit;
+        // Récolté sur tous les chemins : lecture en échec ou au-delà de la
+        // borne, zstd est arrêté puis attendu.
+        if over || read.is_err() {
+            let _ = child.kill();
+        }
+        let status = child.wait().map_err(|e| named(e.to_string()))?;
+        read.map_err(|e| named(e.to_string()))?;
+        if over {
+            return Err(named(format!(
+                "plus de {limit} octets une fois décompressé"
+            )));
+        }
+        if !status.success() {
+            return Err(named("zstd a échoué".to_string()));
+        }
+        return Ok(bytes);
+    }
+    let file = fs::File::open(path).map_err(|e| named(e.to_string()))?;
+    file.take(limit.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| named(e.to_string()))?;
+    if bytes.len() as u64 > limit {
+        return Err(named(format!("plus de {limit} octets")));
+    }
+    Ok(bytes)
+}
+
+/// Les entrées de micrologiciel (Intel et Realtek) que porte une image de
+/// démarrage : la clé publiée par la CI n'en a aucune (contrôlé par
+/// `cargo xtask cle`).
+///
+/// # Errors
+/// Image illisible.
+pub fn firmware_entries(image: &[u8]) -> io::Result<Vec<&'static str>> {
+    let parsed = basalte_bootimg::Image::parse(image)
+        .map_err(|e| io::Error::other(format!("image de démarrage illisible : {e:?}")))?;
+    Ok([IWL_UCODE_ENTRY, IWL_PNVM_ENTRY, FIRMWARE_ENTRY]
+        .into_iter()
+        .filter(|name| parsed.find(name).is_some())
+        .collect())
 }
 
 /// Dossier de l'autorité de certification d'essai : sa clé et sa racine,
@@ -469,8 +809,13 @@ fn test_crl(crl: TestCrl) -> io::Result<Option<Vec<u8>>> {
 /// l'entrée que `reseau` reçoit est toujours là) ; pour l'image d'essai
 /// seulement (`death`), la racine de l'autorité d'essai, que la sonde
 /// HTTPS de `reseau` croit seule, et sa liste de révocation, qui révoque
-/// [`REVOKED_SERIAL`].
-fn image_data(death: bool, crl: TestCrl) -> io::Result<Vec<(&'static str, Vec<u8>)>> {
+/// [`REVOKED_SERIAL`]. Les micrologiciels : pour l'image livrée, ceux que
+/// `wanted` demande ([`firmwares`]) ; pour l'image d'essai, aucun, mais,
+/// avec `intel`, les fichiers Intel d'essai que fabrique Quartz
+/// ([`test_intel`]).
+type ImageData = (Vec<(&'static str, Vec<u8>)>, Vec<(String, Vec<u8>)>);
+
+fn image_data(death: bool, crl: TestCrl, intel: bool, wanted: Wanted) -> io::Result<ImageData> {
     let mut data = vec![(CHIP_RIGHTS_ENTRY, image::CHIP_RIGHTS.as_bytes().to_vec())];
     if death {
         let authority = test_authority()?;
@@ -478,16 +823,18 @@ fn image_data(death: bool, crl: TestCrl) -> io::Result<Vec<(&'static str, Vec<u8
         if let Some(list) = test_crl(crl)? {
             data.push((TEST_CRL_ENTRY, list));
         }
+        if intel {
+            data.extend(test_intel()?);
+        }
     }
-    if let Some(firmware) = wifi_firmware()? {
-        data.push((FIRMWARE_ENTRY, firmware));
-    }
+    let firmwares = shipped_firmwares(death, wanted)?;
+    data.extend(firmwares.entries);
     let saved = match std::env::var_os(SAVED_VAR) {
         Some(path) => fs::read(path)?,
         None => NO_SAVED_NETWORK.to_vec(),
     };
     data.push((SAVED_ENTRY, saved));
-    Ok(data)
+    Ok((data, firmwares.files))
 }
 
 /// Construit tout. Le noyau est le noyau livré, sans appel de
@@ -496,7 +843,13 @@ fn image_data(death: bool, crl: TestCrl) -> io::Result<Vec<(&'static str, Vec<u8
 /// le pilote PS/2 est celui qui meurt sur commande : image d'essai, jamais
 /// celle de la clé. Avec `cut`, le service de fichiers de la partition est
 /// l'`ardoised` d'essai qui s'arrête après cette étape de l'activation.
-pub fn build_all(death: bool, cut: Option<Cut>, crl: TestCrl) -> io::Result<Parts> {
+pub fn build_all(
+    death: bool,
+    cut: Option<Cut>,
+    crl: TestCrl,
+    intel: bool,
+    wanted: Wanted,
+) -> io::Result<Parts> {
     let (basalte, galet) = (sibling("basalte")?, sibling("galet")?);
     let services = sibling("quartz")?.join("services");
     let root = root();
@@ -774,8 +1127,13 @@ pub fn build_all(death: bool, cut: Option<Cut>, crl: TestCrl) -> io::Result<Part
         ("reseau", network),
         ("reglagesd", reglages),
     ];
-    let data = image_data(death, crl)?;
-    let firmware = data.iter().any(|(name, _)| *name == FIRMWARE_ENTRY);
+    let (data, files) = image_data(death, crl, intel, wanted)?;
+    let carries = |entry: &str| data.iter().any(|(name, _)| *name == entry);
+    let firmware = image::Firmware {
+        wifi: carries(FIRMWARE_ENTRY),
+        iwl_ucode: carries(IWL_UCODE_ENTRY),
+        iwl_pnvm: carries(IWL_PNVM_ENTRY),
+    };
     let boot_image =
         image::boot_image_with_data(&programs, &data, &image::manifest(death, firmware))
             .map_err(io::Error::other)?;
@@ -783,13 +1141,23 @@ pub fn build_all(death: bool, cut: Option<Cut>, crl: TestCrl) -> io::Result<Part
         loader,
         kernel,
         boot_image,
+        files,
     })
 }
 
 /// Les fichiers de l'ESP : (chemin relatif, contenu) du chargeur, du noyau
-/// et de l'image de démarrage.
+/// et de l'image de démarrage, puis ceux joints à la racine
+/// ([`Parts::files`] : licence d'un micrologiciel porté).
 pub fn esp_files(parts: &Parts) -> Vec<(String, &[u8])> {
-    basalte_image::esp_files(&parts.loader, &parts.kernel, &parts.boot_image).to_vec()
+    let mut files =
+        basalte_image::esp_files(&parts.loader, &parts.kernel, &parts.boot_image).to_vec();
+    files.extend(
+        parts
+            .files
+            .iter()
+            .map(|(name, content)| (name.clone(), content.as_slice())),
+    );
+    files
 }
 
 /// Vide `dir` puis y pose l'ESP : chargeur, noyau, image de démarrage.
@@ -832,9 +1200,13 @@ mod tests {
     /// et c'est celle que gardent les serveurs du scénario.
     #[test]
     fn only_the_test_image_carries_the_test_root() {
-        let shipped = image_data(false, TestCrl::Revoking).unwrap();
+        let shipped = image_data(false, TestCrl::Revoking, false, Wanted::default())
+            .unwrap()
+            .0;
         assert!(shipped.iter().all(|(name, _)| *name != TEST_ROOT_ENTRY));
-        let test = image_data(true, TestCrl::Revoking).unwrap();
+        let test = image_data(true, TestCrl::Revoking, false, Wanted::default())
+            .unwrap()
+            .0;
         let root = test
             .iter()
             .find(|(name, _)| *name == TEST_ROOT_ENTRY)
@@ -849,7 +1221,9 @@ mod tests {
     /// elle nomme le certificat que sert le quatrième serveur du scénario.
     #[test]
     fn only_the_test_image_carries_the_test_revocation_list() {
-        let shipped = image_data(false, TestCrl::Revoking).unwrap();
+        let shipped = image_data(false, TestCrl::Revoking, false, Wanted::default())
+            .unwrap()
+            .0;
         assert!(shipped.iter().all(|(name, _)| *name != TEST_CRL_ENTRY));
         let crl = test_crl(TestCrl::Revoking).unwrap().unwrap();
         let mut lists =
@@ -871,7 +1245,9 @@ mod tests {
         let cut = test_crl(TestCrl::Truncated).unwrap().unwrap();
         assert!(lists.add(&cut).is_err());
         assert!(test_crl(TestCrl::Absent).unwrap().is_none());
-        let data = image_data(true, TestCrl::Absent).unwrap();
+        let data = image_data(true, TestCrl::Absent, false, Wanted::default())
+            .unwrap()
+            .0;
         assert!(data.iter().all(|(name, _)| *name != TEST_CRL_ENTRY));
         let large = test_crl(TestCrl::Large).unwrap().unwrap();
         assert!(large.len() <= silex_reseau::MAX_LISTS_BYTES);
@@ -949,7 +1325,9 @@ mod tests {
     #[test]
     fn every_image_carries_the_chip_table_of_both_wifi_chips() {
         for death in [false, true] {
-            let data = image_data(death, TestCrl::Revoking).unwrap();
+            let data = image_data(death, TestCrl::Revoking, false, Wanted::default())
+                .unwrap()
+                .0;
             let tables: Vec<_> = data
                 .iter()
                 .filter(|(n, _)| *n == CHIP_RIGHTS_ENTRY)
@@ -976,7 +1354,9 @@ mod tests {
             return;
         }
         for death in [false, true] {
-            let data = image_data(death, TestCrl::Revoking).unwrap();
+            let data = image_data(death, TestCrl::Revoking, false, Wanted::default())
+                .unwrap()
+                .0;
             let saved: Vec<_> = data.iter().filter(|(n, _)| *n == SAVED_ENTRY).collect();
             assert_eq!(saved.len(), 1);
             assert_eq!(saved[0].1, NO_SAVED_NETWORK);
@@ -1038,17 +1418,275 @@ mod tests {
         assert!(args.ends_with("--features a,b"), "{args}");
     }
 
+    /// Un environnement d'essai : les variables données, rien d'autre.
+    fn env_of<'a>(
+        vars: &'a [(&'a str, PathBuf)],
+    ) -> impl Fn(&str) -> Option<std::ffi::OsString> + 'a {
+        move |name| {
+            vars.iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, p)| p.clone().into_os_string())
+        }
+    }
+
+    const INTEL: Wanted = Wanted {
+        realtek: false,
+        intel: true,
+    };
+
+    /// Les variables Intel posées sans l'option : ignorées, et c'est dit ;
+    /// l'image n'a aucune entrée `iwl_*`, et son manifeste aucun droit
+    /// `boot-entry:iwl_*`. De même pour Realtek.
     #[test]
-    fn the_firmware_is_the_one_asked_for_or_installed_and_empty_means_none() {
+    fn variables_without_their_option_are_ignored_and_told() {
+        let (ucode, pnvm) = test_intel_files().unwrap();
         let here = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-        let installed = [PathBuf::from("/absent/rtw8851b_fw"), here.clone()];
-        assert_eq!(firmware_path(None, &installed), Some(here));
-        assert_eq!(
-            firmware_path(Some("/mon/fichier.bin".into()), &installed),
-            Some(PathBuf::from("/mon/fichier.bin"))
+        let vars = [
+            (IWL_UCODE_VAR, ucode),
+            (IWL_PNVM_VAR, pnvm),
+            (FIRMWARE_VAR, here.clone()),
+        ];
+        let found = firmwares(
+            false,
+            Wanted::default(),
+            &env_of(&vars),
+            &Installed {
+                firmware: std::slice::from_ref(&here),
+                licence: &[],
+            },
+        )
+        .unwrap();
+        assert!(found.entries.is_empty());
+        assert!(found.notices.iter().any(|n| n.contains(
+            "SILEX_IWL_UCODE, SILEX_IWL_PNVM posée(s) mais ignorée(s) sans --micrologiciel-intel"
+        )));
+        assert!(found.notices.iter().any(|n| {
+            n.contains("SILEX_WIFI_FW posée(s) mais ignorée(s) sans --micrologiciel-realtek")
+        }));
+        let text = image::manifest(
+            false,
+            image::Firmware {
+                wifi: false,
+                iwl_ucode: false,
+                iwl_pnvm: false,
+            },
         );
-        assert_eq!(firmware_path(Some("".into()), &installed), None);
-        assert_eq!(firmware_path(None, &installed[..1]), None);
+        assert!(!text.contains("boot-entry:iwl_"));
+    }
+
+    /// L'image d'essai (les scénarios) n'hérite jamais des variables, même
+    /// avec les options.
+    #[test]
+    fn the_test_image_never_takes_the_environment() {
+        let (ucode, pnvm) = test_intel_files().unwrap();
+        let vars = [(IWL_UCODE_VAR, ucode), (IWL_PNVM_VAR, pnvm)];
+        let all = Wanted {
+            realtek: true,
+            intel: true,
+        };
+        let found = firmwares(true, all, &env_of(&vars), &Installed::NONE).unwrap();
+        assert!(found.entries.is_empty());
+        assert_eq!(found.notices.len(), 1, "{:?}", found.notices);
+    }
+
+    /// Avec l'option : les deux fichiers exigés, vérifiés par l'analyse de
+    /// Quartz, et la licence dite ; inversés, refusés en nommant la
+    /// variable ; Realtek jamais cherché sans son option.
+    #[test]
+    fn the_intel_option_wants_both_files_checked_and_tells_the_licence() {
+        let (ucode, pnvm) = test_intel_files().unwrap();
+        let both = [(IWL_UCODE_VAR, ucode.clone()), (IWL_PNVM_VAR, pnvm.clone())];
+        let found = firmwares(false, INTEL, &env_of(&both), &Installed::NONE).unwrap();
+        let names: Vec<&str> = found.entries.iter().map(|(n, _)| *n).collect();
+        assert_eq!(names, [IWL_UCODE_ENTRY, IWL_PNVM_ENTRY]);
+        assert!(found.notices.iter().any(|n| {
+            n.starts_with("image avec micrologiciel Intel : ne pas publier sans la licence")
+        }));
+        for one in [&both[..1], &both[1..]] {
+            assert!(firmwares(false, INTEL, &env_of(one), &Installed::NONE).is_err());
+        }
+        let swapped = [(IWL_UCODE_VAR, pnvm.clone()), (IWL_PNVM_VAR, ucode.clone())];
+        let error = firmwares(false, INTEL, &env_of(&swapped), &Installed::NONE)
+            .unwrap_err()
+            .to_string();
+        assert!(error.starts_with("SILEX_IWL_UCODE ("), "{error}");
+        let here = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let installed = Installed {
+            firmware: std::slice::from_ref(&here),
+            licence: &[],
+        };
+        let found = firmwares(false, Wanted::default(), &env_of(&[]), &installed).unwrap();
+        assert!(found.entries.is_empty() && found.notices.is_empty());
+    }
+
+    /// Lecture bornée : au-delà, refusé en nommant la variable et le
+    /// fichier ; illisible, de même.
+    #[test]
+    fn a_firmware_file_is_read_bounded_and_its_errors_are_named() {
+        let here = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let len = fs::metadata(&here).unwrap().len();
+        assert_eq!(read_firmware(&here, "V", len).unwrap().len() as u64, len);
+        let error = read_firmware(&here, "V", len - 1).unwrap_err().to_string();
+        assert!(
+            error.starts_with(&format!("V ({}) : plus de", here.display())),
+            "{error}"
+        );
+        let error = read_firmware(Path::new("/absent/f.ucode"), "SILEX_IWL_UCODE", 10)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.starts_with("SILEX_IWL_UCODE (/absent/f.ucode) : "),
+            "{error}"
+        );
+    }
+
+    /// La clé publiée est contrôlée : toute entrée de micrologiciel, Intel
+    /// ou Realtek, est vue dans la table de l'image.
+    #[test]
+    fn firmware_entries_are_seen_in_a_boot_image() {
+        let with = basalte_image::pack(&[("init", b"x"), (IWL_PNVM_ENTRY, b"y")]).unwrap();
+        assert_eq!(firmware_entries(&with).unwrap(), [IWL_PNVM_ENTRY]);
+        let realtek = basalte_image::pack(&[("init", b"x"), (FIRMWARE_ENTRY, b"y")]).unwrap();
+        assert_eq!(firmware_entries(&realtek).unwrap(), [FIRMWARE_ENTRY]);
+        let none = basalte_image::pack(&[("init", b"x")]).unwrap();
+        assert!(firmware_entries(&none).unwrap().is_empty());
+    }
+
+    /// Un micrologiciel rtw89 d'essai au format d'en-tête 0 : une section
+    /// de quatre octets, rien de Realtek (l'en-tête suit
+    /// `quartz_rtw89::firmware::Image::parse`).
+    fn test_realtek() -> Vec<u8> {
+        let mut words = [0u32; 8];
+        words[3] = 48 << 16;
+        words[6] = 1 << 8;
+        let mut bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        for word in [0x8000_0000u32, 4, 0, 0] {
+            bytes.extend_from_slice(&word.to_le_bytes());
+        }
+        bytes.extend_from_slice(&[0xA5; 4]);
+        bytes
+    }
+
+    /// Fichiers Realtek d'essai sous `target/silex/rtw-essai/` : le
+    /// micrologiciel d'essai et un texte de licence d'essai.
+    fn test_realtek_files() -> (PathBuf, PathBuf) {
+        let dir = work_dir().join("rtw-essai");
+        fs::create_dir_all(&dir).unwrap();
+        let (fw, licence) = (dir.join("essai-fw.bin"), dir.join("licence-essai.txt"));
+        fs::write(&fw, test_realtek()).unwrap();
+        fs::write(
+            &licence,
+            "Copyright (c) 2010, Realtek Semiconductor Corporation (texte d'essai)\n",
+        )
+        .unwrap();
+        (fw, licence)
+    }
+
+    const REALTEK: Wanted = Wanted {
+        realtek: true,
+        intel: false,
+    };
+
+    /// Avec l'option Realtek : le fichier vérifié par l'analyse de Quartz,
+    /// sa licence exigée et jointe à côté de l'ESP avec un texte qui dit
+    /// que l'image porte ce micrologiciel ; l'avis ne dit que le nom du
+    /// fichier et sa taille, jamais son chemin.
+    #[test]
+    fn the_realtek_option_wants_a_checked_file_and_its_licence() {
+        let (fw, licence) = test_realtek_files();
+        let vars = [(FIRMWARE_VAR, fw.clone()), (LICENCE_VAR, licence.clone())];
+        let found = firmwares(false, REALTEK, &env_of(&vars), &Installed::NONE).unwrap();
+        let names: Vec<&str> = found.entries.iter().map(|(n, _)| *n).collect();
+        assert_eq!(names, [FIRMWARE_ENTRY]);
+        let files: Vec<&str> = found.files.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(files, [LICENCE_FILE, FIRMWARE_NOTE_FILE]);
+        assert_eq!(found.files[0].1, fs::read(&licence).unwrap());
+        let note = String::from_utf8(found.files[1].1.clone()).unwrap();
+        assert!(
+            note.contains(FIRMWARE_ENTRY) && note.contains(LICENCE_FILE),
+            "{note}"
+        );
+        let notice = found
+            .notices
+            .iter()
+            .find(|n| n.starts_with("image avec micrologiciel Realtek"))
+            .unwrap();
+        assert!(notice.contains("essai-fw.bin, 52 octets"), "{notice}");
+        let dir = fw.parent().unwrap().display().to_string();
+        assert!(found.notices.iter().all(|n| !n.contains(&dir)), "{notice}");
+        // Pris où linux-firmware les installe, sans variable.
+        let installed = Installed {
+            firmware: std::slice::from_ref(&fw),
+            licence: std::slice::from_ref(&licence),
+        };
+        let found = firmwares(false, REALTEK, &env_of(&[]), &installed).unwrap();
+        assert_eq!(found.entries.len(), 1);
+        assert_eq!(found.files.len(), 2);
+        // Sans licence : refusé, et c'est dit.
+        let alone = [(FIRMWARE_VAR, fw.clone())];
+        let error = firmwares(false, REALTEK, &env_of(&alone), &Installed::NONE)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(LICENCE_VAR), "{error}");
+        // Une licence qui n'est pas celle de Realtek : refusée.
+        let here = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let wrong = [(FIRMWARE_VAR, fw.clone()), (LICENCE_VAR, here.clone())];
+        let error = firmwares(false, REALTEK, &env_of(&wrong), &Installed::NONE)
+            .unwrap_err()
+            .to_string();
+        assert!(error.starts_with("SILEX_WIFI_LICENCE ("), "{error}");
+        // Un fichier qui n'est pas un micrologiciel rtw89 (ici le PNVM
+        // d'essai d'Intel) : refusé en nommant la variable.
+        let (_, pnvm) = test_intel_files().unwrap();
+        let swapped = [(FIRMWARE_VAR, pnvm), (LICENCE_VAR, licence)];
+        let error = firmwares(false, REALTEK, &env_of(&swapped), &Installed::NONE)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.starts_with("SILEX_WIFI_FW (") && error.contains("pas un micrologiciel rtw89"),
+            "{error}"
+        );
+    }
+
+    /// Une sortie de `zstd` en échec est récoltée et dite.
+    #[test]
+    fn a_broken_zst_is_refused_and_named() {
+        let dir = work_dir().join("rtw-essai");
+        fs::create_dir_all(&dir).unwrap();
+        let broken = dir.join("abime.bin.zst");
+        fs::write(&broken, b"pas du zstd").unwrap();
+        let error = read_firmware(&broken, FIRMWARE_VAR, 1 << 20)
+            .unwrap_err()
+            .to_string();
+        assert!(error.starts_with("SILEX_WIFI_FW ("), "{error}");
+    }
+
+    /// L'image d'essai porte les fichiers Intel d'essai de Quartz quand on
+    /// les demande, et seulement alors ; ce ne sont pas ceux d'Intel (ils
+    /// sont faits ici, et l'image livrée n'en prend que de l'environnement).
+    #[test]
+    fn the_test_image_carries_the_test_intel_files_when_asked() {
+        let without = image_data(true, TestCrl::Revoking, false, Wanted::default())
+            .unwrap()
+            .0;
+        assert!(
+            without
+                .iter()
+                .all(|(n, _)| *n != IWL_UCODE_ENTRY && *n != IWL_PNVM_ENTRY)
+        );
+        let with = image_data(true, TestCrl::Revoking, true, Wanted::default())
+            .unwrap()
+            .0;
+        let entry = |name: &str| {
+            with.iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, b)| b.clone())
+                .unwrap()
+        };
+        let ucode = entry(IWL_UCODE_ENTRY);
+        // Le format TLV d'iwlwifi : quatre octets nuls puis la marque.
+        assert_eq!(&ucode[4..8], &0x0A4C_5749_u32.to_le_bytes());
+        assert!(!entry(IWL_PNVM_ENTRY).is_empty());
     }
 
     #[test]
@@ -1058,6 +1696,7 @@ mod tests {
             loader: vec![1],
             kernel: vec![2],
             boot_image: vec![3],
+            files: vec![(LICENCE_FILE.to_string(), vec![4])],
         };
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("stale"), b"x").unwrap();
@@ -1066,6 +1705,8 @@ mod tests {
         assert_eq!(fs::read(dir.join("EFI/BOOT/BOOTX64.EFI")).unwrap(), [1]);
         assert_eq!(fs::read(dir.join("silex/kernel.elf")).unwrap(), [2]);
         assert_eq!(fs::read(dir.join("silex/boot.img")).unwrap(), [3]);
+        // La licence d'un micrologiciel est posée à côté, à la racine.
+        assert_eq!(fs::read(dir.join(LICENCE_FILE)).unwrap(), [4]);
         fs::remove_dir_all(&dir).unwrap();
     }
 }

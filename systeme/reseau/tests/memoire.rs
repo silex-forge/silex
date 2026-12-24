@@ -58,6 +58,31 @@ fn the_list_bound_fits_in_half_the_heap_of_reseau() {
         let (len, peak, kept) = cost(&authority, size);
         println!("liste de {len} octets : pic {peak}, gardé {kept}");
     }
-    let (_, peak, _) = cost(&authority, MAX_LISTS_BYTES);
+    let (len, peak, _) = cost(&authority, MAX_LISTS_BYTES);
     assert!(peak <= 2 << 20, "pic de {peak} octets pour la borne");
+    // La règle de Tourmaline 0.9.1 : 6 fois le total plus 7 fois la plus
+    // grande liste ; une seule liste ici, 13 fois sa taille.
+    assert!(
+        peak <= 13 * len,
+        "pic de {peak} octets, au-delà de la règle"
+    );
+}
+
+/// Ceci fixe l'arithmétique, rien de plus : les facteurs (6 et 7) et la
+/// pointe de session (21 Kio) sont recopiés de Tourmaline 0.9.1, qui ne les
+/// expose pas en constantes (demande écrite au journal), et le tas (4 Mio)
+/// de `service.rs`. La preuve est l'assertion mesurée `peak <= 13 * len`
+/// de l'essai précédent.
+///
+/// La borne de `reseau` tenue par la règle de Tourmaline 0.9.1, au pire
+/// (13 fois 128 Kio en une liste), plus la pointe d'une session TLS
+/// (21 Kio, mesurée par Tourmaline) : dans la moitié du tas de `reseau`
+/// (4 Mio), l'autre moitié pour la pile réseau et le reste du service. Avec
+/// 256 Kio, la règle donne 3,3 Mio : `reseau` est mort sous QEMU.
+#[test]
+fn the_bound_keeps_the_rule_of_tourmaline_within_half_the_heap() {
+    const SESSION_PEAK: usize = 21 * 1024;
+    const HEAP: usize = 4 << 20;
+    let worst = 6 * MAX_LISTS_BYTES + 7 * MAX_LISTS_BYTES + SESSION_PEAK;
+    assert!(worst <= HEAP / 2, "{worst}");
 }

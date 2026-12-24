@@ -600,3 +600,72 @@ indépendante (`docs/audit/2026-12-23-revocation.md` dans Tourmaline).
   liste, listes découpées par point de distribution, chemin croisé sous
   la politique laxiste) ; la mémoire réelle du tas avec la grande liste
   (seulement : le service ne meurt pas).
+
+## Suivi (Silex 0.48.0, 2026-12-24)
+
+Sujet sensible : droits d'un pilote qui fait du DMA. Adoption de Quartz
+0.39.1 (`25bdd17`, `v0.39.1` ; la 0.39.0, `3ba6882`, mêmes sources
+du pilote, n'a jamais été étiquetée) et de
+Tourmaline 0.9.1 (`a4095e1`, `v0.9.1`).
+
+- *Droits de `quartz-iwld`* : `receive`, `registry:0x03028000` (la seule
+  AX211, `8086:7e40`, par la table `chip_rights`), `log`, et
+  `boot-entry:iwl_ucode` / `boot-entry:iwl_pnvm` **seulement si l'image
+  porte ces entrées**. Le manifeste du dépôt les nomme ; l'assemblage ôte
+  chaque entrée absente (`image::manifest`, `Firmware`), parce qu'`init`
+  ne lance pas un service dont une entrée manque. Aucun autre droit :
+  ni `boot-image`, ni point d'appel, ni mémoire DMA (payée par
+  `devmgr`). Essais : relevé des entrées sur les douze manifestes
+  possibles, droits exacts de chaque service, 81 capacités en 19
+  processus pour l'image d'essai avec tous les micrologiciels.
+- *Clé publiée* : jamais de micrologiciel ni de PNVM d'Intel. Ils
+  n'entrent que par l'option explicite `--micrologiciel-intel` (qui
+  exige `SILEX_IWL_UCODE` et `SILEX_IWL_PNVM` et écrit l'avis de licence),
+  que `cargo xtask cle` refuse ; sans l'option, les variables sont
+  ignorées et c'est dit ; `cle` vérifie ensuite dans la table de l'image
+  qu'aucune entrée `iwl_*` n'y est, et la CI cherche la ligne qu'il en
+  écrit. Fichiers lus bornés (8 Mio, 1 Mio) et vérifiés par l'analyse de
+  `quartz-iwlwifi`. L'image d'essai ignore toutes ces variables. Le
+  micrologiciel Realtek suit la même règle (`--micrologiciel-realtek`) :
+  jusqu'à la 0.47.0, le fichier de `/usr/lib/firmware` de la machine de
+  construction entrait dans la clé sans décision (constat m8 de la
+  relecture de bb1da3a). Suites de la relecture de 6290db6 (n1 à n5) :
+  l'option Realtek exige le texte de licence (`SILEX_WIFI_LICENCE` ou
+  celui de `linux-firmware`), copié sur la clé avec `MICROLOGICIELS.txt`,
+  sinon refus ; une clé refaite sans micrologiciel ne garde ni l'un ni
+  l'autre à sa racine ; la CI vérifie que sa clé n'a aucune entrée
+  `iwl_*` ni `rtw8851b_fw` ; l'avis de succès ne dit que le nom du
+  fichier, pas son chemin ; `essai`, `test` et `revisions` refusent les
+  options ; le fichier Realtek est vérifié par `quartz_rtw89` ; `zstd`
+  est récolté sur tous les chemins (le chemin d'une lecture en échec
+  n'est pas provoqué par un essai). Aucun `.ucode` ni
+  `.pnvm` dans le dépôt ni joint à une release. Sans eux, le pilote dit
+  `iwl: no firmware in the boot image` et s'arrête (code 0, scénario
+  `wifi-intel-absente` sur l'image livrée).
+- *PNVM, donnée hostile bornée* (constat de Quartz, repris, non rejoué
+  par l'assemblage) : vérifié tout entier avant toute réclamation de
+  carte ; 64 données et 128 Kio par partie au plus (`pnvm::BYTES_MAX`),
+  bornes vérifiées avant toute copie ; une partie plus grande que sa
+  réserve, ou qui ferait passer la part DMA au-delà de 512 pages, est
+  écartée et dite, le micrologiciel restant chargé ; l'`offset` d'une
+  donnée n'est jamais donné à la carte. L'assemblage joue seulement la
+  remise et la lecture d'un PNVM d'essai bien formé (`wifi-intel-essai`,
+  fichiers du script de Quartz, sans carte) ; les PNVM hostiles sont
+  essayés par Quartz (essais `pnvm`, `pnvm_j3`, Miri, mutants).
+- *Adresse de la carte masquée* : l'adresse MAC, le SKU et les champs de
+  diagnostic passent au filtre de l'adresse avant d'être écrits au
+  journal (`aa:bb:cc:xx:xx:xx`, `init::said_sku`) ; mesure de Quartz.
+  L'assemblage n'a aucune vraie carte et ne le vérifie pas.
+- *Journal* : les lignes nouvelles d'iwl ne contiennent pas `FAILED`
+  hors des vrais échecs ; aucune n'est tolérée en plus par l'assemblage.
+- *Tourmaline 0.9.1* : sa règle de mémoire (6 fois le total plus 7 fois
+  la plus grande liste) donne 1,6 Mio au pire pour la borne de 128 Kio de
+  `reseau`, plus 21 Kio de pointe par session TLS : dans la moitié de son
+  tas de 4 Mio (essai `the_bound_keeps_the_rule_of_tourmaline_within_half_the_heap`) ;
+  le pic mesuré par l'assemblage (10,6 fois) reste sous la règle (13
+  fois pour une liste). Borne inchangée.
+- *Non vérifié par l'assemblage* : tout ce qui demande la vraie carte
+  (ALIVE, PNVM donné, NVM, adresse masquée, carte rendue : banc VFIO de
+  Quartz du 24/12, images de `3ba6882`) ; le quota avec carte (512 Kio
+  ont suffi au banc de Quartz) ; le tas de la session TLS côté
+  assemblage (chiffre de Tourmaline).

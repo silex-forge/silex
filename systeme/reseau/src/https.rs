@@ -33,7 +33,11 @@ const ANSWER_BYTES: usize = 64 * 1024;
 /// listes, et en garde 4,7 fois. Le tas de `reseau` fait 4 Mio : avec
 /// 256 Kio de liste (pic de 2,8 Mio), `reseau` meurt sous QEMU (scénario
 /// `revocation-grande`, 2026-12-23) ; 128 Kio (pic de 1,4 Mio) tiennent.
-/// La borne de Tourmaline (4 Mio) ne lui convient pas.
+/// La règle de Tourmaline 0.9.1 (6 fois le total plus 7 fois la plus grande
+/// liste) donne au pire 1,6 Mio pour 128 Kio, plus 21 Kio de pointe par
+/// session TLS : dans la moitié du tas (essai
+/// `the_bound_keeps_the_rule_of_tourmaline_within_half_the_heap`). La borne
+/// de Tourmaline (4 Mio) ne lui convient pas.
 pub const MAX_LISTS_BYTES: usize = 128 * 1024;
 
 /// La demande envoyée.

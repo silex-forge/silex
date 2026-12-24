@@ -58,6 +58,9 @@ struct Scenario {
     cut: Option<&'static str>,
     /// La liste de révocation de l'image d'essai (voir [`build::TestCrl`]).
     crl: build::TestCrl,
+    /// L'image d'essai porte les fichiers Intel d'essai de Quartz
+    /// (micrologiciel et PNVM faits par son script, rien d'Intel).
+    intel: bool,
     /// Premier démarrage.
     play: Play,
     /// Démarrages suivants, sur le même disque.
@@ -72,7 +75,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 55] = [
+const SCENARIOS: [Scenario; 56] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -87,6 +90,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: desktop,
         then: &[],
         verify: None,
@@ -105,6 +109,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: keyboard,
         then: &[],
         verify: None,
@@ -123,6 +128,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: keyboard_only,
         then: &[],
         verify: None,
@@ -141,6 +147,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: mouse,
         then: &[],
         verify: None,
@@ -159,6 +166,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: power_off,
         then: &[],
         verify: None,
@@ -177,6 +185,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: no_controller,
         then: &[],
         verify: None,
@@ -195,6 +204,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: usb_mouse,
         then: &[],
         verify: None,
@@ -213,6 +223,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: usb_keyboard,
         then: &[],
         verify: None,
@@ -231,6 +242,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: files,
         then: &[],
         verify: None,
@@ -249,6 +261,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: disk_read,
         then: &[],
         verify: None,
@@ -267,6 +280,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: notes,
         then: &[],
         verify: None,
@@ -285,6 +299,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: notes_question,
         then: &[],
         verify: None,
@@ -303,6 +318,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: notes_full,
         then: &[],
         verify: None,
@@ -321,6 +337,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: copy_quota,
         then: &[],
         verify: None,
@@ -339,6 +356,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: hardware,
         then: &[],
         verify: None,
@@ -357,6 +375,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: files_death,
         then: &[],
         verify: None,
@@ -375,6 +394,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: large_screen,
         then: &[],
         verify: None,
@@ -393,6 +413,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: safe_mode,
         then: &[],
         verify: None,
@@ -411,6 +432,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: diagnostic,
         then: &[],
         verify: None,
@@ -429,6 +451,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: chosen_mode,
         then: &[],
         verify: None,
@@ -447,6 +470,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: driver_death,
         then: &[],
         verify: None,
@@ -465,6 +489,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: kept_written,
         then: &[kept_read],
         verify: Some(kept_on_disk),
@@ -483,6 +508,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: cut_written,
         then: &[cut_read],
         verify: Some(cut_on_disk),
@@ -501,6 +527,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: foreign_refused,
         then: &[],
         verify: None,
@@ -519,6 +546,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: network,
         then: &[],
         verify: None,
@@ -537,6 +565,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: network_at_rest,
         then: &[],
         verify: None,
@@ -555,6 +584,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: settings_written,
         then: &[settings_read],
         verify: Some(settings_on_disk),
@@ -573,6 +603,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: private_refused,
         then: &[],
         verify: Some(private_on_disk),
@@ -591,6 +622,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: card,
         then: &[],
         verify: None,
@@ -609,6 +641,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: card_cursor,
         then: &[],
         verify: None,
@@ -627,6 +660,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: card_size,
         then: &[],
         verify: None,
@@ -645,6 +679,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: card_death,
         then: &[],
         verify: None,
@@ -663,6 +698,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: terminal_journal,
         then: &[],
         verify: None,
@@ -681,6 +717,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: monitor,
         then: &[],
         verify: None,
@@ -699,6 +736,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: revocation,
         then: &[],
         verify: None,
@@ -717,6 +755,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Truncated,
+        intel: false,
         play: revocation_truncated,
         then: &[],
         verify: None,
@@ -735,6 +774,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Absent,
+        intel: false,
         play: revocation_absent,
         then: &[],
         verify: None,
@@ -753,6 +793,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Large,
+        intel: false,
         play: revocation_large,
         then: &[],
         verify: None,
@@ -771,6 +812,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::TooLarge,
+        intel: false,
         play: revocation_too_large,
         then: &[],
         verify: None,
@@ -789,6 +831,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Stranger,
+        intel: false,
         play: revocation_stranger,
         then: &[],
         verify: None,
@@ -807,6 +850,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: chip_rights,
         then: &[],
         verify: None,
@@ -825,7 +869,27 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: intel_absent,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "wifi-intel-essai",
+        i8042: true,
+        mode: None,
+        death: true,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: true,
+        play: intel_test_files,
         then: &[],
         verify: None,
     },
@@ -843,6 +907,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: keys_unreadable,
         then: &[],
         verify: None,
@@ -861,6 +926,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: encrypt_activate,
         then: &[encrypt_unlock, encrypt_relocked],
         verify: Some(activated_on_disk),
@@ -879,6 +945,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: encrypt_old_clear,
         then: &[],
         verify: Some(old_clear_on_disk),
@@ -897,6 +964,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: false,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: encrypt_without_random,
         then: &[],
         verify: Some(kept_on_disk),
@@ -915,6 +983,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: Some("alea"),
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_drawn],
         verify: Some(cut_drawn_on_disk),
@@ -933,6 +1002,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: Some("superblocs"),
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_wiped],
         verify: Some(cut_clear_empty_on_disk),
@@ -951,6 +1021,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: Some("blocs"),
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_wiped],
         verify: Some(cut_clear_empty_on_disk),
@@ -969,6 +1040,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: Some("construit"),
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_built],
         verify: Some(cut_clear_empty_on_disk),
@@ -987,6 +1059,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: Some("active"),
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_activated],
         verify: Some(cut_sealed_on_disk),
@@ -1005,6 +1078,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: false,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: locked_without_random,
         then: &[],
         verify: Some(locked_without_random_on_disk),
@@ -1023,6 +1097,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: false,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: cut_then_no_random,
         then: &[],
         verify: Some(locked_without_random_on_disk),
@@ -1041,6 +1116,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: recovery_unlock,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -1059,6 +1135,7 @@ const SCENARIOS: [Scenario; 55] = [
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
+        intel: false,
         play: lock_on_demand,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -1365,10 +1442,9 @@ fn desktop(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     // 0.34.0) : le pilote en dit la longueur exacte, ou dit qu'il n'y en a
     // pas dans l'image ; sans carte, il le dit aussi. L'inventaire tient son
     // droit de lister, sinon il se tait sur les fonctions PCI.
-    let firmware = match build::wifi_firmware()? {
-        Some(bytes) => format!("wifi: firmware file, {} bytes", bytes.len()),
-        None => "wifi: no firmware in the boot image".to_string(),
-    };
+    // Les scénarios ne portent aucun micrologiciel (0.48.0 : seulement par
+    // option, image livrée).
+    let firmware = "wifi: no firmware in the boot image".to_string();
     for line in [
         "net: no virtio-net card, serving none",
         NO_NETWORK_CARD,
@@ -4189,6 +4265,59 @@ fn intel_absent(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
     })
 }
 
+/// Les deux entrées Intel dans l'image (Quartz 0.39.1), avec les fichiers
+/// d'essai de Quartz : le pilote les reçoit par ses deux capacités
+/// `boot-entry:`, les projette et les lit (PNVM en morceaux, micrologiciel
+/// de version 89 compté en pages DMA), puis, sans carte, s'arrête de
+/// lui-même, code 0. Le reste (ALIVE, PNVM donné, NVM lue) demande la vraie
+/// carte : il n'est prouvé que par le banc de Quartz.
+fn intel_test_files(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau", &shown)?;
+    machine.wait_for(IWL_ENDED, Duration::from_secs(30))?;
+    all_said(
+        machine,
+        rig,
+        &[IWL_NO_CARD.to_string(), IWL_ENDED.to_string()],
+    )?;
+    let log = machine.log();
+    let said = |start: &str, middle: &str| {
+        log.lines()
+            .any(|line| line.starts_with(start) && line.contains(middle))
+    };
+    check(said("iwl: PNVM file, ", " DMA pages, in pieces"), || {
+        format!("le PNVM d'essai n'a pas été lu :\n{log}")
+    })?;
+    check(said("iwl: firmware file, ", ", version 89, "), || {
+        format!("le micrologiciel d'essai n'a pas été lu :\n{log}")
+    })?;
+    for line in [
+        IWL_NO_FIRMWARE,
+        "iwl: no PNVM in the boot image",
+        "iwl: FAILED",
+        "iwl: card at",
+        "init: iwl exited",
+        "init: iwl failed",
+        "init: iwl not started",
+        "refused",
+        "not loaded",
+    ] {
+        let iwl_lines: Vec<&str> = log
+            .lines()
+            .filter(|l| l.starts_with("iwl: ") || l.starts_with("init: iwl"))
+            .collect();
+        check(!iwl_lines.iter().any(|l| l.contains(line)), || {
+            format!(
+                "« {line} » au journal du pilote Intel :\n{}",
+                iwl_lines.join("\n")
+            )
+        })?;
+    }
+    check(log.matches(IWL_NO_CARD).count() == 1, || {
+        format!("le pilote de la carte Intel a démarré plus d'une fois :\n{log}")
+    })
+}
+
 /// Ce que `reglagesd` dit quand le fichier des réglages est sur la
 /// partition d'essai.
 const SETTINGS_ON_DISK: &str = "reglages: settings kept on the test partition";
@@ -4727,15 +4856,16 @@ fn play(
     }
 }
 
-/// Une sorte d'image : essai de relance, coupure, liste de révocation.
-type ImageKind<'a> = (bool, Option<&'a str>, build::TestCrl);
+/// Une sorte d'image : essai de relance, coupure, liste de révocation,
+/// fichiers Intel d'essai.
+type ImageKind<'a> = (bool, Option<&'a str>, build::TestCrl, bool);
 
 /// Joue sur chaque machine de `rigs` les scénarios nommés (tous si
 /// `names` est vide), une machine neuve pour chacun ; s'arrête au premier
 /// échec. `esp` construit l'ESP ordinaire (`false`) ou celle du scénario
 /// de relance (`true`) ; chacune n'est construite qu'au besoin, une fois.
 pub fn run(
-    esp: &dyn Fn(bool, Option<build::Cut>, build::TestCrl) -> io::Result<PathBuf>,
+    esp: &dyn Fn(bool, Option<build::Cut>, build::TestCrl, bool) -> io::Result<PathBuf>,
     rigs: &[Rig],
     names: &[String],
 ) -> io::Result<()> {
@@ -4777,7 +4907,7 @@ pub fn run(
                 height,
                 ..*rig
             };
-            let kind = (scenario.death, scenario.cut, scenario.crl);
+            let kind = (scenario.death, scenario.cut, scenario.crl, scenario.intel);
             let esp = if let Some((_, dir)) = built.iter().find(|(k, _)| *k == kind) {
                 dir.clone()
             } else {
@@ -4788,7 +4918,7 @@ pub fn run(
                     ),
                     None => None,
                 };
-                let dir = esp(scenario.death, cut, scenario.crl)?;
+                let dir = esp(scenario.death, cut, scenario.crl, scenario.intel)?;
                 built.push((kind, dir.clone()));
                 dir
             };

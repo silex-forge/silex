@@ -70,6 +70,15 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.48.0 adopte Quartz 0.39.1 et Tourmaline 0.9.1 : avec le
+micrologiciel et le PNVM d'Intel dans l'image (désignés à la
+construction, jamais dans la clé publiée), `quartz-iwld` initialise la
+carte AX211 puis s'arrête, sans balayer ni émettre (vraie carte : banc de
+Quartz seulement) ; ses deux droits `boot-entry:` ne sont donnés que si
+l'image porte les entrées ; scénario `wifi-intel-essai` (fichiers d'essai
+de Quartz, sans carte). La borne de 128 Kio de listes de `reseau` est
+tenue par la règle de mémoire de Tourmaline 0.9.1.
+
 Silex 0.47.0 adopte Tourmaline 0.9.0 (sujet sensible : confiance TLS) :
 la sonde HTTPS de l'image d'essai juge la révocation sous la politique
 **stricte** (un maillon qu'aucune liste ne couvre est refusé) ; une
@@ -147,9 +156,9 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Basalte (noyau, `init`) | 0.33.0 | `409cf00` | **0.33.0** (`v0.33.0`) | Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.33.0 |
 | Galet (chargeur) | 0.11.0 | `72749ae` | **0.11.0** (`v0.11.0`) | quatre lots de l'audit clos |
 | Jaspe (bureau, applications) | 0.72.2 | `3c33039` | **0.72.2** (`v0.72.2`) | clés au bureau (phrase, nouvelle clé de secours, verrouillage), relecture des réglages, confirmation de l'arrêt ; 0.72.2 : effacement non éliminable des champs secrets, de leurs mises en forme et des tampons de fenêtre, texte d'un champ secret jamais réalloué |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.38.2 | `fadd0e9` | **0.38.2** (`v0.38.2`) | `quartz-iwld` (Intel AX211) jusqu'à ALIVE, chargé ainsi sur une vraie carte par le banc de Quartz ; part DMA de sa vraie taille ; sans carte, il s'arrête ; micrologiciel Intel absent de l'image |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.39.1 | `25bdd17` | 0.39.1 | `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
 | Ardoise (fichiers, ext4) | 0.21.6 | `bfa5ae3` | **0.21.5** (`v0.21.5` ; 0.21.6 poussée, étiquette à venir) | chiffrement au repos, tampons du client effacés, tas d'`ardoised` effacé à chaque libération (0.21.6) ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
-| Tourmaline (réseau, TLS) | 0.9.0 | `a9df450` | **0.9.0** (`v0.9.0`) | révocation durcie : une liste refusée fait échouer la configuration, politique stricte pour l'image d'essai |
+| Tourmaline (réseau, TLS) | 0.9.1 | `a4095e1` | **0.9.1** (`v0.9.1`) | révocation durcie : une liste refusée fait échouer la configuration, politique stricte pour l'image d'essai |
 | Onyx (cryptographie) | 0.17.0 | `a7dd424` | **0.17.0** (`v0.17.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
 | Grès (communs) | révision de 0.5.0 (`gres-gpt`, `gres-crc32`) | `b50220c` | **0.5.2** (`v0.5.2`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.2 (`bac927d`) |
 
@@ -297,6 +306,7 @@ redit les révisions de son image.
 | Moniteur ouvert du lanceur : la fenêtre change, trois mesures du noyau dont le compte des appels croît, les services attendus dans la liste des processus | oui (`moniteur`) ; lecture des pages de `stats` par les essais de l'hôte de `silex_pilotes::mesures` | pas essayé |
 | `stats` et `log-read` au bureau seul | essais du manifeste, sur les quatre manifestes | — (même image) |
 | Certificat révoqué par la liste de l'autorité d'essai refusé, le serveur recevant `certificate_revoked` ; le valable accepté avec la liste | oui (`revocation`, `reseau`) ; essais de l'hôte dans le réseau simulé de Tourmaline | **non** |
+| Fichiers Intel d'essai dans l'image d'essai : le pilote les reçoit par `boot-entry:iwl_ucode` et `boot-entry:iwl_pnvm`, les lit (PNVM en morceaux, micrologiciel de version 89), puis, sans carte, s'arrête ; image livrée sans eux | oui (`wifi-intel-essai`, `wifi-intel-absente`) ; essais de l'hôte (droits par manifeste) | **non** (vraie carte : banc de Quartz seulement) |
 | Liste tronquée : rien n'est cru, la sonde HTTPS échoue en le disant, aucun serveur HTTPS appelé ; liste absente : `reseau` non lancé (sans liste, rien cru : hôte seulement) ; liste de près de 128 Kio prise et jugée dans le tas de `reseau` | oui (`revocation-tronquee`, `revocation-absente`, `revocation-grande`, `revocation-trop-grande`) ; essais de l'hôte (liste vide aussi) | **non** |
 | Politique stricte : liste bien formée d'une autre autorité prise, la page et le révoqué refusés (`RevocationUnknown`, `unknown_ca` vue par le serveur) | oui (`revocation-etrangere`) ; essai de l'hôte | **non** |
 | Table des droits par puce lue, un contrôleur « autre » d'un autre fabricant (leurre `rocker`) confié à personne | oui (`puces`) ; essais de l'image (table ASCII, un droit) | **non** (aucune carte Wi-Fi essayée) |
@@ -358,7 +368,7 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   d'émetteur codé autrement que dans sa liste, les listes découpées ;
   rien de cela n'est essayé par l'assemblage.
 - Chiffrement : L'activation du chiffrement est faite pour être essayée sous QEMU et sur la partition d'essai : ne vous y fiez pas pour des données réelles. Le réseau Wi-Fi enregistré est relu dès le déverrouillage, comme les réglages (depuis la 0.46.0) ; au verrouillage, `reseau` oublie ses phrases au plus 2 s après, et une connexion en cours reste. Le délai entre essais de phrase est compté par le bureau, en mémoire : il repart de zéro au redémarrage ; un essai coûte en plus environ 0,5 s d'Argon2id (0,4 à 0,6 s sous QEMU/KVM, scénario `chiffre`), pendant lesquels le bureau ne répond pas. Un état des clés illisible n'est jamais traité comme ouvert ni ne fait demander de phrase ; « Réglages › Sécurité » le relit et le bandeau s'efface quand la relecture réussit, mais la note de l'explorateur reste celle du démarrage. Le dialogue se rouvre à chaque démarrage tant que le volume est en clair ; `rdrand` est la seule source d'aléa ; une mémoire flash peut garder d'anciens blocs en clair ; rien n'est essayé sur la partition d'un vrai disque. « Verrouiller maintenant » n'est pas un verrouillage d'écran : ce qui est déjà ouvert reste affiché (Jaspe n'offre pas au bureau de fermer une fenêtre) ; `reglagesd` revient aux valeurs du schéma et `reseau` oublie les phrases Wi-Fi qu'il tient, jusqu'à la phrase (réglages relus ; réseaux, non). Changer la phrase et obtenir une nouvelle clé de secours sont essayés sur l'hôte (service des clés contre le vrai serveur d'Ardoise), pas par un scénario ; le verrouillage a son scénario (`verrouiller`).
-- Wi-Fi Intel : le micrologiciel Intel n'est pas dans l'image publiée (entrée `iwl_ucode` absente) ; sans carte, `quartz-iwld` le dit et s'arrête (Quartz 0.38.2). Le micrologiciel a été chargé jusqu'à ALIVE sur une vraie AX211 par le banc VFIO de Quartz le 23 décembre : mesure de Quartz, pas de l'assemblage, qui n'a jamais touché la carte. Quota de 512 Kio : 384 Kio au minimum sans carte (mesuré par l'assemblage), non mesuré avec.
+- Micrologiciels : seulement par option explicite (`--micrologiciel-intel`, refusée par `cle` ; `--micrologiciel-realtek`) ; sans option, la clé n'a ni micrologiciel Intel ni, depuis la 0.48.0, Realtek ; avec `--micrologiciel-realtek`, sa licence est exigée et copiée sur la clé avec `MICROLOGICIELS.txt` ; la clé de la CI n'en a aucun (contrôlé). Le micrologiciel Realtek est vérifié par l'analyse du pilote, mais jamais chargé sur une carte par l'assemblage. Wi-Fi Intel : le micrologiciel et le PNVM d'Intel ne sont pas dans l'image publiée (entrées `iwl_ucode` et `iwl_pnvm` absentes, droits non donnés, contrôlé par `cargo xtask cle`) ; sans carte, `quartz-iwld` le dit et s'arrête. Avec eux, la carte est initialisée puis rendue (ALIVE, PNVM, NVM, adresse), sans balayage, association ni émission : prouvé par le banc VFIO de Quartz le 24 décembre (images de `3ba6882`), pas par l'assemblage, qui n'a jamais touché la carte ; sous QEMU, l'assemblage ne prouve que la remise et la lecture des fichiers d'essai, sans carte (`wifi-intel-essai`). Quota de 512 Kio : 428 Kio au minimum sans carte et 436 Kio avec les deux fichiers (mesures de Quartz 0.39.0, mêmes sources que la 0.39.1 ; l'assemblage n'a pas remesuré), 512 Kio suffisants sur la vraie carte.
 - Reprise du réseau après la mort du pilote : prouvée sur l'hôte
   seulement (pilote simulé, deuxième bail) ; aucun scénario ne tue
   `quartz-netd` en cours de connexion (pas de mort sur commande chez

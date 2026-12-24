@@ -42,7 +42,11 @@ options de run, capture et test :
   --mode <L>x<H>   mode d'écran, le plus grand de sa mémoire vidéo (répétable pour test ; « tous » : 832x624, 1360x768, 1920x1080, 2560x1600)
   --tcg            sans KVM
   --memoire <Mio>  mémoire de la machine (512 par défaut)
-  --sans-ps2       machine sans contrôleur i8042";
+  --sans-ps2       machine sans contrôleur i8042
+options de build, run, capture et cle (image livrée seulement ; refusées par essai, test et revisions) :
+  --micrologiciel-realtek  micrologiciel Realtek (SILEX_WIFI_FW, sinon celui de linux-firmware installé) et sa licence
+                           (SILEX_WIFI_LICENCE, sinon LICENCE.rtlwifi_firmware.txt installé), jointe à l'ESP et à la clé
+  --micrologiciel-intel    micrologiciel et PNVM d'Intel (SILEX_IWL_UCODE et SILEX_IWL_PNVM) ; refusée par cle";
 
 /// Modes d'écran éprouvés par `--mode tous` : chacun est le plus grand
 /// mode que le micrologiciel offre pour une taille de mémoire vidéo (2, 4,
@@ -58,7 +62,15 @@ struct Options {
     rest: Vec<String>,
     /// Dossier de la clé d'essai (`--out`).
     out: Option<PathBuf>,
+    /// Micrologiciels demandés (`--micrologiciel-intel`,
+    /// `--micrologiciel-realtek`).
+    wanted: build::Wanted,
 }
+
+/// Ce que `cargo xtask cle` écrit après avoir vérifié qu'aucun
+/// micrologiciel n'est dans l'image : la CI le cherche.
+const KEY_WITHOUT_FIRMWARE: &str =
+    "clé : aucune entrée iwl_ucode, iwl_pnvm ni rtw8851b_fw dans l'image";
 
 fn parse_mode(text: &str) -> Option<(u32, u32)> {
     let (w, h) = text.split_once('x')?;
@@ -70,6 +82,7 @@ fn options(args: &[String]) -> io::Result<Options> {
     let mut modes = Vec::new();
     let mut rest = Vec::new();
     let mut out = None;
+    let mut wanted = build::Wanted::default();
     let mut args = args.iter();
     let missing = |what: &str| io::Error::other(format!("{what} : valeur absente ou refusée"));
     while let Some(arg) = args.next() {
@@ -81,6 +94,8 @@ fn options(args: &[String]) -> io::Result<Options> {
             },
             "--out" => out = Some(PathBuf::from(args.next().ok_or_else(|| missing("--out"))?)),
             "--tcg" => base.kvm = false,
+            build::INTEL_OPTION => wanted.intel = true,
+            build::REALTEK_OPTION => wanted.realtek = true,
             "--sans-ps2" => base.i8042 = false,
             "--memoire" => {
                 base.memory_mib = args
@@ -107,13 +122,24 @@ fn options(args: &[String]) -> io::Result<Options> {
             ..base
         })
         .collect();
-    Ok(Options { rigs, rest, out })
+    Ok(Options {
+        rigs,
+        rest,
+        out,
+        wanted,
+    })
 }
 
 /// Construit tout, depuis les copies épinglées des dépôts frères ; avec
 /// `death`, le pilote PS/2 qui meurt sur commande (scénario de relance) ;
 /// avec `cut`, l'`ardoised` qui s'arrête à une étape de l'activation.
-fn parts(death: bool, cut: Option<build::Cut>, crl: build::TestCrl) -> io::Result<build::Parts> {
+fn parts(
+    death: bool,
+    cut: Option<build::Cut>,
+    crl: build::TestCrl,
+    intel: bool,
+    wanted: build::Wanted,
+) -> io::Result<build::Parts> {
     let stale = pins::stale(&build::copies());
     if !stale.is_empty() {
         return Err(io::Error::other(stale.join("\n")));
@@ -131,20 +157,39 @@ fn parts(death: bool, cut: Option<build::Cut>, crl: build::TestCrl) -> io::Resul
             eprintln!("{warning}");
         }
     }
-    build::build_all(death, cut, crl)
+    build::build_all(death, cut, crl, intel, wanted)
 }
 
 /// Construit tout et pose l'ESP ; rend son dossier. Avec `death`, l'ESP
 /// d'essai du scénario de relance, dans un autre dossier ; avec `cut`, celle
 /// d'un scénario de coupure de l'activation.
-fn esp(death: bool, cut: Option<build::Cut>) -> io::Result<PathBuf> {
-    esp_with(death, cut, build::TestCrl::Revoking)
+/// Les micrologiciels que la ligne de commande demande (`wanted`) n'entrent
+/// que dans l'image livrée.
+fn esp(death: bool, cut: Option<build::Cut>, wanted: build::Wanted) -> io::Result<PathBuf> {
+    esp_built(death, cut, build::TestCrl::Revoking, false, wanted)
 }
 
 /// Comme [`esp`], l'image d'essai portant la liste de révocation `crl`
-/// (scénarios de révocation), dans un dossier à part.
-fn esp_with(death: bool, cut: Option<build::Cut>, crl: build::TestCrl) -> io::Result<PathBuf> {
-    let parts = parts(death, cut, crl)?;
+/// (scénarios de révocation) et, avec `intel`, les fichiers Intel d'essai
+/// de Quartz (scénario `wifi-intel-essai`), dans un dossier à part. Aucun
+/// micrologiciel n'y entre : les scénarios n'en demandent jamais.
+fn esp_with(
+    death: bool,
+    cut: Option<build::Cut>,
+    crl: build::TestCrl,
+    intel: bool,
+) -> io::Result<PathBuf> {
+    esp_built(death, cut, crl, intel, build::Wanted::default())
+}
+
+fn esp_built(
+    death: bool,
+    cut: Option<build::Cut>,
+    crl: build::TestCrl,
+    intel: bool,
+    wanted: build::Wanted,
+) -> io::Result<PathBuf> {
+    let parts = parts(death, cut, crl, intel, wanted)?;
     if cut.is_none() && build::carries_cut(&parts.boot_image) {
         return Err(io::Error::other(
             "l'image de démarrage porte l'ardoised coupé de l'activation : refusée",
@@ -156,7 +201,8 @@ fn esp_with(death: bool, cut: Option<build::Cut>, crl: build::TestCrl) -> io::Re
         (false, None) => "esp",
     };
     let suffix = if death { crl.suffix() } else { "" };
-    let dir = build::work_dir().join(format!("{name}{suffix}"));
+    let intel = if death && intel { "-iwl-essai" } else { "" };
+    let dir = build::work_dir().join(format!("{name}{suffix}{intel}"));
     build::write_esp(&dir, &parts)?;
     eprintln!(
         "ESP : {} (chargeur {} octets, noyau {}, image de démarrage {})",
@@ -169,7 +215,7 @@ fn esp_with(death: bool, cut: Option<build::Cut>, crl: build::TestCrl) -> io::Re
 }
 
 fn capture(options: &Options) -> io::Result<()> {
-    let esp = esp(false, None)?;
+    let esp = esp(false, None, options.wanted)?;
     let rig = options.rigs[0];
     let dir = build::work_dir().join("capture");
     let out = options
@@ -199,11 +245,50 @@ fn key(options: &Options) -> io::Result<()> {
         println!("clé d'essai reprise : {}", out.display());
         return Ok(());
     }
-    let parts = parts(false, None, build::TestCrl::Revoking)?;
+    // La clé publiée ne porte jamais le micrologiciel d'Intel.
+    if options.wanted.intel {
+        return Err(io::Error::other(format!(
+            "cle : {} refusée, la clé publiée ne porte jamais le micrologiciel Intel (construire avec cargo xtask build {})",
+            build::INTEL_OPTION,
+            build::INTEL_OPTION
+        )));
+    }
+    let parts = parts(false, None, build::TestCrl::Revoking, false, options.wanted)?;
     if build::carries_cut(&parts.boot_image) {
         return Err(io::Error::other(
             "l'image de démarrage porte l'ardoised coupé de l'activation : pas de clé",
         ));
+    }
+    let entries = build::firmware_entries(&parts.boot_image)?;
+    let intel: Vec<&str> = entries
+        .iter()
+        .copied()
+        .filter(|e| *e != build::FIRMWARE_ENTRY)
+        .collect();
+    if !intel.is_empty() {
+        return Err(io::Error::other(format!(
+            "l'image de démarrage porte {} : pas de clé",
+            intel.join(", ")
+        )));
+    }
+    if entries.contains(&build::FIRMWARE_ENTRY) {
+        // Seulement par l'option, et jamais sans sa licence jointe.
+        let licensed = parts.files.iter().any(|(n, _)| n == build::LICENCE_FILE);
+        if !options.wanted.realtek || !licensed {
+            return Err(io::Error::other(format!(
+                "l'image de démarrage porte {} sans {} ni sa licence : pas de clé",
+                build::FIRMWARE_ENTRY,
+                build::REALTEK_OPTION
+            )));
+        }
+        println!(
+            "clé : micrologiciel Realtek {} et sa licence {} sur la clé (voir {}) ; aucune entrée iwl_ucode ni iwl_pnvm",
+            build::FIRMWARE_ENTRY,
+            build::LICENCE_FILE,
+            build::FIRMWARE_NOTE_FILE
+        );
+    } else {
+        println!("{KEY_WITHOUT_FIRMWARE}");
     }
     cle::write(out, &parts, env!("CARGO_PKG_VERSION"), &build::work_dir())?;
     println!("clé d'essai : {}", out.display());
@@ -219,11 +304,25 @@ fn run(args: &[String]) -> io::Result<()> {
         return relais::run(rest);
     }
     let options = options(rest)?;
+    // Là où l'image est celle d'essai (ou sans image), une option de
+    // micrologiciel serait sans effet : refusée, pas ignorée en silence.
+    if matches!(command.as_str(), "essai" | "test" | "revisions")
+        && options.wanted != build::Wanted::default()
+    {
+        let option = if options.wanted.intel {
+            build::INTEL_OPTION
+        } else {
+            build::REALTEK_OPTION
+        };
+        return Err(io::Error::other(format!(
+            "{command} : {option} sans effet ici (image d'essai, jamais de micrologiciel) : refusée"
+        )));
+    }
     match command.as_str() {
-        "build" => esp(false, None).map(|_| ()),
-        "essai" => esp(true, None).map(|_| ()),
+        "build" => esp(false, None, options.wanted).map(|_| ()),
+        "essai" => esp(true, None, build::Wanted::default()).map(|_| ()),
         "run" => qemu::run_window(
-            &esp(false, None)?,
+            &esp(false, None, options.wanted)?,
             &build::work_dir().join("run"),
             &options.rigs[0],
         ),
@@ -267,6 +366,50 @@ mod tests {
         assert_eq!(o.out, None);
         let o = parsed(&["--out", "dossier"]).unwrap();
         assert_eq!(o.out, Some(PathBuf::from("dossier")));
+        assert_eq!(o.wanted, build::Wanted::default());
+    }
+
+    /// Les micrologiciels n'entrent que par leur option ; la clé publiée
+    /// refuse celle d'Intel avant toute construction.
+    #[test]
+    fn firmwares_come_by_their_option_and_the_key_refuses_intel() {
+        let o = parsed(&["--micrologiciel-intel", "--micrologiciel-realtek"]).unwrap();
+        assert!(o.wanted.intel && o.wanted.realtek);
+        let o = parsed(&["--out", "k", "--micrologiciel-intel"]).unwrap();
+        let error = key(&o).unwrap_err().to_string();
+        assert!(
+            error.starts_with("cle : --micrologiciel-intel refusée"),
+            "{error}"
+        );
+    }
+
+    /// Une option de micrologiciel là où elle est sans effet (l'image
+    /// d'essai, les scénarios, la table des révisions) est une erreur dite,
+    /// avant toute construction.
+    #[test]
+    fn firmware_options_are_refused_where_they_do_nothing() {
+        for command in ["essai", "test", "revisions"] {
+            for option in [build::INTEL_OPTION, build::REALTEK_OPTION] {
+                let args = [command.to_string(), option.to_string()];
+                let error = run(&args).unwrap_err().to_string();
+                assert!(
+                    error.starts_with(&format!("{command} : {option} sans effet ici")),
+                    "{error}"
+                );
+            }
+        }
+    }
+
+    /// La ligne que la CI cherche dit l'absence de tout micrologiciel.
+    #[test]
+    fn the_key_line_names_every_firmware_entry() {
+        for entry in [
+            build::IWL_UCODE_ENTRY,
+            build::IWL_PNVM_ENTRY,
+            build::FIRMWARE_ENTRY,
+        ] {
+            assert!(KEY_WITHOUT_FIRMWARE.contains(entry));
+        }
     }
 
     #[test]

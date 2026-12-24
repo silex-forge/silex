@@ -1,5 +1,99 @@
 # Changelog
 
+## 0.48.0 — 2026-12-24 · « La carte Intel initialisée, hors de la clé »
+
+Sujet sensible : les droits d'un pilote qui fait du DMA. L'assemblage
+adopte Quartz 0.39.1 et Tourmaline 0.9.1.
+
+- **Quartz 0.39.1** (`25bdd17`, `v0.39.1`) : `quartz-iwld`, après ALIVE, donne à la carte AX211 la partie
+  de son PNVM, lit la NVM et l'adresse, puis la rend et s'arrête
+  proprement. Prouvé sur une vraie carte par le banc VFIO de Quartz
+  (24/12, images de `3ba6882`, mêmes sources du pilote que `25bdd17`) ;
+  ni balayage, ni association, ni émission ; rien sur Silex nu.
+- La 0.39.0 de Quartz (`3ba6882`) n'a jamais été étiquetée (sa CI a été
+  annulée, passe de mutants trop longue) ; la 0.39.1 a les mêmes sources
+  de pilote et les mutants de la CI en tranches.
+- **Micrologiciel et PNVM d'Intel hors de la clé publiée** : jamais dans
+  le dépôt ni joints à une release. Ils n'entrent dans une image que par
+  l'option explicite `--micrologiciel-intel` (`cargo xtask build`, `run`,
+  `capture`), qui exige `SILEX_IWL_UCODE` et `SILEX_IWL_PNVM` et écrit sur
+  la sortie « image avec micrologiciel Intel : ne pas publier sans la
+  licence… » ; sans l'option, les variables posées sont ignorées et c'est
+  dit. `cargo xtask cle` refuse l'option, vérifie qu'aucune entrée
+  `iwl_ucode` ni `iwl_pnvm` n'est dans l'image et l'écrit ; la CI cherche
+  cette ligne pour ses deux clés (avec `pipefail`). Chaque fichier est lu
+  borné (8 Mio, 1 Mio pour le PNVM, décompressé compris) et vérifié par
+  l'analyse du pilote (`quartz-iwlwifi`) : inversés ou quelconques,
+  refusés, l'erreur nommant la variable et le fichier. Alors seulement
+  l'image porte les entrées `iwl_ucode` et `iwl_pnvm` et le pilote reçoit
+  `boot-entry:iwl_ucode` et `boot-entry:iwl_pnvm`.
+- **Micrologiciel Realtek : même règle, changement de comportement** :
+  il n'entre plus que par `--micrologiciel-realtek` (`SILEX_WIFI_FW`,
+  sinon le fichier de `linux-firmware` installé), accepté par `cle` ;
+  jusqu'à la 0.47.0, le fichier installé sur la machine de construction
+  entrait sans rien demander, donc dans les clés fabriquées sur une
+  machine qui l'avait. Sans l'option, la clé n'a plus de micrologiciel
+  Realtek (`wifi: no firmware in the boot image`), et les scénarios non
+  plus (comme en CI). Avec l'option, **sa licence est exigée** :
+  `SILEX_WIFI_LICENCE`, sinon `LICENCE.rtlwifi_firmware.txt` que
+  `linux-firmware` installe (`/usr/share/licenses/…`) ; absente ou qui ne
+  nomme pas Realtek, la construction est refusée et le dit. Elle est
+  copiée à la racine de l'ESP et de la clé, sous les sommes, avec
+  `MICROLOGICIELS.txt`, qui dit que l'image porte ce micrologiciel ; une
+  clé refaite sans micrologiciel passe ces deux fichiers à
+  `silex-precedente/`. Le fichier est vérifié par l'analyse même du
+  pilote (`quartz_rtw89::firmware::select` puis `Image::parse`, une
+  version de puce au moins), lu borné (8 Mio, décompressé compris) ;
+  l'avis ne dit que son nom et sa taille, jamais son chemin. La clé de la
+  CI n'a **aucun** micrologiciel : `cle` écrit « clé : aucune entrée
+  iwl_ucode, iwl_pnvm ni rtw8851b_fw dans l'image », que la CI cherche
+  pour ses deux clés (avec `pipefail`), et la CI vérifie l'absence de
+  `MICROLOGICIELS.txt` et de la licence. `outils/cle-recente.sh` accepte
+  et transmet `--micrologiciel-realtek` et refuse `--micrologiciel-intel`
+  ; sans l'option, ses clés n'ont plus de micrologiciel. `cargo xtask
+  essai`, `test` et `revisions` refusent les deux options (sans effet
+  là) au lieu de les taire ; `zstd` est arrêté et attendu sur tous les
+  chemins, lecture en échec comprise. Le manifeste du dépôt nomme les deux droits ;
+  l'assemblage ôte chaque entrée absente (`image::Firmware`), parce
+  qu'`init` ne lance pas un service dont une entrée manque. Licence à
+  respecter si l'on distribue une telle image : `LICENCE.iwlwifi_firmware`
+  de `linux-firmware` (manuel d'administration).
+- **Scénarios** (56 en tout) : `wifi-intel-absente` reste vert sur
+  l'image livrée (« no firmware in the boot image », arrêt propre) ;
+  `wifi-intel-essai`, nouveau : l'image d'essai porte le micrologiciel et
+  le PNVM d'essai que fabrique le script de Quartz
+  (`scripts/ucode-essai.py`, rien d'Intel) ; le pilote les reçoit, les lit
+  (`PNVM file, … in pieces`, `firmware file, …, version 89, …`), puis,
+  sans carte, s'arrête de lui-même, une seule fois. Le chemin avec carte
+  (leurre ou vraie carte) n'est couvert que par le banc de Quartz.
+- **Essais** : droits exacts sur les douze manifestes possibles ; 81
+  capacités en 19 processus pour l'image d'essai complète ; variables
+  sans option ignorées et dites, entrées et droits absents ; image
+  d'essai sourde à l'environnement ; option Intel qui exige et vérifie
+  les deux fichiers ; lecture bornée et erreurs nommées ; entrées Intel
+  vues dans une image ; `cle` qui refuse l'option.
+- **Relecture de bb1da3a** (aucun grave, un moyen, neuf mineurs, tous
+  traités) : M1 (la clé publiée sans Intel ne tenait qu'à
+  l'environnement), m1 à m3 (borne, erreur nommée, format), m4
+  (`wifi-intel-essai` compte les démarrages), m5 (scénarios sourds à
+  l'environnement), m6 (essai de la borne mémoire dit comme calcul ;
+  facteurs non exposés par Tourmaline, demande écrite), m7 (douze
+  manifestes), m8 (Realtek, ci-dessus), m9 (étiquette de Quartz).
+- **Tourmaline 0.9.1** (`a4095e1`, `v0.9.1`) : mesures seulement. Sa
+  règle de mémoire, 6 fois le total des listes plus 7 fois la plus
+  grande, donne 1,6 Mio au pire pour la borne de 128 Kio de `reseau`, plus
+  21 Kio de pointe par session TLS : dans la moitié du tas de 4 Mio
+  (nouvel essai). Borne inchangée ; le pic mesuré côté assemblage (10,6
+  fois) reste sous la règle.
+- **README** : la liste des scénarios de `cargo xtask test` était en
+  retard de seize noms, elle est refaite depuis la table des scénarios.
+- **Limites** : la carte Intel n'est initialisée que par le banc de
+  Quartz ; l'assemblage ne prouve que la remise et la lecture des
+  fichiers d'essai, sans carte ; quota de `quartz-iwld` pris des mesures
+  de Quartz (428 Kio sans carte, 436 Kio avec les deux fichiers, 512 Kio
+  suffisants sur la vraie carte), non remesuré ici ; tas de la session TLS
+  non mesuré côté assemblage ; rien sur matériel réel.
+
 ## 0.47.0 — 2026-12-23 · « Une liste refusée ne laisse rien passer »
 
 Sujet sensible : confiance TLS et révocation. L'assemblage adopte

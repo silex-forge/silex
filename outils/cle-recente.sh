@@ -3,7 +3,7 @@
 # chaque brique (Ardoise, Basalte, Galet, Jaspe, Quartz), sans toucher à
 # l'épinglage officiel de `dependances.toml`.
 #
-# Usage : outils/cle-recente.sh [--local] [--sans-essai] [--usb]
+# Usage : outils/cle-recente.sh [--local] [--sans-essai] [--usb] [--micrologiciel-realtek]
 #   (défaut)      dernière version PUBLIÉE de chaque brique (dernier tag de
 #                 origin/main, après git fetch)
 #   --local       tête de la branche main LOCALE de chaque brique (même non
@@ -11,6 +11,12 @@
 #   --sans-essai  ne démarre pas la clé sous QEMU avant de la livrer
 #   --usb         écrit la clé sur la clé USB d'étiquette SILEX si elle est
 #                 branchée, vérifie les sommes, puis la démonte
+#   --micrologiciel-realtek
+#                 met sur la clé le micrologiciel Realtek (SILEX_WIFI_FW, sinon
+#                 celui de linux-firmware) et sa licence (SILEX_WIFI_LICENCE,
+#                 sinon LICENCE.rtlwifi_firmware.txt installé) ; sans cette
+#                 option, la clé n'a aucun micrologiciel. --micrologiciel-intel
+#                 est refusée : une clé ne porte jamais celui d'Intel.
 #
 # Le travail se fait dans un arbre git détaché sous target/cle-recente/ (la
 # compilation y reste en cache d'une fois sur l'autre) ; la clé est posée dans
@@ -25,13 +31,19 @@ set -euo pipefail
 mode=publie
 essai=1
 usb=0
+micrologiciels=()
 for arg in "$@"; do
   case $arg in
     --local) mode=local ;;
     --sans-essai) essai=0 ;;
     --usb) usb=1 ;;
+    --micrologiciel-realtek) micrologiciels+=(--micrologiciel-realtek) ;;
+    --micrologiciel-intel)
+      echo "--micrologiciel-intel refusée : une clé ne porte jamais le micrologiciel Intel (cargo xtask build --micrologiciel-intel pour une ESP)" >&2
+      exit 2
+      ;;
     -h | --help)
-      sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -119,7 +131,7 @@ cargo fetch -q
 
 # 3. Construction de la clé.
 rm -rf "$out"
-nice cargo xtask cle --out "$out"
+nice cargo xtask cle --out "$out" ${micrologiciels[@]+"${micrologiciels[@]}"}
 (cd "$out" && sha256sum -c --quiet SHA256SUMS)
 
 # 4. Essai : la clé démarre-t-elle jusqu'au bureau ?

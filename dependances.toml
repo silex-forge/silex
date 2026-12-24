@@ -61,9 +61,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "quartz"
 url = "https://github.com/silex-forge/quartz"
-sha = "fadd0e98e200ca56f520b93b27ac18e5a8db1652"
-version = "0.38.2"
-# publication : étiquette `v0.38.2`
+sha = "25bdd170deaa08cdd47d14ceec07cef06f130798"
+version = "0.39.1"
+# publication : étiquette `v0.39.1`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -71,9 +71,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "tourmaline"
 url = "https://github.com/silex-forge/tourmaline"
-sha = "a9df450a35da6ae8814c7b47bcbf5f4c4b6349b6"
-version = "0.9.0"
-# publication : étiquette `v0.9.0`
+sha = "a4095e1e3bf1120c9026063e81bdc0076a85dda0"
+version = "0.9.1"
+# publication : étiquette `v0.9.1`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]

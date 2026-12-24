@@ -124,9 +124,12 @@ jobs:
       # locale) le joue dans un arbre git vraiment neuf.
       - name: clé d'un arbre sans essai
         run: |
+          set -o pipefail
           rm -rf target/silex/cles-essai target/silex/disque target/silex/test-disque target/silex/scenarios target/silex/cle-sans-essai
           cargo xtask cle --out target/silex/cle-sans-essai </dev/null 2>&1 | tee target/silex/cle-sans-essai.log
           grep -q "aucun secret d'essai dans cet arbre : rien à chercher" target/silex/cle-sans-essai.log
+          grep -q "clé : aucune entrée iwl_ucode, iwl_pnvm ni rtw8851b_fw dans l'image" target/silex/cle-sans-essai.log
+          if [ -e target/silex/cle-sans-essai/MICROLOGICIELS.txt ] || [ -e target/silex/cle-sans-essai/LICENCE.rtlwifi_firmware.txt ]; then exit 1; fi
           (cd target/silex/cle-sans-essai && sha256sum -c --quiet SHA256SUMS)
           if grep -rqaF 'ssid=' target/silex/cle-sans-essai; then exit 1; fi
 
@@ -147,5 +150,8 @@ jobs:
 
       - name: clé d'essai
         run: |
-          cargo xtask cle --out target/silex/cle </dev/null
+          set -o pipefail
+          cargo xtask cle --out target/silex/cle </dev/null 2>&1 | tee target/silex/cle.log
+          grep -q "clé : aucune entrée iwl_ucode, iwl_pnvm ni rtw8851b_fw dans l'image" target/silex/cle.log
+          if [ -e target/silex/cle/MICROLOGICIELS.txt ] || [ -e target/silex/cle/LICENCE.rtlwifi_firmware.txt ]; then exit 1; fi
           (cd target/silex/cle && sha256sum -c SHA256SUMS)

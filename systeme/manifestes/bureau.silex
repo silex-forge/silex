@@ -307,19 +307,24 @@ quota = 3M
 priority = service
 restart = 5/30s
 
-# Le pilote de la carte Wi-Fi Intel AX211 CNVi (Quartz 0.38.0), en dernier :
+# Le pilote de la carte Wi-Fi Intel AX211 CNVi (Quartz 0.39.1), en dernier :
 # les rangs des autres services, qui sont leurs identités auprès des
 # services de fichiers, ne bougent pas. Il ne reçoit que cette puce (droit
-# n 3 de la classe réseau « autre », table `chip_rights`), l'identifie et
-# la rend ; sans micrologiciel Intel dans
-# l'image (pas d'entrée `iwl_ucode`, Silex 0.46.0), il s'en tient là. Sans
-# carte, il le dit et s'arrête, code 0 (Quartz 0.38.2) ; jamais relancé. Personne ne
-# l'appelle : il ne sert encore rien. Quota non mesuré avec la carte
-# (Quartz : tables de pages de 4 pages de registres, sans page DMA).
+# n 3 de la classe réseau « autre », table `chip_rights`). Avec le
+# micrologiciel d'Intel et son PNVM dans l'image (entrées `iwl_ucode` et
+# `iwl_pnvm`, données seulement si on les désigne à la construction,
+# SILEX_IWL_UCODE et SILEX_IWL_PNVM), il initialise la carte (ALIVE, PNVM,
+# NVM lue) puis s'arrête proprement, sans balayer ni émettre ; chaque
+# entrée absente retire sa capacité (l'assemblage l'ôte de cette ligne) et
+# le pilote s'en tient à l'identification. La clé publiée n'en porte
+# jamais. Sans carte, il le dit et s'arrête, code 0 ; jamais relancé.
+# Personne ne l'appelle : il ne sert encore rien. 512K : 436K mesurés par
+# Quartz sans carte avec les deux fichiers, et 512K ont suffi sur la vraie
+# carte (part DMA de 477 pages, banc du 24/12).
 [iwl]
 source = boot:quartz-iwld
 after = [devmgr]
-caps = [receive, registry:0x03028000, log]
+caps = [receive, registry:0x03028000, log, boot-entry:iwl_ucode, boot-entry:iwl_pnvm]
 quota = 512K
 priority = service
 restart = never
