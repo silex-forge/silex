@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::build;
+use crate::discret;
 use crate::disque::{self, Spare};
 use crate::echo::EchoServer;
 use crate::https::{BODY_PREFIX, HttpsServers, Judge};
@@ -3441,8 +3442,8 @@ fn hardware(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
 /// Matériel sur une machine à disque NVMe, clavier et souris USB : ses
 /// sections Disques, Périphériques USB et Micrologiciel sont remplies. Le
 /// bureau dit au journal combien de lignes chacune a reçues, jamais leur
-/// contenu ; le numéro de série du disque de QEMU (`silex`) n'est dans
-/// aucune ligne de `materiel`.
+/// contenu ; les numéros de série du disque et de la machine de QEMU ne sont
+/// dans aucune ligne du journal ([`discret::journal`]).
 fn hardware_filled(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let base = desktop_shown(machine, rig)?;
     save(dir, "1-bureau", &base)?;
@@ -3818,8 +3819,8 @@ fn network(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     for line in [
         "net: virtio-net at ",
         "given to class 02.00.00",
-        ", address 52:54:00:12:34:56, link up",
-        "reseau: network card 52:54:00:**:**:**",
+        ", address 52:54:00:xx:xx:xx, link up",
+        "reseau: network card 52:54:00:xx:xx:xx",
         "reseau: address 10.0.2.15/24, gateway 10.0.2.2, dns 10.0.2.3",
         "reseau: localhost is 127.0.0.1",
         "reseau: tcp connected to 10.0.2.100:7",
@@ -4042,82 +4043,21 @@ fn monitor(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
 
 /// Un réseau Wi-Fi enregistré sur le volume ([`disque::LEGACY_RESEAU`]) est
 /// repris au démarrage : le journal dit la longueur de son nom, jamais le
-/// nom ([`journal_private`], joué après chaque démarrage de tout scénario).
+/// nom ([`discret::journal`], joué après chaque démarrage de tout scénario).
 fn saved_network_not_named(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_shown(machine, rig)?;
     save(dir, "bureau", &shown)?;
     machine.wait_for("reseau: saved wifi network", network_timeout(rig))?;
-    let (ssid, _) = test_network();
+    let (ssid, _) = discret::test_network();
     all_said(
         machine,
         rig,
         &[
             format!("reseau: saved wifi network, name of {} bytes", ssid.len()),
             "reseau: saved networks kept on the disk".to_string(),
-            "reseau: network card 52:54:00:**:**:**".to_string(),
+            "reseau: network card 52:54:00:xx:xx:xx".to_string(),
         ],
     )
-}
-
-/// Le nom et la phrase du réseau d'essai enregistré sur le volume.
-fn test_network() -> (&'static str, &'static str) {
-    let text = std::str::from_utf8(disque::LEGACY_RESEAU).unwrap_or_default();
-    let value = |key: &str| {
-        text.lines()
-            .find_map(|line| line.strip_prefix(key))
-            .unwrap_or_default()
-    };
-    (value("ssid="), value("psk="))
-}
-
-/// Les services de l'assemblage : ceux dont ce dépôt écrit les lignes.
-const OWN_SERVICES: [&str; 6] = [
-    "bureau: ",
-    "reseau: ",
-    "reglages: ",
-    "arret: ",
-    "racine: ",
-    "materiel: ",
-];
-
-/// Le journal ne dit rien de privé : nulle part le nom ni la phrase du
-/// réseau d'essai ; dans les lignes de l'assemblage, ni adresse matérielle
-/// entière, ni sortie `Debug` d'une valeur qui porte un nom, une adresse
-/// ou un secret. L'erreur donne la ligne.
-fn journal_private(log: &str) -> io::Result<()> {
-    let (ssid, psk) = test_network();
-    for line in log.lines() {
-        let own = OWN_SERVICES
-            .iter()
-            .filter_map(|service| line.split_once(service))
-            .map(|(_, said)| said)
-            .next();
-        let private = line.contains(ssid)
-            || line.contains(psk)
-            || own.is_some_and(|said| {
-                whole_mac(said)
-                    || ["Ssid(", "MacAddress(", "Passphrase(", " { "]
-                        .iter()
-                        .any(|debug| said.contains(debug))
-            });
-        check(!private, || {
-            format!("le journal dit ce qu'il doit taire : « {} »", line.trim())
-        })?;
-    }
-    Ok(())
-}
-
-/// `text` porte-t-il une adresse matérielle entière (`aa:bb:cc:dd:ee:ff`) ?
-fn whole_mac(text: &str) -> bool {
-    text.as_bytes().windows(17).any(|w| {
-        w.iter().enumerate().all(|(i, b)| {
-            if i % 3 == 2 {
-                *b == b':'
-            } else {
-                b.is_ascii_hexdigit()
-            }
-        })
-    })
 }
 
 /// Part d'un cœur, au plus, que `reseau` prend au repos (bail obtenu,
@@ -4976,7 +4916,7 @@ fn play(
             fs::rename(&serial, dir.join(format!("serial-{}.log", n + 1)))?;
         }
         result
-            .and_then(|()| journal_private(&log))
+            .and_then(|()| discret::journal(&log))
             .map_err(|e| refuse(format!("démarrage {} : {e}", n + 1)))?;
     }
     let Some(before) = before else {
@@ -5124,34 +5064,9 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCK_SLACK_SECS, Rig, announced_screen, clock_checked, failed, failures, journal_private,
-        launcher_steps, panicked, test_network,
+        CLOCK_SLACK_SECS, Rig, announced_screen, clock_checked, failed, failures, launcher_steps,
+        panicked,
     };
-
-    /// Le contrôle du journal refuse les lignes de la 0.48.0, et le nom ou
-    /// la phrase du réseau d'essai quel que soit le service qui les dit.
-    #[test]
-    fn a_journal_that_names_a_network_is_refused() {
-        let (ssid, psk) = test_network();
-        assert!(ssid.len() > 12 && psk.len() > 12, "trop courts pour juger");
-        for private in [
-            format!("reseau: saved wifi network {ssid}"),
-            format!("wifi: scan, {ssid} on channel 6"),
-            format!("fs: read {psk}"),
-            "reseau: network x 02:aa:bb:cc:dd:ee channel 6".to_string(),
-            "reseau: wifi card 02:AA:BB:CC:DD:EE".to_string(),
-            "reseau: PassphraseRequired(PassphraseRequest { ssid: Ssid(\"x\"), reason: Missing })"
-                .to_string(),
-        ] {
-            let log = format!("init: ready\r\n{private}\r\n");
-            assert!(journal_private(&log).is_err(), "{private}");
-        }
-        let log = "net: virtio-net at 00:02.0, address 52:54:00:12:34:56, link up\r\n\
-                   reseau: network card 52:54:00:**:**:**\r\n\
-                   reseau: network 1: name of 8 bytes, 02:aa:bb:**:**:**, channel 6, -50 dBm, WPA2\r\n\
-                   reseau: AwaitingPassphrase\r\n";
-        journal_private(log).unwrap();
-    }
 
     fn host_now() -> u64 {
         std::time::SystemTime::now()

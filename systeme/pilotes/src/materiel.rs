@@ -30,8 +30,8 @@ use crate::octets::Wire;
 
 /// Étiquette des messages du service `materiel` : « SM », version 1.
 pub const LABEL: u32 = 0x534D_0001;
-/// Ce que `materiel` attend le relais du disque à chaque appel, au plus
-/// (ns) : un disque muet ne fige pas le bureau.
+/// Ce que `materiel` attend le relais du disque, au plus, pour toute une
+/// lecture (ns) : un relais muet ou lent ne fige pas le bureau.
 pub const DISK_DEADLINE_NS: u64 = 1_000_000_000;
 /// Lignes servies, au plus.
 pub const LINES: u8 = 16;
@@ -67,6 +67,9 @@ pub struct Firmware {
     pub version: String,
 }
 
+/// Longueur, au moins, d'une structure de type 0 (norme SMBIOS 2.0).
+const BIOS_LEN: usize = 0x12;
+
 /// Lit la copie SMBIOS de Basalte et n'en rend que le fabricant et la
 /// version du micrologiciel (première structure de type 0). Une copie ou
 /// une structure malformée avant elle : `None`. Les autres structures sont
@@ -90,6 +93,11 @@ pub fn firmware(copy: &[u8]) -> Option<Firmware> {
         // La zone des chaînes finit par deux octets nuls.
         let end = rest.windows(2).position(|two| two == [0, 0])?;
         if kind == 0 {
+            // Plus courte que la norme : une lecture décalée, dont les
+            // chaînes pourraient être un numéro de série.
+            if formatted.len() < BIOS_LEN {
+                return None;
+            }
             let strings = rest.get(..end)?;
             let firmware = Firmware {
                 vendor: string(strings, *formatted.get(4)?),
@@ -232,6 +240,15 @@ mod tests {
         out
     }
 
+    /// Le corps d'une structure de type 0 de 18 octets, la plus courte de
+    /// la norme : fabricant et version à ces numéros de chaîne.
+    fn bios(vendor: u8, version: u8) -> [u8; 14] {
+        let mut body = [0; 14];
+        body[0] = vendor;
+        body[1] = version;
+        body
+    }
+
     fn copy(table: &[u8]) -> Vec<u8> {
         let mut out = vec![0; COPY_TABLE];
         out[..4].copy_from_slice(COPY_MAGIC);
@@ -246,7 +263,7 @@ mod tests {
         let mut table = structure(1, &[1, 2, 3, 4], &["Marque", PRODUCT, "1.0", SERIAL]);
         table.extend(structure(
             0,
-            &[1, 2, 0, 0, 3],
+            &bios(1, 2),
             &["Un Fabricant", " V1.23 ", "01/02/2026"],
         ));
         table.extend(structure(127, &[], &[]));
@@ -283,8 +300,21 @@ mod tests {
         assert_eq!(firmware(&copy(&[0, 6, 0, 0, 1, 1, b'a', b'b'])), None);
         assert_eq!(firmware(&copy(&structure(127, &[], &[]))), None);
         assert_eq!(firmware(&copy(&structure(2, &[1], &["x"]))), None);
-        // Type 0 sans place pour les deux numéros de chaîne.
-        assert_eq!(firmware(&copy(&structure(0, &[1], &["x"]))), None);
+        // Type 0 plus court que la norme ne le permet (18 octets) : pas un
+        // type 0, mais une lecture décalée.
+        let body = bios(1, 1);
+        for len in 0..body.len() {
+            let short = structure(0, &body[..len], &["SN-0123456789"]);
+            assert_eq!(firmware(&copy(&short)), None, "{len}");
+        }
+        assert!(firmware(&copy(&structure(0, &body, &["x"]))).is_some());
+        // Une chaîne vide au milieu de celles du type 1 décale la suite :
+        // ce qui la suit ressemble à un type 0 qui nommerait le numéro de
+        // série.
+        let mut shifted = structure(1, &[1, 2, 3, 4], &["Marque"]);
+        shifted.extend([0, 6, 0, 0, 1, 1]);
+        shifted.extend(b"SN-0123456789\0\0");
+        assert_eq!(firmware(&copy(&shifted)), None);
         // Rien après la fin annoncée de la table.
         let mut table = structure(127, &[], &[]);
         table.extend(machine());
@@ -294,16 +324,16 @@ mod tests {
     #[test]
     fn firmware_strings_are_bounded_and_printable() {
         let long = "x".repeat(300);
-        let found = firmware(&copy(&structure(0, &[2, 1], &["a\x1b[2J\té", &long]))).unwrap();
+        let found = firmware(&copy(&structure(0, &bios(2, 1), &["a\x1b[2J\té", &long]))).unwrap();
         assert_eq!(found.vendor.len(), TEXT);
         assert_eq!(found.version, "a?[2J???");
         // Un numéro sans chaîne : vide ; les deux vides : rien.
-        let found = firmware(&copy(&structure(0, &[1, 9], &["Seul"]))).unwrap();
+        let found = firmware(&copy(&structure(0, &bios(1, 9), &["Seul"]))).unwrap();
         assert_eq!(
             (found.vendor.as_str(), found.version.as_str()),
             ("Seul", "")
         );
-        assert_eq!(firmware(&copy(&structure(0, &[0, 0], &["Seul"]))), None);
+        assert_eq!(firmware(&copy(&structure(0, &bios(0, 0), &["Seul"]))), None);
     }
 
     /// Le relais du disque ; `None` : muet. Compte les appels.

@@ -371,8 +371,11 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
 - Terminal ne lance aucun programme (journal en lecture seule) ; pas de
   presse-papiers du système. Le journal qu'il montre porte ce que les
   services y écrivent. Depuis la 0.48.1, les services de l'assemblage n'y
-  mettent ni nom de réseau ni adresse entière ; les lignes des pilotes de
-  Quartz se corrigent dans leur dépôt.
+  mettent ni nom de réseau ni adresse entière ; les pilotes de Quartz
+  0.39.1 (`quartz-wifid`, `quartz-netd`) le font encore, jusqu'à l'adoption
+  de Quartz 0.39.2.
+- `materiel` tient `endpoint:disk`, qui permet de lire tout le disque,
+  pour n'en lire que la description : dette, 0.49.0 visée.
 - Moniteur : mémoire du noyau, réseau, disque, tampons de fichiers et
   appels par processus à zéro (non mesurés, dit au journal ; l'écran écrit
   encore « Noyau 0 o ») ; Jaspe 0.69.0 n'a pas de mesure

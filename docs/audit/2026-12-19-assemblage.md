@@ -680,11 +680,25 @@ disque et les tables SMBIOS ; données privées au journal.
   phrase en sortie `Debug` (nom compris, jamais la phrase). « Terminal »
   montre ce journal et le chargeur le garde d'un démarrage à l'autre. Les
   lignes passent par `silex_reseau::journal` : longueur du nom, moitié de
-  l'adresse. Essais : une vie complète en Wi-Fi sur l'hôte (simulateur),
-  garde sur le source du service, contrôle du journal de tout démarrage du
-  banc. Reste : les lignes des pilotes de Quartz et celles que Tourmaline
-  pourrait écrire (corrigées chez eux) ; le journal déjà gardé par une
-  machine n'est pas nettoyé. La longueur d'un nom et le fabricant d'une
+  l'adresse ; `say` ne prend qu'une `Line`, que ce module seul construit.
+  Essais : une vie complète en Wi-Fi sur l'hôte (simulateur), garde sur le
+  source du service, contrôle du journal de tout démarrage du banc
+  (`xtask::discret`) : toutes les lignes, quel qu'en soit l'auteur, sont
+  refusées pour un nom de réseau, une adresse entière (deux-points,
+  tirets, collée, liste d'octets), une sortie `Debug` ou un numéro de
+  série ; un journal absent ou vide est un échec. Limite : un nom inconnu
+  n'est vu que derrière `ssid` ou un mot de réseau et un guillemet.
+- *Encore ouvert : les pilotes de Quartz.* À la révision épinglée
+  (0.39.1), `quartz-wifid` écrit au journal le nom de chaque réseau
+  balayé, l'adresse entière de chaque borne et celle de la carte ;
+  l'adresse de la carte est lue avant le micrologiciel, donc aussi sur une
+  clé qui n'en porte pas. `quartz-netd` écrit l'adresse entière de la
+  carte filaire. **La fuite constatée sur le portable n'est donc fermée
+  qu'à moitié** ; Quartz 0.39.2, en préparation, doit la fermer, et
+  l'assemblage doit l'adopter. Aucun scénario ne voit `quartz-wifid` (pas
+  de carte Wi-Fi sous QEMU). Dans Tourmaline, aucune écriture au journal
+  trouvée à la lecture. Le journal déjà gardé par une machine n'est pas
+  nettoyé. La longueur d'un nom et le fabricant d'une
   borne restent lisibles.
 - *`materiel`* : `receive`, `endpoint:disk`, `smbios`, `log` ; appelé par
   le bureau seul. `endpoint:disk` permet de lire tout le disque (jamais
@@ -692,10 +706,24 @@ disque et les tables SMBIOS ; données privées au journal.
   droit ne garantit encore (demandé à Quartz). SMBIOS : une seule
   structure lue (type 0), deux chaînes de 64 caractères au plus, ASCII ;
   numéros de série, modèle et identifiant de la machine jamais copiés ni
-  écrits. Table hostile (coupée à chaque longueur, longueurs fausses, sans
+  écrits. Une structure de type 0 plus courte que la norme (18 octets) est
+  refusée : elle trahit une lecture décalée, dont les chaînes pourraient
+  être un numéro de série. Table hostile (coupée à chaque longueur, longueurs fausses, sans
   fin, sans chaîne) : aucune panique, rien de rendu. Échéance d'une seconde
-  par appel au relais, un seul appel s'il est muet. Le bureau revérifie
-  section, UTF-8 et ASCII de chaque réponse, seize au plus.
+  pour toute la lecture du disque. Le bureau revérifie section, UTF-8 et
+  ASCII de chaque réponse, seize au plus, et attend chacun des trois
+  services de Matériel deux secondes au plus : six en tout, au pire. Quota
+  de 3 Mio : environ 2 450 Kio débités selon Moniteur (image d'essai) ; ni le pic
+  ni le minimum ne sont mesurés.
+- **Dette : `endpoint:disk` est trop large pour `materiel`.** Le service
+  n'a besoin que de la description du disque et tient le droit de le lire
+  en entier, partitions de l'utilisateur comprises ; un défaut dans ce
+  service suffirait à s'en servir. Remède : un point d'appel « décrire
+  seulement » du relais de Quartz (demandé, D-MAT des
+  [exigences](../exigences-entre-projets.md)). Version visée : la première
+  version mineure de l'assemblage après la 0.48.x (0.49.0), à confirmer
+  par Quartz ; tant que la dette court, `materiel` ne reçoit aucun autre
+  droit et n'est appelé que par le bureau.
 - *Droits* : 86 capacités en 20 processus pour l'image d'essai, 84 pour
   le manifeste du dépôt ; `Smbios` à `materiel` seul ; le bureau gagne
   `endpoint:materiel` et rien d'autre.

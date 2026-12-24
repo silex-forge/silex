@@ -18,7 +18,9 @@ extern crate alloc;
 use alloc::vec::Vec;
 
 use basalte_abi::{BUFFER_DATA, MESSAGE_MAX_BYTES};
-use basalte_sys::{Error, INFO_NOTIFICATION, call, message_info, receive, reply};
+use basalte_sys::{
+    Error, INFO_NOTIFICATION, Message, call, call_until, message_info, receive, reply,
+};
 use silex_pilotes::octets::{Unanswered, Wire};
 
 /// Octets d'un message, au plus.
@@ -138,16 +140,38 @@ pub struct BytesWire {
     pub endpoint: u64,
 }
 
-impl Wire for BytesWire {
-    fn exchange(
+impl BytesWire {
+    /// Comme [`Wire::exchange`], jusqu'à `deadline` (ns de l'horloge
+    /// monotone) : un service muet est alors [`Unanswered`], et sa réponse
+    /// tardive est refusée par le noyau.
+    ///
+    /// # Errors
+    /// [`Unanswered`] : pas de réponse, ou pas à temps.
+    pub fn exchange_until(
         &mut self,
         label: u32,
         request: &[u8],
         out: &mut Vec<u8>,
+        deadline: u64,
+    ) -> Result<(), Unanswered> {
+        let page = self.buffer.page;
+        self.send(label, request, out, |endpoint, info| {
+            // SAFETY: `page` est le tampon de messages de ce fil, projeté en
+            // écriture par `init` pour la vie du processus ([`Buffer`]).
+            unsafe { call_until(page, endpoint, info, [0; 4], deadline) }
+        })
+    }
+
+    fn send(
+        &self,
+        label: u32,
+        request: &[u8],
+        out: &mut Vec<u8>,
+        call: impl FnOnce(u64, u64) -> Result<Message, Error>,
     ) -> Result<(), Unanswered> {
         let len = self.buffer.put(request);
         let info = message_info(len as u64, 0, label, false);
-        let answer = call(self.endpoint, info, [0; 4]).map_err(|_| Unanswered);
+        let answer = call(self.endpoint, info).map_err(|_| Unanswered);
         out.clear();
         if let Ok(answer) = answer {
             self.buffer.take(data_len(answer.info), out);
@@ -155,6 +179,19 @@ impl Wire for BytesWire {
         // Rien d'un message (une phrase secrète) ne reste dans le tampon.
         self.buffer.wipe();
         answer.map(|_| ())
+    }
+}
+
+impl Wire for BytesWire {
+    fn exchange(
+        &mut self,
+        label: u32,
+        request: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), Unanswered> {
+        self.send(label, request, out, |endpoint, info| {
+            call(endpoint, info, [0; 4])
+        })
     }
 }
 

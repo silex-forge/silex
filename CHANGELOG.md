@@ -13,12 +13,22 @@ l'adresse. Rien de ce qui suit n'a encore été revu sur cette machine.
   balayés et enregistrés, l'adresse entière des bornes et de sa carte, et
   la demande de phrase en sortie `Debug`. Il n'écrit plus que la longueur
   du nom, la première moitié de l'adresse et des phrases courtes
-  (`silex_reseau::journal`). Le banc relit le journal après chaque
-  démarrage de chaque scénario et refuse le nom ou la phrase du réseau
-  d'essai, et, dans les lignes de l'assemblage, une adresse entière ou une
-  valeur en `Debug`. Nouveau scénario `wifi-journal`. Sans carte Wi-Fi sous
-  QEMU, balayage et connexion sont jugés sur l'hôte, avec le simulateur de
-  Tourmaline. Les lignes des pilotes de Quartz se corrigent dans leur dépôt.
+  (`silex_reseau::journal`). Le service n'écrit qu'une
+  `Line`, que ce module seul construit. Nouveau scénario `wifi-journal`.
+  Sans carte Wi-Fi sous QEMU, balayage et connexion sont jugés sur l'hôte,
+  avec le simulateur de Tourmaline.
+- **Pas encore fermé : les pilotes de Quartz**. À la révision épinglée
+  (0.39.1), `quartz-wifid` écrit encore le nom des réseaux balayés,
+  l'adresse entière des bornes et de la carte ; `quartz-netd`, celle de la
+  carte filaire. Quartz 0.39.2, à adopter, doit les masquer.
+- **Contrôle du journal du banc, durci** (`xtask::discret`) : après chaque
+  démarrage de chaque scénario, toute ligne, quel que soit le service, est
+  refusée si elle porte un nom de réseau, une phrase, une adresse entière
+  (deux-points, tirets, douze chiffres collés, liste d'octets), une valeur
+  en `Debug` ou un numéro de série ; un journal absent ou vide est un
+  échec. La machine et le disque d'essai ont des numéros de série
+  distinctifs. Avec Quartz 0.39.1, les scénarios à carte réseau échouent
+  sur l'adresse de `quartz-netd` : c'est voulu.
 - « saved networks written », « saved networks kept on the disk » : plus de
   « test partition » pour les réseaux enregistrés.
 - **Matériel : disques, périphériques USB et micrologiciel** ne disent plus
@@ -27,28 +37,35 @@ l'adresse. Rien de ce qui suit n'a encore été revu sur cette machine.
   cela. Nouveau service `materiel` (dernier du manifeste, 3 Mio,
   `receive, endpoint:disk, smbios, log`) : il tient ces deux droits à la
   place du bureau et ne rend que modèle et taille du disque, fabricant et
-  version du micrologiciel ; aucun numéro de série. Son droit sur le relais
+  version du micrologiciel ; aucun numéro de série (une structure SMBIOS
+  de type 0 plus courte que la norme est refusée). Le bureau attend chacun
+  des trois services de Matériel deux secondes au plus. Son droit sur le relais
   permet de lire tout le disque : il n'en demande que la description, ce
-  que seul son code garantit. Scénario `materiel-complet` ; 58 en tout.
-- **Moniteur : la mémoire du noyau n'est plus déduite**. Totales − libres −
-  débitées donnait toujours zéro, une mémoire étant débitée avant d'être
-  prise. Elle est dite non mesurée au journal ; l'écran affiche encore
-  « Noyau 0 o » : le protocole de Jaspe n'a pas de valeur « non mesurée »
-  (demandé). Le journal dit la mémoire débitée, non plus « prise ».
+  que seul son code garantit : dette écrite dans la revue de sécurité,
+  0.49.0 visée. Scénario `materiel-complet` ; 58 en tout.
+- **Moniteur, « Noyau 0 o » : NON corrigé à l'écran**, qui affiche toujours
+  ce faux zéro ; il faut une valeur « non mesurée » dans le protocole de
+  Jaspe (demandé). Seul le journal change : la mémoire du noyau n'y est
+  plus déduite (totales − libres − débitées donnait toujours zéro, une
+  mémoire étant débitée avant d'être prise) mais dite non mesurée. Le
+  journal dit la mémoire débitée, non plus « prise ».
 - **`outils/cle-recente.sh` dit quel Grès entre dans la clé** : Ardoise et
   Quartz épinglent chacun le leur (0.5.0 et 0.4.1 aujourd'hui, 0.7.0
   publiée) ; le script ne peut pas le changer sans modifier des briques
   verrouillées et comparées à git. « Briques retenues » liste désormais
   chaque version, la brique qui la prend et la dernière publiée
-  (`outils/gres-utilise.sh`).
+  (`outils/gres-utilise.sh`). Il ignore `SILEX_WIFI_RESEAU` : aucun réseau
+  enregistré ne passe sur cette clé.
 - À propos : « Grès » avec son accent ; un essai fixe Silex en tête et
   chaque nom une fois dans les données de l'assemblage. La ligne « Jaspe »
   en double, affichée avant Silex, est ajoutée par Jaspe (demandé).
 - Joué sur la machine de développement (QEMU 11.1.4, KVM, 1360 × 768) :
   fmt, clippy de l'hôte et de la cible nue, essais de l'hôte, contrôle des
-  dépendances, clé d'un arbre sans essai, les 58 scénarios. Pas joués : la
-  seconde résolution, l'émulation pure (la CI la joue), Miri, une vraie
-  machine.
+  dépendances, clé d'un arbre sans essai, les 58 scénarios. Avec Quartz
+  0.39.1, 49 sont verts ; les neuf à carte réseau (dont `wifi-journal`)
+  échouent sur la seule adresse de `quartz-netd`, et passent quand cette
+  ligne est tolérée. Pas joués : la seconde résolution, l'émulation pure
+  (la CI la joue), Miri, une vraie machine.
 
 ## 0.48.0 — 2026-12-24 · « La carte Intel initialisée, hors de la clé »
 

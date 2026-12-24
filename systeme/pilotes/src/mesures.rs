@@ -415,7 +415,7 @@ mod tests {
         // Pilotes : ps2 (40) et gpu (50) ; débitées 300 ; prises 400.
         assert_eq!(s.mem_drivers, 90 * 4096);
         assert_eq!(s.mem_services, 210 * 4096);
-        // La mémoire du noyau n'est pas mesurée (Basalte 0.35 ne la donne
+        // La mémoire du noyau n'est pas mesurée (Basalte 0.33 ne la donne
         // pas) : jamais déduite, et le journal le dit.
         assert_eq!(s.mem_kernel, 0);
         assert!(UNMEASURED.contains("kernel memory"));

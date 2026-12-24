@@ -27,6 +27,12 @@ const OVMF: [(&str, &str); 3] = [
     ),
 ];
 
+/// Numéros de série de la machine d'essai (table SMBIOS de type 1) et de
+/// son disque : distinctifs, pour être cherchés au journal, qui ne les dit
+/// jamais (`discret::journal`).
+pub const MACHINE_SERIAL: &str = "SERIE-MACHINE-ESSAI";
+pub const DISK_SERIAL: &str = "SERIE-DISQUE-ESSAI";
+
 /// Plus grand journal série relu.
 const MAX_LOG: u64 = 4 << 20;
 /// Pas des attentes.
@@ -363,6 +369,8 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
         // elle.
         "-rtc".to_string(),
         "base=utc".to_string(),
+        "-smbios".to_string(),
+        format!("type=1,serial={MACHINE_SERIAL}"),
         "-m".to_string(),
         format!("{}M", rig.memory_mib),
         "-vga".to_string(),
@@ -408,7 +416,7 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
                 dir.join(DISK_IMAGE).display()
             ),
             "-device".to_string(),
-            "nvme,serial=silex,drive=disque".to_string(),
+            format!("nvme,serial={DISK_SERIAL},drive=disque"),
         ]);
     }
     if rig.decoy {
@@ -825,7 +833,8 @@ mod tests {
             "-device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-mouse,bus=xhci.0",
             "-m 256M",
             "VGA,xres=2560,yres=1600,vgamem_mb=16",
-            "-drive if=none,id=disque,format=raw,file=/d/disque.img -device nvme,serial=silex,drive=disque",
+            "-drive if=none,id=disque,format=raw,file=/d/disque.img -device nvme,serial=SERIE-DISQUE-ESSAI,drive=disque",
+            "-smbios type=1,serial=SERIE-MACHINE-ESSAI",
             format!(
                 "-netdev user,id=net0,guestfwd=tcp:10.0.2.100:7-tcp:127.0.0.1:40007,\
                  guestfwd=tcp:10.0.2.100:443-cmd:{relay} relais 40443,\

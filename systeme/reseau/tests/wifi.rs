@@ -384,13 +384,14 @@ fn the_journal_never_names_a_network_nor_an_access_point() {
         "l'écran, lui, le montre"
     );
     lines.push(journal::panel(&status));
+    let lines: Vec<String> = lines.iter().map(|line| String::from(&**line)).collect();
 
     for expected in [
-        "wifi card 02:00:00:**:**:**",
+        "wifi card 02:00:00:xx:xx:xx",
         "saved wifi network, name of 17 bytes from the boot image",
         "saved wifi network, name of 15 bytes",
-        "network 1: name of 17 bytes, 02:aa:00:**:**:**, channel 6, -50 dBm, WPA2",
-        "network 2: name of 15 bytes, 02:aa:00:**:**:**, channel 6, -70 dBm, open",
+        "network 1: name of 17 bytes, 02:aa:00:xx:xx:xx, channel 6, -50 dBm, WPA2",
+        "network 2: name of 15 bytes, 02:aa:00:xx:xx:xx, channel 6, -70 dBm, open",
         "passphrase needed, none saved",
         "passphrase needed, the last one was refused",
         "Connected",
@@ -419,6 +420,34 @@ fn the_journal_never_names_a_network_nor_an_access_point() {
                 "{line}"
             );
         }
+    }
+}
+
+/// `say` ne prend qu'une `Line`, et rien d'autre dans le service n'appelle
+/// le noyau pour écrire au journal : le contourner demande de changer
+/// `say` ou cet essai.
+#[test]
+fn the_service_has_one_way_to_the_journal_and_it_takes_a_line() {
+    let source = include_str!("../src/service.rs");
+    let (before, rest) = source.split_once("\nfn say(line: &Line) {\n").unwrap();
+    let (say, after) = rest.split_once("\n}\n").unwrap();
+    assert!(say.contains("log_write(") && say.contains("debug_write("));
+    for outside in [before, after] {
+        for call in [
+            "log_write(",
+            "debug_write(",
+            "LogWrite",
+            "DebugWrite",
+            "leak(",
+        ] {
+            assert!(!outside.contains(call), "{call}");
+        }
+    }
+    // Seule la sonde de l'image d'essai compose ses lignes.
+    let (code, sonde) = after.split_once("\nmod sonde {").unwrap();
+    let (_, code_after) = sonde.split_once("\n}\n").unwrap();
+    for text in [before, code, code_after] {
+        assert!(!text.contains("Line::probe("));
     }
 }
 

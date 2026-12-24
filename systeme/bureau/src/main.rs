@@ -49,6 +49,7 @@ use alloc::collections::VecDeque;
 use alloc::format;
 use alloc::rc::Rc;
 use alloc::string::String;
+use alloc::vec::Vec;
 use core::cell::{Cell, RefCell};
 use core::sync::atomic::{AtomicU64, Ordering};
 
@@ -84,7 +85,7 @@ use silex_pilotes::keys::{ArdoiseKeys, Heard, Locks, Paced, Told, refine};
 use silex_pilotes::manifeste::service;
 use silex_pilotes::mesures::{self, KernelMetrics, PAGE_BYTES, Stats};
 use silex_pilotes::notice;
-use silex_pilotes::octets::{Bytes, REGLAGES_LABEL, RESEAU_LABEL};
+use silex_pilotes::octets::{Bytes, REGLAGES_LABEL, RESEAU_LABEL, Unanswered};
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
 use silex_pilotes::settings::{Ask, LockNotice, LockTold, about_lines};
 
@@ -240,26 +241,83 @@ impl Handles {
     }
 }
 
-/// Le point d'appel vers le service d'inventaire (modèle :
-/// `quartz_rt::InventoryLink`).
-struct InventoryWire(u64);
+/// Ce que l'ouverture de « Matériel » attend chacun de ses trois services,
+/// au plus (ns) : un service bloqué ne gèle pas le bureau. `materiel`
+/// attend lui-même le relais du disque une seconde.
+const HARDWARE_WAIT_NS: u64 = 2_000 * NS_PER_MS;
+
+/// La fin des trois attentes d'une lecture de « Matériel », l'une après
+/// l'autre : ce qu'un service n'a pas pris reste au suivant.
+#[derive(Clone)]
+struct HardwareClock(Rc<Cell<u64>>);
+
+impl HardwareClock {
+    /// Une lecture commence. Sans horloge, aucune attente.
+    fn start(&self) {
+        self.0.set(clock_now(0).unwrap_or(0));
+    }
+
+    /// L'échéance du service de ce rang (1, 2 ou 3).
+    fn deadline(&self, rank: u64) -> u64 {
+        self.0
+            .get()
+            .saturating_add(rank.saturating_mul(HARDWARE_WAIT_NS))
+    }
+}
+
+/// Le point d'appel vers un service d'inventaire de Quartz (modèle :
+/// `quartz_rt::InventoryLink`), à échéance.
+struct InventoryWire {
+    endpoint: u64,
+    /// Page du tampon de messages du fil (échéance de `call_until`).
+    messages: u64,
+    clock: HardwareClock,
+    rank: u64,
+}
 
 impl quartz_wire::inventory::Link for InventoryWire {
     type Error = Error;
 
     fn call(&mut self, label: u32, words: Words) -> Result<Words, Error> {
-        call(self.0, message_info(0, 0, label, false), words).map(|reply| reply.words)
+        let info = message_info(0, 0, label, false);
+        let deadline = self.clock.deadline(self.rank);
+        // SAFETY: page du tampon de messages de ce seul fil, projetée en
+        // lecture et écriture par `init` pour la vie du processus.
+        unsafe { call_until(self.messages, self.endpoint, info, words, deadline) }
+            .map(|reply| reply.words)
+    }
+}
+
+/// Le point d'appel vers `materiel`, à échéance.
+struct HardwareWire {
+    wire: BytesWire,
+    clock: HardwareClock,
+}
+
+impl silex_pilotes::octets::Wire for HardwareWire {
+    fn exchange(
+        &mut self,
+        label: u32,
+        request: &[u8],
+        reply: &mut Vec<u8>,
+    ) -> Result<(), Unanswered> {
+        let deadline = self.clock.deadline(3);
+        self.wire.exchange_until(label, request, reply, deadline)
     }
 }
 
 /// L'inventaire de « Matériel », dont chaque lecture dit au journal
 /// combien de lignes les disques, l'USB et le micrologiciel ont rendues.
-struct CountedInventory(MachineInventory<InventoryWire, BytesWire>);
+struct CountedInventory {
+    inner: MachineInventory<InventoryWire, HardwareWire>,
+    clock: HardwareClock,
+}
 
 impl Inventory for CountedInventory {
     fn read(&mut self, line: &mut dyn FnMut(Section, &str, &str)) {
         let mut shown = Shown::default();
-        self.0.read(&mut |section, label, value| {
+        self.clock.start();
+        self.inner.read(&mut |section, label, value| {
             shown.count(section, value);
             line(section, label, value);
         });
@@ -1123,18 +1181,31 @@ extern "C" fn basalte_main(word: u64) -> ! {
     desk.settings = settings(buffer, handles.reglages);
     // Le pilote USB sert aussi l'inventaire de ses périphériques.
     let [_, (_, usb, _)] = handles.inputs;
+    let clock = HardwareClock(Rc::new(Cell::new(0)));
+    let inventory_wire = |endpoint, rank| InventoryWire {
+        endpoint,
+        messages,
+        clock: clock.clone(),
+        rank,
+    };
     let services = Services {
         files: Some(files),
-        inventory: Some(Box::new(CountedInventory(MachineInventory::new(
-            InventoryWire(handles.inventory),
-            InventoryWire(usb),
-            BytesWire {
-                buffer,
-                endpoint: handles.materiel,
-            },
-            facts,
-            inputs,
-        )))),
+        inventory: Some(Box::new(CountedInventory {
+            inner: MachineInventory::new(
+                inventory_wire(handles.inventory, 1),
+                inventory_wire(usb, 2),
+                HardwareWire {
+                    wire: BytesWire {
+                        buffer,
+                        endpoint: handles.materiel,
+                    },
+                    clock: clock.clone(),
+                },
+                facts,
+                inputs,
+            ),
+            clock: clock.clone(),
+        })),
         files_note: Some(files_note),
         keys,
         settings: desk.settings.clone(),

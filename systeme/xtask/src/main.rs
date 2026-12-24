@@ -16,6 +16,7 @@
 
 mod build;
 mod cle;
+mod discret;
 mod disque;
 mod echo;
 mod https;

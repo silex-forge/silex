@@ -5,24 +5,61 @@
 //! jamais une adresse matérielle entière (la moitié qui désigne l'appareil
 //! est masquée), jamais la sortie `Debug` d'une valeur qui porte un nom,
 //! une adresse ou un secret. Des phrases courtes et stables, écrites ici et
-//! nulle part ailleurs : `service.rs` ne met en forme aucun nom de réseau.
+//! nulle part ailleurs : `service.rs` n'écrit au journal qu'une [`Line`],
+//! que seul ce module construit. Un texte composé à l'exécution n'y entre
+//! que par une fonction d'ici ; un texte fixe, par [`Line::fixed`].
 
+use alloc::borrow::Cow;
 use alloc::format;
 use alloc::string::String;
+use core::ops::Deref;
 
 use jaspe_reseau::Status;
 use tourmaline_link::{Bss, MacAddress, Security, Ssid};
 use tourmaline_manager::machine::{Failure, Phase, PromptReason};
 use tourmaline_manager::{Event, Ipv4Config};
 
+use crate::kept::Keeping;
 use crate::saved::SavedError;
+
+/// Une ligne que `reseau` a le droit d'écrire au journal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line(Cow<'static, str>);
+
+impl Line {
+    /// Un texte écrit dans le programme : il ne porte rien d'une machine.
+    #[must_use]
+    pub const fn fixed(text: &'static str) -> Self {
+        Self(Cow::Borrowed(text))
+    }
+
+    /// Un texte composé ici.
+    const fn made(text: String) -> Self {
+        Self(Cow::Owned(text))
+    }
+
+    /// Une ligne de la sonde de l'image d'essai, qui ne parle que de ses
+    /// serveurs d'essai. L'image livrée n'a pas cette fonction.
+    #[cfg(feature = "essai-sonde")]
+    #[must_use]
+    pub const fn probe(text: String) -> Self {
+        Self::made(text)
+    }
+}
+
+impl Deref for Line {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
 
 /// Une adresse matérielle, sa seconde moitié masquée : le fabricant se lit,
 /// pas l'appareil.
-#[must_use]
-pub fn masked(mac: MacAddress) -> String {
+fn masked(mac: MacAddress) -> String {
     let [a, b, c, ..] = mac.0;
-    format!("{a:02x}:{b:02x}:{c:02x}:**:**:**")
+    format!("{a:02x}:{b:02x}:{c:02x}:xx:xx:xx")
 }
 
 /// Un nom de réseau : sa longueur seulement.
@@ -32,14 +69,14 @@ fn name(ssid: &Ssid) -> String {
 
 /// La carte trouvée.
 #[must_use]
-pub fn card(wifi: bool, mac: MacAddress) -> String {
+pub fn card(wifi: bool, mac: MacAddress) -> Line {
     let kind = if wifi { "wifi" } else { "network" };
-    format!("{kind} card {}", masked(mac))
+    Line::made(format!("{kind} card {}", masked(mac)))
 }
 
 /// L'adresse obtenue.
 #[must_use]
-pub fn address(config: &Ipv4Config) -> String {
+pub fn address(config: &Ipv4Config) -> Line {
     let mut line = format!("address {}/{}", config.address, config.prefix_len);
     if let Some(gateway) = config.gateway {
         line.push_str(&format!(", gateway {gateway}"));
@@ -47,12 +84,12 @@ pub fn address(config: &Ipv4Config) -> String {
     for server in &config.dns_servers {
         line.push_str(&format!(", dns {server}"));
     }
-    line
+    Line::made(line)
 }
 
 /// Un point d'accès du dernier balayage, au rang `rank` (à partir de 1).
 #[must_use]
-pub fn network(rank: usize, bss: &Bss) -> String {
+pub fn network(rank: usize, bss: &Bss) -> Line {
     let security = match bss.security {
         Security::Open => "open",
         Security::Wep => "WEP",
@@ -60,43 +97,43 @@ pub fn network(rank: usize, bss: &Bss) -> String {
         Security::Wpa3Personal => "WPA3",
         Security::Enterprise => "enterprise",
     };
-    format!(
+    Line::made(format!(
         "network {rank}: {}, {}, channel {}, {} dBm, {security}",
         name(&bss.ssid),
         masked(bss.bssid),
         bss.channel,
         bss.signal_dbm
-    )
+    ))
 }
 
 /// Un réseau enregistré repris au démarrage.
 #[must_use]
-pub fn saved(ssid: &Ssid, from_image: bool) -> String {
+pub fn saved(ssid: &Ssid, from_image: bool) -> Line {
     let from = if from_image {
         " from the boot image"
     } else {
         ""
     };
-    format!("saved wifi network, {}{from}", name(ssid))
+    Line::made(format!("saved wifi network, {}{from}", name(ssid)))
 }
 
 /// Un réseau enregistré refusé.
 #[must_use]
-pub const fn refused(why: SavedError) -> &'static str {
-    match why {
+pub const fn refused(why: SavedError) -> Line {
+    Line::fixed(match why {
         SavedError::NoSsid => "a saved network was refused (no name)",
         SavedError::BadSsid => "a saved network was refused (bad name)",
         SavedError::BadPassphrase => "a saved network was refused (bad passphrase)",
         SavedError::Repeated => "a saved network was refused (repeated line)",
         SavedError::UnknownLine => "a saved network was refused (unknown line)",
         SavedError::TooLarge => "a saved network was refused (file too large)",
-    }
+    })
 }
 
 /// Un événement du gestionnaire ; `None` pour la fin d'un balayage, dont
 /// chaque réseau a sa ligne ([`network`]).
 #[must_use]
-pub fn event(event: &Event) -> Option<String> {
+pub fn event(event: &Event) -> Option<Line> {
     let line = match event {
         Event::ScanCompleted => return None,
         Event::Connected(config) => return Some(address(config)),
@@ -118,20 +155,45 @@ pub fn event(event: &Event) -> Option<String> {
             Failure::Addressing => "gave up (Addressing)",
         },
     };
-    Some(String::from(line))
+    Some(Line::fixed(line))
 }
 
 /// Ce que le panneau Réseau montre : l'état et l'adresse, jamais le nom.
 #[must_use]
-pub fn panel(status: &Status) -> String {
+pub fn panel(status: &Status) -> Line {
     let phase = match status.phase {
         jaspe_reseau::Phase::Disconnected => "Disconnected",
         jaspe_reseau::Phase::Connecting => "Connecting",
         jaspe_reseau::Phase::AwaitingPassphrase => "AwaitingPassphrase",
         jaspe_reseau::Phase::Connected => "Connected",
     };
-    match status.address {
+    Line::made(match status.address {
         Some(address) => format!("settings panel shown {phase}, address {address}"),
         None => format!("settings panel shown {phase}"),
-    }
+    })
+}
+
+/// Le volume s'est fermé : `forgotten` phrases oubliées.
+#[must_use]
+pub fn locked(forgotten: usize) -> Line {
+    Line::made(format!(
+        "volume locked: {forgotten} wifi passphrases forgotten, file kept, a connection stays"
+    ))
+}
+
+/// Le volume s'est rouvert : `read` réseaux relus, `adopted` repris.
+#[must_use]
+pub fn opened(read: usize, adopted: usize, keeping: Keeping) -> Line {
+    Line::made(format!(
+        "volume open: {read} saved networks read again, {adopted} taken back, {}",
+        keeping.line()
+    ))
+}
+
+/// Le pilote de la carte est revenu après `tries` essais.
+#[must_use]
+pub fn reopened(tries: u32) -> Line {
+    Line::made(format!(
+        "card driver back after {tries} tries, port reopened, window attached again"
+    ))
 }

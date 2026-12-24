@@ -255,6 +255,8 @@ ici avec le jalon correspondant.
 | K-A3 | Aléatoire 4 Kio QD32 de bout en bout ≥ 70 % du pilote seul, ≤ 3 µs par E/S | idem | étape 3 (3.4) | décidé ; à faire |
 | K-A5 | TCP sur `virtio-net` ≥ 1 Gb/s et ≤ 1 cœur ; `silex-proto-net` avec anneaux et lots dès 1.0 | idem | 7.1, 7.2 | décidé ; à faire |
 | — | `silex-spawn` et `rt` minimal dès 2.3 ; 3.1 les complète | étape 2 (Quartz) | 2.3, 3.1 | décidé (Q5) ; à faire |
+| D-MAT | Relais du disque : point d'appel ou étiquette « **décrire seulement** » (ligne d'inventaire, aucun bloc), pour que `materiel` rende `endpoint:disk`, qui permet de lire tout le disque | Silex (0.48.1, [revue de sécurité](audit/2026-12-19-assemblage.md)) | Silex 0.49.0 visée (Quartz à confirmer) | demandé ; **dette ouverte** : le droit complet est donné depuis la 0.48.1 |
+| J-QZ | Journal des pilotes : ni nom de réseau, ni adresse matérielle entière (`quartz-wifid`, `quartz-netd`) | Silex (0.48.1) | Quartz 0.39.2, avant la publication de Silex 0.48.1 | en préparation chez Quartz ; pas encore adopté |
 | A3, A8, A13 | `silex-spawn` accepte `PT_TLS` ; crates de `rt` utilisables par `std` ; lancement < 5 ms | Pyrite | 3.1 | à faire |
 | A4 | Héritage de l'espace de noms dans le bloc de démarrage | Pyrite | 3.1 (format) ; 3.7 (interpréteur) | à faire |
 | X8 | Manifeste des services de Géode dans `init` | Géode | 3.1 | à faire |

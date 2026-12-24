@@ -81,7 +81,8 @@ fn drivers(inputs: Inputs, has: fn(&Presence) -> bool) -> &'static str {
 }
 
 /// Les lignes que sert `link` ; rend leur nombre, `None` si le service ne
-/// répond pas. Une ligne qu'il refuse est sautée ; `only` : les seules
+/// répond pas. Une ligne qu'il refuse est sautée, un service qui cesse de
+/// répondre n'est plus appelé ; `only` : les seules
 /// lignes de cette section.
 fn relay<L: Link>(
     link: &mut L,
@@ -90,8 +91,11 @@ fn relay<L: Link>(
 ) -> Option<usize> {
     let mut shown = 0;
     for index in 0..inventory::count(link).ok()? {
-        let Ok(served) = inventory::line(link, index) else {
-            continue;
+        let served = match inventory::line(link, index) {
+            Ok(served) => served,
+            // Plus de réponse : les lignes suivantes attendraient chacune.
+            Err(inventory::Error::Link(_)) => break,
+            Err(_) => continue,
         };
         if let Some(section) = Section::from_number(served.section as u8)
             && only.is_none_or(|wanted| wanted == section)
@@ -308,6 +312,26 @@ mod tests {
             shown.line(),
             "hardware shown: disk lines 1, usb lines 1, firmware lines 1"
         );
+    }
+
+    /// Un service qui cesse de répondre en cours de lecture (échéance) n'est
+    /// plus appelé : le bureau n'attend pas à chaque ligne.
+    #[test]
+    fn a_service_that_stops_answering_is_not_called_again() {
+        struct Stops(Served, usize);
+        impl Link for Stops {
+            type Error = ();
+            fn call(&mut self, label: u32, words: Words) -> Result<Words, ()> {
+                self.1 += 1;
+                if self.1 > 1 {
+                    return Err(());
+                }
+                self.0.call(label, words)
+            }
+        }
+        let mut link = Stops(Served(Some(catalog())), 0);
+        assert_eq!(relay(&mut link, None, &mut |_, _, _| {}), Some(0));
+        assert_eq!(link.1, 2, "le compte, puis une ligne sans réponse");
     }
 
     #[test]

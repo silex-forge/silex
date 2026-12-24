@@ -53,7 +53,6 @@
 extern crate alloc;
 
 use alloc::boxed::Box;
-use alloc::format;
 use alloc::rc::Rc;
 use alloc::vec::Vec;
 use core::cell::RefCell;
@@ -78,6 +77,7 @@ use silex_pilotes::files::ArdoiseFiles;
 use silex_pilotes::manifeste::service;
 use silex_pilotes::octets::RESEAU_LABEL;
 use silex_pilotes::settings::{FileBackend, keeps_file};
+use silex_reseau::journal::Line;
 use silex_reseau::kept::{
     Keeper, SAVED_FILE, Saved, Turn, Volume, forget_secrets, missing, profile, wipe,
 };
@@ -117,9 +117,10 @@ const NO_CARD: u64 = 0xB0_0001;
 /// Poignée du journal de service (capacité `log`) ; 0 sans elle.
 static LOG: AtomicU64 = AtomicU64::new(0);
 
-/// Écrit la ligne `reseau: <text>` au journal du noyau.
-fn say(text: &str) {
-    let text = text.as_bytes();
+/// Écrit `reseau: <line>` au journal du noyau : une [`Line`] seulement,
+/// jamais un texte composé ici.
+fn say(line: &Line) {
+    let text = line.as_bytes();
     let text = text.get(..LOG_LINE_MAX as usize).unwrap_or(text);
     match LOG.load(Ordering::Relaxed) {
         0 => {
@@ -257,7 +258,7 @@ fn boot_entry(block: &StartBlock, name: &str, va: u64) -> Option<&'static [u8]> 
         let count = pages.saturating_sub(done).min(MAX_MAP_PAGES);
         let at = va.saturating_add(done.saturating_mul(PAGE));
         if memory_map(u64::from(INIT_SELF), handle, at, done, count, ACCESS_READ).is_err() {
-            say("boot entry not mapped");
+            say(&Line::fixed("boot entry not mapped"));
             return None;
         }
         done = done.saturating_add(count);
@@ -294,7 +295,7 @@ mod sonde {
 
     use basalte_manifest::start::StartBlock;
 
-    use super::{boot_entry, say};
+    use super::{Line, boot_entry, say};
 
     /// Où l'entrée de la racine d'essai est projetée, en lecture.
     const ROOT_VA: u64 = 382 << 30;
@@ -363,16 +364,22 @@ mod sonde {
         /// sans heure.
         pub fn new(block: &StartBlock) -> Option<Self> {
             let Some(root) = boot_entry(block, TEST_ROOT_ENTRY, ROOT_VA) else {
-                say("https probe FAILED: no test root in the boot image");
+                say(&Line::fixed(
+                    "https probe FAILED: no test root in the boot image",
+                ));
                 return None;
             };
             if hardware_random().is_none() {
-                say("https probe FAILED: no hardware random numbers");
+                say(&Line::fixed(
+                    "https probe FAILED: no hardware random numbers",
+                ));
                 return None;
             }
             match utc_seconds() {
-                Some(seconds) => say(&format!("clock utc {seconds}")),
-                None => say("clock utc unknown, every certificate will be refused"),
+                Some(seconds) => say(&Line::probe(format!("clock utc {seconds}"))),
+                None => say(&Line::fixed(
+                    "clock utc unknown, every certificate will be refused",
+                )),
             }
             // La liste de révocation de l'autorité d'essai, jugée sous la
             // politique stricte : sans elle, refusée ou trop grosse, rien
@@ -384,14 +391,14 @@ mod sonde {
             };
             match trusting(&RDRAND, utc_seconds, root, crls) {
                 Ok(trusted) => {
-                    say(&format!(
+                    say(&Line::probe(format!(
                         "https trusts the test root only ({} bytes)",
                         root.len()
-                    ));
-                    say(&format!(
+                    )));
+                    say(&Line::probe(format!(
                         "https: {} revocation list kept, strict policy",
                         trusted.kept
-                    ));
+                    )));
                     Some(Self {
                         config: trusted.config,
                         next: 0,
@@ -401,7 +408,7 @@ mod sonde {
                 }
                 Err(why) => {
                     for line in distrust_lines(&why) {
-                        say(&line);
+                        say(&Line::probe(line));
                     }
                     None
                 }
@@ -430,25 +437,25 @@ mod sonde {
             let at = format!("https {}:{port} ({HTTPS_NAME})", target.address);
             let finished = match report {
                 HttpsReport::Open => {
-                    say(&format!(
+                    say(&Line::probe(format!(
                         "{at}: handshake done, TLS 1.3, certificate accepted"
-                    ));
+                    )));
                     false
                 }
                 HttpsReport::Answered { status, body } => {
-                    say(&format!(
+                    say(&Line::probe(format!(
                         "{at}: answer {status}, {} bytes: {}",
                         body.len(),
                         printable(&body)
-                    ));
+                    )));
                     true
                 }
                 HttpsReport::Refused(why) => {
-                    say(&format!("{at}: refused ({why:?})"));
+                    say(&Line::probe(format!("{at}: refused ({why:?})")));
                     true
                 }
                 HttpsReport::Failed(why) => {
-                    say(&format!("{at}: probe FAILED: {why}"));
+                    say(&Line::probe(format!("{at}: probe FAILED: {why}")));
                     true
                 }
             };
@@ -461,7 +468,7 @@ mod sonde {
                 }
                 self.next = self.next.saturating_add(1);
                 if self.next == HTTPS_PORTS.len() {
-                    say("https probe done");
+                    say(&Line::fixed("https probe done"));
                     return true;
                 }
             }
@@ -495,19 +502,19 @@ mod sonde {
         };
         match report {
             WebReport::Resolved(address) => {
-                say(&format!("{WEB} is {address}"));
+                say(&Line::probe(format!("{WEB} is {address}")));
                 false
             }
             WebReport::Connected => {
-                say(&format!("tcp connected to {WEB}:80"));
+                say(&Line::probe(format!("tcp connected to {WEB}:80")));
                 false
             }
             WebReport::Answered(code) => {
-                say(&format!("http answer {code} from {WEB}"));
+                say(&Line::probe(format!("http answer {code} from {WEB}")));
                 true
             }
             WebReport::Failed(why) => {
-                say(&format!("web probe FAILED: {why}"));
+                say(&Line::probe(format!("web probe FAILED: {why}")));
                 true
             }
         }
@@ -521,29 +528,33 @@ mod sonde {
         match report {
             Report::Resolved(addresses) => {
                 let list: alloc::vec::Vec<_> = addresses.iter().map(|a| format!("{a}")).collect();
-                say(&format!("{} is {}", TARGET.name, list.join(" ")));
+                say(&Line::probe(format!(
+                    "{} is {}",
+                    TARGET.name,
+                    list.join(" ")
+                )));
                 false
             }
             Report::NotResolved => {
-                say(&format!("{} not resolved", TARGET.name));
+                say(&Line::probe(format!("{} not resolved", TARGET.name)));
                 false
             }
             Report::Connected => {
-                say(&format!(
+                say(&Line::probe(format!(
                     "tcp connected to {}:{}",
                     TARGET.address, TARGET.port
-                ));
+                )));
                 false
             }
             Report::Echoed(bytes) => {
-                say(&format!(
+                say(&Line::probe(format!(
                     "tcp echo of {bytes} bytes from {}:{} checked",
                     TARGET.address, TARGET.port
-                ));
+                )));
                 true
             }
             Report::Failed(why) => {
-                say(&format!("probe FAILED: {why}"));
+                say(&Line::probe(format!("probe FAILED: {why}")));
                 true
             }
         }
@@ -554,7 +565,7 @@ mod sonde {
 extern "C" fn basalte_main(word: u64) -> ! {
     let messages = StartWord::decode(word).messages;
     let Some(buffer) = Buffer::new(messages) else {
-        say("no message buffer");
+        say(&Line::fixed("no message buffer"));
         process_exit(NO_CARD);
     };
     let address = start_block_address(messages);
@@ -562,7 +573,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
     // convenue, avant de démarrer ce seul fil. On en lit l'en-tête.
     let bytes = unsafe { core::slice::from_raw_parts(address as *const u8, START_BYTES) };
     let Ok(block) = StartBlock::read(bytes) else {
-        say("no start block");
+        say(&Line::fixed("no start block"));
         process_exit(NO_CARD);
     };
     LOG.store(
@@ -581,7 +592,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         .map(|()| memory)
     });
     let Ok(memory) = window else {
-        say("no window for the card");
+        say(&Line::fixed("no window for the card"));
         process_exit(NO_CARD);
     };
     // La carte virtio d'abord, puis la carte Wi-Fi.
@@ -598,11 +609,11 @@ extern "C" fn basalte_main(word: u64) -> ! {
         Ok(port) => port,
         Err(OpenError::Describe) => {
             // Pas de carte : rien à servir, fin propre, sans relance.
-            say("no network card");
+            say(&Line::fixed("no network card"));
             process_exit(0);
         }
         Err(OpenError::Attach) => {
-            say("network card held by another client");
+            say(&Line::fixed("network card held by another client"));
             process_exit(NO_CARD);
         }
     };
@@ -612,7 +623,9 @@ extern "C" fn basalte_main(word: u64) -> ! {
     // Graine des numéros de transaction et de séquence : le processeur, à
     // défaut l'horloge (dit au journal).
     let seed = hardware_random().unwrap_or_else(|| {
-        say("no hardware random numbers, clock used as seed");
+        say(&Line::fixed(
+            "no hardware random numbers, clock used as seed",
+        ));
         clock_now(0).unwrap_or(0) ^ 0x9E37_79B9_7F4A_7C15
     });
     let mut manager = Manager::new(
@@ -627,8 +640,8 @@ extern "C" fn basalte_main(word: u64) -> ! {
     if wifi {
         let saved = boot_entry(&block, SAVED_ENTRY, SAVED_VA).and_then(saved_entry);
         match saved {
-            None => say("no saved wifi network in the boot image"),
-            Some(Err(why)) => say(journal::refused(why)),
+            None => say(&Line::fixed("no saved wifi network in the boot image")),
+            Some(Err(why)) => say(&journal::refused(why)),
             Some(Ok((ssid, passphrase))) => {
                 adopt(&mut manager, ssid, passphrase);
                 say(&journal::saved(&ssid, true));
@@ -647,16 +660,16 @@ extern "C" fn basalte_main(word: u64) -> ! {
         Box::new(FileBackend::new(shared, SAVED_FILE)) as Box<dyn Backend>
     });
     let (mut keeper, (found, refused)) = Keeper::open(backend);
-    say(keeper.keeping().line());
+    say(&Line::fixed(keeper.keeping().line()));
     for why in refused {
-        say(journal::refused(why));
+        say(&journal::refused(why));
     }
     for (ssid, passphrase) in found {
         adopt(&mut manager, ssid, passphrase);
         say(&journal::saved(&ssid, false));
     }
     let Some(endpoint) = block.handle(Cap::Receive).map(u64::from) else {
-        say("no endpoint");
+        say(&Line::fixed("no endpoint"));
         process_exit(NO_CARD);
     };
     #[cfg(feature = "essai-sonde")]
@@ -693,14 +706,11 @@ extern "C" fn basalte_main(word: u64) -> ! {
                     let profiles = manager.profiles().clone();
                     let forgotten = forget_secrets(&profiles, manager.secrets_mut());
                     // Court : le journal coupe une ligne à 128 octets.
-                    say(&format!(
-                        "volume locked: {forgotten} wifi passphrases forgotten, file kept, \
-                         a connection stays"
-                    ));
+                    say(&journal::locked(forgotten));
                 }
                 Turn::Opened((found, refused)) => {
                     for why in refused {
-                        say(journal::refused(why));
+                        say(&journal::refused(why));
                     }
                     let read = found.len();
                     let profiles = manager.profiles().clone();
@@ -709,10 +719,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
                     for (ssid, passphrase) in taken {
                         adopt(&mut manager, ssid, passphrase);
                     }
-                    say(&format!(
-                        "volume open: {read} saved networks read again, {adopted} taken back, {}",
-                        keeper.keeping().line()
-                    ));
+                    say(&journal::opened(read, adopted, keeper.keeping()));
                 }
             }
         }
@@ -722,13 +729,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
         if found != recovery {
             match found {
                 Recovery::Waiting if recovery == Recovery::Alive => {
-                    say("card driver lost, reopening the port");
+                    say(&Line::fixed("card driver lost, reopening the port"));
                 }
-                Recovery::Reopened => say(&format!(
-                    "card driver back after {} tries, port reopened, window attached again",
-                    manager.link().tries()
+                Recovery::Reopened => say(&journal::reopened(manager.link().tries())),
+                Recovery::NoCard => say(&Line::fixed(
+                    "card driver has no card any more, retries stopped",
                 )),
-                Recovery::NoCard => say("card driver has no card any more, retries stopped"),
                 Recovery::Alive | Recovery::Waiting => {}
             }
         }
@@ -807,11 +813,13 @@ extern "C" fn basalte_main(word: u64) -> ! {
             let profiles = manager.profiles().clone();
             match keeper.update(&profiles, manager.secrets_mut()) {
                 Saved::Unchanged => {}
-                Saved::Written => say("saved networks written"),
-                Saved::Refused => {
-                    say("FAILED: saved networks not written, the volume refused them")
-                }
-                Saved::TooLarge => say("FAILED: saved networks not written, beyond the file bound"),
+                Saved::Written => say(&Line::fixed("saved networks written")),
+                Saved::Refused => say(&Line::fixed(
+                    "FAILED: saved networks not written, the volume refused them",
+                )),
+                Saved::TooLarge => say(&Line::fixed(
+                    "FAILED: saved networks not written, beyond the file bound",
+                )),
             }
         }
     }
@@ -842,7 +850,7 @@ fn adopt<L: Link, A: Authenticator, I: IpLayer>(
             .store(&SecretId::wifi(&ssid), passphrase)
             .is_err()
     {
-        say("passphrase not stored");
+        say(&Line::fixed("passphrase not stored"));
     }
     manager.add_profile(profile(ssid, passphrase.as_ref()));
 }

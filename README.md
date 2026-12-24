@@ -108,7 +108,7 @@ en garde une copie pour `init` (lignes `smbios:` du journal), remise
 depuis la 0.48.1 au seul service `materiel`, qui n'en tire que le fabricant
 et la version du micrologiciel. Vu sous QEMU seulement. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
 bureau est dessiné deux fois plus grand, trois fois à partir de 2160, net au
-point. Joués en 0.17.0, sous KVM (depuis, chaque version est jouée en 1360 × 768 et 2560 × 1600) : 832 × 624, 1360 × 768, 1920 × 1080,
+point. Joués en 0.17.0, sous KVM (depuis, chaque version est jouée au moins en 1360 × 768 ; la 0.48.1 ne l'a pas été en 2560 × 1600) : 832 × 624, 1360 × 768, 1920 × 1080,
 2560 × 1600 et 2880 × 1800 (ces deux derniers à l'échelle 2 ; depuis la 0.26.0 le scénario `grand-ecran` joue 3840 × 2160, à l'échelle 3), et 800 × 600
 par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut 256 Mio de mémoire (le manifeste en réserve 224 : le tas du bureau,
 qui grandit à la demande, 24 pour chacun des deux services de fichiers, 8 pour la chaîne du disque ;
@@ -451,10 +451,12 @@ chaque demande. Les réseaux enregistrés vivent dans `prive/reseau/.reseau`
 du même volume quand il répond (`reseau: saved networks kept on the
 disk`), en mémoire sinon, et le journal dit lequel. Depuis la 0.48.1, ce
 que `reseau` écrit au journal ne porte ni nom de réseau (sa longueur
-seulement), ni adresse matérielle entière (`02:aa:00:**:**:**`), ni phrase
-(`silex_reseau::journal`) ; chaque scénario du banc relit le journal et le
-refuse sinon. Les pilotes de Quartz écrivent leurs propres lignes, corrigées
-dans leur dépôt.
+seulement), ni adresse matérielle entière (`02:aa:00:xx:xx:xx`), ni phrase
+(`silex_reseau::journal`) ; chaque scénario du banc relit tout le journal,
+lignes des pilotes comprises, et le refuse sinon. À la révision épinglée
+(Quartz 0.39.1), `quartz-wifid` y écrit encore noms de réseau et adresses
+entières, et `quartz-netd` l'adresse de sa carte : Quartz 0.39.2, à adopter,
+doit les masquer.
 
 **À chacun son dossier** (Ardoise 0.17.0, depuis la 0.36.0) : `fs` et
 `memoire` reçoivent `receive+tag` et reconnaissent chaque client à

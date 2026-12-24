@@ -31,6 +31,8 @@
 # l'essai sous QEMU (scénario « bureau ») vérifie seulement qu'elle démarre
 # jusqu'au bureau. Ce n'est pas la porte de l'assemblage.
 set -euo pipefail
+# Comme outils/cle-arbre-propre.sh : aucun réseau enregistré sur la clé.
+unset SILEX_WIFI_RESEAU
 
 mode=publie
 essai=1

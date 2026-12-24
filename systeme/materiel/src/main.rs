@@ -57,9 +57,12 @@ fn say(log: u64, text: &[u8]) {
     }
 }
 
-/// Le relais de lecture seule du disque, appelé avec une échéance.
+/// Le relais de lecture seule du disque, appelé avec une échéance commune
+/// à tous les appels d'une lecture.
 struct Disk {
     endpoint: u64,
+    /// Fin de la lecture en cours (ns, horloge monotone).
+    deadline: u64,
     /// Page du tampon de messages du fil (échéance de `call_until`).
     messages: u64,
 }
@@ -69,10 +72,9 @@ impl Link for Disk {
 
     fn call(&mut self, label: u32, words: Words) -> Result<Words, Error> {
         let info = message_info(0, 0, label, false);
-        let deadline = clock_now(0)?.saturating_add(DISK_DEADLINE_NS);
         // SAFETY: page du tampon de messages de ce seul fil, projetée en
         // lecture et écriture par `init` pour la vie du processus.
-        unsafe { call_until(self.messages, self.endpoint, info, words, deadline) }
+        unsafe { call_until(self.messages, self.endpoint, info, words, self.deadline) }
             .map(|answer| answer.words)
     }
 }
@@ -125,6 +127,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         endpoint: block
             .handle(Cap::Endpoint(service("disk")))
             .map_or(0, u64::from),
+        deadline: 0,
         messages,
     };
     // Pas de copie : le chargeur n'a rien transmis, ou le noyau a refusé.
@@ -146,7 +149,11 @@ extern "C" fn basalte_main(word: u64) -> ! {
         };
         // Un autre protocole : réponse vide.
         let answer = if asked.label == LABEL {
-            serve(&asked.bytes, &mut held, || lines(&mut disk, found.as_ref()))
+            serve(&asked.bytes, &mut held, || {
+                // Sans horloge, échéance passée : pas de disque, pas de gel.
+                disk.deadline = clock_now(0).map_or(0, |now| now.saturating_add(DISK_DEADLINE_NS));
+                lines(&mut disk, found.as_ref())
+            })
         } else {
             Vec::new()
         };
