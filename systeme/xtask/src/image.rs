@@ -275,10 +275,10 @@ mod tests {
         assert_eq!(bureau.source(), "bureau");
         // L'écran, son journal, les deux pilotes d'entrées, les deux
         // services de fichiers, le pilote de la carte graphique,
-        // l'inventaire, les réglages, le réseau et l'arrêt : ni port ni
+        // l'inventaire, les réglages, le réseau, l'arrêt et `materiel` : ni port ni
         // interruption, ni périphérique, ni disque, ni l'arrêt lui-même.
         // Les statistiques du système et la relecture du journal du noyau
-        // (« Moniteur » et « Terminal »). Treize capacités, lues par leur
+        // (« Moniteur » et « Terminal »). Quatorze capacités, lues par leur
         // capacité (`Handles` de `systeme/bureau/src/main.rs`) : l'ordre ne
         // fixe plus rien.
         assert_eq!(
@@ -297,6 +297,7 @@ mod tests {
                 Cap::Endpoint(index("arret")),
                 Cap::Stats,
                 Cap::LogRead,
+                Cap::Endpoint(index("materiel")),
             ]
         );
         assert_eq!(bureau.band, Band::Session);
@@ -334,8 +335,8 @@ mod tests {
     /// son point d'appel, qui est le droit d'écrire, ne va qu'aux deux
     /// relais de Quartz — celui de lecture seule, dont le binaire n'envoie
     /// aucune écriture, et celui d'écriture, borné à la partition d'essai.
-    /// Le service de fichiers n'appelle que ce dernier ; `ext4d` que le
-    /// premier ; le bureau que les services de fichiers. Service par
+    /// Le service de fichiers n'appelle que ce dernier ; `ext4d` et
+    /// `materiel` que le premier ; le bureau que les services de fichiers. Service par
     /// service, personne d'autre ne peut faire écrire le disque.
     #[test]
     fn only_the_partition_relay_may_have_the_disk_written() {
@@ -391,8 +392,9 @@ mod tests {
             assert_eq!(calls(nvme), ["disk", "partition"].contains(&name), "{name}");
             // Écrire la partition d'essai : au service de fichiers seul.
             assert_eq!(calls(partition), name == "fs", "{name}");
-            // Lire tout le disque : à `ext4d` seul.
-            assert_eq!(calls(disk), name == "ext4", "{name}");
+            // Lire tout le disque : à `ext4d`, et à `materiel`, qui n'en
+            // demande que la description (0.48.1).
+            assert_eq!(calls(disk), ["ext4", "materiel"].contains(&name), "{name}");
             // Les fichiers en mémoire : au bureau seul ; ceux de la
             // partition d'essai : au bureau, au magasin des réglages et au
             // gestionnaire de réseau (les réseaux enregistrés).
@@ -694,8 +696,8 @@ mod tests {
         let manifest = text::parse(BUREAU_MANIFEST).unwrap();
         let services = manifest.services();
         let index = by_name(services);
-        let [files, inventory, reglages, reseau, arret] =
-            ["fs", "inventory", "reglages", "reseau", "arret"].map(&index);
+        let [files, inventory, reglages, reseau, arret, materiel] =
+            ["fs", "inventory", "reglages", "reseau", "arret", "materiel"].map(&index);
         let service = |i: u8| &services[usize::from(i)];
         assert_eq!(service(reglages).source(), "reglagesd");
         assert_eq!(
@@ -704,11 +706,23 @@ mod tests {
         );
         assert_eq!(service(reglages).after, 1 << files);
         assert_eq!(service(reglages).band, Band::Service);
+        // `materiel` décrit disques et micrologiciel : le relais de lecture
+        // seule, les tables SMBIOS, et rien d'autre.
+        assert_eq!(
+            service(materiel).caps(),
+            [
+                Cap::Receive,
+                Cap::Endpoint(index("disk")),
+                Cap::Smbios,
+                Cap::Log
+            ]
+        );
+        assert_eq!(service(materiel).band, Band::Service);
         assert!(services.iter().all(|s| s.name() != "aiguillage"));
         for s in services {
             let calls = |target: u8| s.caps().contains(&Cap::Endpoint(target));
             let name = s.name();
-            for target in [inventory, reglages, reseau, arret] {
+            for target in [inventory, reglages, reseau, arret, materiel] {
                 assert_eq!(calls(target), name == "bureau", "{name}");
             }
         }
@@ -774,6 +788,7 @@ mod tests {
                 "BootImage" => Cap::BootImage,
                 "Stats" => Cap::Stats,
                 "LogRead" => Cap::LogRead,
+                "Smbios" => Cap::Smbios,
                 other => panic!("{dir} : capacité {other} à relever"),
             };
             read.push(cap);
@@ -864,6 +879,7 @@ mod tests {
             one("IrqRoot", &["devmgr"]),
             one("LogRead", &["bureau"]),
             one("Power", &["arret"]),
+            one("Smbios", &["materiel"]),
             one("Stats", &["bureau"]),
             one("irq:1", &["ps2"]),
             one("irq:12", &["ps2"]),
@@ -895,14 +911,14 @@ mod tests {
     /// l'essai ; l'autorité totale est comptée (75 capacités en 19
     /// processus avec l'aiguillage, en 0.38.0 ; 79 en 19 en 0.46.0, avec
     /// le pilote de la carte Intel ; 81 en 0.48.0, avec ses deux entrées de
-    /// micrologiciel). Relevé sur le manifeste de
+    /// micrologiciel ; 86 en 20 en 0.48.1, avec `materiel`). Relevé sur le manifeste de
     /// l'image d'essai, dont `reseau` lit aussi la racine d'essai de sa
     /// sonde ; celui de la clé n'en diffère que par elle.
     #[test]
     fn each_service_holds_only_what_it_uses() {
         let shipped = text::parse(BUREAU_MANIFEST).unwrap();
         let shipped: usize = shipped.services().iter().map(|s| s.caps().len()).sum();
-        assert_eq!(shipped, 79);
+        assert_eq!(shipped, 84);
         let text = manifest(true, Firmware::ALL);
         let manifest = text::parse(&text).unwrap();
         let services = manifest.services();
@@ -973,6 +989,7 @@ mod tests {
             ("reglages", "reglages"),
             ("arret", "arret"),
             ("racine", "racine"),
+            ("materiel", "materiel"),
         ];
         for s in services {
             let name = s.name();
@@ -988,7 +1005,7 @@ mod tests {
         }
         assert_eq!(services.len(), foreign.len() + silex.len());
         let total: usize = services.iter().map(|s| s.caps().len()).sum();
-        assert_eq!((total, services.len()), (81, 19));
+        assert_eq!((total, services.len()), (86, 20));
     }
 
     /// La carte graphique : son pilote la reçoit seul du gestionnaire

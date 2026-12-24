@@ -3,15 +3,22 @@
 //! d'inventaire de Quartz (`quartz_wire::inventory`), puis celles que le
 //! bureau sait lui-même et que Quartz ne sert pas — le mode de l'écran,
 //! l'échelle, le clavier et la souris trouvés par les pilotes d'entrées.
+//! Depuis la 0.48.1, aussi les périphériques USB, que le pilote xHCI de
+//! Quartz sert à son propre point d'appel, et les disques et le
+//! micrologiciel, que sert `materiel` ([`crate::materiel`]).
 
 extern crate alloc;
 use alloc::format;
 use alloc::rc::Rc;
+use alloc::string::String;
 use core::cell::Cell;
 
 use jaspe_bureau::{Inventory, Section};
 use quartz_wire::input::Presence;
 use quartz_wire::inventory::{self, Link};
+
+use crate::materiel;
+use crate::octets::Wire;
 
 /// Ce que le bureau sait de son écran.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,24 +37,37 @@ pub type Inputs = [Option<Presence>; 2];
 
 /// L'inventaire montré par « Matériel ».
 #[derive(Debug)]
-pub struct MachineInventory<L> {
+pub struct MachineInventory<L, W> {
     link: L,
+    usb: L,
+    hardware: W,
     screen: ScreenFacts,
     inputs: Rc<Cell<Inputs>>,
 }
 
-impl<L: Link> MachineInventory<L> {
-    /// Sur ce lien vers le service d'inventaire ; `inputs` est tenu à jour
-    /// par le bureau.
+impl<L: Link, W: Wire> MachineInventory<L, W> {
+    /// Sur ces liens vers le service d'inventaire, le pilote USB et le
+    /// service `materiel` ; `inputs` est tenu à jour par le bureau.
     #[must_use]
-    pub const fn new(link: L, screen: ScreenFacts, inputs: Rc<Cell<Inputs>>) -> Self {
+    pub const fn new(
+        link: L,
+        usb: L,
+        hardware: W,
+        screen: ScreenFacts,
+        inputs: Rc<Cell<Inputs>>,
+    ) -> Self {
         Self {
             link,
+            usb,
+            hardware,
             screen,
             inputs,
         }
     }
 }
+
+/// Rien de tel dans la machine.
+const NONE: &str = "aucun";
 
 /// Les pilotes qui ont le périphérique que `has` lit.
 fn drivers(inputs: Inputs, has: fn(&Presence) -> bool) -> &'static str {
@@ -56,23 +76,76 @@ fn drivers(inputs: Inputs, has: fn(&Presence) -> bool) -> &'static str {
         (true, true) => "PS/2, USB",
         (true, false) => "PS/2",
         (false, true) => "USB",
-        (false, false) => "aucun",
+        (false, false) => NONE,
     }
 }
 
-impl<L: Link> Inventory for MachineInventory<L> {
-    /// Un service d'inventaire absent ou défaillant ne retire que ses
-    /// lignes : une ligne qu'il refuse est sautée.
-    fn read(&mut self, line: &mut dyn FnMut(Section, &str, &str)) {
-        let count = inventory::count(&mut self.link).unwrap_or(0);
-        for index in 0..count {
-            let Ok(served) = inventory::line(&mut self.link, index) else {
-                continue;
-            };
-            if let Some(section) = Section::from_number(served.section as u8) {
-                line(section, served.label(), served.value());
-            }
+/// Les lignes que sert `link` ; rend leur nombre, `None` si le service ne
+/// répond pas. Une ligne qu'il refuse est sautée ; `only` : les seules
+/// lignes de cette section.
+fn relay<L: Link>(
+    link: &mut L,
+    only: Option<Section>,
+    line: &mut dyn FnMut(Section, &str, &str),
+) -> Option<usize> {
+    let mut shown = 0;
+    for index in 0..inventory::count(link).ok()? {
+        let Ok(served) = inventory::line(link, index) else {
+            continue;
+        };
+        if let Some(section) = Section::from_number(served.section as u8)
+            && only.is_none_or(|wanted| wanted == section)
+        {
+            line(section, served.label(), served.value());
+            shown += 1;
         }
+    }
+    Some(shown)
+}
+
+/// Le compte des lignes que « Matériel » a reçues pour les sections qui
+/// viennent d'un pilote ou de `materiel`, pour le journal : jamais leur
+/// contenu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    disks: usize,
+    usb: usize,
+    firmware: usize,
+}
+
+impl Shown {
+    /// Compte une ligne montrée ; celle qui dit « aucun » n'en est pas une.
+    pub fn count(&mut self, section: Section, value: &str) {
+        let of = match section {
+            Section::Storage => &mut self.disks,
+            Section::Usb => &mut self.usb,
+            Section::Firmware => &mut self.firmware,
+            _ => return,
+        };
+        *of += usize::from(value != NONE);
+    }
+
+    /// La ligne du journal.
+    #[must_use]
+    pub fn line(self) -> String {
+        let Self {
+            disks,
+            usb,
+            firmware,
+        } = self;
+        format!("hardware shown: disk lines {disks}, usb lines {usb}, firmware lines {firmware}")
+    }
+}
+
+impl<L: Link, W: Wire> Inventory for MachineInventory<L, W> {
+    /// Un service absent ou défaillant ne retire que ses lignes ; un
+    /// pilote USB qui répond sans rien décrire se dit « aucun ».
+    fn read(&mut self, line: &mut dyn FnMut(Section, &str, &str)) {
+        relay(&mut self.link, None, line);
+        if relay(&mut self.usb, Some(Section::Usb), line) == Some(0) {
+            line(Section::Usb, "", NONE);
+        }
+        materiel::read(&mut self.hardware, line);
         let ScreenFacts {
             width,
             height,
@@ -89,13 +162,33 @@ impl<L: Link> Inventory for MachineInventory<L> {
 #[cfg(test)]
 mod tests {
     extern crate std;
-    use alloc::string::String;
     use alloc::vec::Vec;
 
     use quartz_wire::inventory::Catalog;
     use quartz_wire::{Call, Words};
 
     use super::*;
+    use crate::octets::Unanswered;
+
+    /// `materiel` : ces réponses, par rang ; vide : service mort.
+    struct Hardware(&'static [&'static [u8]]);
+
+    impl Wire for Hardware {
+        fn exchange(
+            &mut self,
+            label: u32,
+            request: &[u8],
+            reply: &mut Vec<u8>,
+        ) -> Result<(), Unanswered> {
+            assert_eq!(label, materiel::LABEL);
+            if self.0.is_empty() {
+                return Err(Unanswered);
+            }
+            let line = self.0.get(usize::from(request[0]));
+            *reply = line.map_or_else(Vec::new, |line| line.to_vec());
+            Ok(())
+        }
+    }
 
     /// Le catalogue de Quartz, servi dans le processus de l'essai ; `None` :
     /// service mort.
@@ -134,7 +227,17 @@ mod tests {
     }
 
     fn lines(link: Served, inputs: Inputs) -> Vec<(Section, String, String)> {
-        let mut inventory = MachineInventory::new(link, SCREEN, Rc::new(Cell::new(inputs)));
+        all_lines(link, Served(None), Hardware(&[]), inputs)
+    }
+
+    fn all_lines(
+        link: Served,
+        usb: Served,
+        hardware: Hardware,
+        inputs: Inputs,
+    ) -> Vec<(Section, String, String)> {
+        let inputs = Rc::new(Cell::new(inputs));
+        let mut inventory = MachineInventory::new(link, usb, hardware, SCREEN, inputs);
         let mut out = Vec::new();
         inventory.read(&mut |section, label, value| {
             out.push((section, String::from(label), String::from(value)));
@@ -167,6 +270,58 @@ mod tests {
                 line(Section::Input, "pointer", "USB"),
             ]
         );
+    }
+
+    /// Les trois sections que l'essai sur un portable montrait « Non
+    /// disponible » alors que leurs pilotes tournaient.
+    #[test]
+    fn usb_disks_and_firmware_come_from_their_own_services() {
+        let mut usb = Catalog::new();
+        assert!(usb.push(
+            inventory::Section::Usb,
+            b"00:05.0 port 1",
+            b"0627:0001 keyboard"
+        ));
+        // Le pilote USB n'a pas à parler d'une autre section.
+        assert!(usb.push(inventory::Section::Memory, b"total", b"1 MiB"));
+        let hardware = Hardware(&[b"\x0700:04.0\tDisque, 64 MiB", b"\x09vendor\tFabricant"]);
+        let got = all_lines(
+            Served(Some(Catalog::new())),
+            Served(Some(usb)),
+            hardware,
+            [None, None],
+        );
+        assert_eq!(
+            got[..3],
+            [
+                line(Section::Usb, "00:05.0 port 1", "0627:0001 keyboard"),
+                line(Section::Storage, "00:04.0", "Disque, 64 MiB"),
+                line(Section::Firmware, "vendor", "Fabricant"),
+            ]
+        );
+        assert_eq!(got.len(), 3 + 4);
+        let mut shown = Shown::default();
+        for (section, _, value) in &got {
+            shown.count(*section, value);
+        }
+        assert_eq!(
+            shown.line(),
+            "hardware shown: disk lines 1, usb lines 1, firmware lines 1"
+        );
+    }
+
+    #[test]
+    fn a_usb_driver_without_devices_says_none() {
+        let got = all_lines(
+            Served(Some(Catalog::new())),
+            Served(Some(Catalog::new())),
+            Hardware(&[]),
+            [None, None],
+        );
+        assert_eq!(got[0], line(Section::Usb, "", "aucun"));
+        let mut shown = Shown::default();
+        shown.count(got[0].0, &got[0].2);
+        assert_eq!(shown, Shown::default());
     }
 
     #[test]

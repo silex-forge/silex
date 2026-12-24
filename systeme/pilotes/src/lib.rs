@@ -20,6 +20,8 @@
 //! - [`manifeste`] : l'indice de chaque service du manifeste de
 //!   l'assemblage, par lequel un processus lit ses poignées par leur
 //!   capacité ;
+//! - [`materiel`] : les disques et le micrologiciel que le service
+//!   `materiel` décrit au bureau, sans numéro de série ;
 //! - [`octets`] : les protocoles d'octets du bureau vers `reglagesd` et
 //!   `reseau`, chacun droit à son service ;
 //! - [`notice`] : le bandeau qui dit à l'écran que le pilote des entrées ne répond pas ;
@@ -41,6 +43,7 @@ pub mod inventory;
 pub mod journal;
 pub mod keys;
 pub mod manifeste;
+pub mod materiel;
 pub mod mesures;
 pub mod notice;
 pub mod octets;

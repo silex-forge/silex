@@ -236,10 +236,15 @@ pub fn about_lines(manifest: &str, silex: &str) -> Vec<(String, String)> {
             && !name.is_empty()
         {
             let mut chars = name.chars();
-            let title: String = chars
-                .next()
-                .map(|c| c.to_uppercase().chain(chars).collect())
-                .unwrap_or_default();
+            let title: String = if name == "gres" {
+                // Le nom du dépôt n'a pas d'accent, celui du projet si.
+                String::from("Grès")
+            } else {
+                chars
+                    .next()
+                    .map(|c| c.to_uppercase().chain(chars).collect())
+                    .unwrap_or_default()
+            };
             let short = revision.get(..7).unwrap_or(&revision);
             lines.push((title, format!("{version} ({short})")));
         }
@@ -289,11 +294,19 @@ mod tests {
             [
                 (String::from("Silex"), String::from("0.29.0")),
                 (String::from("Ardoise"), String::from("0.15.0 (3495d31)")),
-                (String::from("Gres"), String::from("0.4.1 (08ffe05)")),
+                (String::from("Grès"), String::from("0.4.1 (08ffe05)")),
             ]
         );
         let real = about_lines(include_str!("../../../dependances.toml"), "x");
         assert_eq!(real.len(), 9, "{real:?}");
+        // Silex en tête, et chaque nom une seule fois.
+        assert_eq!(real[0], (String::from("Silex"), String::from("x")));
+        for (at, (name, _)) in real.iter().enumerate() {
+            assert!(
+                real[..at].iter().all(|(n, _)| n != name),
+                "{name} deux fois"
+            );
+        }
         assert!(real.iter().all(|(_, v)| !v.contains('·')), "{real:?}");
     }
 

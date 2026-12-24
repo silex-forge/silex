@@ -7,6 +7,8 @@
 //! - [`saved_network`] : le réseau Wi-Fi enregistré, lu dans l'image ;
 //! - [`kept`] : les réseaux enregistrés depuis Réglages, gardés sur le
 //!   volume de la partition d'essai ou en mémoire ;
+//! - [`journal`] : chaque ligne du journal qui parle d'un réseau, sans
+//!   jamais son nom ni une adresse matérielle entière ;
 //! - [`Panel`] : le gestionnaire vu par le panneau Réseau de Réglages
 //!   (`jaspe_reseau::Network`), que le service sert au bureau ;
 //! - [`Probe`] : la sonde de l'image d'essai — un nom résolu, puis un écho
@@ -26,6 +28,7 @@
 extern crate alloc;
 
 mod https;
+pub mod journal;
 pub mod kept;
 mod panel;
 mod port;

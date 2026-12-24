@@ -1,0 +1,25 @@
+[package]
+name = "silex-materiel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Processus de Silex qui décrit au bureau les disques et le micrologiciel de la machine, sans lui donner ni le disque ni les tables SMBIOS"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "materiel"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
+quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }
+silex-messages = { path = "../messages" }
+silex-pilotes = { path = "../pilotes" }

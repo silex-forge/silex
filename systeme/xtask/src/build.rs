@@ -1105,6 +1105,17 @@ pub fn build_all(
         target_name: "user",
         env: &[],
     })?;
+    // Les disques et le micrologiciel décrits au bureau.
+    let hardware = build(&Job {
+        workspace: &root,
+        package: "silex-materiel",
+        artifact: "materiel",
+        target: TARGET,
+        features: &[],
+        flags: USER_RUSTFLAGS,
+        target_name: "user",
+        env: &[],
+    })?;
     let programs = [
         ("init", init),
         ("quartz-ps2d", ps2),
@@ -1126,6 +1137,7 @@ pub fn build_all(
         ("quartz-gpud", gpu),
         ("reseau", network),
         ("reglagesd", reglages),
+        ("materiel", hardware),
     ];
     let (data, files) = image_data(death, crl, intel, wanted)?;
     let carries = |entry: &str| data.iter().any(|(name, _)| *name == entry);

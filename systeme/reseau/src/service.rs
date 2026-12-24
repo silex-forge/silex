@@ -14,7 +14,8 @@
 //! (supplicant de Tourmaline, clés posées dans la carte) pour le Wi-Fi,
 //! adresse par DHCP, résolveur DNS, TCP. Il écrit au journal chaque
 //! changement : réseaux vus, association, adresse obtenue ou perdue,
-//! abandon. La phrase secrète n'est jamais écrite.
+//! abandon. Ni la phrase secrète, ni le nom d'un réseau, ni une adresse
+//! matérielle entière n'y sont écrits (`silex_reseau::journal`).
 //!
 //! Il sert le panneau Réseau de Réglages par le protocole de
 //! `jaspe_reseau::wire` (étiquette `RESEAU_LABEL`), à son point de
@@ -54,7 +55,6 @@ extern crate alloc;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::rc::Rc;
-use alloc::string::String;
 use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -81,12 +81,13 @@ use silex_pilotes::settings::{FileBackend, keeps_file};
 use silex_reseau::kept::{
     Keeper, SAVED_FILE, Saved, Turn, Volume, forget_secrets, missing, profile, wipe,
 };
-use silex_reseau::{OpenError, Panel, Port, Recovery, SAVED_ENTRY, Tracker, Window, saved_entry};
+use silex_reseau::{
+    OpenError, Panel, Port, Recovery, SAVED_ENTRY, Tracker, Window, journal, saved_entry,
+};
 use tourmaline_link::{Instant, Link, LinkKind, Ssid};
-use tourmaline_manager::machine::{Phase, Timeouts};
+use tourmaline_manager::machine::Timeouts;
 use tourmaline_manager::{
-    Authenticator, Event, IpLayer, Ipv4Config, Manager, Passphrase, SecretId, SecretStore,
-    VolatileSecrets,
+    Authenticator, IpLayer, Manager, Passphrase, SecretId, SecretStore, VolatileSecrets,
 };
 use tourmaline_stack::Stack;
 use tourmaline_wpa::{NonceSource, Wpa2Supplicant};
@@ -271,17 +272,6 @@ fn boot_entry(block: &StartBlock, name: &str, va: u64) -> Option<&'static [u8]> 
 /// Millisecondes de l'horloge monotone.
 fn now_ms() -> u64 {
     clock_now(0).map_or(0, |ns| ns / 1_000_000)
-}
-
-fn describe(config: &Ipv4Config) -> String {
-    let mut line = format!("address {}/{}", config.address, config.prefix_len);
-    if let Some(gateway) = config.gateway {
-        line.push_str(&format!(", gateway {gateway}"));
-    }
-    for server in &config.dns_servers {
-        line.push_str(&format!(", dns {server}"));
-    }
-    line
 }
 
 #[cfg(feature = "essai-sonde")]
@@ -618,10 +608,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
     };
     let mac = port.mac();
     let wifi = port.kind() == LinkKind::Wifi;
-    say(&format!(
-        "{} card {mac}",
-        if wifi { "wifi" } else { "network" }
-    ));
+    say(&journal::card(wifi, mac));
     // Graine des numéros de transaction et de séquence : le processeur, à
     // défaut l'horloge (dit au journal).
     let seed = hardware_random().unwrap_or_else(|| {
@@ -641,10 +628,10 @@ extern "C" fn basalte_main(word: u64) -> ! {
         let saved = boot_entry(&block, SAVED_ENTRY, SAVED_VA).and_then(saved_entry);
         match saved {
             None => say("no saved wifi network in the boot image"),
-            Some(Err(why)) => say(&format!("saved wifi network refused ({why:?})")),
+            Some(Err(why)) => say(journal::refused(why)),
             Some(Ok((ssid, passphrase))) => {
                 adopt(&mut manager, ssid, passphrase);
-                say(&format!("saved wifi network {ssid} from the boot image"));
+                say(&journal::saved(&ssid, true));
             }
         }
     }
@@ -662,11 +649,11 @@ extern "C" fn basalte_main(word: u64) -> ! {
     let (mut keeper, (found, refused)) = Keeper::open(backend);
     say(keeper.keeping().line());
     for why in refused {
-        say(&format!("a saved network was refused ({why:?})"));
+        say(journal::refused(why));
     }
     for (ssid, passphrase) in found {
         adopt(&mut manager, ssid, passphrase);
-        say(&format!("saved wifi network {ssid}"));
+        say(&journal::saved(&ssid, false));
     }
     let Some(endpoint) = block.handle(Cap::Receive).map(u64::from) else {
         say("no endpoint");
@@ -713,7 +700,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
                 }
                 Turn::Opened((found, refused)) => {
                     for why in refused {
-                        say(&format!("a saved network was refused ({why:?})"));
+                        say(journal::refused(why));
                     }
                     let read = found.len();
                     let profiles = manager.profiles().clone();
@@ -756,20 +743,14 @@ extern "C" fn basalte_main(word: u64) -> ! {
         while let Some(event) = manager.next_event() {
             tracker.observe(&event);
             changed = true;
-            match event {
-                Event::Connected(config) => say(&describe(&config)),
-                Event::GaveUp { failure, .. } => say(&format!("gave up ({failure:?})")),
-                Event::PhaseChanged(Phase::Disconnected) => say("disconnected"),
-                Event::PhaseChanged(phase) => say(&format!("{phase:?}")),
-                Event::ScanCompleted => {
-                    for bss in manager.networks() {
-                        say(&format!(
-                            "network {} {} channel {} {} dBm {:?}",
-                            bss.ssid, bss.bssid, bss.channel, bss.signal_dbm, bss.security
-                        ));
+            match journal::event(&event) {
+                Some(line) => say(&line),
+                // Un balayage fini : une ligne par point d'accès.
+                None => {
+                    for (rank, bss) in (1..).zip(manager.networks()) {
+                        say(&journal::network(rank, bss));
                     }
                 }
-                other => say(&format!("{other:?}")),
             }
         }
         #[cfg(feature = "essai-sonde")]
@@ -809,18 +790,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
                 jaspe_reseau::serve(&mut panel, &asked.bytes, &mut answer);
                 // Ce que le panneau montre, dit au journal quand il change
                 // (état et adresse ; jamais la phrase).
-                let seen = panel.status().ok().map(|s| (s.phase, s.address));
+                let seen = panel.status().ok().map(|s| journal::panel(&s));
                 if seen != shown {
-                    shown = seen;
-                    match seen {
-                        Some((phase, Some(address))) => {
-                            say(&format!(
-                                "settings panel shown {phase:?}, address {address}"
-                            ));
-                        }
-                        Some((phase, None)) => say(&format!("settings panel shown {phase:?}")),
-                        None => {}
+                    if let Some(line) = &seen {
+                        say(line);
                     }
+                    shown = seen;
                 }
             }
             // La demande a pu porter une phrase secrète.
@@ -832,7 +807,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             let profiles = manager.profiles().clone();
             match keeper.update(&profiles, manager.secrets_mut()) {
                 Saved::Unchanged => {}
-                Saved::Written => say("saved networks written to the test partition"),
+                Saved::Written => say("saved networks written"),
                 Saved::Refused => {
                     say("FAILED: saved networks not written, the volume refused them")
                 }
@@ -842,8 +817,6 @@ extern "C" fn basalte_main(word: u64) -> ! {
     }
 }
 
-/// Ajoute un réseau gardé au gestionnaire : son profil, et sa phrase
-/// dans le magasin des secrets (jamais au journal).
 /// Ce que le service de fichiers dit du volume quand on lui demande le
 /// fichier des réseaux (son nom ne se cherche pas sans la clé) : seul
 /// « verrouillé » ferme, ce qui ne répond pas reste inconnu. L'ouverture
@@ -856,6 +829,8 @@ fn volume(stat: Result<(), FilesError>) -> Volume {
     }
 }
 
+/// Ajoute un réseau gardé au gestionnaire : son profil, et sa phrase
+/// dans le magasin des secrets (jamais au journal).
 fn adopt<L: Link, A: Authenticator, I: IpLayer>(
     manager: &mut Manager<L, A, I, VolatileSecrets>,
     ssid: Ssid,

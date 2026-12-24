@@ -116,8 +116,9 @@ impl Spare {
 }
 
 /// Les réseaux enregistrés d'un volume d'avant Ardoise 0.17.0, dans
-/// `home/.reseau` : une phrase d'essai, qui ne protège rien.
-pub const LEGACY_RESEAU: &[u8] = b"ssid=Ancien\npsk=phrase-d-essai-ancienne\n";
+/// `home/.reseau` : une phrase d'essai, qui ne protège rien. Le nom est
+/// assez particulier pour être cherché au journal, qui ne le dit jamais.
+pub const LEGACY_RESEAU: &[u8] = b"ssid=Reseau-d-essai-ancien\npsk=phrase-d-essai-ancienne\n";
 /// Les réglages du même volume, dans `home/.reglages` : thème clair.
 pub const LEGACY_REGLAGES: &[u8] = b"# reglages 1\nbureau.theme=clair\n";
 

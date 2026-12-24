@@ -64,8 +64,8 @@ use basalte_sys::{
 use carte::GpuCard;
 use jaspe_bureau::terminal::Journal;
 use jaspe_bureau::{
-    ABOUT, DeviceEvent, Files, Keys, Layout, Look, MetricsSource, Platform, Request, Sample,
-    Screen, Services, Setup, Time, scale_for,
+    ABOUT, DeviceEvent, Files, Inventory, Keys, Layout, Look, MetricsSource, Platform, Request,
+    Sample, Screen, Section, Services, Setup, Time, scale_for,
 };
 use jaspe_geom::{Rect, Size};
 use jaspe_gpu::Card;
@@ -78,7 +78,7 @@ use silex_messages::{Buffer, BytesWire, FilesWire};
 use silex_pilotes::arret;
 use silex_pilotes::files::{ArdoiseFiles, Probe, VolumeCase};
 use silex_pilotes::input::{Found, Translator};
-use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts};
+use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts, Shown};
 use silex_pilotes::journal::{self, Chunk, KernelJournal, LogRead};
 use silex_pilotes::keys::{ArdoiseKeys, Heard, Locks, Paced, Told, refine};
 use silex_pilotes::manifeste::service;
@@ -206,6 +206,8 @@ struct Handles {
     reseau: u64,
     /// L'arrêt de la machine.
     arret: u64,
+    /// Les disques et le micrologiciel décrits (« Matériel »).
+    materiel: u64,
     /// Les statistiques du système (`stats`, Basalte 0.32.0), pour
     /// « Moniteur ».
     stats: u64,
@@ -231,6 +233,7 @@ impl Handles {
             reglages: endpoint(service("reglages")),
             reseau: endpoint(service("reseau")),
             arret: endpoint(service("arret")),
+            materiel: endpoint(service("materiel")),
             stats: cap(Cap::Stats),
             log_read: cap(Cap::LogRead),
         }
@@ -246,6 +249,21 @@ impl quartz_wire::inventory::Link for InventoryWire {
 
     fn call(&mut self, label: u32, words: Words) -> Result<Words, Error> {
         call(self.0, message_info(0, 0, label, false), words).map(|reply| reply.words)
+    }
+}
+
+/// L'inventaire de « Matériel », dont chaque lecture dit au journal
+/// combien de lignes les disques, l'USB et le micrologiciel ont rendues.
+struct CountedInventory(MachineInventory<InventoryWire, BytesWire>);
+
+impl Inventory for CountedInventory {
+    fn read(&mut self, line: &mut dyn FnMut(Section, &str, &str)) {
+        let mut shown = Shown::default();
+        self.0.read(&mut |section, label, value| {
+            shown.count(section, value);
+            line(section, label, value);
+        });
+        say(shown.line().as_bytes());
     }
 }
 
@@ -1103,13 +1121,20 @@ extern "C" fn basalte_main(word: u64) -> ! {
     };
     let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));
     desk.settings = settings(buffer, handles.reglages);
+    // Le pilote USB sert aussi l'inventaire de ses périphériques.
+    let [_, (_, usb, _)] = handles.inputs;
     let services = Services {
         files: Some(files),
-        inventory: Some(Box::new(MachineInventory::new(
+        inventory: Some(Box::new(CountedInventory(MachineInventory::new(
             InventoryWire(handles.inventory),
+            InventoryWire(usb),
+            BytesWire {
+                buffer,
+                endpoint: handles.materiel,
+            },
             facts,
             inputs,
-        ))),
+        )))),
         files_note: Some(files_note),
         keys,
         settings: desk.settings.clone(),

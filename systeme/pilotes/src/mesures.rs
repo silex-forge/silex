@@ -28,8 +28,7 @@ const PAGE: u64 = 4096;
 /// Intervalle entre deux mesures, en millisecondes.
 const INTERVAL_MS: u64 = 1000;
 /// Ce que le noyau ne mesure pas, et que la source rend à zéro.
-pub const UNMEASURED: &str =
-    "network bytes, disk bytes, file buffers and per-process IPC are not measured, shown as 0";
+pub const UNMEASURED: &str = "kernel memory, network bytes, disk bytes, file buffers and per-process IPC are not measured, shown as 0";
 
 /// Les processus de Quartz, pilotes de matériel : leur mémoire compte dans
 /// celle « des pilotes et des tampons DMA » (noms des sections du
@@ -217,7 +216,7 @@ impl<S: Stats> MetricsSource for KernelMetrics<S> {
             .map(|(at, now)| now.busy_since(before.get(at).copied().unwrap_or_default()))
             .collect();
         let pages = |index| word(&memory, index).saturating_mul(PAGE);
-        let (total, free, charged) = (pages(1), pages(2), pages(3));
+        let (total, charged) = (pages(1), pages(3));
         let drivers: u64 = processes
             .iter()
             .filter(|p| DRIVERS.contains(&p.name.as_str()))
@@ -227,8 +226,10 @@ impl<S: Stats> MetricsSource for KernelMetrics<S> {
             at_ms: now_ms,
             cpu,
             mem_total: total,
-            // Trames prises que le noyau n'a débitées à aucun processus.
-            mem_kernel: total.saturating_sub(free).saturating_sub(charged),
+            // Pas mesurée. Totales − libres − débitées ne la donne pas : une
+            // mémoire est débitée en entier à sa création et prise au
+            // premier accès, la différence tombait à zéro (jusqu'à 0.48.0).
+            mem_kernel: 0,
             mem_services: charged.saturating_sub(drivers),
             mem_buffers: 0,
             mem_drivers: drivers.min(charged),
@@ -256,24 +257,15 @@ pub fn describe(sample: &Sample) -> String {
     }
     let busy: Vec<String> = sample.cpu.iter().map(|c| alloc::format!("{c}")).collect();
     alloc::format!(
-        "{} cores busy {} per mille, {} interrupts and {} calls so far, memory {} of {} KiB taken, {} processes: {names}",
+        "{} cores busy {} per mille, {} interrupts and {} calls so far, memory {} of {} KiB charged, {} processes: {names}",
         sample.cpu.len(),
         busy.join("/"),
         sample.irq,
         sample.ipc,
-        sample.mem_total.saturating_sub(free_of(sample)) / 1024,
+        sample.mem_services.saturating_add(sample.mem_drivers) / 1024,
         sample.mem_total / 1024,
         sample.processes.len(),
     )
-}
-
-/// La mémoire libre d'une mesure : ce qui n'est ni au noyau ni débité.
-fn free_of(sample: &Sample) -> u64 {
-    sample
-        .mem_total
-        .saturating_sub(sample.mem_kernel)
-        .saturating_sub(sample.mem_services)
-        .saturating_sub(sample.mem_drivers)
 }
 
 #[cfg(test)]
@@ -423,7 +415,10 @@ mod tests {
         // Pilotes : ps2 (40) et gpu (50) ; débitées 300 ; prises 400.
         assert_eq!(s.mem_drivers, 90 * 4096);
         assert_eq!(s.mem_services, 210 * 4096);
-        assert_eq!(s.mem_kernel, 100 * 4096);
+        // La mémoire du noyau n'est pas mesurée (Basalte 0.35 ne la donne
+        // pas) : jamais déduite, et le journal le dit.
+        assert_eq!(s.mem_kernel, 0);
+        assert!(UNMEASURED.contains("kernel memory"));
         assert_eq!(
             (s.mem_buffers, s.net_rx, s.net_tx, s.disk_read, s.disk_write),
             (0, 0, 0, 0, 0)
@@ -440,7 +435,7 @@ mod tests {
         assert_eq!(bureau.ipc, 0);
         assert_eq!(
             describe(&s),
-            "2 cores busy 750/0 per mille, 9 interrupts and 19 calls so far, memory 1600 of 4000 KiB taken, 4 processes: init ps2 bureau gpu"
+            "2 cores busy 750/0 per mille, 9 interrupts and 19 calls so far, memory 1200 of 4000 KiB charged, 4 processes: init ps2 bureau gpu"
         );
     }
 

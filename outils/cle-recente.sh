@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 # Fabrique une clé de démarrage de Silex avec la version la plus récente de
-# chaque brique (Ardoise, Basalte, Galet, Jaspe, Quartz), sans toucher à
-# l'épinglage officiel de `dependances.toml`.
+# chaque brique (Ardoise, Basalte, Galet, Jaspe, Onyx, Quartz, Tourmaline),
+# sans toucher à l'épinglage officiel de `dependances.toml`.
+#
+# Grès n'est pas une brique qu'on choisit ici : Ardoise et Quartz épinglent
+# chacun leur révision. Le script dit lesquelles entrent dans la clé et
+# quelle est la dernière (outils/gres-utilise.sh).
 #
 # Usage : outils/cle-recente.sh [--local] [--sans-essai] [--usb] [--micrologiciel-realtek]
 #   (défaut)      dernière version PUBLIÉE de chaque brique (dernier tag de
@@ -43,7 +47,7 @@ for arg in "$@"; do
       exit 2
       ;;
     -h | --help)
-      sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,/^set -euo/{/^#/p}' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -82,6 +86,18 @@ for name in "${briques[@]}"; do
   pins+="$name $rev ${version:-?}"$'\n'
   resume+="  $name ${version:-?} ($label)"$'\n'
 done
+# La dernière version publiée de Grès (en --local, celle que le dépôt connaît
+# déjà), pour dire si la clé la porte.
+gres="$root/../gres"
+[[ -d $gres/.git ]] || { echo "gres : dépôt absent ($gres)" >&2; exit 1; }
+if [[ $mode == publie ]]; then
+  git -C "$gres" fetch -q --tags origin
+fi
+gres_rev=$(git -C "$gres" describe --tags --abbrev=0 origin/main) || {
+  echo "gres : aucun tag publié sur origin/main" >&2
+  exit 1
+}
+gres_latest=$(git -C "$gres" show "$gres_rev:Cargo.toml" | grep -m1 '^version' | cut -d'"' -f2)
 echo "Briques retenues ($mode) :"
 printf '%s' "$resume"
 
@@ -115,6 +131,8 @@ done
 
 cd "$tree"
 outils/freres.sh
+resume+="$("$root/outils/gres-utilise.sh" "$tree" "$gres_latest")"$'\n'
+printf '%s' "$resume" | sed -n '/^  gres /,$p'
 # Galet prend des crates de Basalte et de Jaspe par git, les services de
 # Quartz et d'Ardoise prennent Grès, le verrou de Basalte porte une crate de
 # crates.io (`rustc-std-workspace-core`, jamais construite ici) : la
@@ -163,4 +181,5 @@ if ((usb)); then
 fi
 
 echo "Clé prête : $out"
+echo "Briques retenues ($mode) :"
 printf '%s' "$resume"

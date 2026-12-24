@@ -7,15 +7,18 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use jaspe_reseau::Network;
 use quartz_wire::frames::{self, Action, RECEIVE_OFFSET, SEND_OFFSET, Sent, Server, WINDOW_BYTES};
 use quartz_wire::wifi::{self, BSS_BYTES};
 use quartz_wire::{Call, Words};
-use silex_reseau::{Port, Window};
+use silex_reseau::{Panel, Port, Tracker, Window, journal};
 use tourmaline_link::{
     Association, Bss, Instant, Link, LinkError, LinkKind, MacAddress, Security, Ssid, Wifi,
 };
 use tourmaline_manager::machine::{Phase, Timeouts};
-use tourmaline_manager::{Manager, Passphrase, Profile, SecretId, SecretStore, VolatileSecrets};
+use tourmaline_manager::{
+    Event, Manager, Passphrase, Profile, SecretId, SecretStore, VolatileSecrets,
+};
 use tourmaline_sim::{AccessPoint, CounterNonces, Lan, LanConfig, SimWifi, WifiHandle};
 use tourmaline_stack::Stack;
 use tourmaline_wpa::Wpa2Supplicant;
@@ -305,5 +308,141 @@ fn the_manager_joins_a_wpa2_network_through_the_card() {
     let memory = net.link_mut().link_mut().memory.borrow().clone();
     for key in [pairwise, group] {
         assert!(!memory.windows(16).any(|bytes| bytes == key));
+    }
+}
+
+/// Tout ce que le service dit d'une vie en Wi-Fi — carte, balayage, phrase
+/// demandée, refusée puis donnée, adresse, réseaux enregistrés, panneau —
+/// ne porte ni nom de réseau, ni adresse de borne entière, ni phrase, ni
+/// sortie `Debug`.
+#[test]
+fn the_journal_never_names_a_network_nor_an_access_point() {
+    let names = ["Maison-des-Essais", "Café du Voisin"];
+    let phrases = ["cle-de-maison", "mauvaise-phrase"];
+    let (port, _) = port(vec![
+        ap(1, names[0], -50, Some(phrases[0])),
+        ap(2, names[1], -70, None),
+    ]);
+    let mut net: Net = Manager::new(
+        port,
+        Wpa2Supplicant::new(CounterNonces::new(0x3c)),
+        Stack::new(MacAddress(MAC), 0x5eed),
+        VolatileSecrets::default(),
+        Timeouts::default(),
+    );
+    let mut lines = vec![
+        journal::card(true, MacAddress(MAC)),
+        journal::saved(&ssid(names[0]), true),
+        journal::saved(&ssid(names[1]), false),
+    ];
+    let mut tracker = Tracker::default();
+    let mut asked = false;
+    let mut given = 0;
+    let mut now = 0;
+    while net.status().phase != Phase::Connected {
+        assert!(now < 120_000, "pas connecté : {:?}", net.status());
+        net.link_mut().refresh();
+        net.poll(Instant::from_millis(now));
+        while let Some(event) = net.next_event() {
+            tracker.observe(&event);
+            lines.extend(journal::event(&event));
+            if matches!(event, Event::ScanCompleted) {
+                for (at, bss) in net.networks().iter().enumerate() {
+                    lines.push(journal::network(at + 1, bss));
+                }
+            }
+        }
+        if !asked && !net.networks().is_empty() {
+            asked = net.connect(&ssid(names[0]), Instant::from_millis(now));
+        }
+        if net.status().phase == Phase::AwaitingPassphrase {
+            // La mauvaise d'abord, puis la bonne.
+            let phrase = if given == 0 { phrases[1] } else { phrases[0] };
+            given += 1;
+            assert!(net.provide_passphrase(
+                &ssid(names[0]),
+                Passphrase::new(phrase.as_bytes()).unwrap(),
+                true,
+                Instant::from_millis(now)
+            ));
+        }
+        now += 10;
+    }
+    while let Some(event) = net.next_event() {
+        tracker.observe(&event);
+        lines.extend(journal::event(&event));
+    }
+    let mut panel = Panel {
+        manager: &mut net,
+        tracker: &mut tracker,
+        now: Instant::from_millis(now),
+    };
+    let status = panel.status().unwrap();
+    assert_eq!(
+        status.ssid.as_deref(),
+        Some(names[0]),
+        "l'écran, lui, le montre"
+    );
+    lines.push(journal::panel(&status));
+
+    for expected in [
+        "wifi card 02:00:00:**:**:**",
+        "saved wifi network, name of 17 bytes from the boot image",
+        "saved wifi network, name of 15 bytes",
+        "network 1: name of 17 bytes, 02:aa:00:**:**:**, channel 6, -50 dBm, WPA2",
+        "network 2: name of 15 bytes, 02:aa:00:**:**:**, channel 6, -70 dBm, open",
+        "passphrase needed, none saved",
+        "passphrase needed, the last one was refused",
+        "Connected",
+    ] {
+        assert!(
+            lines.iter().any(|l| l == expected),
+            "{expected} : {lines:#?}"
+        );
+    }
+    assert!(lines.iter().any(|l| l.starts_with("address ")));
+    for line in &lines {
+        assert!(line.len() <= 120, "coupée par le journal : {line}");
+        for secret in names.iter().chain(&phrases) {
+            assert!(!line.contains(secret), "{line}");
+        }
+        for mac in [
+            "02:aa:00:00:00:01",
+            "02:aa:00:00:00:02",
+            "02:00:00:00:00:20",
+        ] {
+            assert!(!line.contains(mac), "{line}");
+        }
+        for debug in ["Ssid(", "MacAddress(", "Passphrase", " { "] {
+            assert!(
+                !line.contains(debug) || line == "AwaitingPassphrase",
+                "{line}"
+            );
+        }
+    }
+}
+
+/// Le service ne met lui-même en forme ni nom de réseau, ni point d'accès,
+/// ni sortie `Debug` : ses lignes passent par `journal`. La sonde de
+/// l'image d'essai (`mod sonde`), qui ne parle que de ses serveurs
+/// d'essai, est mise à part.
+#[test]
+fn the_service_formats_no_network_by_itself() {
+    let source = include_str!("../src/service.rs");
+    let (before, rest) = source.split_once("\nmod sonde {").unwrap();
+    let (_, after) = rest.split_once("\n}\n").unwrap();
+    let code = |line: &&str| !line.trim_start().starts_with("//");
+    for line in before.lines().chain(after.lines()).filter(code) {
+        for forbidden in [
+            ":?}",
+            ":#?}",
+            "{ssid",
+            "{mac",
+            "{bss",
+            "bss.ssid",
+            "bss.bssid",
+        ] {
+            assert!(!line.contains(forbidden), "{line}");
+        }
     }
 }

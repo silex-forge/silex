@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.48.0</span>
+      <span class="version">0.48.1</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -110,7 +110,7 @@
             </tbody>
           </table>
         </div>
-        <p>Aujourd'hui (0.44.x), Silex démarre sous QEMU ou depuis une clé USB : menu graphique du chargeur, noyau, puis <code>init</code> qui lance et supervise dix-huit services isolés (pilotes PS/2 et USB, gestionnaire de périphériques, inventaire, pilote NVMe et ses deux relais, deux services de fichiers, pilote virtio-gpu, pilotes réseau et Wi-Fi, <code>reseau</code>, <code>reglagesd</code>, <code>arret</code>, bureau, <code>ext4d</code>, <code>racine</code>). Un premier bureau tourne : panneau, lanceur, sept applications intégrées (Notes, À propos, Fichiers, Matériel, Réglages, Terminal, Moniteur), clavier et souris PS/2 ou USB, arrêt de la machine. Les fichiers et réglages vivent sur la partition d'essai <code>silex-essai</code> du disque et restent après l'arrêt ; sans elle, en mémoire, et rien n'en survit. Sur matériel réel, une seule machine a été essayée, un portable : le bureau, Fichiers, Matériel, une souris USB et l'arrêt y ont été vus (clé 0.22.0), l'écran y est resté en 800 × 600. La partition Linux du disque NVMe est lue en lecture seule (sa racine s'écrit au journal du noyau) ; hors de la partition d'essai, rien n'est écrit sur un disque. Tout ce qui touche au disque, au réseau, à virtio-gpu, à Réglages, à Terminal et à Moniteur n'est prouvé que sous QEMU. Il n'y a ni comptes ni applications à installer. L'état tenu à jour, avec ce qui est prouvé et où : <a href="../etat.md"><code>docs/etat.md</code></a>.</p>
+        <p>Aujourd'hui (0.48.x), Silex démarre sous QEMU ou depuis une clé USB : menu graphique du chargeur, noyau, puis <code>init</code> qui lance et supervise vingt services isolés (pilotes PS/2 et USB, gestionnaire de périphériques, inventaire, pilote NVMe et ses deux relais, deux services de fichiers, pilote virtio-gpu, pilotes réseau et Wi-Fi (Realtek et Intel), <code>reseau</code>, <code>reglagesd</code>, <code>arret</code>, <code>materiel</code>, bureau, <code>ext4d</code>, <code>racine</code>). Un premier bureau tourne : panneau, lanceur, sept applications intégrées (Notes, À propos, Fichiers, Matériel, Réglages, Terminal, Moniteur), clavier et souris PS/2 ou USB, arrêt de la machine. Les fichiers et réglages vivent sur la partition d'essai <code>silex-essai</code> du disque et restent après l'arrêt ; sans elle, en mémoire, et rien n'en survit. Sur matériel réel, une seule machine a été essayée, un portable : le bureau, Fichiers, Matériel, une souris USB et l'arrêt y ont été vus (clé 0.22.0), l'écran y est resté en 800 × 600 ; le 24 décembre 2026, le Wi-Fi y a marché jusqu'à l'adresse. La partition Linux du disque NVMe est lue en lecture seule (sa racine s'écrit au journal du noyau) ; hors de la partition d'essai, rien n'est écrit sur un disque. Tout ce qui touche au chiffrement, au HTTPS et à virtio-gpu n'est prouvé que sous QEMU. Il n'y a ni comptes ni applications à installer. L'état tenu à jour, avec ce qui est prouvé et où : <a href="../etat.md"><code>docs/etat.md</code></a>.</p>
       </section>
 
       <section id="guides" aria-labelledby="guides-titre">

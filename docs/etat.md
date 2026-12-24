@@ -70,6 +70,14 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.48.1 corrige ce que le premier essai du Wi-Fi sur un portable
+(24 décembre 2026) a montré de l'assemblage : `reseau` n'écrit plus au
+journal ni nom de réseau, ni adresse de borne entière (contrôle joué après
+chaque démarrage de tous les scénarios) ; Matériel montre les disques, les
+périphériques USB et le micrologiciel, par un nouveau service, `materiel` ;
+la mémoire du noyau n'est plus déduite (elle n'est pas mesurée) ;
+`outils/cle-recente.sh` dit quelles versions de Grès portent les briques.
+
 Silex 0.48.0 adopte Quartz 0.39.1 et Tourmaline 0.9.1 : avec le
 micrologiciel et le PNVM d'Intel dans l'image (désignés à la
 construction, jamais dans la clé publiée), `quartz-iwld` initialise la
@@ -180,8 +188,8 @@ redit les révisions de son image.
   début, en lecture seule, octets perdus dits ; elle ne lance rien : ni
   pseudo-terminal ni interpréteur dans Basalte.
 - **Moniteur** (0.43.0, Jaspe 0.69.0, Basalte 0.33.0) : occupation de
-  chaque cœur, interruptions et appels, mémoire du noyau, des pilotes et
-  des services, chaque processus vivant par son nom, sa mémoire, son
+  chaque cœur, interruptions et appels, mémoire débitée aux pilotes et
+  aux services (celle du noyau n'est pas mesurée), chaque processus vivant par son nom, sa mémoire, son
   quota et ses poignées, mesurés par le noyau une fois par seconde.
   Octets du réseau et du disque, tampons de fichiers et appels par
   processus ne sont mesurés par personne : montrés à zéro, dit au journal.
@@ -219,12 +227,13 @@ redit les révisions de son image.
   carte prêtée ; pas de remappage des interruptions.
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
-  développement), `init` qui lance et relance dix-huit services isolés
+  développement), `init` qui lance et relance vingt services isolés
   (pilote PS/2, gestionnaire de périphériques, pilote USB xHCI, inventaire,
   pilote NVMe, relais de lecture seule, relais d'écriture, service de
   fichiers sur la partition d'essai, service de fichiers en mémoire,
   bureau, `ext4d`, `racine`, `arret`, le pilote de la carte graphique,
-  puis le réseau et, depuis la 0.35.0, `reglagesd`), chacun avec les
+  puis le réseau, les pilotes Wi-Fi Realtek et Intel, `reglagesd` et,
+  depuis la 0.48.1, `materiel`), chacun avec les
   seules capacités qu'il utilise, vérifié service par service sur le
   manifeste (pour les processus de Silex, contre ce que leur code lit).
 - **Bureau** : panneau, lanceur (touche Silex), Alt-Tab, fenêtres déplacées,
@@ -234,7 +243,8 @@ redit les révisions de son image.
 - **Applications**, intégrées au bureau : Notes (écrire, corriger une ligne,
   ouvrir, enregistrer, question avant de perdre un texte), Fichiers
   (parcourir, créer un dossier ou un fichier, ouvrir un `.txt` dans Notes ; renommer et supprimer existent mais ne sont pas joués par les scénarios),
-  Matériel (processeur, écran, clavier et pointeur, PCI nommé, ACPI),
+  Matériel (processeur, écran, disques, clavier et pointeur, PCI nommé, USB,
+  micrologiciel, ACPI),
   Réglages (0.35.0), À propos.
 - **Entrées** : clavier et souris PS/2 ; clavier et souris USB branchés sur
   les ports du contrôleur. Le bureau dit ce qui manque (« Sans souris »,
@@ -271,6 +281,8 @@ redit les révisions de son image.
 | Lanceur, Notes, frappe au clavier PS/2 | oui (`clavier`) | **vu** (clé 0.14.3) |
 | Fichiers : dossier et fichier créés | oui (`fichiers`) | **vu** (clé 0.22.0, volume en mémoire) |
 | Matériel ouvert, liste qui défile | oui (`materiel`) | **vu** (clé 0.22.0) |
+| Matériel : disque, périphériques USB et micrologiciel renseignés (0.48.1) | oui (`materiel-complet`) | **non** : la clé du 24 décembre les disait « Non disponible », la correction n'y a pas été revue |
+| Journal sans nom de réseau, phrase ni adresse entière dans les lignes de l'assemblage (0.48.1) | oui (chaque scénario ; `wifi-journal` avec un réseau enregistré) ; balayage et connexion Wi-Fi : essai de l'hôte seulement | pas essayé |
 | Chiffrement : activation par une phrase, clé de secours, phrase fausse refusée, ouverture | oui (`chiffre`, `chiffre-secours`, `chiffre-ancien-clair`, `chiffre-sans-alea`) | **non** |
 | Coupure à chacune des cinq étapes de l'activation : quatre états sains | oui (`chiffre-coupure-alea`, `-superblocs`, `-blocs`, `-construit`, `-active`) | **non** |
 | Souris USB | oui (`usb`) | **vu** (clé 0.22.0) |
@@ -295,13 +307,13 @@ redit les révisions de son image.
 | Thème clair et schéma Ardoise choisis dans Réglages, retrouvés au redémarrage ; `prive/reglages/.reglages` relu sur l'hôte | oui (`reglages`, deux démarrages) | **non** |
 | Panneau Réseau : connecté par câble, adresse 10.0.2.15/24 ; réglages et réseaux enregistrés en mémoire sans disque, dit au journal | oui (`reseau`) | **non** |
 | Dossiers privés : un volume de la 0.35.0 repris (`home/.reseau` et `home/.reglages` passés dans `prive/reseau` et `prive/reglages`, à l'octet, absents de `home`, réglages appliqués) ; le bureau refusé par sept chemins vers `prive/reseau` ; ne liste ni `prive` ni `.reseau` | oui (`prive` ; essai du manifeste : aucun moyen du bureau vers `prive/reseau`) | **non** |
-| Wi-Fi depuis le panneau Réseau (liste, phrase secrète, connexion, oubli) | essais de l'hôte seulement (vrai gestionnaire de Tourmaline, faux pilote Wi-Fi) ; le Wi-Fi réel ne se prouve pas en CI | **non** |
+| Wi-Fi depuis le panneau Réseau (liste, phrase secrète, connexion, oubli) | essais de l'hôte seulement (vrai gestionnaire de Tourmaline, faux pilote Wi-Fi) ; le Wi-Fi réel ne se prouve pas en CI | **vu** (24 décembre 2026, puce Realtek : association, WPA2, adresse par DHCP, « Connecté » affiché, réseau gardé ; oubli non essayé) |
 | Bureau sur une carte virtio-gpu : image identique au pixel à celle du micrologiciel, curseur matériel posé | oui (`carte`) | **non** (pas de carte virtio) |
 | Curseur matériel déplacé sans toucher à l'image ni redonner sa forme | oui (`carte-curseur`) | **non** |
 | Définition changée sans redémarrer (2560 × 1600 demandé par VNC, échelle 2) | oui (`carte-taille`) | **non** |
 | Pilote de la carte mort : bureau sur le micrologiciel, puis carte reprise après la relance | oui (`carte-mort`) | **non** |
 | Sans carte graphique virtio, le pilote le dit, le bureau reste sur le micrologiciel | oui (`bureau` l'exige) | tout démarrage réel le montre (aucune carte gérée) |
-| Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient treize capacités depuis la 0.43.0) | — (même image) |
+| Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient quatorze capacités depuis la 0.48.1) | — (même image) |
 | Terminal ouvert du lanceur sur le journal du noyau : une touche ne change rien, les lignes neuves (pilote PS/2 tué puis relancé) paraissent dans la fenêtre seule | oui (`terminal-journal`) ; relecture, octets perdus et refus par les essais de l'hôte de `silex_pilotes::journal` | pas essayé |
 | Moniteur ouvert du lanceur : la fenêtre change, trois mesures du noyau dont le compte des appels croît, les services attendus dans la liste des processus | oui (`moniteur`) ; lecture des pages de `stats` par les essais de l'hôte de `silex_pilotes::mesures` | pas essayé |
 | `stats` et `log-read` au bureau seul | essais du manifeste, sur les quatre manifestes | — (même image) |
@@ -328,10 +340,12 @@ porte du code, la clé sans trace d'essai avant les scénarios, les
 scénarios sans KVM et la clé après eux ; la seconde résolution et le reste passent la
 nuit, sur une seconde machine, sans bloquer.
 
-Aucune clé postérieure à la 0.22.0 n'a de résultat rapporté sur matériel
-réel. Basalte 0.11.0 lit le point d'entrée SMBIOS que Galet transmet et
-en garde une copie pour `init` (lignes `smbios:`) ; aucun service n'en
-reçoit : Matériel n'en montre rien.
+Entre la 0.22.0 et le 24 décembre 2026, aucune clé n'a de résultat rapporté
+sur matériel réel. Ce jour-là, une clé de la 0.48.0 avec les briques les
+plus récentes a donné : bureau (en 800 × 600), souris et clavier, Wi-Fi
+jusqu'à l'adresse, Moniteur, réseau gardé sur la partition d'essai.
+Basalte 0.11.0 lit le point d'entrée SMBIOS que Galet transmet et en garde
+une copie (lignes `smbios:`), remise depuis la 0.48.1 à `materiel` seul.
 
 Ce qui n'est pas prouvé du disque : un vrai contrôleur NVMe (QEMU n'en émule
 qu'un, qui ne ment pas) ; qu'un vrai disque garde ce que le relais lui fait
@@ -356,9 +370,12 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   l'arrêt de 2 s au plus, et le bureau n'attend `arret` que 5 s.
 - Terminal ne lance aucun programme (journal en lecture seule) ; pas de
   presse-papiers du système. Le journal qu'il montre porte ce que les
-  services y écrivent, noms de réseaux Wi-Fi balayés compris.
-- Moniteur : réseau, disque, tampons de fichiers et appels par processus
-  à zéro (non mesurés, dit au journal) ; Jaspe 0.69.0 n'a pas de mesure
+  services y écrivent. Depuis la 0.48.1, les services de l'assemblage n'y
+  mettent ni nom de réseau ni adresse entière ; les lignes des pilotes de
+  Quartz se corrigent dans leur dépôt.
+- Moniteur : mémoire du noyau, réseau, disque, tampons de fichiers et
+  appels par processus à zéro (non mesurés, dit au journal ; l'écran écrit
+  encore « Noyau 0 o ») ; Jaspe 0.69.0 n'a pas de mesure
   « indisponible » par domaine.
 - Révocation : seule la liste de l'autorité d'essai, dans l'image
   d'essai, jugée sous la politique stricte (un certificat qu'aucune liste
@@ -391,7 +408,7 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   garanti par le manifeste.
 - La partition Linux n'est lue que par `ext4d` et ne se voit qu'au journal
   du noyau (lignes `nvme:`, `disk:`, `ext4:`, `racine:`) : ni Fichiers ni
-  Matériel ne la montrent. Une seule partition Linux est admise ; NVMe
+  Matériel, qui ne dit que le modèle et la taille du disque, ne la montrent. Une seule partition Linux est admise ; NVMe
   seulement (ni SATA, ni USB), espace de noms 1, secteurs de 512 octets.
   Sans disque NVMe, `ext4d` annonce six fois `FAILED no disk` puis
   abandonne, et `ardoised` `FAILED no partition granted` : attendu.
@@ -429,8 +446,7 @@ D'abord, voir sur le portable de l'utilisateur ce que cette clé fait de la
 partition d'essai (la notice de la clé dit quoi faire et photographier :
 créer un fichier, éteindre, redémarrer, le retrouver), et la lecture de
 la partition Linux. Ensuite : montrer le volume lu dans Fichiers (en
-lecture seule) et la ligne du disque dans Matériel sans donner au bureau le
-droit de lire le disque.
+lecture seule).
 
 ## Construire sur une machine neuve
 

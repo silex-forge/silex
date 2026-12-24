@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.48.1 — 2026-12-24 · « Le journal se tait, Matériel parle »
+
+Sujets sensibles : des données privées sortaient au journal ; un nouveau
+service tient le relais de lecture du disque et les tables SMBIOS.
+
+Correctifs du premier essai du Wi-Fi sur un portable (24 décembre 2026,
+clé 0.48.0 aux briques les plus récentes) : bureau, puis Wi-Fi jusqu'à
+l'adresse. Rien de ce qui suit n'a encore été revu sur cette machine.
+
+- **Journal sans réseau nommé** : `reseau` écrivait le nom des réseaux
+  balayés et enregistrés, l'adresse entière des bornes et de sa carte, et
+  la demande de phrase en sortie `Debug`. Il n'écrit plus que la longueur
+  du nom, la première moitié de l'adresse et des phrases courtes
+  (`silex_reseau::journal`). Le banc relit le journal après chaque
+  démarrage de chaque scénario et refuse le nom ou la phrase du réseau
+  d'essai, et, dans les lignes de l'assemblage, une adresse entière ou une
+  valeur en `Debug`. Nouveau scénario `wifi-journal`. Sans carte Wi-Fi sous
+  QEMU, balayage et connexion sont jugés sur l'hôte, avec le simulateur de
+  Tourmaline. Les lignes des pilotes de Quartz se corrigent dans leur dépôt.
+- « saved networks written », « saved networks kept on the disk » : plus de
+  « test partition » pour les réseaux enregistrés.
+- **Matériel : disques, périphériques USB et micrologiciel** ne disent plus
+  « Non disponible ». Le pilote USB servait déjà ses lignes, personne ne
+  les demandait ; le disque et SMBIOS n'étaient donnés à personne pour
+  cela. Nouveau service `materiel` (dernier du manifeste, 3 Mio,
+  `receive, endpoint:disk, smbios, log`) : il tient ces deux droits à la
+  place du bureau et ne rend que modèle et taille du disque, fabricant et
+  version du micrologiciel ; aucun numéro de série. Son droit sur le relais
+  permet de lire tout le disque : il n'en demande que la description, ce
+  que seul son code garantit. Scénario `materiel-complet` ; 58 en tout.
+- **Moniteur : la mémoire du noyau n'est plus déduite**. Totales − libres −
+  débitées donnait toujours zéro, une mémoire étant débitée avant d'être
+  prise. Elle est dite non mesurée au journal ; l'écran affiche encore
+  « Noyau 0 o » : le protocole de Jaspe n'a pas de valeur « non mesurée »
+  (demandé). Le journal dit la mémoire débitée, non plus « prise ».
+- **`outils/cle-recente.sh` dit quel Grès entre dans la clé** : Ardoise et
+  Quartz épinglent chacun le leur (0.5.0 et 0.4.1 aujourd'hui, 0.7.0
+  publiée) ; le script ne peut pas le changer sans modifier des briques
+  verrouillées et comparées à git. « Briques retenues » liste désormais
+  chaque version, la brique qui la prend et la dernière publiée
+  (`outils/gres-utilise.sh`).
+- À propos : « Grès » avec son accent ; un essai fixe Silex en tête et
+  chaque nom une fois dans les données de l'assemblage. La ligne « Jaspe »
+  en double, affichée avant Silex, est ajoutée par Jaspe (demandé).
+- Joué sur la machine de développement (QEMU 11.1.4, KVM, 1360 × 768) :
+  fmt, clippy de l'hôte et de la cible nue, essais de l'hôte, contrôle des
+  dépendances, clé d'un arbre sans essai, les 58 scénarios. Pas joués : la
+  seconde résolution, l'émulation pure (la CI la joue), Miri, une vraie
+  machine.
+
 ## 0.48.0 — 2026-12-24 · « La carte Intel initialisée, hors de la clé »
 
 Sujet sensible : les droits d'un pilote qui fait du DMA. L'assemblage

@@ -29,7 +29,7 @@
 # tait.
 #
 # L'ordre de `caps` fixe les poignées de chaque service (à partir de 2).
-# Les processus de Silex (bureau, reseau, reglagesd, arret, racine) lisent
+# Les processus de Silex (bureau, reseau, reglagesd, arret, racine, materiel) lisent
 # chacune par sa capacité, jamais par son rang (`silex_pilotes::manifeste`) ;
 # ceux de Quartz et d'Ardoise par leur rang : garder leurs `caps` en accord
 # avec leur code (`services/ps2/src/main.rs` de Quartz, …). Chaque service
@@ -174,7 +174,8 @@ restart = 5/30s
 source = boot:bureau
 after = [ps2, xhci, fs, memoire, gpu, inventory, reglages, arret]
 # `log` : ses lignes d'état au journal du noyau, noyau livré compris ;
-# `endpoint:inventory` : « Matériel » ; `endpoint:reglages` : Réglages ;
+# `endpoint:inventory` : « Matériel », dont `endpoint:materiel` donne les
+# disques et le micrologiciel ; `endpoint:reglages` : Réglages ;
 # `endpoint:reseau` : son panneau Réseau ; `endpoint:arret` : le bouton
 # d'arrêt du panneau (l'arrêt et le pilote Wi-Fi sont chez `arret`) ;
 # `endpoint:gpu` : la carte graphique, dont il est le seul client ;
@@ -182,11 +183,11 @@ after = [ps2, xhci, fs, memoire, gpu, inventory, reglages, arret]
 # activité de chaque processus, Basalte 0.32.0) ; `log-read` : la relecture
 # du journal du noyau, pour « Terminal » (Basalte 0.31.0). Ces deux-là
 # révèlent toute la machine : il est le seul à les tenir, et ni l'une ni
-# l'autre ne se donne (`+give` refusé). Treize capacités (Basalte 0.27.0
+# l'autre ne se donne (`+give` refusé). Quatorze capacités (Basalte 0.27.0
 # en permet 32), chacune lue par sa capacité.
 # Des fichiers, il n'appelle que les deux services d'Ardoise : aucun droit
 # sur le disque.
-caps = [framebuffer, log, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:memoire, endpoint:gpu, endpoint:inventory, endpoint:reglages, endpoint:reseau, endpoint:arret, stats, log-read]
+caps = [framebuffer, log, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:memoire, endpoint:gpu, endpoint:inventory, endpoint:reglages, endpoint:reseau, endpoint:arret, stats, log-read, endpoint:materiel]
 # Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
 # débité de ce quota ; plus le binaire (polices et icônes) et la marge.
 quota = 152M
@@ -328,3 +329,20 @@ caps = [receive, registry:0x03028000, log, boot-entry:iwl_ucode, boot-entry:iwl_
 quota = 512K
 priority = service
 restart = never
+
+# `materiel` décrit au bureau les disques et le micrologiciel, pour
+# l'application « Matériel », en dernier : les rangs des autres services ne
+# bougent pas. Le bureau ne tient ainsi ni le relais du disque (lire tout
+# le disque), ni la copie des tables SMBIOS (`smbios`, donnée à un seul
+# service : numéros de série de la machine). `materiel` ne demande au relais
+# de lecture seule que ses lignes d'inventaire (modèle, taille ; aucun
+# bloc) et ne lit des tables que le fabricant et la version du
+# micrologiciel. Le bureau seul l'appelle. Son quota : son tas (un morceau
+# de 2 Mio) et le binaire.
+[materiel]
+source = boot:materiel
+after = [disk]
+caps = [receive, endpoint:disk, smbios, log]
+quota = 3M
+priority = service
+restart = 5/30s

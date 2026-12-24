@@ -75,7 +75,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 56] = [
+const SCENARIOS: [Scenario; 58] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -358,6 +358,25 @@ const SCENARIOS: [Scenario; 56] = [
         crl: build::TestCrl::Revoking,
         intel: false,
         play: hardware,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "materiel-complet",
+        i8042: false,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: true,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        play: hardware_filled,
         then: &[],
         verify: None,
     },
@@ -1139,6 +1158,25 @@ const SCENARIOS: [Scenario; 56] = [
         play: lock_on_demand,
         then: &[],
         verify: Some(recovery_on_disk),
+    },
+    Scenario {
+        name: "wifi-journal",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Legacy),
+        net: true,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        play: saved_network_not_named,
+        then: &[],
+        verify: None,
     },
 ];
 
@@ -2577,7 +2615,7 @@ const KEYS_LOCKED_ON_DEMAND: &str = "bureau: keys: locked on demand, volume clos
 /// `reseau` a vu le volume s'ouvrir, relu son fichier (aucun réseau Wi-Fi
 /// sous QEMU) et le garde de nouveau.
 const RESEAU_REREAD: &str = "reseau: volume open: 0 saved networks read again, 0 taken back, \
-                             saved networks kept on the test partition";
+                             saved networks kept on the disk";
 /// `reseau` a vu le volume se fermer et oublié ses phrases (aucune sous
 /// QEMU, faute de carte Wi-Fi).
 const RESEAU_FORGOT: &str =
@@ -3400,6 +3438,31 @@ fn hardware(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     })
 }
 
+/// Matériel sur une machine à disque NVMe, clavier et souris USB : ses
+/// sections Disques, Périphériques USB et Micrologiciel sont remplies. Le
+/// bureau dit au journal combien de lignes chacune a reçues, jamais leur
+/// contenu ; le numéro de série du disque de QEMU (`silex`) n'est dans
+/// aucune ligne de `materiel`.
+fn hardware_filled(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    usb_found(machine, rig)?;
+    machine.wait_for(FIRMWARE_READ, boot_timeout(rig))?;
+    after_keys(machine, dir, &OPEN_HARDWARE, "2-materiel")?;
+    machine.wait_for(HARDWARE_FILLED, keys_timeout(rig))?;
+    after_keys(machine, dir, &["end"], "3-fin-de-liste")?;
+    let log = machine.log();
+    check(!failed(&log, rig) && !panicked(&log), || {
+        format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
+/// `materiel` a lu le fabricant et la version du micrologiciel (OVMF).
+const FIRMWARE_READ: &str = "materiel: firmware vendor and version read, nothing else kept";
+/// Un disque, le clavier et la souris USB de la machine, et les deux lignes
+/// du micrologiciel.
+const HARDWARE_FILLED: &str = "bureau: hardware shown: disk lines 1, usb lines 2, firmware lines 2";
+
 /// Mort du service de fichiers (image d'essai) : il meurt quand
 /// l'explorateur lit le fichier `essai-mort`, `init` le relance avec un
 /// volume neuf, le bureau reste et l'explorateur retrouve le dossier
@@ -3756,7 +3819,7 @@ fn network(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         "net: virtio-net at ",
         "given to class 02.00.00",
         ", address 52:54:00:12:34:56, link up",
-        "reseau: network card 52:54:00:12:34:56",
+        "reseau: network card 52:54:00:**:**:**",
         "reseau: address 10.0.2.15/24, gateway 10.0.2.2, dns 10.0.2.3",
         "reseau: localhost is 127.0.0.1",
         "reseau: tcp connected to 10.0.2.100:7",
@@ -3945,7 +4008,7 @@ fn monitor(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let log = machine.log();
     for line in [
         "bureau: monitor reads the kernel statistics",
-        "bureau: monitor: network bytes, disk bytes, file buffers and per-process IPC are not measured, shown as 0",
+        "bureau: monitor: kernel memory, network bytes, disk bytes, file buffers and per-process IPC are not measured, shown as 0",
         "bureau: monitor sample 1: 1 cores busy ",
     ] {
         check(log.contains(line), || {
@@ -3974,6 +4037,86 @@ fn monitor(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     })?;
     check(failures(&log, rig) == 0 && !panicked(&log), || {
         format!("échec annoncé dans le journal :\n{log}")
+    })
+}
+
+/// Un réseau Wi-Fi enregistré sur le volume ([`disque::LEGACY_RESEAU`]) est
+/// repris au démarrage : le journal dit la longueur de son nom, jamais le
+/// nom ([`journal_private`], joué après chaque démarrage de tout scénario).
+fn saved_network_not_named(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau", &shown)?;
+    machine.wait_for("reseau: saved wifi network", network_timeout(rig))?;
+    let (ssid, _) = test_network();
+    all_said(
+        machine,
+        rig,
+        &[
+            format!("reseau: saved wifi network, name of {} bytes", ssid.len()),
+            "reseau: saved networks kept on the disk".to_string(),
+            "reseau: network card 52:54:00:**:**:**".to_string(),
+        ],
+    )
+}
+
+/// Le nom et la phrase du réseau d'essai enregistré sur le volume.
+fn test_network() -> (&'static str, &'static str) {
+    let text = std::str::from_utf8(disque::LEGACY_RESEAU).unwrap_or_default();
+    let value = |key: &str| {
+        text.lines()
+            .find_map(|line| line.strip_prefix(key))
+            .unwrap_or_default()
+    };
+    (value("ssid="), value("psk="))
+}
+
+/// Les services de l'assemblage : ceux dont ce dépôt écrit les lignes.
+const OWN_SERVICES: [&str; 6] = [
+    "bureau: ",
+    "reseau: ",
+    "reglages: ",
+    "arret: ",
+    "racine: ",
+    "materiel: ",
+];
+
+/// Le journal ne dit rien de privé : nulle part le nom ni la phrase du
+/// réseau d'essai ; dans les lignes de l'assemblage, ni adresse matérielle
+/// entière, ni sortie `Debug` d'une valeur qui porte un nom, une adresse
+/// ou un secret. L'erreur donne la ligne.
+fn journal_private(log: &str) -> io::Result<()> {
+    let (ssid, psk) = test_network();
+    for line in log.lines() {
+        let own = OWN_SERVICES
+            .iter()
+            .filter_map(|service| line.split_once(service))
+            .map(|(_, said)| said)
+            .next();
+        let private = line.contains(ssid)
+            || line.contains(psk)
+            || own.is_some_and(|said| {
+                whole_mac(said)
+                    || ["Ssid(", "MacAddress(", "Passphrase(", " { "]
+                        .iter()
+                        .any(|debug| said.contains(debug))
+            });
+        check(!private, || {
+            format!("le journal dit ce qu'il doit taire : « {} »", line.trim())
+        })?;
+    }
+    Ok(())
+}
+
+/// `text` porte-t-il une adresse matérielle entière (`aa:bb:cc:dd:ee:ff`) ?
+fn whole_mac(text: &str) -> bool {
+    text.as_bytes().windows(17).any(|w| {
+        w.iter().enumerate().all(|(i, b)| {
+            if i % 3 == 2 {
+                *b == b':'
+            } else {
+                b.is_ascii_hexdigit()
+            }
+        })
     })
 }
 
@@ -4827,10 +4970,14 @@ fn play(
         // QEMU fini, son image du disque est complète.
         drop(machine);
         let serial = dir.join("serial.log");
+        let mut log = String::new();
         if serial.exists() {
+            log = String::from_utf8_lossy(&fs::read(&serial)?).into_owned();
             fs::rename(&serial, dir.join(format!("serial-{}.log", n + 1)))?;
         }
-        result.map_err(|e| refuse(format!("démarrage {} : {e}", n + 1)))?;
+        result
+            .and_then(|()| journal_private(&log))
+            .map_err(|e| refuse(format!("démarrage {} : {e}", n + 1)))?;
     }
     let Some(before) = before else {
         return Ok(());
@@ -4977,9 +5124,34 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOCK_SLACK_SECS, Rig, announced_screen, clock_checked, failed, failures, launcher_steps,
-        panicked,
+        CLOCK_SLACK_SECS, Rig, announced_screen, clock_checked, failed, failures, journal_private,
+        launcher_steps, panicked, test_network,
     };
+
+    /// Le contrôle du journal refuse les lignes de la 0.48.0, et le nom ou
+    /// la phrase du réseau d'essai quel que soit le service qui les dit.
+    #[test]
+    fn a_journal_that_names_a_network_is_refused() {
+        let (ssid, psk) = test_network();
+        assert!(ssid.len() > 12 && psk.len() > 12, "trop courts pour juger");
+        for private in [
+            format!("reseau: saved wifi network {ssid}"),
+            format!("wifi: scan, {ssid} on channel 6"),
+            format!("fs: read {psk}"),
+            "reseau: network x 02:aa:bb:cc:dd:ee channel 6".to_string(),
+            "reseau: wifi card 02:AA:BB:CC:DD:EE".to_string(),
+            "reseau: PassphraseRequired(PassphraseRequest { ssid: Ssid(\"x\"), reason: Missing })"
+                .to_string(),
+        ] {
+            let log = format!("init: ready\r\n{private}\r\n");
+            assert!(journal_private(&log).is_err(), "{private}");
+        }
+        let log = "net: virtio-net at 00:02.0, address 52:54:00:12:34:56, link up\r\n\
+                   reseau: network card 52:54:00:**:**:**\r\n\
+                   reseau: network 1: name of 8 bytes, 02:aa:bb:**:**:**, channel 6, -50 dBm, WPA2\r\n\
+                   reseau: AwaitingPassphrase\r\n";
+        journal_private(log).unwrap();
+    }
 
     fn host_now() -> u64 {
         std::time::SystemTime::now()

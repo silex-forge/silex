@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.48.0 — le premier bureau, dont les fichiers et les réglages restent et peuvent être chiffrés sous une phrase secrète (activation au bureau, clé de secours, à essayer sous QEMU seulement), un premier réseau, le Wi-Fi, l'affichage par une carte graphique virtio-gpu, le HTTPS avec révocation stricte (image d'essai seulement : l'image livrée n'a aucun client HTTPS et ne juge aucune révocation), le Moniteur et un Terminal qui lit le journal ; `reseau` rouvre la carte quand son pilote meurt (prouvé sur l'hôte seulement) ; une partition d'essai refusée est dite par un bandeau dès le démarrage : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.11.0, Basalte 0.33.0, Jaspe 0.72.2, Quartz 0.39.1, Tourmaline 0.9.1, Onyx 0.17.0 et Ardoise 0.21.6 ; Moniteur, au lanceur, montre les mesures du noyau (processeur, mémoire, processus par nom ; disque et réseau, que personne ne mesure encore, à zéro et dits non mesurés au journal) ; Terminal montre le journal du noyau en lecture seule, sans lancer de programme (ni pseudo-terminal ni interpréteur dans Basalte) ; seul le bureau tient `stats` et `log-read` ; le pilote Wi-Fi ne reçoit plus que la puce que la table `chip_rights` nomme ; `reseau` juge la révocation par la liste de l'autorité d'essai (image d'essai seulement), sous la politique stricte depuis la 0.47.0 : un certificat qu'aucune liste ne couvre est refusé, et une liste refusée, trop grosse ou absente ne laisse rien croire ; le volume de la partition d'essai se chiffre à la demande, au bureau (phrase changée, nouvelle clé de secours, verrouillage à la demande et délai croissant après une phrase fausse depuis la 0.46.0), et une coupure à chacune des cinq étapes de l'activation laisse un volume sain ; chaque client du service de fichiers a son quota, et la place des dossiers privés de `reseau` et `reglagesd` est gardée ; `reseau` ne reçoit plus que l'entrée `reseau-wifi` de l'image de démarrage et le pilote Wi-Fi que l'entrée de son micrologiciel (plus aucun service ne tient `boot-image`) ; chaque pilote ne tient que sa classe PCI exacte ; le bureau appelle lui-même chaque service, sans aiguillage, chaque poignée lue par sa capacité ; sous QEMU, `reseau` mène TLS 1.3 (Tourmaline, cryptographie d'Onyx) vers un serveur de l'hôte, lit sa page et refuse, par l'alerte TLS qui convient, un certificat expiré ou d'une autre autorité ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par cinquante-six scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.48.1 — le premier bureau, dont les fichiers et les réglages restent et peuvent être chiffrés sous une phrase secrète (activation au bureau, clé de secours, à essayer sous QEMU seulement), un premier réseau, le Wi-Fi, l'affichage par une carte graphique virtio-gpu, le HTTPS avec révocation stricte (image d'essai seulement : l'image livrée n'a aucun client HTTPS et ne juge aucune révocation), le Moniteur et un Terminal qui lit le journal ; `reseau` rouvre la carte quand son pilote meurt (prouvé sur l'hôte seulement) ; une partition d'essai refusée est dite par un bandeau dès le démarrage : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.11.0, Basalte 0.33.0, Jaspe 0.72.2, Quartz 0.39.1, Tourmaline 0.9.1, Onyx 0.17.0 et Ardoise 0.21.6 ; Moniteur, au lanceur, montre les mesures du noyau (processeur, mémoire, processus par nom ; disque, réseau et mémoire du noyau, que personne ne mesure encore, à zéro et dits non mesurés au journal) ; Terminal montre le journal du noyau en lecture seule, sans lancer de programme (ni pseudo-terminal ni interpréteur dans Basalte) ; seul le bureau tient `stats` et `log-read` ; le pilote Wi-Fi ne reçoit plus que la puce que la table `chip_rights` nomme ; `reseau` juge la révocation par la liste de l'autorité d'essai (image d'essai seulement), sous la politique stricte depuis la 0.47.0 : un certificat qu'aucune liste ne couvre est refusé, et une liste refusée, trop grosse ou absente ne laisse rien croire ; le volume de la partition d'essai se chiffre à la demande, au bureau (phrase changée, nouvelle clé de secours, verrouillage à la demande et délai croissant après une phrase fausse depuis la 0.46.0), et une coupure à chacune des cinq étapes de l'activation laisse un volume sain ; chaque client du service de fichiers a son quota, et la place des dossiers privés de `reseau` et `reglagesd` est gardée ; `reseau` ne reçoit plus que l'entrée `reseau-wifi` de l'image de démarrage et le pilote Wi-Fi que l'entrée de son micrologiciel (plus aucun service ne tient `boot-image`) ; chaque pilote ne tient que sa classe PCI exacte ; le bureau appelle lui-même chaque service, sans aiguillage, chaque poignée lue par sa capacité ; sous QEMU, `reseau` mène TLS 1.3 (Tourmaline, cryptographie d'Onyx) vers un serveur de l'hôte, lit sa page et refuse, par l'alerte TLS qui convient, un certificat expiré ou d'une autre autorité ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600) ; le reste prouvé sous QEMU par cinquante-six scénarios ; aucune clé postérieure à la 0.22.0 essayée sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -104,8 +104,9 @@ sur un écran vidé, donne toutes les tailles de chaque sortie
 les erreurs du chargement sont suivies de deux phrases en français. Depuis
 Galet 0.7.0 le chargeur transmet aussi au noyau le point d'entrée SMBIOS
 (`boot: smbios: …`) ; depuis la 0.28.0 (Basalte 0.11.0) le noyau le lit et
-en garde une copie pour `init` (lignes `smbios:` du journal), mais aucun
-service n'en reçoit : rien de SMBIOS n'arrive à Matériel. Vu sous QEMU seulement. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
+en garde une copie pour `init` (lignes `smbios:` du journal), remise
+depuis la 0.48.1 au seul service `materiel`, qui n'en tire que le fabricant
+et la version du micrologiciel. Vu sous QEMU seulement. **Échelle** (Jaspe 0.54.0) : à partir de 1440 lignes le
 bureau est dessiné deux fois plus grand, trois fois à partir de 2160, net au
 point. Joués en 0.17.0, sous KVM (depuis, chaque version est jouée en 1360 × 768 et 2560 × 1600) : 832 × 624, 1360 × 768, 1920 × 1080,
 2560 × 1600 et 2880 × 1800 (ces deux derniers à l'échelle 2 ; depuis la 0.26.0 le scénario `grand-ecran` joue 3840 × 2160, à l'échelle 3), et 800 × 600
@@ -154,9 +155,17 @@ tables ACPI et à la racine des périphériques, en lecture) ; le mode de l'écr
 et quel pilote a trouvé le clavier et la souris viennent du bureau lui-même.
 Depuis Jaspe 0.59.0 les fonctions PCI sont nommées (« Contrôleur SATA,
 Intel », l'identifiant brut gardé entre parenthèses) d'après une table
-embarquée de classes et de fabricants courants. Mémoire, disques,
-périphériques USB et micrologiciel disent « Non disponible » : personne ne
-les sert encore.
+embarquée de classes et de fabricants courants. Depuis la 0.48.1, les
+périphériques USB viennent du pilote `quartz-xhcid`, que le bureau appelait
+déjà pour les entrées ; les disques (modèle et taille) et le micrologiciel
+(fabricant et version) viennent de `materiel`, petit service de
+l'assemblage (`systeme/materiel/`) : le bureau ne reçoit ni le droit de lire
+le disque, ni les tables SMBIOS, qui portent les numéros de série de la
+machine ; aucun numéro de série n'est montré ni écrit au journal
+(`bureau: hardware shown: disk lines 1, usb lines 2, firmware lines 2` :
+des comptes, jamais les valeurs). Une section dont le service ne répond pas
+dit encore « Non disponible ». Scénario `materiel-complet`, sous QEMU
+seulement.
 
 **Clavier et souris USB** (depuis Quartz 0.14.0, `quartz-xhcid`, un processus de
 plus, qui reçoit ses contrôleurs xHCI du gestionnaire de périphériques) : ports du contrôleur seulement (pas de concentrateur), claviers et souris ordinaires, pas de tablette ni de pavé tactile. Le bureau attend
@@ -257,10 +266,10 @@ confier et lire. `ext4d` d'Ardoise n'appelle que ce relais
 son journal (un volume mal démonté est refusé) et la sert en lecture
 seule. `racine`, processus de l'assemblage (`systeme/racine/`), ne reçoit
 que le droit d'appeler `ext4d` : il écrit au journal les douze premiers
-noms de la racine et leur nombre. Aucune application ne montre encore ce
-disque : Matériel le pourrait, mais la ligne du disque ne se lit qu'au point
-d'appel du relais, qui est le droit de lire tout le disque, et le bureau ne
-le reçoit pas. Sans disque NVMe, le pilote le dit (`nvme: no controller,
+noms de la racine et leur nombre. Aucune application ne montre encore le
+contenu de ce disque. Matériel en montre le modèle et la taille (0.48.1) :
+cette ligne ne se lit qu'au point d'appel du relais, qui est le droit de
+lire tout le disque ; c'est `materiel` qui le tient, pas le bureau. Sans disque NVMe, le pilote le dit (`nvme: no controller,
 serving no disk`), `ext4d` abandonne après six essais et le bureau démarre
 comme avant.
 
@@ -371,7 +380,7 @@ exister, dans
 | [`docs/manual/`](docs/manual/index.html) | Le manuel du système, en HTML : utilisateur, administrateur, développeur d'applications. |
 | [`systeme/`](systeme/) | L'assemblage : `bureau/` (le processus du premier bureau), `racine/` (le processus qui écrit au journal la racine du volume ext4 du disque), `arret/` (le processus qui éteint la carte Wi-Fi puis la machine, à la demande du bureau), `reseau/` (le gestionnaire de réseau, fait de Tourmaline, qui sert aussi le panneau Réseau), `reglages/` (`reglagesd`, le magasin des réglages), `messages/` (les octets des messages de Basalte, pour ces processus), `pilotes/` (jonction sans matériel entre Quartz, Ardoise et Jaspe, testée sur l'hôte), `xtask/` (construction, ESP, QEMU, captures, scénarios), `manifestes/` (ce qu'`init` lance). |
 | [`outils/cle-arbre-propre.sh`](outils/cle-arbre-propre.sh) | Fabrique la clé comme un utilisateur : arbre git neuf détaché sur `HEAD` sous `target/cle-propre/`, `outils/freres.sh`, `cargo xtask cle` sans `SILEX_WIFI_RESEAU`, sommes et absence de `ssid=` vérifiées (et du mot de passe Wi-Fi d'essai s'il est donné par `SILEX_SECRET_WIFI`). Joué par la porte locale depuis la 0.45.1. |
-| [`outils/cle-recente.sh`](outils/cle-recente.sh) | Fabrique une clé avec la dernière version **publiée** de chaque brique (ou, avec `--local`, la tête de leur `main` locale), dans un arbre à part sous `target/cle-recente/` sans toucher à l'épinglage ; la démarre jusqu'au bureau sous QEMU ; avec `--usb`, l'écrit sur la clé d'étiquette `SILEX`, vérifie les sommes et la démonte ; avec `--micrologiciel-realtek`, y met le micrologiciel Realtek et sa licence (sans : aucun micrologiciel ; `--micrologiciel-intel` refusée). Une telle combinaison n'a pas passé la porte de l'assemblage. |
+| [`outils/cle-recente.sh`](outils/cle-recente.sh) | Fabrique une clé avec la dernière version **publiée** de chaque brique (ou, avec `--local`, la tête de leur `main` locale), dans un arbre à part sous `target/cle-recente/` sans toucher à l'épinglage ; la démarre jusqu'au bureau sous QEMU ; avec `--usb`, l'écrit sur la clé d'étiquette `SILEX`, vérifie les sommes et la démonte ; avec `--micrologiciel-realtek`, y met le micrologiciel Realtek et sa licence (sans : aucun micrologiciel ; `--micrologiciel-intel` refusée). Dit aussi quelles versions de Grès entrent dans la clé, prises par quelle brique, et la dernière publiée ([`outils/gres-utilise.sh`](outils/gres-utilise.sh)) : Ardoise et Quartz épinglent chacun la leur, le script ne la change pas. Une telle combinaison n'a pas passé la porte de l'assemblage. |
 | [`dependances.toml`](dependances.toml) | Le manifeste des dépendances (format de Grès 0.5.0) : chaque dépôt frère et Grès, à leur révision complète, version, publication et licence. |
 | [`outils/gres-dependances.sh`](outils/gres-dependances.sh) | Construit l'outil `gres-dependances` de Grès 0.5.0 (depuis `../gres`, par `git archive`) et lance `verifier` sur ce dépôt ; dans la porte et la CI. |
 | [`outils/freres.sh`](outils/freres.sh) | Pose dans `freres/` (hors git) la copie de chaque dépôt frère à sa révision épinglée : l'assemblage ne compile que ces copies. |
@@ -439,8 +448,13 @@ de Tourmaline : réseaux vus, balayage, connexion, phrase secrète,
 déconnexion, oubli. La phrase passe du message au gestionnaire sans être
 copiée ni écrite au journal ; les tampons de messages sont effacés après
 chaque demande. Les réseaux enregistrés vivent dans `prive/reseau/.reseau`
-du même volume quand il répond (`reseau: saved networks kept on the test
-partition`), en mémoire sinon, et le journal dit lequel.
+du même volume quand il répond (`reseau: saved networks kept on the
+disk`), en mémoire sinon, et le journal dit lequel. Depuis la 0.48.1, ce
+que `reseau` écrit au journal ne porte ni nom de réseau (sa longueur
+seulement), ni adresse matérielle entière (`02:aa:00:**:**:**`), ni phrase
+(`silex_reseau::journal`) ; chaque scénario du banc relit le journal et le
+refuse sinon. Les pilotes de Quartz écrivent leurs propres lignes, corrigées
+dans leur dépôt.
 
 **À chacun son dossier** (Ardoise 0.17.0, depuis la 0.36.0) : `fs` et
 `memoire` reçoivent `receive+tag` et reconnaissent chaque client à
@@ -653,6 +667,15 @@ téléchargée ; le tas de la session TLS, en plus du pic de configuration,
 n'est pas mesuré, ni le surcoût de l'allocateur de Basalte ; rien sur
 matériel réel.
 
+**Ce que le premier essai avec Wi-Fi sur un portable a montré** (0.48.1).
+Le 24 décembre 2026, une clé faite des briques les plus récentes a démarré
+jusqu'au bureau, s'est connectée en Wi-Fi (puce Realtek, WPA2, adresse par
+DHCP) et a gardé le réseau sur la partition d'essai ; l'écran est resté en
+800 × 600. Les défauts relevés qui sont ceux de l'assemblage sont corrigés
+ici : journal qui nommait le réseau, sections vides de Matériel, mémoire du
+noyau déduite et fausse, Grès absent de la liste des briques d'une clé. Les
+corrections n'ont pas encore été revues sur ce portable.
+
 **La carte Intel initialisée, hors de la clé** (0.48.0 ; Quartz 0.39.1,
 Tourmaline 0.9.1). Avec le micrologiciel et le PNVM d'Intel dans
 l'image, `quartz-iwld` initialise l'AX211 (ALIVE, PNVM donné, NVM et
@@ -773,7 +796,7 @@ cargo fetch --locked              # Grès, pour l'outil d'assemblage ; smoltcp, 
 cargo xtask build                 # construit tout, pose l'ESP dans target/silex/esp
 cargo xtask run                   # la même chose, puis QEMU dans une fenêtre
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
-cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, disque, notes, notes-question, notes-plein, copie-quota, materiel, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort, fichiers-gardes, coupure, partition-etrangere, reseau, reseau-repos, reglages, prive, carte, carte-curseur, carte-taille, carte-mort, terminal-journal, moniteur, revocation, revocation-tronquee, revocation-absente, revocation-grande, revocation-trop-grande, revocation-etrangere, puces, wifi-intel-absente, wifi-intel-essai, cles-illisibles, chiffre, chiffre-ancien-clair, chiffre-sans-alea, chiffre-coupure-alea, chiffre-coupure-superblocs, chiffre-coupure-blocs, chiffre-coupure-construit, chiffre-coupure-active, chiffre-ferme-sans-alea, chiffre-coupe-sans-alea, chiffre-secours, verrouiller
+cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, fichiers, disque, notes, notes-question, notes-plein, copie-quota, materiel, materiel-complet, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort, fichiers-gardes, coupure, partition-etrangere, reseau, reseau-repos, reglages, prive, carte, carte-curseur, carte-taille, carte-mort, terminal-journal, moniteur, revocation, revocation-tronquee, revocation-absente, revocation-grande, revocation-trop-grande, revocation-etrangere, puces, wifi-intel-absente, wifi-intel-essai, cles-illisibles, chiffre, chiffre-ancien-clair, chiffre-sans-alea, chiffre-coupure-alea, chiffre-coupure-superblocs, chiffre-coupure-blocs, chiffre-coupure-construit, chiffre-coupure-active, chiffre-ferme-sans-alea, chiffre-coupe-sans-alea, chiffre-secours, verrouiller, wifi-journal
 cargo xtask cle --out <dossier>   # clé d'essai : ESP, SHA256SUMS, LISEZMOI.md
 outils/cle-arbre-propre.sh               # clé depuis un arbre git neuf, comme un utilisateur
 outils/cle-recente.sh [--local] [--usb] [--micrologiciel-realtek]  # clé avec la dernière version de chaque brique, essayée jusqu'au bureau

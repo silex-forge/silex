@@ -176,7 +176,7 @@ impl Keeping {
     #[must_use]
     pub const fn line(self) -> &'static str {
         match self {
-            Self::Disk => "saved networks kept on the test partition",
+            Self::Disk => "saved networks kept on the disk",
             Self::Memory => "saved networks kept in memory, lost at shutdown",
             Self::DiskFailed => "saved networks in memory, the volume refused them",
         }

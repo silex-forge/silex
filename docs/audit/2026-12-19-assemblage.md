@@ -669,3 +669,35 @@ Tourmaline 0.9.1 (`a4095e1`, `v0.9.1`).
   Quartz du 24/12, images de `3ba6882`) ; le quota avec carte (512 Kio
   ont suffi au banc de Quartz) ; le tas de la session TLS côté
   assemblage (chiffre de Tourmaline).
+
+## Suivi (Silex 0.48.1, 2026-12-24)
+
+Sujet sensible : un service de plus qui tient le relais de lecture du
+disque et les tables SMBIOS ; données privées au journal.
+
+- *Journal* : `reseau` y écrivait le nom des réseaux enregistrés et
+  balayés, l'adresse entière des bornes et de sa carte, et une demande de
+  phrase en sortie `Debug` (nom compris, jamais la phrase). « Terminal »
+  montre ce journal et le chargeur le garde d'un démarrage à l'autre. Les
+  lignes passent par `silex_reseau::journal` : longueur du nom, moitié de
+  l'adresse. Essais : une vie complète en Wi-Fi sur l'hôte (simulateur),
+  garde sur le source du service, contrôle du journal de tout démarrage du
+  banc. Reste : les lignes des pilotes de Quartz et celles que Tourmaline
+  pourrait écrire (corrigées chez eux) ; le journal déjà gardé par une
+  machine n'est pas nettoyé. La longueur d'un nom et le fabricant d'une
+  borne restent lisibles.
+- *`materiel`* : `receive`, `endpoint:disk`, `smbios`, `log` ; appelé par
+  le bureau seul. `endpoint:disk` permet de lire tout le disque (jamais
+  d'écrire) : le code n'envoie que la demande d'inventaire, ce qu'aucun
+  droit ne garantit encore (demandé à Quartz). SMBIOS : une seule
+  structure lue (type 0), deux chaînes de 64 caractères au plus, ASCII ;
+  numéros de série, modèle et identifiant de la machine jamais copiés ni
+  écrits. Table hostile (coupée à chaque longueur, longueurs fausses, sans
+  fin, sans chaîne) : aucune panique, rien de rendu. Échéance d'une seconde
+  par appel au relais, un seul appel s'il est muet. Le bureau revérifie
+  section, UTF-8 et ASCII de chaque réponse, seize au plus.
+- *Droits* : 86 capacités en 20 processus pour l'image d'essai, 84 pour
+  le manifeste du dépôt ; `Smbios` à `materiel` seul ; le bureau gagne
+  `endpoint:materiel` et rien d'autre.
+- *Non vérifié* : ces corrections sur une vraie machine ; un vrai SMBIOS
+  de constructeur (QEMU et OVMF seulement).
