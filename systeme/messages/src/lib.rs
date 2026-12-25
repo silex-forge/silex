@@ -7,6 +7,7 @@
 //!
 //! - [`FilesWire`] : le point d'appel d'un service de fichiers d'Ardoise
 //!   (`ardoise_proto::Link`) ; [`FilesWireUntil`], à échéance ;
+//!   [`FilesWireWithin`], à échéance renouvelée ;
 //! - [`BytesWire`] : un protocole d'octets envoyé à un service
 //!   (`silex_pilotes::octets::Wire`, `silex_pilotes::shell::Timed`) ;
 //! - [`Received`], [`receive_bytes`] et [`reply_bytes`] : le côté service
@@ -191,6 +192,37 @@ impl ardoise_proto::Link for FilesWireUntil {
     }
 }
 
+/// Comme [`FilesWire`], chaque appel attendu au plus ce que `wait` rend pour
+/// ses mots et ses données au moment de le faire (ns).
+#[derive(Clone, Copy, Debug)]
+pub struct FilesWireWithin<F> {
+    /// Le tampon et le point d'appel.
+    pub wire: FilesWire,
+    /// Ce que l'appel qui part attend, au plus.
+    pub wait: F,
+}
+
+impl<F: Fn([u64; 4], &[u8]) -> u64> ardoise_proto::Link for FilesWireWithin<F> {
+    type Error = Error;
+
+    fn call(
+        &mut self,
+        words: [u64; 4],
+        data: &[u8],
+        reply: &mut [u8; ardoise_proto::DATA_MAX],
+    ) -> Result<([u64; 4], usize), Error> {
+        // Sans horloge, rien ne part : un refus d'avant l'envoi, à ne pas
+        // confondre avec une réponse perdue.
+        let now = clock_now(0).map_err(|_| Error::NotSupported)?;
+        let deadline = now.saturating_add((self.wait)(words, data));
+        FilesWireUntil {
+            wire: self.wire,
+            deadline,
+        }
+        .call(words, data, reply)
+    }
+}
+
 /// Un protocole d'octets envoyé à un service.
 #[derive(Clone, Copy, Debug)]
 pub struct BytesWire {
@@ -252,6 +284,44 @@ impl Wire for BytesWire {
         self.send(label, request, out, |endpoint, info| {
             call(endpoint, info, [0; 4])
         })
+    }
+}
+
+/// Comme [`BytesWire`], chaque appel attendu au plus ce que `wait` rend au
+/// moment de le faire (ns).
+///
+/// `wait` rend aussi un repos (ns) : après un silence, les appels suivants
+/// échouent aussitôt pendant ce temps. Une page qui en fait vingt n'attend
+/// ainsi qu'une fois un service occupé.
+#[derive(Clone, Debug)]
+pub struct BytesWireWithin<F> {
+    /// Le tampon et le point d'appel.
+    pub wire: BytesWire,
+    /// Attente et repos.
+    pub wait: F,
+    /// Fin du repos (ns de l'horloge monotone).
+    pub resting: u64,
+}
+
+impl<F: Fn() -> (u64, u64)> Wire for BytesWireWithin<F> {
+    fn exchange(
+        &mut self,
+        label: u32,
+        request: &[u8],
+        out: &mut Vec<u8>,
+    ) -> Result<(), Unanswered> {
+        let now = clock_now(0).map_err(|_| Unanswered)?;
+        let (wait, rest) = (self.wait)();
+        if rest > 0 && now < self.resting {
+            return Err(Unanswered);
+        }
+        let answer = self
+            .wire
+            .exchange_until(label, request, out, now.saturating_add(wait));
+        if answer.is_err() {
+            self.resting = now.saturating_add(wait).saturating_add(rest);
+        }
+        answer
     }
 }
 

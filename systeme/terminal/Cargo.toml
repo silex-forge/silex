@@ -31,3 +31,10 @@ gres-pty = { git = "https://github.com/silex-forge/gres", rev = "bd5691a558e71d7
 gres-wipe = { git = "https://github.com/silex-forge/gres", rev = "bd5691a558e71d79c04dbf1e0016721d9c42348e" } # 0.7.0
 silex-messages = { path = "../messages", optional = true }
 silex-pilotes = { path = "../pilotes" }
+
+[dev-dependencies]
+jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
+jaspe-desktop = { path = "../../freres/jaspe/crates/jaspe-desktop" }
+jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
+jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
+jaspe-ui = { path = "../../freres/jaspe/crates/jaspe-ui" }

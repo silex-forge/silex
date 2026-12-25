@@ -1,5 +1,164 @@
 # Changelog
 
+## 0.50.0 — 2026-12-26 · « Remonter le fil »
+
+Sujet sensible : contenu gardé en mémoire et effacé au verrouillage, issue des
+changements de phrase et de clé de secours. L'assemblage adopte Jaspe 0.83.0
+(`e463e27`) à la place de la 0.75.0 ; aucune autre brique ne change.
+
+- **Terminal défile** : barre de défilement, molette (trois lignes par cran),
+  clavier. La vue remontée ne bouge pas quand le programme écrit. **La
+  molette sert enfin dans toutes les fenêtres** : un cran ne déplaçait la vue
+  que d'un point.
+- **Terminal se règle** (Réglages › Terminal) : taille du texte, couleurs,
+  curseur, clignotement, longueur de l'historique, retour en bas ; aperçu en
+  direct, fenêtres ouvertes changées aussitôt, tout est gardé après l'arrêt.
+- **Trois niveaux de maîtrise** (Réglages › Général) : novice au départ,
+  intermédiaire, expert. Chaque réglage est expliqué selon le niveau ; une
+  page dit combien elle en cache, et un réglage modifié paraît toujours.
+- **Aide « ? »** dans la barre de titre des applications, ou Silex + H, écrite
+  pour le niveau choisi. Dans Terminal, `help` liste les commandes.
+- **Verrouiller les fichiers** demande aussitôt la mort du shell de chaque
+  Terminal, une commande en cours comprise, et efface de la mémoire écran,
+  historique et texte copié, même quand le service des clés ne répond pas. **Un
+  shell neuf** est demandé à l'ouverture du volume pour les fenêtres dont le
+  shell vivait encore et pour celles ouvertes pendant le verrouillage ; si
+  `terminald` le refuse pour de bon ou se tait, la fenêtre dit pourquoi et
+  montre le journal jusqu'à ce qu'on la ferme ; si un shell d'avant n'est pas
+  encore mort ou si le volume s'est refermé, elle attend et redemande, sans
+  journal.
+- **Un shell n'est lancé que sur un volume lu ouvert** : état des clés
+  illisible, service occupé ou muet valent fermé. Fermer une fenêtre demande
+  tout de suite la mort de son shell (une seconde de grâce avant) ; le noyau
+  peut la refuser ou tarder : la fermeture n'est acquise qu'une fois la mort
+  vérifiée, sinon elle est redemandée.
+- **Silex + L est pris dès que l'écran a la main** (un autre service lent peut
+  le retarder, voir plus bas), même pendant que le service des clés calcule ou
+  refait une clé de secours : les vues se ferment dans le même tour, la mort
+  des shells est demandée, et le volume se ferme quand le service a fini. **Une
+  clé de secours neuve est rendue au bureau avant la fermeture qui suit**, si
+  souvent qu'on la redemande, et sa fenêtre la montre, même toutes les places
+  de fenêtre prises (quatre sont gardées au système). Tant qu'elle attend
+  « Terminer », aucune seconde clé, aucun changement de phrase, aucune
+  protection ne part (déverrouiller reste permis) : redemander ramène sa
+  fenêtre. **Bureau verrouillé, la clé n'est montrée nulle part**, après une
+  rotation comme après une première protection : elle quitte l'écran, et la
+  phrase la ramène, la même. **Éteindre avant de l'avoir notée prévient**
+  (« Éteindre sans la clé de secours ? »), bureau ouvert ou verrouillé. Limite :
+  elle n'est qu'en mémoire, et un arrêt brutal du bureau ou de la machine la
+  perd (la phrase ouvre toujours). Seule la phrase, ou la clé de secours, rouvre, et pas avant que la
+  mort de chaque shell soit vérifiée ; si cela dure, un bandeau le dit, comme
+  pour le shell d'une fenêtre fermée. Une phrase encore en route au moment de
+  verrouiller est retirée ; déjà prise, elle peut ouvrir le volume un court
+  instant, bureau fermé, avant qu'il soit refermé. Seuls `reseau` et `reglages`
+  peuvent alors y voir servir une demande déjà en file ; et si le disque refuse
+  la fermeture, le volume reste ouvert chez Ardoise, bureau fermé, le
+  verrouillage redemandé à chaque relevé (dette A-ANNULE).
+- **Volume sans protection** : Silex + L ne ferme rien, laisse vivre les shells
+  et ouvre « Rien n'a été verrouillé », avec de quoi protéger ses fichiers.
+- **Un shell reçoit les fichiers que le bureau montre**, jamais d'autres : la
+  partition est revue ouverte juste avant de le lancer.
+- **Le bureau ne se fige plus pendant une demande aux clés, ni en fermant un
+  shell** : deux fils du processus, l'un seul à parler au service des clés,
+  l'autre à demander la mort des shells ; l'écran ne fait qu'en lire
+  l'avancement, même si ces services se taisent. Et le service de fichiers
+  passe dans la bande de priorité du bureau, qu'il privait de processeur
+  pendant ses calculs (dette J-FIL close). Tant qu'une demande est en cours,
+  les fichiers, les réglages et le réseau ne sont attendus que 50 ms par
+  échange, souvent sans réponse, et aucun shell n'est lancé. Un service muet
+  est dit tel, et n'est plus confondu avec un volume verrouillé.
+- Limite : les autres demandes passent encore par le fil de l'écran. Un service
+  qui vit mais tarde le fige, Silex + L compris, jusqu'à l'échéance de chaque
+  échange, et une opération en fait plusieurs : 5 secondes pour lire un fichier,
+  10 pour le changer ou valider (30 avant), 10 pour les réglages et le réseau, 5
+  pour ouvrir un Terminal, une ensuite. À lever avec Jaspe (dette J-BOUCLE,
+  2026-12-26, 0.51.0 visée).
+- **Un changement parti et resté sans réponse n'est plus dit manqué**, ni un
+  changement fait dont la validation n'est pas acquise ; un enregistrement
+  arrêté avant de toucher au fichier reste un échec, l'ancien texte est là. Un
+  service déjà mort est reconnu avant l'envoi : l'échec est alors certain. S'il
+  meurt ou se tait après, le changement est dit non confirmé, même si la
+  demande ne lui est pas parvenue.
+  Notes écrit « Enregistrement non confirmé », garde le texte et marque le
+  document « (non confirmé) » ; Fichiers dit que le changement a peut-être eu
+  lieu et relit le dossier ; Réglages dit que le réglage a peut-être changé.
+  Vérifiez avant de recommencer.
+- **Une copie n'est plus défaite quand elle échoue** : elle se prépare dans
+  « copie incomplète N », puis prend son nom d'un seul geste, ou le suivant si ce
+  nom vient d'être pris. Manquée, elle reste là, et Fichiers dit où ; à vous de
+  la supprimer.
+- **Correctif, défaut présent en 0.49.1** : enregistrer « a » ou copier vers ce
+  nom supprimait un dossier vide nommé « a.~sfs ». Le bureau refuse maintenant
+  (« Ce nom est déjà pris ») ; une copie prend un autre nom de travail. Il refuse
+  aussi de créer ou de renommer quoi que ce soit sous un nom en « .~sfs »,
+  réservé aux écritures en cours. Reste un court instant, entre le contrôle et
+  l'écriture, où un tel dossier créé par un autre programme serait encore
+  supprimé (dette A-NOMS).
+- Renommer un dossier est refusé, sans rien déplacer, si un élément qu'il
+  contient devenait hors d'atteinte (chemin de plus de 255 octets), ou si le
+  service ne permet pas de le vérifier. Un élément créé pendant le contrôle
+  n'est pas vu.
+- **Recul : des copies possibles en 0.49.1 ne le sont plus dans les dossiers
+  profonds.** Un fichier s'écrit si son chemin fait 125 octets au plus (130 avec
+  « .~sfs »), et ce chemin est maintenant celui de « copie incomplète N » : dossier
+  + 20 octets (21 à partir de N = 10), et non dossier + nom choisi. Un fichier ne
+  se copie donc plus dans un dossier dont le chemin dépasse 105 octets, même sous
+  un nom court. Pour un dossier copié, chaque fichier compte en plus son chemin
+  dans ce dossier ; et chemin de travail et chemin final font 256 octets au plus
+  à eux deux. Fichiers répond alors « Nom refusé », sans parler de longueur ; la
+  cause est au journal pour un fichier. Un fichier seul ne laisse rien ; un
+  dossier peut laisser une copie incomplète (dette A-NOMS).
+- Limites : un dossier de plus de 16 384 entrées ne prend pas un nom plus long ;
+  un shell n'avance pas pendant une copie, le bureau passant avant lui.
+- **Une copie fige le bureau jusqu'à sa fin.** Silex + L tapé pendant ce temps
+  attend, et peut être **perdu** si la souris bouge ensuite : vérifiez que l'écran
+  s'est verrouillé (dette J-BOUCLE, 0.51.0 visée).
+- **Réglages de la souris** : vitesse, accélération, sens et lignes du
+  défilement, main gauche, délai du double-clic ; gardés après l'arrêt comme
+  les autres réglages.
+- **Échelle** : « Garder cette échelle ? », retour à l'ancienne après dix
+  secondes sans réponse, 100 % compris ; une échelle trop grande est refusée, et aucune
+  fenêtre ne sort plus de l'écran.
+- **Changement de phrase ou de clé de secours** : le dialogue dit lui-même
+  l'issue (acquis, ancien secret resté sur le disque, non confirmé, réponse
+  perdue), sans mot de réussite quand elle est incertaine (dette J-CLE close).
+  L'issue est gardée jusqu'à « Terminer », volume verrouillé compris (dette
+  J-CONF close) ; un bandeau dit encore le refus du disque. Le journal
+  n'annonce un succès que sur une réponse complète.
+- **Une invite du système reste devant** : aucune fenêtre ne la recouvre, et
+  le panneau dit qui reçoit le clavier.
+- **Corrigé : le bureau s'arrêtait** à 3840 × 2160 quand trop de fenêtres
+  étaient agrandies. Une fenêtre qui ne tient plus en mémoire ne s'ouvre pas ou
+  garde sa taille, et le panneau dit « Mémoire pleine » (dette J-MEM close).
+- **Mémoire** : un Terminal tient au plus 42 Mio, et son image (32 Mio à
+  3840 × 2160). Le tas du bureau passe de 128 à 232 Mio, son quota de 152 à 248,
+  pour deux Terminal au pire ; mesuré, deux Terminal pleins : 146 Mio tenus.
+  **Il faut 480 Mio de mémoire** (384 avant),
+  **592 avec un shell** (512 avant).
+- **Résolution native** : la correction de la 0.49.1 est confirmée sur une
+  machine réelle (25 décembre 2026).
+- Moniteur ouvert, le journal dit la mémoire que tient le bureau.
+- Limite : le shell lit la largeur de la fenêtre une fois par ligne. Après un
+  changement de taille, la ligne en cours peut mal se redessiner ; Entrée
+  suffit. Demandé à nacre.
+- `terminald` ne tient un shell pour mort qu'avec tout ce qu'il a lancé, et un
+  shell qui tarde à mourir ne prend plus tout le processeur au bureau.
+- **Banc d'essai** : l'écran d'une machine d'essai passe par un tube, plus par
+  un fichier. Dès qu'une clé de secours peut être à l'écran, aucune image n'est
+  gardée sans que les seize groupes de la clé y aient été cherchés et soient
+  absents. Le journal est relu : quatre groupes qui se suivent, quarante
+  chiffres sur une ligne, ou seize chiffres répartis sur des lignes qui ne
+  portent que des groupes ; la clé tapée, connue, y est cherchée quelles que
+  soient la casse et la ponctuation.
+- Scénarios `defilement`, `terminal-reglages`, `terminal-memoire`,
+  `cle-montree`, `cle-premiere`, `cle-arret` et `copie-concurrente`, 67 en tout ; `verrouiller` et `reglages` étendus.
+- Dette J-BOITE : l'attente de la boîte entre le bureau et le fil des clés n'a
+  pas de borne stricte ; un fil arrêté en la tenant ferait attendre l'autre
+  sans fin (0.51.0 visée).
+- Reportées à la 0.51.0 : D-HOME (compte de fichiers commun au shell, à
+  Fichiers et à Notes) et D-MAT (relais du disque trop large pour
+  `materiel`), qui attendent Ardoise et Quartz.
+
 ## 0.49.1 — 2026-12-25 · « Le mode du menu va jusqu'au bureau »
 
 Sujet sensible : ce que le noyau reçoit de l'écran (Galet). Seul le chargeur

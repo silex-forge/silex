@@ -6,7 +6,7 @@ et application est un processus isolé qui ne peut agir que sur ce qu'on
 lui a explicitement confié. Quand deux exigences s'opposent, l'ordre
 tranche : sécurité, performance, légèreté, qualité, stabilité, beauté.
 
-**État : 0.49.1 — le premier bureau, dont les fichiers et les réglages restent et peuvent être chiffrés sous une phrase secrète (activation au bureau, clé de secours, à essayer sous QEMU seulement), un premier réseau, le Wi-Fi, l'affichage par une carte graphique virtio-gpu, le HTTPS avec révocation stricte (image d'essai seulement : l'image livrée n'a aucun client HTTPS et ne juge aucune révocation), le Moniteur et un Terminal qui lance un shell ; `reseau` rouvre la carte quand son pilote meurt (prouvé sur l'hôte seulement) ; une partition d'essai refusée est dite par un bandeau dès le démarrage : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.11.2, Basalte 0.37.0, Jaspe 0.75.0, Quartz 0.39.2, Tourmaline 0.14.0, Onyx 0.18.0 et Ardoise 0.22.0, et porte le shell nacre 0.2.0 ; Moniteur, au lanceur, montre les mesures du noyau (processeur, mémoire, dont celle du noyau, processus par nom ; disque et réseau, que personne ne mesure encore, écrits « non mesuré ») ; Terminal lance un shell compatible bash (nacre, port de brush), commandes intégrées et scripts seulement, qui ne reçoit que son terminal et les fichiers partagés ; sans shell, il montre le journal du noyau en lecture seule et dit pourquoi ; seul le bureau tient `stats` et `log-read` ; le pilote Wi-Fi ne reçoit plus que la puce que la table `chip_rights` nomme ; `reseau` juge la révocation par la liste de l'autorité d'essai (image d'essai seulement), sous la politique stricte depuis la 0.47.0 : un certificat qu'aucune liste ne couvre est refusé, et une liste refusée, trop grosse ou absente ne laisse rien croire ; le volume de la partition d'essai se chiffre à la demande, au bureau (phrase changée, nouvelle clé de secours, verrouillage à la demande et délai croissant après une phrase fausse depuis la 0.46.0), et une coupure à chacune des cinq étapes de l'activation laisse un volume sain ; chaque client du service de fichiers a son quota, et la place des dossiers privés de `reseau` et `reglagesd` est gardée ; `reseau` ne reçoit plus que l'entrée `reseau-wifi` de l'image de démarrage et le pilote Wi-Fi que l'entrée de son micrologiciel (plus aucun service ne tient `boot-image`) ; chaque pilote ne tient que sa classe PCI exacte ; le bureau appelle lui-même chaque service, sans aiguillage, chaque poignée lue par sa capacité ; sous QEMU, `reseau` mène TLS 1.3 (Tourmaline, cryptographie d'Onyx) vers un serveur de l'hôte, lit sa page et refuse, par l'alerte TLS qui convient, un certificat expiré ou d'une autre autorité ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0, écran resté en 800 × 600), puis le Wi-Fi jusqu'à l'adresse sur ce même portable (24 décembre 2026, clé 0.48.0 aux briques les plus récentes) ; le reste prouvé sous QEMU par soixante scénarios ; rien de la 0.48.1 et des suivantes n'est encore essayé sur matériel réel.** Ce qui marche, où c'est prouvé, les limites et la
+**État : 0.50.0 — le premier bureau, dont les fichiers et les réglages restent et peuvent être chiffrés sous une phrase secrète (activation au bureau, clé de secours, à essayer sous QEMU seulement), un premier réseau, le Wi-Fi, l'affichage par une carte graphique virtio-gpu, le HTTPS avec révocation stricte (image d'essai seulement : l'image livrée n'a aucun client HTTPS et ne juge aucune révocation), le Moniteur et un Terminal qui lance un shell ; `reseau` rouvre la carte quand son pilote meurt (prouvé sur l'hôte seulement) ; une partition d'essai refusée est dite par un bandeau dès le démarrage : une image démarrable (clé USB ou QEMU) qui assemble Galet 0.11.2, Basalte 0.37.0, Jaspe 0.83.0, Quartz 0.39.2, Tourmaline 0.14.0, Onyx 0.18.0 et Ardoise 0.22.0, et porte le shell nacre 0.2.0 ; Moniteur, au lanceur, montre les mesures du noyau (processeur, mémoire, dont celle du noyau, processus par nom ; disque et réseau, que personne ne mesure encore, écrits « non mesuré ») ; Terminal lance un shell compatible bash (nacre, port de brush), commandes intégrées et scripts seulement, qui ne reçoit que son terminal et les fichiers partagés ; sans shell, il montre le journal du noyau en lecture seule et dit pourquoi ; seul le bureau tient `stats` et `log-read` ; le pilote Wi-Fi ne reçoit plus que la puce que la table `chip_rights` nomme ; `reseau` juge la révocation par la liste de l'autorité d'essai (image d'essai seulement), sous la politique stricte depuis la 0.47.0 : un certificat qu'aucune liste ne couvre est refusé, et une liste refusée, trop grosse ou absente ne laisse rien croire ; le volume de la partition d'essai se chiffre à la demande, au bureau (phrase changée, nouvelle clé de secours, verrouillage à la demande et délai croissant après une phrase fausse depuis la 0.46.0), et une coupure à chacune des cinq étapes de l'activation laisse un volume sain ; chaque client du service de fichiers a son quota, et la place des dossiers privés de `reseau` et `reglagesd` est gardée ; `reseau` ne reçoit plus que l'entrée `reseau-wifi` de l'image de démarrage et le pilote Wi-Fi que l'entrée de son micrologiciel (plus aucun service ne tient `boot-image`) ; chaque pilote ne tient que sa classe PCI exacte ; le bureau appelle lui-même chaque service, sans aiguillage, chaque poignée lue par sa capacité ; sous QEMU, `reseau` mène TLS 1.3 (Tourmaline, cryptographie d'Onyx) vers un serveur de l'hôte, lit sa page et refuse, par l'alerte TLS qui convient, un certificat expiré ou d'une autre autorité ; sur une carte virtio-gpu (QEMU), le bureau compose sur le processeur et présente dans l'image de la carte, curseur matériel, définition suivie sans redémarrer, retour au tampon du micrologiciel si le pilote meurt ; Réglages, au lanceur, garde thème et schéma dans le volume de la partition d'essai (service `reglagesd`) et son panneau Réseau montre l'état et l'adresse servis par `reseau` ; chaque service a son dossier privé, que le bureau n'atteint pas ; avec la carte Wi-Fi réelle (RTL8851BE) prêtée à QEMU, `reseau` balaye, s'associe, mène WPA2 et atteint Internet (DHCP, DNS, HTTP) par le pilote Wi-Fi de Quartz ; sous QEMU, le gestionnaire de réseau `reseau` (Tourmaline) obtient une adresse par DHCP sur la carte virtio-net de Quartz, résout un nom et échange en TCP avec l'hôte ; l'explorateur et Notes écrivent dans un volume d'Ardoise posé sur la partition d'essai `silex-essai` du disque NVMe, seule partie du disque que Silex peut écrire (relais d'écriture de Quartz borné à cette partition), et retrouvent leurs fichiers après l'arrêt ; la partition Linux reste lue en lecture seule ; sans partition d'essai, volume en mémoire — tout cela sous QEMU seulement ; bureau, Fichiers, Matériel, souris USB et arrêt vus sur une machine réelle (un portable, clé 0.22.0), puis le Wi-Fi jusqu'à l'adresse sur ce même portable (24 décembre 2026, clé 0.48.0 aux briques les plus récentes) et la résolution native de l'écran (25 décembre 2026, Galet 0.11.2) ; le reste prouvé sous QEMU par soixante-sept scénarios.** Ce qui marche, où c'est prouvé, les limites et la
 prochaine étape tiennent en une page : [`docs/etat.md`](docs/etat.md). Ce dépôt ne porte, comme code,
 que l'assemblage (`systeme/`). Le système est découpé, depuis le 2026-12-09, en projets frères
 à noms de pierres, chacun avec son dépôt ; Silex est le projet qui les
@@ -22,10 +22,10 @@ https://github.com/silex-forge).
 
 | Projet | Rôle | Dépôt | État (versions publiées au 2026-12-24 ; révisions assemblées dans [`dependances.toml`](dependances.toml) et la [table des révisions](#révisions-assemblées)) |
 |---|---|---|---|
-| **Silex** (Système) | L'assemblage : conception d'ensemble, feuille de route, intégration (`systeme/` : processus du bureau, jonctions, manifeste, banc, clé d'essai), manuel du système | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | Dernière version publiée : **0.48.3** (`v0.48.3`, « Non mesuré, et dit ») ; version documentaire en tête de ce README ; 0.48.1 et 0.48.2 poussées sans étiquette ; bureau démarrable, 60 scénarios sous QEMU, clé d'essai jointe à chaque version publiée. Voir [`docs/etat.md`](docs/etat.md). |
+| **Silex** (Système) | L'assemblage : conception d'ensemble, feuille de route, intégration (`systeme/` : processus du bureau, jonctions, manifeste, banc, clé d'essai), manuel du système | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | Dernière version publiée : **0.49.1** (`v0.49.1`, « Le mode du menu va jusqu'au bureau ») ; version documentaire en tête de ce README ; 0.48.1 et 0.48.2 poussées sans étiquette ; bureau démarrable, 62 scénarios sous QEMU, clé d'essai jointe à chaque version publiée. Voir [`docs/etat.md`](docs/etat.md). |
 | **Basalte** (Kernel) | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; `init` ; protocole de démarrage ; banc de test QEMU | [`silex-forge/basalte`](https://github.com/silex-forge/basalte) | Publiée et épinglée en **0.37.0** (`v0.37.0`, `6b48acb`, « À qui est chaque page » : mémoire du noyau comptée à part ; suites de l'audit du noyau en 0.36.0) : noyau livré sans appel de développement, `init` qui lance et relance les services d'un manifeste, capacités par service, journal de service, statistiques et lecture du journal (pour le seul bureau), IOMMU Intel ; un seul cœur ordonnancé. Jalons : voir son README. |
-| **Galet** (Amorceur) | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`silex-forge/galet`](https://github.com/silex-forge/galet) | Publiée et épinglée en **0.11.2** (`v0.11.2`, `d6d8fb8`, « Le mode du menu va jusqu'au noyau » : plus d'appel à la console du micrologiciel après le menu graphique, mode relu et reposé ; à confirmer par un essai sur la machine restée en 800 × 600) : menu graphique dessiné par Jaspe, repli en texte, mode natif de la dalle, rapport d'écran, mode sûr par Échap, journal préservé dans `\silex\dmesg.log`, quatre lots de l'audit clos ; rien depuis sa 0.7.0 n'a tourné sur matériel réel. |
-| **Jaspe** (Interface) | La boîte à outils graphique, rendue sur le processeur, le bureau et ses applications intégrées, et le système de design (charte, jetons, polices, icônes, logos) | [`silex-forge/jaspe`](https://github.com/silex-forge/jaspe) | Publiée et épinglée en **0.75.0** (`v0.75.0`, `9d46ba3`, « Qui es-tu, bouton ? » : infobulles des boutons à icône seule, Alt-Tab mené aux flèches) : bureau (panneau, lanceur, Alt-Tab, fenêtres au clavier seul, échelle entière), applications Notes, À propos, Fichiers, Matériel, Réglages, Terminal et Moniteur derrière des traits étroits ; crates pures (`no_std` + `alloc`, sans `unsafe` hors `jaspe-wipe`). Affiché sur Silex par le processus `bureau`. |
+| **Galet** (Amorceur) | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`silex-forge/galet`](https://github.com/silex-forge/galet) | Publiée et épinglée en **0.11.2** (`v0.11.2`, `d6d8fb8`, « Le mode du menu va jusqu'au noyau » : plus d'appel à la console du micrologiciel après le menu graphique, mode relu et reposé ; résolution native vue sur une machine réelle le 25 décembre 2026) : menu graphique dessiné par Jaspe, repli en texte, mode natif de la dalle, rapport d'écran, mode sûr par Échap, journal préservé dans `\silex\dmesg.log`, quatre lots de l'audit clos. |
+| **Jaspe** (Interface) | La boîte à outils graphique, rendue sur le processeur, le bureau et ses applications intégrées, et le système de design (charte, jetons, polices, icônes, logos) | [`silex-forge/jaspe`](https://github.com/silex-forge/jaspe) | Publiée et épinglée en **0.83.0** (`v0.83.0`, `e463e27` : Terminal réglable, trois niveaux de maîtrise, aide « ? », défilement, souris, verrouillage à tout instant) : bureau (panneau, lanceur, Alt-Tab, fenêtres au clavier seul, échelle entière), applications Notes, À propos, Fichiers, Matériel, Réglages, Terminal et Moniteur derrière des traits étroits ; crates pures (`no_std` + `alloc`, sans `unsafe` hors `jaspe-wipe`). Affiché sur Silex par le processus `bureau`. |
 | **Quartz** (Pilotes) | Les **pilotes en espace utilisateur** (étape 2) : logique pure derrière un trait étroit, un processus confiné par pilote | [`silex-forge/quartz`](https://github.com/silex-forge/quartz) | Publiée et épinglée en **0.39.2** (`v0.39.2`, `b3e1d32`, « Le journal ne dit pas où vous êtes ») dans l'assemblage : PS/2, xHCI, NVMe (écriture bornée à la partition d'essai), virtio-net, carte graphique virtio, Wi-Fi RTL8851B, service de la carte Wi-Fi Intel AX211 `quartz-iwld` (avec le micrologiciel et le PNVM d'Intel, qu'on ne joint qu'à une image construite soi-même, il initialise la carte puis s'arrête, ni balayage ni connexion, prouvé sur une vraie carte par le banc de Quartz ; la clé publiée n'en porte pas ; sans carte, il le dit et s'arrête), gestionnaire de périphériques seul à tenir les racines du matériel, droits par classe PCI exacte et par puce, inventaire. |
 | **Pyrite** (Compilateur) | La bibliothèque standard de Rust (étape 4) et le compilateur Rust sur Silex (étape 5) | [`silex-forge/pyrite`](https://github.com/silex-forge/pyrite) | Publiée en **0.20.1** (`v0.20.1`, « Une porte qui reprend » ; cadres de pile partagés dans Cranelift en 0.20.0, reprise de la porte de la chaîne en 0.20.1) : bibliothèque standard (`std`), chaîne de compilation (`rustc` avec Cranelift, `sbuild`, `wild`, `silex-as`) ; Silex construit son propre noyau (reproductible, contrôlé par `check-codegen`, démarré sur 4 cœurs sous QEMU). Non encore assemblée. |
 | **Géode** (Applications) | Le répertoire d'applications : format et signature des paquets, index du dépôt, client, outils de l'éditeur, magasin ; et la **mise à jour du système** (A/B sur l'ESP, essais, retour automatique) | [`silex-forge/geode`](https://github.com/silex-forge/geode) | Publiée en **0.5.1** (`v0.5.1`, « Miri dans les temps ») : G.1, G.2 et **G.3** (chaîne de confiance TUF, Ed25519 seul, place post-quantique réservée) terminés ; porte Miri et contrôle « aucun C » ; bascule sur Onyx à venir. Rien ne s'installe encore. |
@@ -111,9 +111,9 @@ bureau est dessiné deux fois plus grand, trois fois à partir de 2160, net au
 point. Joués en 0.17.0, sous KVM (depuis, chaque version est jouée au moins en 1360 × 768 ; les 0.48.1 et 0.48.3 ne l'ont pas été en 2560 × 1600) : 832 × 624, 1360 × 768, 1920 × 1080,
 2560 × 1600 et 2880 × 1800 (ces deux derniers à l'échelle 2 ; depuis la 0.26.0 le scénario `grand-ecran` joue 3840 × 2160, à l'échelle 3), et 800 × 600
 par le mode sûr ; en émulation pure : 832 × 624 et le mode sûr. Il faut
-384 Mio de mémoire (`bureau` joué avec ; 256 et 320 ne suffisent plus depuis
-que les quotas des services sont réservés dès leur création : le manifeste en
-réserve 457), et 512 Mio pour un shell dans Terminal (scénario `shell`). **Un pilote = un processus** : le
+480 Mio de mémoire (`bureau` joué avec ; 464 ne suffisent pas, car les quotas
+des services sont réservés dès leur création : le manifeste en réserve 553), et
+592 Mio pour un shell dans Terminal (scénario `shell`). **Un pilote = un processus** : le
 pilote PS/2 tient seul les ports et les lignes de l'i8042 ; s'il meurt,
 `init` le relance et le bureau le retrouve seul (scénario `mort`). Le
 bureau s'affiche toujours, et **dit ce que les pilotes ont trouvé** (protocole
@@ -681,6 +681,47 @@ ici : journal qui nommait le réseau, sections vides de Matériel, mémoire du
 noyau déduite et fausse, Grès absent de la liste des briques d'une clé. Les
 corrections n'ont pas encore été revues sur ce portable.
 
+**Remonter le fil** (0.50.0 ; Jaspe 0.83.0). *Terminal* a une barre de
+défilement ; un cran de molette y vaut trois lignes, et la molette défile
+enfin dans toutes les fenêtres. Il se règle (Réglages › Terminal) : taille du
+texte, couleurs, curseur, historique, avec un aperçu ; les fenêtres ouvertes
+suivent aussitôt. *Niveaux* : novice, intermédiaire ou expert (Réglages ›
+Général) ; chaque réglage est expliqué pour le niveau choisi, et ce qu'une page
+cache est dit. *Aide* : « ? » dans la barre de titre, ou Silex + H.
+*Verrouiller*, par Silex + L (sans protection, rien ne se ferme
+et une fenêtre le dit), demande la mort du shell de chaque fenêtre et
+efface écran, historique et texte copié ; une commande en cours est perdue. À
+l'ouverture du volume, un shell neuf est demandé pour les fenêtres dont le
+shell vivait encore et pour celles ouvertes en attendant ; refusé pour de bon,
+la fenêtre dit pourquoi et montre le journal ; tant qu'un shell d'avant n'est
+pas mort, elle attend. Le raccourci est pris quand l'écran a la
+main : une opération de clés ne l'en prive pas, un service de fichiers, de
+réglages ou de réseau lent si, 5 à 10 secondes par échange (dette J-BOUCLE).
+Une phrase déjà partie au moment de verrouiller peut ouvrir le volume un court
+instant, bureau fermé (dette A-ANNULE). *Clés* : le bureau reste servi pendant
+que le service calcule ou refait une clé, mais fichiers et réglages ne
+répondent guère ; une clé de secours neuve est rendue au bureau avant
+la fermeture qui suit ; le dialogue dit l'issue (acquis, ancien secret resté,
+non confirmé, réponse perdue) et la garde jusqu'à « Terminer » ; d'ici là ni
+seconde clé, ni changement de phrase, ni protection ne part, déverrouiller
+reste permis. Bureau verrouillé, la clé neuve n'est montrée nulle part, et la
+phrase la ramène. Elle n'est qu'en mémoire : éteindre avant de l'avoir notée
+prévient, un arrêt brutal la perd. *Fichiers* : un changement parti
+et resté sans réponse est dit non confirmé, ni fait ni manqué. *Souris* : vitesse, accélération, sens et lignes du défilement,
+main gauche, délai du double-clic. *Échelle* : « Garder cette échelle ? »,
+retour à l'ancienne après dix secondes sans réponse ; aucune fenêtre ne sort
+plus de l'écran. *Mémoire* : une fenêtre qui n'y tient pas est refusée et le
+panneau le dit, au lieu d'arrêter le bureau, dont le tas passe de 128 à
+232 Mio. Il faut 480 Mio de mémoire, 592 avec un shell. Scénarios
+`defilement`, `terminal-reglages`, `terminal-memoire`, `cle-montree`,
+`cle-premiere` et `cle-arret`. *Copies* : préparées dans « copie
+incomplète N », puis nommées d'un seul geste sans remplacer ce qui porte déjà
+le nom ; une copie manquée reste sous son nom de travail (scénario
+`copie-concurrente`). Limites : pas de fichier copié dans un dossier dont le
+chemin dépasse 105 octets, et deux programmes qui écrivent le même nom au même
+instant ne sont pas départagés (dette A-NOMS). Une copie fige le bureau jusqu'à
+sa fin, et Silex + L tapé pendant ce temps peut être perdu (dette J-BOUCLE).
+
 **Un shell dans Terminal** (0.49.0 ; Basalte 0.37.0, Jaspe 0.75.0, Ardoise
 0.22.0, Grès 0.7.0, nacre 0.2.0). L'image livrée et la clé portent `nacre`,
 port de brush (MIT, `LICENCE.nacre.txt` ; bibliothèques qu'il lie :
@@ -688,8 +729,9 @@ port de brush (MIT, `LICENCE.nacre.txt` ; bibliothèques qu'il lie :
 et refusé sous toute autre empreinte. Le service `terminald`
 ([`systeme/terminal`](systeme/terminal)) en lance un par fenêtre, deux au
 plus, derrière un pseudo-terminal (`gres-pty`), à la priorité des
-applications : une boucle sans fin ne fige pas le bureau, un `terminald`
-muet non plus (échéances). « Verrouiller maintenant » ferme les shells. Le bureau n'a que
+applications : une boucle sans fin ne fige pas le bureau ; un `terminald`
+muet le retarde de 5 secondes au plus à l'ouverture d'une fenêtre, d'une
+seconde ensuite, jamais à sa fermeture. « Verrouiller maintenant » ferme les shells. Le bureau n'a que
 son point d'appel ; le shell n'a que son terminal, les fichiers partagés et
 56 Mio, enfants compris. Commandes intégrées, scripts et tubes entre elles :
 Silex n'a pas encore de `ls` ni de `cat`, et le shell ne peut lancer aucun
@@ -706,8 +748,8 @@ fait refuser le disque). *Moniteur* : la mémoire du noyau est mesurée.
 
 **Le mode du menu jusqu'au bureau** (0.49.1 ; Galet 0.11.2). Sur une
 machine dont le micrologiciel remettait un petit mode d'écran après le menu,
-le bureau démarre dans le mode choisi au menu (mode natif de la dalle) ; à
-confirmer par un essai sur la machine. Le menu dit « Silex (noyau X) ».
+le bureau démarre dans le mode choisi au menu (mode natif de la dalle) ; vu
+sur une machine réelle le 25 décembre 2026. Le menu dit « Silex (noyau X) ».
 
 **Les briques du 24 décembre** (0.48.3 ; Basalte 0.35.0, Galet 0.11.1,
 Jaspe 0.74.0, Quartz 0.39.2, Ardoise 0.21.8, Tourmaline 0.14.0, Onyx
@@ -845,7 +887,7 @@ Publication vérifiée le 2026-12-25.
 | Ardoise | 0.22.0 | `9be8124` | étiquette `v0.22.0` |
 | Basalte | 0.37.0 | `6b48acb` | étiquette `v0.37.0` |
 | Galet | 0.11.2 | `d6d8fb8` | étiquette `v0.11.2` |
-| Jaspe | 0.75.0 | `9d46ba3` | étiquette `v0.75.0` |
+| Jaspe | 0.83.0 | `e463e27` | étiquette `v0.83.0` |
 | Onyx | 0.18.0 | `d86354a` | étiquette `v0.18.0` |
 | Quartz | 0.39.2 | `b3e1d32` | étiquette `v0.39.2` |
 | Tourmaline | 0.14.0 | `8d418e1` | étiquette `v0.14.0` |

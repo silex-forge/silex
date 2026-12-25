@@ -49,6 +49,27 @@ impl Picture {
         })
     }
 
+    /// L'image en PPM binaire, que [`Picture::from_ppm`] relit.
+    pub fn to_ppm(&self) -> Vec<u8> {
+        let mut out = format!("P6\n{} {}\n255\n", self.width, self.height).into_bytes();
+        out.extend_from_slice(&self.rgb);
+        out
+    }
+
+    /// Le rectangle `[x0, x1) × [y0, y1)`, ramené à l'image.
+    pub fn crop(&self, (x0, y0, x1, y1): (u32, u32, u32, u32)) -> Self {
+        let (x1, y1) = (x1.min(self.width), y1.min(self.height));
+        let rgb = (y0..y1)
+            .flat_map(|y| (x0..x1).map(move |x| self.pixel(x, y)))
+            .flat_map(|p| p.to_be_bytes().into_iter().skip(1))
+            .collect();
+        Self {
+            width: x1.saturating_sub(x0),
+            height: y1.saturating_sub(y0),
+            rgb,
+        }
+    }
+
     /// Pixel `(x, y)` : `0xRRGGBB`.
     pub fn pixel(&self, x: u32, y: u32) -> u32 {
         let at = (y as usize * self.width as usize + x as usize) * 3;
@@ -94,6 +115,42 @@ impl Picture {
             }
         }
         found
+    }
+
+    /// Où `part` se trouve, au point près ; `None` si nulle part.
+    pub fn find(&self, part: &Self) -> Option<(u32, u32)> {
+        let row = |of: &Self, x: u32, y: u32| {
+            let at = (y as usize * of.width as usize + x as usize) * 3;
+            at..at + part.width as usize * 3
+        };
+        let (right, low) = (
+            self.width.checked_sub(part.width)?,
+            self.height.checked_sub(part.height)?,
+        );
+        (0..=low)
+            .flat_map(|y| (0..=right).map(move |x| (x, y)))
+            .find(|(x, y)| {
+                (0..part.height)
+                    .all(|dy| self.rgb[row(self, *x, y + dy)] == part.rgb[row(part, 0, dy)])
+            })
+    }
+
+    /// La même, le rectangle `(x0, y0, x1, y1)` noirci.
+    pub fn masked(&self, (x0, y0, x1, y1): (u32, u32, u32, u32)) -> Self {
+        let mut rgb = self.rgb.clone();
+        let wide = self.width as usize;
+        let (left, right) = (x0.min(self.width) as usize, x1.min(self.width) as usize);
+        for y in y0.min(self.height)..y1.min(self.height) {
+            let row = y as usize * wide;
+            if left < right {
+                rgb[(row + left) * 3..(row + right) * 3].fill(0);
+            }
+        }
+        Self {
+            width: self.width,
+            height: self.height,
+            rgb,
+        }
     }
 
     /// Nombre de couleurs différentes, compté jusqu'à `limit`.
@@ -185,6 +242,15 @@ mod tests {
     }
 
     #[test]
+    fn a_crop_is_written_and_read_back() {
+        let p = two_by_one();
+        assert_eq!(Picture::from_ppm(&p.to_ppm()), Some(p.clone()));
+        let right = p.crop((1, 0, 9, 9));
+        assert_eq!((right.width, right.height), (1, 1));
+        assert_eq!(right.pixel(0, 0), 0x0A_0B_0C);
+    }
+
+    #[test]
     fn a_truncated_or_foreign_file_is_refused() {
         assert_eq!(Picture::from_ppm(b"P6\n2 1\n255\n\x01\x02\x03"), None);
         assert_eq!(Picture::from_ppm(b"P5\n1 1\n255\n\x01"), None);
@@ -227,6 +293,24 @@ mod tests {
         assert_eq!(a.changed_in(&b, (0, 0, 1, 1)), Some(0));
         let other = Picture::from_ppm(b"P6\n1 1\n255\n\x01\x02\x03").unwrap();
         assert_eq!(a.changed(&other), None);
+    }
+
+    #[test]
+    fn a_part_is_found_where_it_is_and_nowhere_else() {
+        let p = two_by_one();
+        assert_eq!(p.find(&p.crop((1, 0, 2, 1))), Some((1, 0)));
+        assert_eq!(p.find(&p), Some((0, 0)));
+        assert_eq!(p.find(&p.masked((0, 0, 1, 1))), None);
+        assert_eq!(p.crop((0, 0, 1, 1)).find(&p), None);
+    }
+
+    #[test]
+    fn a_masked_picture_is_black_there_and_the_same_elsewhere() {
+        let p = two_by_one();
+        let hidden = p.masked((1, 0, 9, 9));
+        assert_eq!(hidden.pixel(0, 0), p.pixel(0, 0));
+        assert_eq!(hidden.pixel(1, 0), 0);
+        assert!(p.masked((5, 5, 9, 9)) == p);
     }
 
     #[test]

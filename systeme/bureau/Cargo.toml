@@ -23,6 +23,11 @@ bench = false
 # bureau cherche les fichiers de `reseau` par chaque chemin d'un client de
 # `home` et écrit au journal ce qu'Ardoise en refuse.
 essai-plein = []
+# Image d'essai seulement : l'allocateur compte les cellules accentuées, les
+# lignes et les octets que le bureau tient, et le journal les dit avec la
+# première mesure de « Moniteur ». Il fait aussi une pause après chaque objet
+# qu'il copie, pour qu'un shell avance pendant une copie.
+essai-compte = []
 
 [dependencies]
 ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }

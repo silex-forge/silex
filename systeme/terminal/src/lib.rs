@@ -10,9 +10,10 @@
 //!   étiquetées de [`PTY`] et du rang de leur fenêtre : le protocole de
 //!   `gres_pty`, dans leur fenêtre seulement.
 //!
-//! Fermer une fenêtre raccroche (`HUP`), laisse [`GRACE_MS`] au shell pour
-//! finir, puis le tue ; toutes les poignées de la fenêtre sont révoquées
-//! avant que son rang ne resserve.
+//! Fermer une fenêtre révoque aussitôt toutes ses poignées et tue son shell,
+//! sans délai : il ne peut plus rien lire, afficher ni écrire. La fermeture
+//! n'est dite faite, et le rang ne resserve, qu'une fois le shell mort ;
+//! sinon elle est redemandée au noyau toutes les [`RETRY_MS`].
 #![no_std]
 #![forbid(unsafe_code)]
 
@@ -25,7 +26,7 @@ use alloc::vec::Vec;
 use gres_pty::session::{Attached, CLIENT_TAG, CLIENTS_MAX, Released};
 use gres_pty::wire::{FRAME_MAX, PROTOCOL};
 use gres_pty::{Session, Winsize};
-use silex_pilotes::shell::{OUTPUT_MAX, Refusal, Reply, Request, SHELL_LABEL};
+use silex_pilotes::shell::{OUTPUT_MAX, Refusal, Reply, Request, SHELL_LABEL, Volume};
 
 /// Fenêtres à la fois : le quota du service en paie autant.
 pub const WINDOWS: usize = 2;
@@ -41,8 +42,9 @@ const BASE: u64 = 1;
 /// Octets affichés gardés par fenêtre ; au-delà les plus anciens sont
 /// perdus, et la fenêtre le dit.
 pub const OUTPUT_KEPT: usize = 256 << 10;
-/// Délai laissé au shell pour finir, sa fenêtre fermée.
-pub const GRACE_MS: u64 = 1_000;
+/// Entre deux essais d'arrêter un shell qui n'est pas mort, sa fenêtre
+/// fermée.
+pub const RETRY_MS: u64 = 800;
 /// Écrit à la place de ce qui a été perdu : retour aux couleurs par défaut,
 /// puis la phrase.
 const LOST: &[u8] = "\x1b[0m\r\n[sortie trop longue : le début est perdu]\r\n".as_bytes();
@@ -51,16 +53,24 @@ const _: () = assert!(WINDOWS <= 16);
 
 /// Ce que le noyau fait pour `terminald`.
 pub trait Kernel {
-    /// Lance le shell, sa poignée `tty` portant l'étiquette `base` ; rend
-    /// sa poignée de processus.
+    /// Lance le shell, sa poignée `tty` portant l'étiquette `base`, ses
+    /// fichiers ceux de `volume` et jamais d'autres ; rend sa poignée de
+    /// processus.
     ///
     /// # Errors
-    /// [`Refusal::NoShell`] ou [`Refusal::Launch`].
-    fn launch(&mut self, base: u64) -> Result<u64, Refusal>;
-    /// Le processus a fini.
+    /// [`Refusal::NoShell`], [`Refusal::Launch`], ou [`Refusal::Locked`] :
+    /// la partition n'est pas ouverte.
+    fn launch(&mut self, base: u64, volume: Volume) -> Result<u64, Refusal>;
+    /// Le processus est mort ; faux si son état ne se lit pas.
     fn ended(&mut self, process: u64) -> bool;
-    /// Tue le processus s'il vit et ferme sa poignée.
-    fn end(&mut self, process: u64);
+    /// L'heure qu'il est (ms).
+    fn now(&self) -> u64;
+    /// Il est mort, et tout ce qu'il a créé aussi ; n'attend rien.
+    fn gone(&mut self, process: u64) -> bool;
+    /// Tue le processus s'il vit et attend un court instant sa mort. Vrai :
+    /// il est mort, sa poignée est fermée. Faux : il ne l'est pas encore, ou
+    /// le noyau a refusé ; sa poignée est gardée, à redemander.
+    fn end(&mut self, process: u64) -> bool;
     /// Une poignée du point d'appel portant `tag`.
     fn handle(&mut self, tag: u64) -> Option<u64>;
     /// Lève `bits` sur la notification `note`.
@@ -158,11 +168,40 @@ struct Window {
     /// Le shell, tant qu'il n'est pas récolté.
     process: Option<u64>,
     leader: Option<(usize, u64)>,
-    /// Le bureau a fermé la fenêtre : quand tuer le shell (ms).
-    kill_at: Option<u64>,
+    /// Le bureau a fermé la fenêtre, le shell n'est pas encore mort.
+    closed: bool,
+    /// Le dernier essai de l'arrêter, lui et ce qu'il a créé, a échoué : quand
+    /// le noyau est sollicité de nouveau (ms), qui que ce soit qui le demande.
+    try_at: Option<u64>,
 }
 
 impl Window {
+    /// Ferme les notifications reçues des clients.
+    fn drop_notes(&mut self, kernel: &mut impl Kernel) {
+        for note in self.notes.iter_mut().filter_map(Option::take) {
+            kernel.close(note);
+        }
+    }
+
+    /// Arrête le shell et ce qu'il a créé ; vrai une fois qu'ils sont morts.
+    /// Avant l'échéance, leur mort est seulement constatée. `now` a pu vieillir
+    /// d'un essai sur une autre fenêtre : l'horloge est relue.
+    fn end(&mut self, kernel: &mut impl Kernel, now: u64) -> bool {
+        let Some(process) = self.process else {
+            return true;
+        };
+        let due = |at| kernel.now().max(now) >= at;
+        if !self.try_at.is_none_or(due) && !kernel.gone(process) {
+            return false;
+        }
+        if kernel.end(process) {
+            (self.process, self.try_at) = (None, None);
+            return true;
+        }
+        self.try_at = Some(kernel.now().max(now).saturating_add(RETRY_MS));
+        false
+    }
+
     /// Fait ce que la session demande : places rendues, notifications.
     fn settle(&mut self, rank: usize, kernel: &mut impl Kernel) {
         let Self { session, notes, .. } = self;
@@ -265,19 +304,30 @@ impl Terminals {
         now: u64,
         out: &mut Vec<u8>,
     ) {
-        if let Request::Open(size) = request {
-            let reply = match self.open(kernel, winsize(size)) {
+        if let Request::Open(size, volume) = request {
+            let reply = match self.open(kernel, winsize(size), volume, now) {
                 Ok(id) => Reply::Opened(id),
                 Err(why) => Reply::Refused(why),
             };
             return reply.encode(out);
         }
         if let Request::Close(id) = request {
-            let known = self.close(kernel, id, now);
-            return if known {
+            return match self.close(kernel, id, now) {
+                Some(true) => Reply::Done,
+                Some(false) => Reply::Refused(Refusal::Alive),
+                None => Reply::Refused(Refusal::Unknown),
+            }
+            .encode(out);
+        }
+        if request == Request::CloseAll {
+            let mut dead = true;
+            for rank in 0..WINDOWS {
+                dead &= self.destroy(kernel, rank, now);
+            }
+            return if dead {
                 Reply::Done
             } else {
-                Reply::Refused(Refusal::Unknown)
+                Reply::Refused(Refusal::Alive)
             }
             .encode(out);
         }
@@ -308,7 +358,7 @@ impl Terminals {
                 window.settle(rank, kernel);
                 Reply::Done.encode(out);
             }
-            Request::Close(_) | Request::Open(_) => {}
+            Request::Close(_) | Request::CloseAll | Request::Open(..) => {}
         }
     }
 
@@ -318,19 +368,17 @@ impl Terminals {
             .iter_mut()
             .enumerate()
             .filter_map(|(rank, w)| Some((rank, w.as_deref_mut()?)))
-            .find(|(_, w)| w.id == id && w.kill_at.is_none())
+            .find(|(_, w)| w.id == id && !w.closed)
     }
 
-    /// Raccroche la fenêtre `id` ; faux si elle est inconnue.
-    fn close(&mut self, kernel: &mut impl Kernel, id: u32, now: u64) -> bool {
-        let Some((rank, window)) = self.shown(id) else {
-            return false;
-        };
-        window.session.hang_up();
-        window.settle(rank, kernel);
-        window.kill_at = Some(now.saturating_add(GRACE_MS));
-        self.tick(kernel, now);
-        true
+    /// Ferme la fenêtre `id` : vrai si son shell est mort, faux s'il ne
+    /// l'est pas encore, `None` si elle est inconnue.
+    fn close(&mut self, kernel: &mut impl Kernel, id: u32, now: u64) -> Option<bool> {
+        let rank = self
+            .windows
+            .iter()
+            .position(|w| w.as_ref().is_some_and(|w| w.id == id))?;
+        Some(self.destroy(kernel, rank, now))
     }
 
     /// La réponse `out` à l'appelant `tag` n'est pas partie : le bureau a
@@ -344,21 +392,20 @@ impl Terminals {
         }
     }
 
-    fn open(&mut self, kernel: &mut impl Kernel, size: Winsize) -> Result<u32, Refusal> {
-        // Une fenêtre fermée dont le shell finit encore rend son rang.
-        let rank = match self.windows.iter().position(Option::is_none) {
-            Some(rank) => rank,
-            None => {
-                let rank = self
-                    .windows
-                    .iter()
-                    .position(|w| w.as_ref().is_some_and(|w| w.kill_at.is_some()))
-                    .ok_or(Refusal::Full)?;
-                self.destroy(kernel, rank);
-                rank
-            }
+    fn open(
+        &mut self,
+        kernel: &mut impl Kernel,
+        size: Winsize,
+        volume: Volume,
+        now: u64,
+    ) -> Result<u32, Refusal> {
+        self.retry(kernel, now);
+        let Some(rank) = self.windows.iter().position(Option::is_none) else {
+            // Le rang d'un shell pas encore mort ne resserve pas.
+            let dying = self.windows.iter().flatten().any(|w| w.closed);
+            return Err(if dying { Refusal::Alive } else { Refusal::Full });
         };
-        let process = kernel.launch(window_tag(rank, BASE))?;
+        let process = kernel.launch(window_tag(rank, BASE), volume)?;
         self.last = self.last.wrapping_add(1);
         let mut session = Session::new();
         session.resize(size);
@@ -370,24 +417,46 @@ impl Terminals {
                 output: Output::new(),
                 process: Some(process),
                 leader: None,
-                kill_at: None,
+                closed: false,
+                try_at: None,
             }));
         }
         Ok(self.last)
     }
 
-    /// Tue le shell, ferme et révoque tout ce que la fenêtre a donné.
-    fn destroy(&mut self, kernel: &mut impl Kernel, rank: usize) {
-        let Some(window) = self.windows.get_mut(rank).and_then(Option::take) else {
-            return;
+    /// Révoque et ferme tout ce que la fenêtre a donné, efface ce qu'elle
+    /// affichait, tue son shell ; vrai s'il est mort, et le rang est rendu.
+    /// Qui que ce soit qui le redemande, le noyau n'est sollicité de nouveau
+    /// qu'à l'échéance : d'ici là, sa mort est seulement constatée.
+    fn destroy(&mut self, kernel: &mut impl Kernel, rank: usize, now: u64) -> bool {
+        let Some(slot) = self.windows.get_mut(rank) else {
+            return true;
         };
-        if let Some(process) = window.process {
-            kernel.end(process);
-        }
-        for note in window.notes.into_iter().flatten() {
-            kernel.close(note);
-        }
+        let Some(window) = slot.as_deref_mut() else {
+            return true;
+        };
+        // D'abord : plus rien du shell n'atteint la fenêtre.
         kernel.revoke(PTY | WINDOW_BITS, window_tag(rank, 0));
+        // Avant sa mort : une notification qu'un de ses enfants a payée
+        // compterait encore à son compte.
+        window.drop_notes(kernel);
+        let dead = window.end(kernel, now);
+        if dead {
+            *slot = None;
+        } else if !core::mem::replace(&mut window.closed, true) {
+            window.output.forget(OUTPUT_KEPT);
+        }
+        dead
+    }
+
+    /// Réessaie d'arrêter les shells des fenêtres fermées.
+    fn retry(&mut self, kernel: &mut impl Kernel, now: u64) {
+        for rank in 0..WINDOWS {
+            let closing = self.windows.get(rank).and_then(Option::as_deref);
+            if closing.is_some_and(|w| w.closed) {
+                self.destroy(kernel, rank, now);
+            }
+        }
     }
 
     fn pty(
@@ -404,7 +473,7 @@ impl Terminals {
             .windows
             .get_mut(rank)
             .and_then(Option::as_deref_mut)
-            .filter(|_| known);
+            .filter(|w| known && !w.closed);
         let Some(window) = window else {
             if let Some(note) = note {
                 kernel.close(note);
@@ -485,28 +554,27 @@ impl Terminals {
         }
     }
 
-    /// Récolte les shells finis, tue ceux dont la fenêtre est fermée depuis
-    /// [`GRACE_MS`].
+    /// Récolte les shells finis ; réessaie d'arrêter ceux des fenêtres
+    /// fermées, une fois leur échéance venue ou leur mort arrivée.
     pub fn tick(&mut self, kernel: &mut impl Kernel, now: u64) {
         for rank in 0..WINDOWS {
             let Some(window) = self.windows.get_mut(rank).and_then(Option::as_deref_mut) else {
                 continue;
             };
-            if let Some(process) = window.process
-                && kernel.ended(process)
-            {
-                kernel.end(process);
-                window.process = None;
+            if window.closed {
+                self.destroy(kernel, rank, now);
+                continue;
+            }
+            if !window.process.is_some_and(|p| kernel.ended(p)) {
+                continue;
+            }
+            window.drop_notes(kernel);
+            if window.end(kernel, now) {
                 if let Some((slot, tag)) = window.leader.take() {
                     window.session.client_died(slot, tag);
                 }
                 window.session.hang_up();
                 window.settle(rank, kernel);
-            }
-            if let Some(at) = window.kill_at
-                && (window.process.is_none() || now >= at)
-            {
-                self.destroy(kernel, rank);
             }
         }
     }
@@ -515,11 +583,7 @@ impl Terminals {
     /// sans qu'un message arrive.
     #[must_use]
     pub fn deadline(&self) -> Option<u64> {
-        self.windows
-            .iter()
-            .flatten()
-            .filter_map(|w| w.kill_at)
-            .min()
+        self.windows.iter().flatten().filter_map(|w| w.try_at).min()
     }
 }
 

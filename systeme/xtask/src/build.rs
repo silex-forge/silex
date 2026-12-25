@@ -222,6 +222,11 @@ pub fn carries_cut(image: &[u8]) -> bool {
 /// cherché au démarrage (scénario `prive`).
 const FULL_FEATURE: &str = "essai-plein";
 
+/// Fonctionnalité du bureau de l'image livrée, à ceci près qu'il fait compter à
+/// Jaspe ce que les Terminal gardent (scénario `terminal-memoire`) ; jamais
+/// dans l'image de la clé (marque `SILEX-TEST-BUILD`, que `cle` refuse).
+const COUNT_FEATURE: &str = "essai-compte";
+
 /// Variable de construction d'`ardoised` qui porte sa table des clients :
 /// `rang:nom:espace[:fichier,…]`, entrées séparées par `;`.
 const ARDOISE_CLIENTS: &str = "ARDOISE_CLIENTS";
@@ -470,6 +475,9 @@ pub struct Wanted {
     pub realtek: bool,
     /// [`INTEL_OPTION`].
     pub intel: bool,
+    /// Le bureau dit ce que ses Terminal gardent ([`COUNT_FEATURE`]) : pour un
+    /// scénario, sans option de ligne de commande.
+    pub counted: bool,
 }
 
 /// Les micrologiciels d'une image, et ce qu'il faut en dire à qui la
@@ -1174,9 +1182,17 @@ pub fn build_all(
         target: TARGET,
         // Image d'essai : un dossier « essai-plein » créé dans l'explorateur
         // remplit le volume du service de fichiers.
-        features: if death { &[FULL_FEATURE] } else { &[] },
+        features: match (death, wanted.counted) {
+            (true, _) => &[FULL_FEATURE],
+            (false, true) => &[COUNT_FEATURE],
+            (false, false) => &[],
+        },
         flags: USER_RUSTFLAGS,
-        target_name: if death { "user-plein" } else { "user" },
+        target_name: match (death, wanted.counted) {
+            (true, _) => "user-plein",
+            (false, true) => "user-compte",
+            (false, false) => "user",
+        },
         env: &[],
     })?;
     // Le réseau : le pilote virtio-net de Quartz et le gestionnaire de
@@ -1602,6 +1618,7 @@ mod tests {
     const INTEL: Wanted = Wanted {
         realtek: false,
         intel: true,
+        counted: false,
     };
 
     /// Les variables Intel posées sans l'option : ignorées, et c'est dit ;
@@ -1654,6 +1671,7 @@ mod tests {
         let all = Wanted {
             realtek: true,
             intel: true,
+            counted: false,
         };
         let found = firmwares(true, all, &env_of(&vars), &Installed::NONE).unwrap();
         assert!(found.entries.is_empty());
@@ -1807,6 +1825,7 @@ mod tests {
     const REALTEK: Wanted = Wanted {
         realtek: true,
         intel: false,
+        counted: false,
     };
 
     /// Avec l'option Realtek : le fichier vérifié par l'analyse de Quartz,

@@ -23,14 +23,14 @@ use basalte_sys::{
     ACCESS_READ, DUPLICATE_SET_TAG, INIT_SELF, MAX_MAP_PAGES, PROCESS_DEAD, Rights, clock_now,
     cycle_counter, debug_write, endpoint_revoke, handle_close, handle_duplicate, hardware_random,
     log_write, memory_map, notification_bind, notification_create, notify, process_exit,
-    process_kill, process_status,
+    process_kill, process_quota, process_status, thread_yield,
 };
 use silex_messages::{
     Buffer, FilesWire, FilesWireUntil, receive_with_handle, reply_bytes, reply_with_handle,
 };
-use silex_pilotes::files::ArdoiseFiles;
+use silex_pilotes::files::{Access, ArdoiseFiles};
 use silex_pilotes::manifeste::service;
-use silex_pilotes::shell::{FILES_WAIT_NS, FRAME, Refusal};
+use silex_pilotes::shell::{CALL_WAIT_NS, FILES_WAIT_NS, FRAME, Refusal, Volume};
 use silex_terminal::{Kernel, Terminals};
 
 /// Borne du tas : l'affichage gardé de chaque fenêtre et sa session.
@@ -53,6 +53,10 @@ const SHELL_PAGES: u64 = (56 << 20) / PAGE;
 /// Bit de la notification de fin des shells.
 const ENDED: u64 = 1;
 const NS_PER_MS: u64 = 1_000_000;
+/// Ce que la mort d'un shell tué est attendue sur place (ms), bien en deçà
+/// de ce que le bureau attend une réponse ; au-delà, elle est redemandée.
+const DEATH_WAIT_MS: u64 = 100;
+const _: () = assert!(DEATH_WAIT_MS * 2 * NS_PER_MS < CALL_WAIT_NS);
 
 /// Ce que tient une poignée de pseudo-terminal.
 const GIVEN: Rights = Rights::TAGGED;
@@ -86,13 +90,16 @@ struct Basalte {
 }
 
 impl Basalte {
-    /// Les fichiers que le bureau montre : ceux de la partition, même
-    /// verrouillée, sinon ceux en mémoire. `None` : le service vit mais ne
-    /// répond pas à temps, ou refuse d'une autre raison ; le bureau attend,
-    /// et donner au shell la mémoire quand Fichiers montre la partition serait
-    /// faux.
-    fn shared_files(&self) -> Option<u64> {
-        let deadline = clock_now(0).ok()?.saturating_add(FILES_WAIT_NS);
+    /// La poignée des fichiers de `volume`. La partition doit être lue
+    /// ouverte à l'instant : fermée, muette ou d'état inconnu, aucun shell ne
+    /// la reçoit, et la mémoire ne la remplace jamais.
+    fn files_of(&self, volume: Volume) -> Result<u64, Refusal> {
+        if volume == Volume::Memory {
+            return Ok(self.memory);
+        }
+        let deadline = clock_now(0)
+            .map_err(|_| Refusal::Launch)?
+            .saturating_add(FILES_WAIT_NS);
         let mut files = ArdoiseFiles::new(FilesWireUntil {
             wire: FilesWire {
                 buffer: self.messages,
@@ -100,24 +107,24 @@ impl Basalte {
             },
             deadline,
         });
-        if files.serves()? {
-            return Some(self.files);
+        match files.access() {
+            Access::Open => Ok(self.files),
+            Access::Locked => Err(Refusal::Locked),
+            Access::Unknown => {
+                say(
+                    self.log,
+                    b"shell not started: files service slow or failing",
+                );
+                Err(Refusal::Locked)
+            }
         }
-        let late = clock_now(0).map_or(true, |now| now >= deadline);
-        (!late).then_some(self.memory)
     }
 }
 
 impl Kernel for Basalte {
-    fn launch(&mut self, base: u64) -> Result<u64, Refusal> {
+    fn launch(&mut self, base: u64, volume: Volume) -> Result<u64, Refusal> {
         let image = self.shell.ok_or(Refusal::NoShell)?;
-        let Some(files) = self.shared_files() else {
-            say(
-                self.log,
-                b"FAILED shell not started: files service slow or failing",
-            );
-            return Err(Refusal::Launch);
-        };
+        let files = self.files_of(volume)?;
         let tty = self.handle(base).ok_or(Refusal::Launch)?;
         let grants = [
             Grant {
@@ -167,17 +174,46 @@ impl Kernel for Basalte {
     }
 
     fn ended(&mut self, process: u64) -> bool {
-        process_status(process).map_or(true, |status| status.state & 0xFF == PROCESS_DEAD)
+        process_status(process).is_ok_and(|status| status.state & 0xFF == PROCESS_DEAD)
     }
 
-    fn end(&mut self, process: u64) {
-        if self.ended(process) {
-            say(self.log, b"shell ended");
+    fn now(&self) -> u64 {
+        now_ms()
+    }
+
+    fn gone(&mut self, process: u64) -> bool {
+        // Le noyau tient en réserve à son compte le quota de chaque descendant
+        // qui n'est pas démonté.
+        self.ended(process) && process_quota(process).is_ok_and(|q| q.reserved == 0)
+    }
+
+    fn end(&mut self, process: u64) -> bool {
+        if !self.gone(process) {
+            // Déjà mort, ceux qu'il a créés et qui lui survivent.
+            let killed = process_kill(process);
+            // Le noyau démonte par pas, un à chaque cœur cédé ; mourant, un
+            // processus n'exécute déjà plus rien.
+            let start = now_ms();
+            while !self.gone(process) {
+                if killed.is_err() || now_ms().saturating_sub(start) >= DEATH_WAIT_MS {
+                    say(
+                        self.log,
+                        if killed.is_err() {
+                            b"FAILED shell not killed, the kernel refused; asked again".as_slice()
+                        } else {
+                            b"shell killed but not dead yet, asked again"
+                        },
+                    );
+                    return false;
+                }
+                thread_yield();
+            }
+            say(self.log, b"shell killed and dead, its window was closed");
         } else {
-            let _ = process_kill(process);
-            say(self.log, b"shell killed, its window was closed");
+            say(self.log, b"shell ended");
         }
         self.close(process);
+        true
     }
 
     fn handle(&mut self, tag: u64) -> Option<u64> {

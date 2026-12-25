@@ -2,6 +2,7 @@
 //! le journal du noyau et sur des captures d'écran. Chaque scénario laisse
 //! ses captures dans `target/silex/scenarios/<nom>/`.
 
+use std::cell::RefCell;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -62,6 +63,9 @@ struct Scenario {
     /// L'image d'essai porte les fichiers Intel d'essai de Quartz
     /// (micrologiciel et PNVM faits par son script, rien d'Intel).
     intel: bool,
+    /// Le bureau compte ce que son tas tient, et fait une pause après chaque
+    /// objet copié (image livrée pour le reste).
+    counted: bool,
     /// Premier démarrage.
     play: Play,
     /// Démarrages suivants, sur le même disque.
@@ -76,7 +80,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 60] = [
+const SCENARIOS: [Scenario; 67] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -92,6 +96,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: desktop,
         then: &[],
         verify: None,
@@ -111,6 +116,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: keyboard,
         then: &[],
         verify: None,
@@ -130,6 +136,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: keyboard_only,
         then: &[],
         verify: None,
@@ -149,6 +156,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: mouse,
         then: &[],
         verify: None,
@@ -168,6 +176,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: power_off,
         then: &[],
         verify: None,
@@ -187,6 +196,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: no_controller,
         then: &[],
         verify: None,
@@ -206,6 +216,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: usb_mouse,
         then: &[],
         verify: None,
@@ -225,6 +236,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: usb_keyboard,
         then: &[],
         verify: None,
@@ -244,6 +256,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: files,
         then: &[],
         verify: None,
@@ -263,6 +276,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: disk_read,
         then: &[],
         verify: None,
@@ -282,6 +296,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: notes,
         then: &[],
         verify: None,
@@ -301,6 +316,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: notes_question,
         then: &[],
         verify: None,
@@ -320,6 +336,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: notes_full,
         then: &[],
         verify: None,
@@ -339,6 +356,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: copy_quota,
         then: &[],
         verify: None,
@@ -358,6 +376,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: hardware,
         then: &[],
         verify: None,
@@ -377,6 +396,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: hardware_filled,
         then: &[],
         verify: None,
@@ -396,6 +416,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: files_death,
         then: &[],
         verify: None,
@@ -415,6 +436,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: large_screen,
         then: &[],
         verify: None,
@@ -434,6 +456,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: safe_mode,
         then: &[],
         verify: None,
@@ -453,6 +476,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: diagnostic,
         then: &[],
         verify: None,
@@ -472,6 +496,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: chosen_mode,
         then: &[],
         verify: None,
@@ -491,6 +516,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: driver_death,
         then: &[],
         verify: None,
@@ -510,6 +536,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: kept_written,
         then: &[kept_read],
         verify: Some(kept_on_disk),
@@ -529,6 +556,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: cut_written,
         then: &[cut_read],
         verify: Some(cut_on_disk),
@@ -548,6 +576,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: foreign_refused,
         then: &[],
         verify: None,
@@ -567,6 +596,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: network,
         then: &[],
         verify: None,
@@ -586,6 +616,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: network_at_rest,
         then: &[],
         verify: None,
@@ -605,6 +636,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: settings_written,
         then: &[settings_read],
         verify: Some(settings_on_disk),
@@ -624,6 +656,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: private_refused,
         then: &[],
         verify: Some(private_on_disk),
@@ -643,6 +676,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: card,
         then: &[],
         verify: None,
@@ -662,6 +696,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: card_cursor,
         then: &[],
         verify: None,
@@ -681,6 +716,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: card_size,
         then: &[],
         verify: None,
@@ -700,6 +736,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: card_death,
         then: &[],
         verify: None,
@@ -719,9 +756,90 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: shell,
         then: &[],
         verify: Some(kept_on_disk),
+    },
+    Scenario {
+        name: "copie-concurrente",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        counted: true,
+        play: copy_raced,
+        then: &[],
+        verify: Some(raced_on_disk),
+    },
+    Scenario {
+        name: "defilement",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        counted: false,
+        play: scrolled_then_locked,
+        then: &[],
+        verify: Some(recovery_on_disk),
+    },
+    Scenario {
+        name: "terminal-memoire",
+        i8042: true,
+        mode: Some(LARGE_SCREEN),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        counted: true,
+        play: terminals_in_memory,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "terminal-reglages",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        counted: false,
+        play: terminal_set,
+        then: &[terminal_still_set],
+        verify: Some(terminal_set_on_disk),
     },
     Scenario {
         name: "terminal-journal",
@@ -738,6 +856,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: terminal_journal,
         then: &[],
         verify: None,
@@ -757,6 +876,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: monitor,
         then: &[],
         verify: None,
@@ -776,6 +896,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: revocation,
         then: &[],
         verify: None,
@@ -795,6 +916,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Truncated,
         intel: false,
+        counted: false,
         play: revocation_truncated,
         then: &[],
         verify: None,
@@ -814,6 +936,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Absent,
         intel: false,
+        counted: false,
         play: revocation_absent,
         then: &[],
         verify: None,
@@ -833,6 +956,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Large,
         intel: false,
+        counted: false,
         play: revocation_large,
         then: &[],
         verify: None,
@@ -852,6 +976,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::TooLarge,
         intel: false,
+        counted: false,
         play: revocation_too_large,
         then: &[],
         verify: None,
@@ -871,6 +996,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Stranger,
         intel: false,
+        counted: false,
         play: revocation_stranger,
         then: &[],
         verify: None,
@@ -890,6 +1016,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: chip_rights,
         then: &[],
         verify: None,
@@ -909,6 +1036,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: intel_absent,
         then: &[],
         verify: None,
@@ -928,6 +1056,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: true,
+        counted: false,
         play: intel_test_files,
         then: &[],
         verify: None,
@@ -947,6 +1076,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: keys_unreadable,
         then: &[],
         verify: None,
@@ -966,6 +1096,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: encrypt_activate,
         then: &[encrypt_unlock, encrypt_relocked],
         verify: Some(activated_on_disk),
@@ -985,6 +1116,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: encrypt_old_clear,
         then: &[],
         verify: Some(old_clear_on_disk),
@@ -1004,6 +1136,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: encrypt_without_random,
         then: &[],
         verify: Some(kept_on_disk),
@@ -1023,6 +1156,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: Some("alea"),
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_drawn],
         verify: Some(cut_drawn_on_disk),
@@ -1042,6 +1176,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: Some("superblocs"),
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_wiped],
         verify: Some(cut_clear_empty_on_disk),
@@ -1061,6 +1196,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: Some("blocs"),
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_wiped],
         verify: Some(cut_clear_empty_on_disk),
@@ -1080,6 +1216,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: Some("construit"),
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_built],
         verify: Some(cut_clear_empty_on_disk),
@@ -1099,6 +1236,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: Some("active"),
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_activated],
         verify: Some(cut_sealed_on_disk),
@@ -1118,6 +1256,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: locked_without_random,
         then: &[],
         verify: Some(locked_without_random_on_disk),
@@ -1137,6 +1276,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: cut_then_no_random,
         then: &[],
         verify: Some(locked_without_random_on_disk),
@@ -1156,6 +1296,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: recovery_unlock,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -1175,6 +1316,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: unbound_volume_said,
         then: &[],
         verify: None,
@@ -1194,7 +1336,68 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: lock_on_demand,
+        then: &[],
+        verify: Some(recovery_on_disk),
+    },
+    Scenario {
+        name: "cle-montree",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: true,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        counted: false,
+        play: new_key_waits,
+        then: &[],
+        verify: Some(recovery_on_disk),
+    },
+    Scenario {
+        name: "cle-premiere",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        counted: false,
+        play: first_key_waits,
+        then: &[],
+        verify: Some(recovery_on_disk),
+    },
+    Scenario {
+        name: "cle-arret",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: true,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        counted: false,
+        play: stop_warns_of_the_key,
         then: &[],
         verify: Some(recovery_on_disk),
     },
@@ -1213,6 +1416,7 @@ const SCENARIOS: [Scenario; 60] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
+        counted: false,
         play: saved_network_not_named,
         then: &[],
         verify: None,
@@ -1397,8 +1601,65 @@ fn check(ok: bool, why: impl FnOnce() -> String) -> io::Result<()> {
     if ok { Ok(()) } else { Err(refuse(why())) }
 }
 
-/// Écrit `picture` en PNG dans le dossier du scénario.
+/// Ce qu'une image à garder pourrait montrer d'une clé de secours faite par
+/// la machine d'essai.
+enum Secret {
+    /// Aucune clé n'a été demandée.
+    None,
+    /// Une clé a pu être montrée, et son image n'est pas connue.
+    Unknown,
+    /// L'image de chacun de ses groupes.
+    Groups(Vec<Picture>),
+}
+
+thread_local! {
+    /// Ce que [`save`] cherche avant d'écrire ; un scénario joue dans un fil.
+    static SECRET: RefCell<Secret> = const { RefCell::new(Secret::None) };
+}
+
+/// Une clé peut être à l'écran à partir de maintenant : plus rien n'est gardé
+/// avant que son image soit connue ([`ShownKey::new`]) ou qu'il soit sûr
+/// qu'aucune n'a été faite ([`no_key_made`]).
+fn key_may_show() {
+    SECRET.set(Secret::Unknown);
+}
+
+/// Le service a refusé d'en faire une.
+fn no_key_made(machine: &Machine) -> io::Result<()> {
+    let log = machine.log();
+    check(
+        ![KEYS_PROTECTED, KEY_RENEWED]
+            .iter()
+            .any(|made| log.contains(made)),
+        || "une clé de secours a été faite".to_string(),
+    )?;
+    SECRET.set(Secret::None);
+    Ok(())
+}
+
+/// `picture` peut-elle être gardée ? Aucun groupe d'une clé de secours n'y
+/// est, où que ce soit.
+fn without_key(picture: &Picture, name: &str) -> io::Result<()> {
+    let shown = SECRET.with_borrow(|secret| match secret {
+        Secret::None => Some(0),
+        Secret::Unknown => None,
+        Secret::Groups(groups) => Some(
+            groups
+                .iter()
+                .filter(|group| picture.find(group).is_some())
+                .count(),
+        ),
+    });
+    check(shown == Some(0), || match shown {
+        Some(n) => format!("{name} : {n} groupes de la clé de secours à l'écran, rien n'est gardé"),
+        None => format!("{name} : une clé de secours peut y être, rien n'est gardé"),
+    })
+}
+
+/// Écrit `picture` en PNG dans le dossier du scénario, s'il est établi
+/// qu'aucune clé de secours n'y est ([`without_key`]).
 fn save(dir: &Path, name: &str, picture: &Picture) -> io::Result<()> {
+    without_key(picture, name)?;
     fs::write(dir.join(format!("{name}.png")), picture.to_png())
 }
 
@@ -1769,7 +2030,7 @@ const KEYS_CLEAR: &str = "bureau: keys: volume in clear";
 /// … quand il est chiffré et fermé : le dialogue demande la phrase.
 const KEYS_LOCKED: &str = "bureau: keys: volume locked";
 /// L'activation a réussi : la clé de secours est à l'écran.
-const KEYS_PROTECTED: &str = "bureau: keys: volume protected, recovery key shown";
+const KEYS_PROTECTED: &str = "bureau: keys: volume protected, recovery key received";
 /// Ardoise a reformaté le volume, chiffré, et refait l'admission.
 const REFORMATTED_ENCRYPTED: &str = "fs: volume reformatted encrypted, clients admitted again";
 /// La phrase juste a ouvert le volume.
@@ -1849,6 +2110,7 @@ fn protect(machine: &mut Machine, dir: &Path, phrase: &str) -> io::Result<(Pictu
     check(n > 20, || {
         format!("la frappe de la phrase n'a changé que {n} points : le dialogue n'a pas le clavier")
     })?;
+    key_may_show();
     for key in ["tab", "spc", "tab", "ret"] {
         machine.key(key)?;
     }
@@ -1878,22 +2140,17 @@ fn encrypt_activate(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<
     check(said == build::CUT_STEPS.len(), || {
         format!("{said} étapes de l'activation au journal au lieu de 5")
     })?;
-    let key = changed_from(machine, &typed)?;
-    save(dir, "3-cle-de-secours", &key)?;
-    let n = key.changed(&typed).unwrap_or(0);
-    check(n > 1_000, || {
-        format!("l'écran de la clé de secours ne diffère que de {n} points")
-    })?;
+    changed_from(machine, &typed)?;
+    let shown = machine.settled()?;
+    let key = ShownKey::new(&shown)?;
     // La case « J'ai noté la clé » a le clavier : Espace, puis Terminer.
-    for k in ["spc", "tab", "ret"] {
+    machine.key("spc")?;
+    let noted = changed_from(machine, &shown)?;
+    for k in ["tab", "ret"] {
         machine.key(k)?;
     }
-    let closed = changed_from(machine, &key)?;
-    save(dir, "4-ferme", &closed)?;
-    let n = closed.changed(&key).unwrap_or(0);
-    check(n > 1_000, || {
-        format!("Terminer n'a changé que {n} points : le dialogue est resté")
-    })?;
+    changed_from(machine, &noted)?;
+    key.nowhere(&machine.settled()?, dir, "4-ferme")?;
     write_essai(machine, dir)?;
     append_marker(machine, dir)?;
     ask_power_off(machine)?;
@@ -1917,7 +2174,91 @@ fn secret_not_said(machine: &Machine, phrase: &str) -> io::Result<()> {
             "une phrase secrète est au journal".to_string()
         })?;
     }
-    Ok(())
+    check(!says_a_key(&log), || {
+        "une clé de secours est au journal".to_string()
+    })
+}
+
+/// Les chiffres d'une ligne qui ne dit que des groupes de quatre chiffres
+/// hexadécimaux, séparés ou d'affilée ; `None` pour toute autre.
+fn only_groups(line: &str) -> Option<usize> {
+    let said = line.rsplit([':', '=']).find(|s| !s.trim().is_empty())?;
+    let mut digits = 0;
+    for part in said.split(|c: char| !c.is_alphanumeric()) {
+        if part.len() % 4 != 0 || !part.chars().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        digits += part.len();
+    }
+    (digits > 0).then_some(digits)
+}
+
+/// Le journal porte-t-il la clé `text`, connue, ou une partie ? Sans égard à la
+/// casse, à la ponctuation ni aux fins de ligne : deux groupes qui se suivent,
+/// ou trois groupes isolés, dans n'importe quel ordre.
+fn says_this_key(log: &str, text: &str) -> bool {
+    let bare = |text: &str| -> String {
+        text.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    };
+    let (all, key) = (bare(log), bare(text));
+    let groups: Vec<&str> = (0..key.len() / 4)
+        .filter_map(|n| key.get(4 * n..4 * n + 4))
+        .collect();
+    let words: std::collections::BTreeSet<String> = log
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    let alone = groups.iter().filter(|g| words.contains(**g)).count();
+    alone >= 3 || groups.windows(2).any(|two| all.contains(&two.concat()))
+}
+
+/// Le journal porte-t-il une clé de secours, ou une partie ? Celle qu'une
+/// machine d'essai se fait n'est connue de personne : 64 chiffres
+/// hexadécimaux, seize groupes de quatre. Chaque groupe est cherché quel que
+/// soit ce qui l'entoure : dix sur une ligne, séparés par n'importe quoi ou
+/// d'affilée, ou quatre qui se suivent (une ligne de la fenêtre). Répartie sur
+/// plusieurs lignes, même mêlées à d'autres : seize chiffres en tout sur des
+/// lignes qui, après « service: » ou « nom= », ne portent que des groupes.
+fn says_a_key(log: &str) -> bool {
+    let alone: usize = log.lines().filter_map(only_groups).sum();
+    if alone >= 16 {
+        return true;
+    }
+    log.lines().any(|line| {
+        let mut digits = 0;
+        let (mut row, mut between) = (0, String::new());
+        for part in line
+            .split_inclusive(|c: char| !c.is_ascii_hexdigit())
+            .flat_map(|part| match part.char_indices().next_back() {
+                Some((at, c)) if !c.is_ascii_hexdigit() => [&part[..at], &part[at..]],
+                _ => [part, ""],
+            })
+            .filter(|part| !part.is_empty())
+        {
+            if !part.chars().all(|c| c.is_ascii_hexdigit()) {
+                between.push_str(part);
+                continue;
+            }
+            if part.len() >= 4 {
+                digits += part.len();
+            }
+            // Un groupe suit l'autre si rien d'écrit ne les sépare.
+            let next = between.chars().count() <= 3 && !between.contains(char::is_alphanumeric);
+            between.clear();
+            row = match part.len() {
+                4 if next => row + 1,
+                4 => 1,
+                _ => 0,
+            };
+            if digits >= 40 || row >= 4 {
+                return true;
+            }
+        }
+        false
+    })
 }
 
 /// Le chiffrement, second démarrage : le volume est fermé, le dialogue
@@ -2263,11 +2604,12 @@ fn encrypt_without_random(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::R
     let (_, typed) = protect(machine, dir, &phrase)?;
     machine.wait_for(KEYS_NO_ENTROPY, keys_timeout(rig))?;
     let refused = changed_from(machine, &typed)?;
-    save(dir, "3-sans-alea", &refused)?;
     let n = refused.changed(&typed).unwrap_or(0);
     check(n > 100, || {
         format!("le refus faute d'aléa n'a changé que {n} points : non dit")
     })?;
+    no_key_made(machine)?;
+    save(dir, "3-sans-alea", &refused)?;
     machine.key("esc")?;
     let later = changed_from(machine, &refused)?;
     check(later != refused, || {
@@ -2291,10 +2633,10 @@ fn encrypt_without_random(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::R
     secret_not_said(machine, &phrase)
 }
 
-/// Ouvre « Réglages », puis son panneau « Sécurité », neuvième de la
+/// Ouvre « Réglages », puis son panneau « Sécurité », onzième de la
 /// barre (`jaspe_bureau::settings::Category::ALL`).
-const OPEN_SECURITY: [&str; 9] = [
-    "home", "down", "down", "down", "down", "down", "down", "down", "down",
+const OPEN_SECURITY: [&str; 11] = [
+    "home", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down",
 ];
 
 /// L'état des clés illisible au démarrage (image d'essai : le bureau le
@@ -2332,12 +2674,7 @@ fn keys_unreadable(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
     machine.key("ret")?;
     let _ = still(machine, dir, "1b-frappe")?;
     let log = machine.log();
-    for line in [
-        "keys: unlocked",
-        "keys: wrong secret",
-        "keys: request waiting",
-        "keys: busy",
-    ] {
+    for line in ["keys: unlocked", "keys: wrong secret", "keys: busy"] {
         check(!log.contains(line), || {
             format!("« {line} » : une phrase a été demandée devant un état illisible")
         })?;
@@ -2594,6 +2931,8 @@ fn recovery_unlock(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
         "une clé mal formée a ouvert le volume".to_string()
     })?;
     let text = crate::secrets::recovery(&build::work_dir())?;
+    // Plus aucune image n'est gardée : la clé tapée n'a pas de modèle.
+    key_may_show();
     for key in recovery_keys(&text)? {
         machine.key(&key)?;
     }
@@ -2601,18 +2940,14 @@ fn recovery_unlock(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
     machine.wait_for(KEYS_BY_RECOVERY, keys_timeout(rig))?;
     machine.wait_for(UNLOCKED_READMITTED, keys_timeout(rig))?;
     let open = changed_from(machine, &refused)?;
-    save(dir, "4-ouvert", &open)?;
     let n = open.changed(&refused).unwrap_or(0);
     check(n > 1_000, || {
         format!("la clé juste n'a changé que {n} points : le dialogue est resté")
     })?;
     let log = machine.log();
-    let bare: String = text.chars().filter(|c| *c != '-').collect();
-    for secret in [text.as_str(), bare.as_str()] {
-        check(!log.contains(secret), || {
-            "la clé de secours est au journal".to_string()
-        })?;
-    }
+    check(!says_this_key(&log, &text) && !says_a_key(&log), || {
+        "la clé de secours est au journal".to_string()
+    })?;
     power_off_after_cut(machine, rig)
 }
 
@@ -2640,8 +2975,8 @@ const LOCK_NOW: [&str; 4] = ["ret", "tab", "tab", "ret"];
 /// Verrouiller à la demande (Silex 0.46.0) : le volume chiffré ouvert par
 /// la phrase, « Réglages › Sécurité », « Verrouiller maintenant » ; le
 /// volume se ferme, `reglagesd` oublie ce qu'il en a lu, la phrase est
-/// redemandée et rouvre tout, réglages relus. Le shell ouvert est fermé ; que
-/// sa fenêtre soit vidée est jugé sur l'hôte (`silex_pilotes::shell`).
+/// redemandée et rouvre tout, réglages relus. Le shell ouvert est fermé, une
+/// fois ; ce que devient sa fenêtre : scénario `defilement`.
 fn lock_on_demand(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_with_dialog(machine, rig)?;
     save(dir, "1-ferme", &shown)?;
@@ -2672,11 +3007,7 @@ fn lock_on_demand(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()
     }
     machine.wait_for(KEYS_LOCKED_ON_DEMAND, keys_timeout(rig))?;
     machine.wait_for(SETTINGS_FORGOTTEN, keys_timeout(rig))?;
-    all_said(
-        machine,
-        rig,
-        &[LOCK_TOLD.to_string(), SHELLS_CLOSED.to_string()],
-    )?;
+    all_said(machine, rig, &[LOCK_TOLD.to_string()])?;
     shell_stopped(machine, "le verrouillage a laissé vivre le shell")?;
     machine.wait_for(RESEAU_FORGOT, keys_timeout(rig))?;
     let asked = changed_from(machine, &panel)?;
@@ -2690,12 +3021,377 @@ fn lock_on_demand(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()
     wait_nth(machine, KEYS_UNLOCKED, 2, keys_timeout(rig))?;
     wait_nth(machine, SETTINGS_REREAD, 2, keys_timeout(rig))?;
     wait_nth(machine, RESEAU_REREAD, 2, keys_timeout(rig))?;
+    // La fenêtre de Terminal a de nouveau un shell, un seul.
+    said_times(machine, TERMINAL_SHELL, 2)?;
     let again = changed_from(machine, &asked)?;
     save(dir, "6-rouvert", &again)?;
+    let (started, gone) = (said(machine, TERMINAL_SHELL), shells_gone(machine));
+    check((started, gone) == (2, 1), || {
+        format!("{started} shells lancés, {gone} finis : pas un fermé et un neuf")
+    })?;
+    locked_during_a_rotation(machine, dir, rig, &phrase)?;
     secret_not_said(machine, &phrase)?;
     ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)
 }
+
+/// « Notez votre clé de secours », le titre de la fenêtre qui montre une clé
+/// neuve, relevé et relu le 2026-12-26 à l'échelle 1 ; à relever de nouveau si
+/// Jaspe change sa police ou son texte.
+const KEY_TITLE: &[u8] = include_bytes!("cle-neuve.ppm");
+/// « Éteindre sans la clé de secours ? » et les deux premières lignes de
+/// l'avis, relevés et relus de même.
+const STOP_NOTICE: &[u8] = include_bytes!("avis-arret.ppm");
+
+/// Le modèle `ppm`.
+fn model(ppm: &[u8]) -> io::Result<Picture> {
+    Picture::from_ppm(ppm).ok_or_else(|| refuse("modèle illisible".into()))
+}
+
+/// Une clé de secours montrée : les images de ses seize groupes, dans l'ordre.
+/// La clé elle-même n'est connue de personne.
+struct ShownKey {
+    /// Sa fenêtre, `(x0, y0, x1, y1)`.
+    window: (u32, u32, u32, u32),
+    groups: Vec<Picture>,
+}
+
+impl ShownKey {
+    /// Le titre dans la fenêtre, et la taille de celle-ci, bords et ombre
+    /// compris, en points à l'échelle 1.
+    const TITLE: (u32, u32) = (16, 56);
+    const WINDOW: (u32, u32) = (462, 433);
+    /// Quatre lignes de quatre groupes : place du premier dans la fenêtre, pas
+    /// et taille.
+    const FIRST: (u32, u32) = (17, 201);
+    const STEP: (u32, u32) = (72, 24);
+    const SIZE: (u32, u32) = (32, 10);
+
+    /// La clé que `shown` montre : [`save`] n'écrit plus d'image qui en porte
+    /// un groupe.
+    fn new(shown: &Picture) -> io::Result<Self> {
+        let (x, y) = Self::corner(shown)?;
+        let groups = Self::groups(shown, (x, y))?;
+        let same = groups.iter().filter(|g| **g == groups[0]).count();
+        check(groups.iter().all(|g| g.colors(4) >= 4) && same < 4, || {
+            format!("aucune clé dans la fenêtre en {x}, {y}")
+        })?;
+        SECRET.set(Secret::Groups(groups.clone()));
+        let window = (x, y, x + Self::WINDOW.0, y + Self::WINDOW.1);
+        Ok(Self { window, groups })
+    }
+
+    /// Le coin de la fenêtre, trouvé par son titre.
+    fn corner(picture: &Picture) -> io::Result<(u32, u32)> {
+        picture
+            .find(&model(KEY_TITLE)?)
+            .and_then(|(x, y)| Some((x.checked_sub(Self::TITLE.0)?, y.checked_sub(Self::TITLE.1)?)))
+            .ok_or_else(|| refuse("aucune fenêtre ne montre de clé".into()))
+    }
+
+    /// Les seize groupes de la fenêtre en (`x`, `y`), dans l'ordre.
+    fn groups(picture: &Picture, (x, y): (u32, u32)) -> io::Result<Vec<Picture>> {
+        let last = (
+            x + Self::FIRST.0 + 3 * Self::STEP.0 + Self::SIZE.0,
+            y + Self::FIRST.1 + 3 * Self::STEP.1 + Self::SIZE.1,
+        );
+        check(last.0 <= picture.width && last.1 <= picture.height, || {
+            format!("fenêtre en {x}, {y} : la clé sort de l'écran")
+        })?;
+        Ok((0..16)
+            .map(|at| {
+                let x = x + Self::FIRST.0 + at % 4 * Self::STEP.0;
+                let y = y + Self::FIRST.1 + at / 4 * Self::STEP.1;
+                picture.crop((x, y, x + Self::SIZE.0, y + Self::SIZE.1))
+            })
+            .collect())
+    }
+
+    /// `picture` montre la même clé : dans sa fenêtre, où qu'elle soit, chaque
+    /// groupe à sa place.
+    fn there(&self, picture: &Picture, when: &str) -> io::Result<()> {
+        let found = Self::groups(picture, Self::corner(picture)?)?;
+        let wrong: Vec<usize> = (0..16).filter(|n| found[*n] != self.groups[*n]).collect();
+        check(wrong.is_empty(), || {
+            format!("{when} : groupes {wrong:?} de la clé changés")
+        })
+    }
+
+    /// `picture` ne montre rien de la clé ; jugée, elle est gardée, la place
+    /// que la clé avait noircie.
+    fn nowhere(&self, picture: &Picture, dir: &Path, name: &str) -> io::Result<()> {
+        without_key(picture, name)?;
+        save(dir, name, &picture.masked(self.window))
+    }
+}
+
+/// Le bureau du volume chiffré, ouvert par la phrase, rendue.
+fn opened_by_phrase(machine: &mut Machine, rig: &Rig) -> io::Result<String> {
+    desktop_with_dialog(machine, rig)?;
+    let phrase = test_phrase()?;
+    type_text(machine, &phrase)?;
+    machine.key("ret")?;
+    machine.wait_for(KEYS_UNLOCKED, keys_timeout(rig))?;
+    machine.wait_for(UNLOCKED_READMITTED, keys_timeout(rig))?;
+    machine.wait_for(RESEAU_REREAD, keys_timeout(rig))?;
+    Ok(phrase)
+}
+
+/// De « Sécurité » : une clé de secours neuve, l'écran qui la montre, jamais
+/// gardé.
+fn rotated(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+    phrase: &str,
+) -> io::Result<(ShownKey, Picture)> {
+    let asked = after_keys(machine, dir, &NEW_KEY, "4-nouvelle-cle")?;
+    type_text(machine, phrase)?;
+    key_may_show();
+    machine.key("ret")?;
+    machine.wait_for(KEY_RENEWED, keys_timeout(rig))?;
+    changed_from(machine, &asked)?;
+    let shown = machine.settled()?;
+    Ok((ShownKey::new(&shown)?, shown))
+}
+
+/// Une clé de secours neuve attend « Terminer » (Jaspe 0.82.3) : cliquer
+/// encore « Nouvelle clé de secours… » dans Réglages, derrière sa fenêtre, n'en
+/// fait pas une autre, la fenêtre reste devant et insiste. La suite :
+/// [`hidden_then_back`].
+fn new_key_waits(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let phrase = opened_by_phrase(machine, rig)?;
+    after_keys(machine, dir, &OPEN_SETTINGS, "1-reglages")?;
+    after_keys(machine, dir, &OPEN_SECURITY, "2-securite")?;
+    // Réglages remonté : son bouton dépassera de la fenêtre de la clé.
+    machine.mouse_move(-180, -270)?;
+    machine.mouse_left(true)?;
+    for _ in 0..5 {
+        machine.mouse_move(0, -20)?;
+    }
+    machine.mouse_left(false)?;
+    machine.mouse_move(120, 142)?;
+    still(machine, dir, "3-remonte")?;
+    let (key, first) = rotated(machine, dir, rig, &phrase)?;
+
+    machine.mouse_left(true)?;
+    machine.mouse_left(false)?;
+    changed_from(machine, &first)?;
+    let again = machine.settled()?;
+    key.there(&again, "seconde demande")?;
+    check(again.crop(key.window) != first.crop(key.window), || {
+        "la seconde demande n'a rien dit".to_string()
+    })?;
+    hidden_then_back(machine, dir, rig, &phrase, &key)?;
+    let log = machine.log();
+    check(log.matches(KEY_RENEWED).count() == 1, || {
+        "une seconde clé a été faite avant que la première soit notée".to_string()
+    })
+}
+
+/// La première protection d'une partition en clair : sa clé de secours suit
+/// les mêmes règles que celle d'une rotation.
+fn first_key_waits(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    desktop_with_dialog(machine, rig)?;
+    let phrase = test_phrase()?;
+    let (_, typed) = protect(machine, dir, &phrase)?;
+    machine.wait_for(KEYS_PROTECTED, keys_timeout(rig))?;
+    changed_from(machine, &typed)?;
+    let shown = machine.settled()?;
+    let key = ShownKey::new(&shown)?;
+    hidden_then_back(machine, dir, rig, &phrase, &key)
+}
+
+/// Bureau verrouillé, la clé montrée `key` n'est nulle part : ni derrière la
+/// demande de la phrase, ni après Échap, Alt + Tab ou le lanceur. La phrase la
+/// ramène, la même ; « Terminer » la referme, et l'arrêt est l'ordinaire.
+fn hidden_then_back(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+    phrase: &str,
+    key: &ShownKey,
+) -> io::Result<()> {
+    let opened = said(machine, KEYS_UNLOCKED);
+    let before = machine.settled()?;
+    key.there(&before, "avant de verrouiller")?;
+    machine.key("meta_l-l")?;
+    machine.wait_for(KEYS_LOCKED_ON_DEMAND, keys_timeout(rig))?;
+    changed_from(machine, &before)?;
+    key.nowhere(&machine.settled()?, dir, "5-verrouille")?;
+    for (keys, name) in [
+        (["esc"], "5-echap"),
+        (["alt-tab"], "5-alt-tab"),
+        (["meta_l"], "5-lanceur"),
+        (["esc"], "5-lanceur-ferme"),
+        (["meta_l-l"], "5-phrase"),
+    ] {
+        for k in keys {
+            machine.key(k)?;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        key.nowhere(&machine.settled()?, dir, name)?;
+    }
+    let closed = machine.settled()?;
+    type_text(machine, phrase)?;
+    machine.key("ret")?;
+    wait_nth(machine, KEYS_UNLOCKED, opened + 1, keys_timeout(rig))?;
+    changed_from(machine, &closed)?;
+    let back = machine.settled()?;
+    key.there(&back, "après la phrase")?;
+
+    // « J'ai noté la clé de secours », « Terminer ».
+    machine.key("spc")?;
+    let noted = changed_from(machine, &back)?;
+    for k in ["tab", "ret"] {
+        machine.key(k)?;
+    }
+    changed_from(machine, &noted)?;
+    key.nowhere(&machine.settled()?, dir, "6-ouvert")?;
+    all_said(machine, rig, &[])?;
+    secret_not_said(machine, phrase)?;
+    ask_power_off(machine)?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)
+}
+
+/// Une clé de secours neuve pas encore notée : demander l'arrêt prévient
+/// qu'elle sera perdue, bureau ouvert ou verrouillé, sans la montrer dans le
+/// second cas ; « Revenir » a le clavier et la garde, « Éteindre quand même »
+/// éteint.
+fn stop_warns_of_the_key(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let phrase = opened_by_phrase(machine, rig)?;
+    let notice = model(STOP_NOTICE)?;
+    // Sans clé à noter, la question ordinaire.
+    ask_question(machine)?;
+    let ordinary = still(machine, dir, "1-question")?;
+    check(ordinary.find(&notice).is_none(), || {
+        "l'arrêt prévient d'une clé qui n'existe pas".to_string()
+    })?;
+    machine.key("esc")?;
+    changed_from(machine, &ordinary)?;
+    after_keys(machine, dir, &OPEN_SETTINGS, "2-reglages")?;
+    after_keys(machine, dir, &OPEN_SECURITY, "3-securite")?;
+    let (key, _) = rotated(machine, dir, rig, &phrase)?;
+
+    ask_question(machine)?;
+    let warned = machine.settled()?;
+    check(warned.find(&notice).is_some(), || {
+        "l'arrêt n'a pas prévenu de la clé à noter".to_string()
+    })?;
+    // « Revenir ».
+    machine.key("ret")?;
+    changed_from(machine, &warned)?;
+    key.there(&machine.settled()?, "après « Revenir »")?;
+
+    let before = machine.settled()?;
+    machine.key("meta_l-l")?;
+    machine.wait_for(KEYS_LOCKED_ON_DEMAND, keys_timeout(rig))?;
+    changed_from(machine, &before)?;
+    key.nowhere(&machine.settled()?, dir, "5-verrouille")?;
+    ask_question(machine)?;
+    let warned = machine.settled()?;
+    key.nowhere(&warned, dir, "6-avis-verrouille")?;
+    check(warned.find(&notice).is_some(), || {
+        "verrouillé, l'arrêt n'a pas prévenu de la clé à noter".to_string()
+    })?;
+    check(!machine.log().contains("bureau: power off "), || {
+        "l'arrêt est parti avant la réponse".to_string()
+    })?;
+    // « Éteindre quand même ».
+    machine.key("tab")?;
+    machine.key("ret")?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)?;
+    all_said(machine, rig, &["bureau: power off asked".to_string()])?;
+    secret_not_said(machine, &phrase)
+}
+
+/// Du panneau « Sécurité », « Nouvelle clé de secours… ».
+const NEW_KEY: [&str; 3] = ["ret", "tab", "ret"];
+
+/// « Nouvelle clé de secours… », la phrase, et Silex + L aussitôt : l'écran
+/// répond avant que la clé soit faite, les shells meurent, le volume se
+/// ferme dès qu'elle l'est. La phrase le rouvre, et la clé neuve est là, à
+/// noter.
+fn locked_during_a_rotation(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+    phrase: &str,
+) -> io::Result<()> {
+    // La fenêtre refaite à l'ouverture du volume n'a plus de focus : par la
+    // recherche, retour à la liste des pages.
+    for key in ["ctrl-f", "tab"] {
+        machine.key(key)?;
+    }
+    after_keys(machine, dir, &OPEN_SECURITY, "7-securite")?;
+    let asked = after_keys(machine, dir, &NEW_KEY, "7-nouvelle-cle")?;
+    type_text(machine, phrase)?;
+    key_may_show();
+    machine.key("ret")?;
+    machine.key("meta_l-l")?;
+    changed_from(machine, &asked)?;
+    machine.wait_for(KEY_RENEWED, keys_timeout(rig))?;
+    wait_nth(machine, KEYS_LOCKED_ON_DEMAND, 2, keys_timeout(rig))?;
+    let log = machine.log();
+    check(
+        log.find(KEY_RENEWED) < log.rfind(KEYS_LOCKED_ON_DEMAND),
+        || "le verrouillage n'a pas suivi la rotation".to_string(),
+    )?;
+    check(shells_gone(machine) == 2, || {
+        "le verrouillage a laissé vivre le shell".to_string()
+    })?;
+    // Le bureau a pris Silex + L, et `terminald` tué le shell, pendant le
+    // calcul de la clé.
+    check(
+        log.rfind("terminal: shell killed and dead") < log.find(KEY_RENEWED),
+        || "le verrouillage a attendu la fin de la rotation".to_string(),
+    )?;
+    std::thread::sleep(Duration::from_secs(1));
+    // La demande de la phrase est devant la clé neuve.
+    let closed = machine.settled()?;
+    type_text(machine, phrase)?;
+    machine.key("ret")?;
+    wait_nth(machine, KEYS_UNLOCKED, 3, keys_timeout(rig))?;
+    said_times(machine, TERMINAL_SHELL, 3)?;
+    changed_from(machine, &closed)?;
+    let shown = machine.settled()?;
+    let key = ShownKey::new(&shown)?;
+    // « J'ai noté la clé de secours », « Terminer ».
+    machine.key("spc")?;
+    let noted = changed_from(machine, &shown)?;
+    for k in ["tab", "ret"] {
+        machine.key(k)?;
+    }
+    changed_from(machine, &noted)?;
+    key.nowhere(&machine.settled()?, dir, "10-ouvert")?;
+    opened_while_locked(machine, dir, rig, phrase)
+}
+
+/// Terminal ouvert fichiers verrouillés : à la phrase, il reçoit un shell comme
+/// la fenêtre qui en avait un, au lieu de montrer le journal pour toujours.
+fn opened_while_locked(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+    phrase: &str,
+) -> io::Result<()> {
+    machine.key("meta_l-l")?;
+    wait_nth(machine, KEYS_LOCKED_ON_DEMAND, 3, keys_timeout(rig))?;
+    still(machine, dir, "11-ferme")?;
+    // « Plus tard ».
+    after_keys(machine, dir, &["esc"], "11-plus-tard")?;
+    after_keys(machine, dir, &OPEN_TERMINAL, "11-terminal-ferme")?;
+    // Verrouiller de nouveau redemande la phrase.
+    after_keys(machine, dir, &["meta_l-l"], "11-phrase")?;
+    type_text(machine, phrase)?;
+    machine.key("ret")?;
+    wait_nth(machine, KEYS_UNLOCKED, 4, keys_timeout(rig))?;
+    said_times(machine, TERMINAL_SHELL, 5)?;
+    still(machine, dir, "12-deux-shells").map(drop)
+}
+
+/// La clé de secours a été renouvelée.
+const KEY_RENEWED: &str = "bureau: keys: new recovery key received, the old one opens nothing";
 
 /// Verrouillé par « Verrouiller maintenant ».
 const KEYS_LOCKED_ON_DEMAND: &str = "bureau: keys: locked on demand, volume closed";
@@ -2709,8 +3405,6 @@ const RESEAU_FORGOT: &str =
     "reseau: volume locked: 0 wifi passphrases forgotten, file kept, a connection stays";
 /// Le bureau a demandé à `reglagesd` d'oublier.
 const LOCK_TOLD: &str = "bureau: keys: lock noted, reglagesd asked to forget the volume";
-/// Le bureau a fermé les shells ouverts.
-const SHELLS_CLOSED: &str = "bureau: keys: lock noted, open shells closed";
 /// `reglagesd` a oublié ce qu'il avait lu du volume.
 const SETTINGS_FORGOTTEN: &str =
     "reglages: settings forgotten, the volume locked: schema values until it opens again";
@@ -2898,14 +3592,20 @@ const POWER_OFF_TIMEOUT: Duration = Duration::from_secs(15);
 /// Jaspe 0.71.0, où « Annuler » a le focus ; Tab puis Entrée choisissent
 /// « Éteindre ». La confirmation est attendue à l'écran avant Tab.
 fn ask_power_off(machine: &mut Machine) -> io::Result<()> {
+    ask_question(machine)?;
+    machine.key("tab")?;
+    machine.key("ret")
+}
+
+/// Silex + Maj + Q : l'écran avec la question d'arrêt.
+fn ask_question(machine: &mut Machine) -> io::Result<Picture> {
     let before = machine.settled()?;
     machine.key("meta_l-shift-a")?;
     let asked = changed_from(machine, &before)?;
     check(asked != before, || {
         "Silex + Maj + Q n'a pas ouvert la confirmation d'arrêt".to_string()
     })?;
-    machine.key("tab")?;
-    machine.key("ret")
+    Ok(asked)
 }
 
 /// L'arrêt : Silex + Maj + Q puis « Éteindre », comme le bouton d'arrêt du
@@ -3941,11 +4641,11 @@ fn network(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         !log.contains("https probe FAILED") && !log.contains(": probe FAILED"),
         || format!("la sonde HTTPS a échoué :\n{log}"),
     )?;
-    // Réglages, panneau Réseau (premier de la barre, touche Début) : connecté,
+    // Réglages, panneau Réseau (sous « Général », où mène Début) : connecté,
     // l'adresse montrée ; le service l'écrit au journal. Sans disque, réseaux
     // enregistrés et réglages vivent en mémoire, et chacun le dit.
     let opened = after_keys(machine, dir, &OPEN_SETTINGS, "reglages")?;
-    let panel = after_keys(machine, dir, &["home"], "reglages-reseau")?;
+    let panel = after_keys(machine, dir, &["home", "down"], "reglages-reseau")?;
     let n = panel.changed(&opened).unwrap_or(0);
     check(n > 1_000, || {
         format!("le panneau Réseau n'a changé que {n} points des réglages")
@@ -4046,11 +4746,11 @@ fn terminal_journal(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<
 const TERMINAL_SHELL: &str = "bureau: terminal runs a shell";
 /// Elle n'en a pas, et montre le journal.
 const TERMINAL_NO_SHELL: &str = "bureau: terminal has no shell, it reads the kernel journal";
-/// Shells qui ne sont plus, d'après le journal : finis au raccrochage, ou
-/// tués.
+/// Shells dont `terminald` a vérifié la mort, d'après le journal : finis
+/// d'eux-mêmes, ou tués.
 fn shells_gone(machine: &Machine) -> usize {
     let log = machine.log();
-    ["terminal: shell ended", "terminal: shell killed"]
+    ["terminal: shell ended", "terminal: shell killed and dead"]
         .iter()
         .map(|line| log.matches(line).count())
         .sum()
@@ -4098,6 +4798,16 @@ impl Typed {
     /// Tape « echo 42 » (sans l'espace final) à l'invite.
     fn echo_42(machine: &mut Machine, dir: &Path, rig: &Rig, name: &str) -> io::Result<Self> {
         let cell = (TERMINAL_CELL.0 * scale(rig), TERMINAL_CELL.1 * scale(rig));
+        Self::echo_42_in(machine, dir, cell, name)
+    }
+
+    /// De même, dans des cellules de `cell` points.
+    fn echo_42_in(
+        machine: &mut Machine,
+        dir: &Path,
+        cell: (u32, u32),
+        name: &str,
+    ) -> io::Result<Self> {
         let (w, h) = cell;
         let echo = ["e", "c", "h", "o", "spc"];
         let prompt = after_keys(machine, dir, &echo, &format!("{name}-echo"))?;
@@ -4131,6 +4841,51 @@ impl Typed {
     fn answered(&self, picture: &Picture, column: u32) -> bool {
         let (x, y) = (self.left + column * self.cell.0, self.top + self.cell.1);
         two_cells(picture, self.cell, x, y) == self.digits
+    }
+}
+
+/// La grille d'un Terminal à l'écran : son coin, une cellule, ses lignes.
+struct Grid {
+    left: u32,
+    top: u32,
+    cell: (u32, u32),
+    rows: u32,
+}
+
+impl Grid {
+    fn cell(&self, picture: &Picture, column: u32, row: u32) -> Vec<u32> {
+        let (w, h) = self.cell;
+        let (x, y) = (self.left + column * w, self.top + row * h);
+        (y..y + h)
+            .flat_map(|y| (x..x + w).map(move |x| (x, y)))
+            .map(|(x, y)| picture.pixel(x, y))
+            .collect()
+    }
+
+    /// Cellules de `row` qui portent `glyph`, d'affilée depuis `from`.
+    fn run(&self, picture: &Picture, row: u32, from: u32, glyph: &[u32]) -> u32 {
+        let columns = (picture.width - self.left) / self.cell.0;
+        let end = (from..columns).find(|c| self.cell(picture, *c, row) != glyph);
+        end.unwrap_or(columns) - from
+    }
+
+    /// Points d'une ligne de points suivie de vide : le compte que `f`
+    /// affiche, si `row` en est une.
+    fn marker(&self, picture: &Picture, row: u32, filled: &[u32]) -> Option<u32> {
+        let first = self.cell(picture, 0, row);
+        let blank = |glyph: &[u32]| glyph.iter().all(|p| *p == glyph[0]);
+        let dots = self.run(picture, row, 0, &first);
+        (!blank(&first) && first != filled && dots < 60)
+            .then(|| self.cell(picture, dots, row))
+            .filter(|next| blank(next))
+            .map(|_| dots)
+    }
+
+    /// Les comptes à l'écran, de haut en bas : ligne et valeur.
+    fn markers(&self, picture: &Picture, filled: &[u32]) -> Vec<(u32, u32)> {
+        (0..self.rows)
+            .filter_map(|row| Some((row, self.marker(picture, row, filled)?)))
+            .collect()
     }
 }
 
@@ -4254,6 +5009,916 @@ fn shell(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     all_said(machine, rig, &[])?;
     ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)
+}
+
+/// Entrées du dossier que [`copy_raced`] copie : assez pour que le shell passe
+/// pendant la copie.
+const RACED_ITEMS: u32 = 60;
+
+/// Ce qu'une de ces copies peut prendre, pauses de l'image d'essai comprises.
+const RACED_COPY: Duration = Duration::from_secs(60);
+
+/// Un shell écrit pendant que Fichiers copie le dossier « 0 ». Première copie :
+/// il prend le nom « 0 (copie) » dès que la copie a commencé ; elle prend le
+/// suivant. Deuxième : il crée « 9 », le dernier élément, dans la copie en
+/// préparation ; elle s'arrête, le dit, et laisse « copie incomplète 0 ».
+/// Troisième : elle aboutit à côté. Rien du shell n'est écrasé
+/// ([`raced_on_disk`]).
+///
+/// Image d'essai : le bureau y fait une pause après chaque objet copié. Sur un
+/// seul cœur, le shell, moins prioritaire, n'avance pas pendant une copie de
+/// l'image livrée.
+fn copy_raced(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    desktop_shown(machine, rig)?;
+    machine.wait_for("init: reseau ended", network_timeout(rig))?;
+    after_keys(machine, dir, &OPEN_FILES, "1-fichiers")?;
+    after_keys(
+        machine,
+        dir,
+        &["ctrl-shift-n", "shift-0", "ret"],
+        "2-dossier",
+    )?;
+    after_keys(machine, dir, &OPEN_TERMINAL, "3-terminal")?;
+    said_times(machine, TERMINAL_SHELL, 1)?;
+    std::thread::sleep(Duration::from_secs(1));
+    let fill = format!("for i in {{1..{RACED_ITEMS}}};do echo $i>0/$i;done;echo fini\n");
+    after_line(machine, dir, &fill, "4-rempli")?;
+    std::thread::sleep(Duration::from_secs(5));
+    let race = "w='copie incomplète 0';until [ -d \"$w\" ];do :;done;echo pris>'0 (copie)';\
+                until [ -d '0 (copie 2)' ];do :;done;until [ -d \"$w\" ];do :;done;\
+                echo pris>\"$w/9\"\n";
+    after_line(machine, dir, race, "5-attend")?;
+
+    machine.key("alt-tab")?;
+    let mut before = after_keys(machine, dir, &["home", "ctrl-c"], "6-choisi")?;
+    for (n, name) in ["7-suivant", "8-manquee", "9-a-cote"]
+        .into_iter()
+        .enumerate()
+    {
+        machine.key("ctrl-v")?;
+        let deadline = std::time::Instant::now() + RACED_COPY;
+        while machine.settled()? == before {
+            check(std::time::Instant::now() < deadline, || {
+                format!("copie {} : rien de dit", n + 1)
+            })?;
+        }
+        before = still(machine, dir, name)?;
+    }
+    all_said(machine, rig, &[])?;
+    ask_power_off(machine)?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)
+}
+
+/// Ce que [`copy_raced`] laisse : ce que le shell a écrit, deux copies entières,
+/// une incomplète sous son nom de travail, et rien d'autre.
+fn raced_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
+    let holds = |path: &str, wanted: &str| {
+        let found = disque::spare_file(after, path).map_err(refuse)?;
+        check(found == wanted.as_bytes(), || {
+            format!(
+                "{path} porte {:?} au lieu de {wanted:?}",
+                String::from_utf8_lossy(&found)
+            )
+        })
+    };
+    holds("home/0 (copie)", "pris\n")?;
+    holds("home/copie incomplète 0/9", "pris\n")?;
+    holds("home/copie incomplète 0/1", "1\n")?;
+    for i in 1..=RACED_ITEMS {
+        for copy in ["0", "0 (copie 2)", "0 (copie 3)"] {
+            holds(&format!("home/{copy}/{i}"), &format!("{i}\n"))?;
+        }
+    }
+    let gone = ["home/copie incomplète 1", "home/0 (copie 4)"];
+    let (_, found) = disque::spare_state(after, &gone).map_err(refuse)?;
+    check(found == [false, false], || {
+        format!("{gone:?} présents : {found:?}")
+    })
+}
+
+/// Les touches de `text` sur un clavier AZERTY (l'émulateur les nomme par
+/// leur place QWERTY) ; un retour à la ligne est Entrée.
+fn azerty(text: &str) -> io::Result<Vec<String>> {
+    text.chars()
+        .map(|c| {
+            Ok(match c {
+                'a' => "q",
+                'q' => "a",
+                'z' => "w",
+                'w' => "z",
+                'm' => "semicolon",
+                'b'..='y' => return Ok(c.to_string()),
+                '0'..='9' => return Ok(format!("shift-{c}")),
+                ' ' => "spc",
+                '\n' => "ret",
+                '$' => "bracket_right",
+                '\'' => "4",
+                ';' => "comma",
+                ':' => "dot",
+                '"' => "3",
+                '/' => "shift-dot",
+                '*' => "backslash",
+                'è' => "7",
+                '>' => "shift-less",
+                ']' => "alt_r-minus",
+                '.' => "shift-comma",
+                '?' => "shift-m",
+                '=' => "equal",
+                '(' => "5",
+                ')' => "minus",
+                '-' => "6",
+                '[' => "alt_r-5",
+                '\\' => "alt_r-8",
+                '{' => "alt_r-4",
+                '}' => "alt_r-equal",
+                _ => return Err(refuse(format!("« {c} » : touche inconnue"))),
+            }
+            .to_string())
+        })
+        .collect()
+}
+
+/// Tape `text` ([`azerty`]) et rend l'écran au repos, gardé sous `name`.
+fn after_line(machine: &mut Machine, dir: &Path, text: &str, name: &str) -> io::Result<Picture> {
+    let keys = azerty(text)?;
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+    after_keys(machine, dir, &keys, name)
+}
+
+/// « Terminal » défile, et rien n'en survit au verrouillage : dans l'image
+/// livrée, volume chiffré ouvert par la phrase, une commande et sa réponse,
+/// puis soixante lignes, plus que la fenêtre. Maj + Page préc. ramène les
+/// deux premières au point près, Maj + Fin revient en bas. « Verrouiller
+/// maintenant », une boucle sans fin en cours : son shell est tué. La phrase
+/// redonnée, la fenêtre a un shell neuf et redevient, au point près, celle
+/// de l'ouverture ; il n'y a plus rien à remonter, et le shell répond.
+fn scrolled_then_locked(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    desktop_with_dialog(machine, rig)?;
+    let phrase = test_phrase()?;
+    type_text(machine, &phrase)?;
+    machine.key("ret")?;
+    machine.wait_for(KEYS_UNLOCKED, keys_timeout(rig))?;
+    machine.wait_for(SETTINGS_REREAD, keys_timeout(rig))?;
+    let desktop = still(machine, dir, "1-ouvert")?;
+    after_keys(machine, dir, &OPEN_TERMINAL, "2-terminal")?;
+    said_times(machine, TERMINAL_SHELL, 1)?;
+    std::thread::sleep(Duration::from_secs(1));
+    let fresh = still(machine, dir, "2-invite")?;
+    let window = fresh
+        .changed_box(&desktop)
+        .ok_or_else(|| refuse("ouvrir Terminal n'a rien changé".into()))?;
+
+    let typed = Typed::echo_42(machine, dir, rig, "3")?;
+    let first = after_keys(machine, dir, &["ret"], "4-reponse")?;
+    check(typed.answered(&first, 0), || {
+        "echo 42 n'a pas répondu".to_string()
+    })?;
+    let (w, h) = typed.cell;
+    let start = (
+        typed.left,
+        typed.top,
+        typed.left + 80 * w,
+        typed.top + 2 * h,
+    );
+    let bottom = after_line(
+        machine,
+        dir,
+        "for i in {1..60};do echo $i;done\n",
+        "5-soixante",
+    )?;
+    let n = bottom.changed_in(&first, start).unwrap_or(0);
+    check(n > 0, || {
+        "soixante lignes n'ont pas chassé la première".to_string()
+    })?;
+    let up = after_keys(machine, dir, &["shift-pgup"; 4], "6-remonte")?;
+    let n = up.changed_in(&first, start).unwrap_or(u64::MAX);
+    check(n == 0, || {
+        format!("Maj + Page préc. : le début diffère de {n} points")
+    })?;
+    let down = after_keys(machine, dir, &["shift-end"], "7-en-bas")?;
+    let n = down.changed_in(&bottom, window).unwrap_or(u64::MAX);
+    check(n == 0, || {
+        format!("Maj + Fin : le bas diffère de {n} points")
+    })?;
+
+    after_line(machine, dir, "while true;do true;done\n", "8-boucle")?;
+    check(shells_gone(machine) == 0, || {
+        "le shell a fini avant le verrouillage".to_string()
+    })?;
+    after_keys(machine, dir, &OPEN_SETTINGS, "9-reglages")?;
+    let panel = after_keys(machine, dir, &OPEN_SECURITY, "9-securite")?;
+    for key in LOCK_NOW {
+        machine.key(key)?;
+    }
+    machine.wait_for(KEYS_LOCKED_ON_DEMAND, keys_timeout(rig))?;
+    shell_stopped(machine, "le verrouillage a laissé vivre la commande")?;
+    let asked = changed_from(machine, &panel)?;
+    save(dir, "10-verrouille", &asked)?;
+    let n = said(machine, TERMINAL_SHELL);
+    check(n == 1, || format!("{n} shells lancés, volume fermé"))?;
+
+    type_text(machine, &phrase)?;
+    machine.key("ret")?;
+    wait_nth(machine, KEYS_UNLOCKED, 2, keys_timeout(rig))?;
+    wait_nth(machine, SETTINGS_REREAD, 2, keys_timeout(rig))?;
+    said_times(machine, TERMINAL_SHELL, 2)?;
+    changed_from(machine, &asked)?;
+    // Fermer Réglages remet Terminal devant.
+    after_keys(machine, dir, &["meta_l-a"], "11-rouvert")?;
+    std::thread::sleep(Duration::from_secs(1));
+    let again = still(machine, dir, "11-invite")?;
+    let n = again.changed_in(&fresh, window).unwrap_or(u64::MAX);
+    check(n == 0, || {
+        format!("la fenêtre rouverte diffère de {n} points d'une fenêtre neuve")
+    })?;
+    // Rien à remonter : l'écran ne bouge pas.
+    for _ in 0..4 {
+        machine.key("shift-pgup")?;
+    }
+    let up = still(machine, dir, "12-rien-dessus")?;
+    let n = up.changed_in(&fresh, window).unwrap_or(u64::MAX);
+    check(n == 0, || {
+        format!("après le verrouillage, l'historique garde {n} points")
+    })?;
+    let typed = Typed::echo_42(machine, dir, rig, "13")?;
+    let shown = after_keys(machine, dir, &["ret"], "14-reponse")?;
+    check(typed.answered(&shown, 0), || {
+        "le shell neuf ne répond pas".to_string()
+    })?;
+    let (started, gone) = (said(machine, TERMINAL_SHELL), shells_gone(machine));
+    check((started, gone) == (2, 1), || {
+        format!("{started} shells lancés, {gone} finis : pas un fermé et un neuf")
+    })?;
+    all_said(machine, rig, &[])?;
+    secret_not_said(machine, &phrase)?;
+    ask_power_off(machine)?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)
+}
+
+/// Dans Réglages ouvert : la recherche sur « zoom » mène à l'échelle ; la
+/// flèche passe de « Selon l'écran » à 100 %, à l'essai ; Entrée sur la
+/// liste la garde (sans réponse, l'ancienne reviendrait après dix
+/// secondes).
+const SCALE_ONE: [&str; 8] = ["ctrl-f", "w", "o", "o", "semicolon", "ret", "down", "ret"];
+
+/// Quota du bureau au manifeste, en Kio : celui que le noyau doit compter.
+const DESKTOP_QUOTA_KIB: u64 = 253_952;
+/// Ce que le bureau tient au moins quand tout est plein (149 340 Kio, soit
+/// 146 Mio, mesurés le 2026-12-26 avec Jaspe 0.81 ) : moins, c'est que rien
+/// n'est prouvé.
+const DESKTOP_FULL_KIB: u64 = 140_000;
+/// Octets d'historique qu'une fenêtre garde (Jaspe, `HISTORY_BYTES`), et
+/// ceux d'une cellule à huit accents (`Line::max_bytes`) : sans eux elle en
+/// prend 16, et l'historique garde sept fois plus de lignes.
+const HISTORY: (u32, u32) = (3 << 20, 120);
+/// Colonnes d'un Terminal agrandi à 3840 × 2160 et à l'échelle 1, et lignes
+/// qu'il a au moins.
+const WIDE_COLUMNS: u32 = 469;
+const WIDE_ROWS: u32 = 98;
+
+/// La mémoire du bureau au pire de deux fenêtres de « Terminal » : écran de
+/// 3840 × 2160 ramené à l'échelle 1 (plus de cellules que tout écran
+/// d'usage), fenêtres agrandies, chaque cellule portant huit accents
+/// combinants, écran principal, historique et écran alternatif pleins, ce
+/// que [`fill_terminal`] vérifie. Le compte que le noyau tient (« monitor
+/// account ») doit rester sous le quota du manifeste, et le bureau répondre
+/// encore.
+fn terminals_in_memory(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    desktop_shown(machine, rig)?;
+    machine.wait_for("init: reseau ended", network_timeout(rig))?;
+    after_keys(machine, dir, &OPEN_SETTINGS, "1-reglages")?;
+    after_keys(machine, dir, &SCALE_ONE, "2-echelle-1")?;
+    // Passé le délai de l'essai, l'échelle gardée est restée.
+    std::thread::sleep(Duration::from_secs(11));
+    let small = after_keys(machine, dir, &["meta_l-a"], "3-gardee")?;
+    let mut filled = Vec::new();
+    for n in 1..=2 {
+        let open = after_keys(machine, dir, &OPEN_TERMINAL, &format!("4-terminal-{n}"))?;
+        said_times(machine, TERMINAL_SHELL, n)?;
+        if n == 1 {
+            let b = open
+                .changed_box(&small)
+                .ok_or_else(|| refuse("ouvrir Terminal n'a rien changé".into()))?;
+            check(b.2 - b.0 < 2 * 80 * TERMINAL_CELL.0, || {
+                format!("fenêtre {b:?} : l'échelle 1 n'a pas été gardée")
+            })?;
+        }
+        after_keys(machine, dir, &["meta_l-ret"], &format!("5-agrandi-{n}"))?;
+        filled.push(fill_terminal(machine, dir, n)?);
+    }
+    after_keys(machine, dir, &OPEN_MONITOR, "10-moniteur")?;
+    machine.wait_for("bureau: monitor account bureau ", monitor_timeout(rig))?;
+    machine.wait_for("bureau: monitor sample 3: ", monitor_timeout(rig))?;
+    let log = machine.log();
+    let account = log
+        .split("bureau: monitor account bureau ")
+        .nth(1)
+        .and_then(|rest| rest.lines().next())
+        .unwrap_or_default();
+    let numbers: Vec<u64> = account
+        .split_whitespace()
+        .filter_map(|word| word.parse().ok())
+        .collect();
+    let [used, quota] = numbers[..] else {
+        return Err(refuse(format!("compte du bureau illisible : {account}")));
+    };
+    println!("bureau : {used} Kio tenus sur {quota}");
+    check(
+        quota == DESKTOP_QUOTA_KIB && (DESKTOP_FULL_KIB..quota).contains(&used),
+        || format!("bureau : {account}, attendu de {DESKTOP_FULL_KIB} à {DESKTOP_QUOTA_KIB}"),
+    )?;
+    held_whole(&log, &filled, used)?;
+    window_refused(machine, dir)?;
+    all_said(machine, rig, &[])
+}
+
+/// Ce qu'un Terminal plein doit garder, chaque réserve à part : ses accents y
+/// sont dans un ordre à elle ([`accented`]), et chaque ligne pleine commence
+/// par une cellule d'un ordre réservé aux débuts de ligne ([`STARTS`]).
+struct Filled {
+    /// Lignes pleines de l'historique, au moins.
+    history: u32,
+    /// Lignes pleines de l'écran principal, toutes écrites après l'historique.
+    main: u32,
+    /// Lignes pleines de l'écran alternatif, comptées sur la capture ; la
+    /// dernière image dessinée a les mêmes.
+    alternate: u32,
+    /// Lignes gardées en tout : historique, deux écrans, image dessinée.
+    lines: u32,
+}
+
+/// Les nombres de la première ligne du journal qui commence par `head`.
+fn numbers_after(log: &str, head: &str) -> Vec<u64> {
+    log.split(head)
+        .nth(1)
+        .and_then(|rest| rest.lines().next())
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|word| word.parse().ok())
+        .collect()
+}
+
+/// Lignes pleines et cellules d'une réserve : `[lignes, cellules]`.
+type Part = [u64; 2];
+
+/// Les réserves du Terminal `n` au journal : historique, écran principal,
+/// écran alternatif, image dessinée. Jaspe les parcourt dans cet ordre. Les
+/// deux dernières montrent la même chose, et finissent chacune par une cellule
+/// de l'ordre de l'historique : ce qui les sépare.
+fn parts_of(log: &str, n: usize) -> Option<[Part; 4]> {
+    let first = u64::try_from(n * ORDERS).ok()?;
+    let mut parts = [Part::default(); 4];
+    let mut at = 0;
+    for part in log
+        .lines()
+        .filter_map(|line| line.split("bureau: TEST BUILD part: ").nth(1))
+    {
+        let words = part.split_whitespace().map(str::parse);
+        let [order, rows, cells] = words.collect::<Result<Vec<u64>, _>>().ok()?[..] else {
+            return None;
+        };
+        // L'ordre attendu dans la réserve `at`, ou celui de la suivante.
+        match (order.checked_sub(first), at) {
+            (Some(0), 0) | (Some(1), 1) | (Some(2), 2 | 3) => {}
+            (Some(1), 0) | (Some(2), 1) => at += 1,
+            (Some(0), 2 | 3) if [rows, cells] == [0, 1] => {
+                at += 1;
+                continue;
+            }
+            (Some(0..=2), _) => return None,
+            _ => continue,
+        }
+        parts[at][0] += rows;
+        parts[at][1] += cells;
+    }
+    (at == 4).then_some(parts)
+}
+
+/// Ce que Jaspe compte de ses deux Terminal pleins (`Session::held`, bureau
+/// `essai-compte`), sans passer par l'écran : lignes et cellules de
+/// l'historique, de l'écran principal, de l'écran alternatif et de l'image
+/// dessinée de chacun, chaque réserve jugée seule ; aucune cellule dont les
+/// huit accents ne soient pas tous là, dans l'ordre ; des octets entre ce que
+/// cellules et accents demandent ([`CELL_BYTES`]) et les `used` Kio que le
+/// noyau voit au bureau.
+fn held_whole(log: &str, filled: &[Filled], used: u64) -> io::Result<()> {
+    let held = numbers_after(log, "bureau: TEST BUILD held: ");
+    println!("gardé : {held:?}");
+    let [terminals, kept, all, marked, bytes] = held[..] else {
+        return Err(refuse(format!("compte de Jaspe illisible : {held:?}")));
+    };
+    check(terminals == filled.len() as u64, || {
+        format!("{terminals} Terminal comptés sur {}", filled.len())
+    })?;
+    let mut found = 0;
+    for (n, one) in filled.iter().enumerate() {
+        let parts = parts_of(log, n).ok_or_else(|| refuse("réserves illisibles".into()))?;
+        // Et les deux cellules qui finissent l'écran alternatif et son image.
+        found += parts.iter().map(|part| part[1]).sum::<u64>() + 2;
+        check(parts[2] == parts[3], || {
+            format!("Terminal {} : l'image dessinée n'est pas l'écran", n + 1)
+        })?;
+        for ((what, rows, more), part) in [
+            ("historique", one.history, one.lines),
+            ("écran principal", one.main, 0),
+            ("écran alternatif", one.alternate, POINTER_ROWS),
+            ("image dessinée", one.alternate, POINTER_ROWS),
+        ]
+        .into_iter()
+        .zip(parts)
+        {
+            let least = [rows, rows * WIDE_COLUMNS].map(u64::from);
+            println!("Terminal {}, {what} : {part:?}, attendu {least:?}", n + 1);
+            let whole = (least[0]..=least[0] + u64::from(more)).contains(&part[0])
+                && part[1] == part[0] * u64::from(WIDE_COLUMNS);
+            check(whole, || {
+                format!(
+                    "Terminal {}, {what} : lignes et cellules {part:?}, attendu {least:?}",
+                    n + 1
+                )
+            })?;
+        }
+    }
+    let lines: u32 = filled.iter().map(|one| one.lines).sum();
+    let least = (all + marked) * CELL_BYTES;
+    check(
+        kept >= lines.into() && found == marked && (least..=used * 1024).contains(&bytes),
+        || {
+            format!(
+                "gardé : {held:?}, {found} cellules reconnues, attendu {lines} lignes, {least} octets, {used} Kio au plus"
+            )
+        },
+    )
+}
+
+/// Lignes que le pointeur, au milieu de l'écran, couvre au plus sur une
+/// capture.
+const POINTER_ROWS: u32 = 2;
+/// Ordres d'accents d'un Terminal : historique, écran principal, écran
+/// alternatif.
+const ORDERS: usize = 3;
+/// Le premier des ordres des débuts de ligne, un par Terminal : après ceux des
+/// réserves.
+const STARTS: usize = 2 * ORDERS;
+
+/// `name` devient un « a » et ses huit accents, U+0301 à U+0308, à partir du
+/// `order`-ième : la commande du shell.
+fn accented(name: char, order: usize) -> String {
+    let marks: String = (0..8)
+        .map(|at| format!("\\u030{}", (order + at) % 8 + 1))
+        .collect();
+    format!("{name}=$'a{marks}'")
+}
+
+/// Octets d'une cellule, et ceux de ses huit accents (deux chacun) : ce que
+/// Jaspe compte, sans la table qui range les accents ni l'allocateur.
+const CELL_BYTES: u64 = 16;
+
+/// « Mémoire pleine » tel que le panneau l'écrit à l'échelle 1, relevé et relu
+/// le 2026-12-26 ; à relever de nouveau si Jaspe change sa police ou sa place.
+const MEMORY_FULL: &[u8] = include_bytes!("memoire-pleine.ppm");
+/// Où il l'écrit : distance au bord gauche, et du haut du texte au bas de
+/// l'écran.
+const MEMORY_FULL_AT: (u32, u32) = (4, 81);
+
+/// Le rectangle de « Mémoire pleine », si le panneau le dit.
+fn memory_full(picture: &Picture) -> io::Result<Option<(u32, u32, u32, u32)>> {
+    let text = Picture::from_ppm(MEMORY_FULL)
+        .ok_or_else(|| refuse("modèle de « Mémoire pleine » illisible".into()))?;
+    let (x, y) = (MEMORY_FULL_AT.0, picture.height - MEMORY_FULL_AT.1);
+    let shown = (0..text.height)
+        .all(|j| (0..text.width).all(|i| picture.pixel(x + i, y + j) == text.pixel(i, j)));
+    Ok(shown.then_some((x, y, x + text.width, y + text.height)))
+}
+
+/// Deux Terminal pleins, des fenêtres de plus agrandies une à une : l'une
+/// n'a plus de quoi. Le panneau écrit « Mémoire pleine », et rien d'autre ne
+/// change à l'écran : la fenêtre a gardé sa place et sa taille. Le message
+/// parti, l'écran est celui d'avant ; une fenêtre fermée rend sa place.
+fn window_refused(machine: &mut Machine, dir: &Path) -> io::Result<()> {
+    const MORE: [&[&str]; 4] = [&OPEN_MONITOR, &OPEN_SETTINGS, &OPEN_FILES, &OPEN_HARDWARE];
+    // Plus du quart de l'écran change quand une fenêtre s'agrandit.
+    let quarter = |p: &Picture| u64::from(p.width) * u64::from(p.height) / 4;
+    for (n, open) in MORE.into_iter().enumerate() {
+        // Moniteur est déjà ouvert, et se redessine chaque seconde.
+        if n > 0 {
+            after_keys(machine, dir, open, &format!("11-de-plus-{n}"))?;
+        }
+        let before = machine.settled()?;
+        machine.key("meta_l-ret")?;
+        std::thread::sleep(Duration::from_secs(2));
+        let after = machine.settled()?;
+        save(dir, &format!("11-agrandie-{n}"), &after)?;
+        let Some(text) = memory_full(&after)? else {
+            check(
+                after.changed(&before).unwrap_or(0) > quarter(&after),
+                || format!("fenêtre {} : ni agrandie, ni refusée", n + 3),
+            )?;
+            continue;
+        };
+        println!("Mémoire pleine à la fenêtre {}", n + 3);
+        let place = after.changed_box(&before);
+        check(place == Some(text), || {
+            format!("refus : l'écran change en {place:?}, pas au seul message {text:?}")
+        })?;
+        std::thread::sleep(Duration::from_secs(10));
+        let later = still(machine, dir, "11-message-parti")?;
+        check(later == before, || {
+            "message parti, l'écran n'est pas celui d'avant".to_string()
+        })?;
+        // Cette fenêtre et celle d'avant fermées, une autre s'agrandit.
+        after_keys(machine, dir, &["meta_l-a"], "12-ferme-1")?;
+        after_keys(machine, dir, &["meta_l-a"], "12-ferme-2")?;
+        let before = after_keys(machine, dir, &OPEN_SETTINGS, "13-reglages")?;
+        let after = after_keys(machine, dir, &["meta_l-ret"], "13-agrandie")?;
+        return check(
+            after.changed(&before).unwrap_or(0) > quarter(&after),
+            || "deux fenêtres fermées n'ont pas rendu leur place".to_string(),
+        );
+    }
+    Err(refuse(
+        "aucune fenêtre refusée : le tas n'est pas plein".into(),
+    ))
+}
+
+/// Le Terminal se règle, et le reste au redémarrage : `help` liste les
+/// commandes ; dans « Général », le niveau passe à Intermédiaire et la page
+/// change ; la taille du texte passe de 13 à 20 et la fenêtre ouverte la suit,
+/// le shell averti de sa nouvelle largeur ; Silex + L, sans protection, ne
+/// ferme rien et le dit ; Silex + H ouvre l'aide, Échap la
+/// ferme.
+fn terminal_set(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    desktop_shown(machine, rig)?;
+    machine.wait_for("init: reseau ended", network_timeout(rig))?;
+    after_keys(machine, dir, &OPEN_TERMINAL, "1-terminal")?;
+    said_times(machine, TERMINAL_SHELL, 1)?;
+    std::thread::sleep(Duration::from_secs(1));
+    let typed = Typed::echo_42(machine, dir, rig, "2")?;
+    let shown = after_keys(machine, dir, &["ret"], "2-reponse")?;
+    check(typed.answered(&shown, 0), || "pas de shell".to_string())?;
+    let mut grid = Grid {
+        left: typed.left,
+        top: typed.top,
+        cell: typed.cell,
+        rows: 0,
+    };
+    let word = |grid: &Grid, picture: &Picture, column: u32, row: u32| -> Vec<Vec<u32>> {
+        (column..column + 4)
+            .map(|c| grid.cell(picture, c, row))
+            .collect()
+    };
+    let echo = word(&grid, &shown, TYPED_AT - 5, 0);
+    let listed = after_line(machine, dir, "help\n", "3-help")?;
+    // Le haut de la fenêtre : la ligne tapée était la première après
+    // l'accueil du shell, la liste peut être plus haute qu'elle.
+    while grid.top >= grid.cell.1 {
+        grid.top -= grid.cell.1;
+    }
+    grid.rows = (listed.height - grid.top) / grid.cell.1;
+    // Trois colonnes de 23 cellules, le nom à la quatrième.
+    let found = (0..grid.rows)
+        .flat_map(|row| [3, 26, 49].map(|column| (column, row)))
+        .any(|(column, row)| word(&grid, &listed, column, row) == echo);
+    check(found, || "help ne liste pas « echo »".to_string())?;
+
+    nothing_to_lock(machine, dir, "3")?;
+    let page = after_keys(machine, dir, &OPEN_SETTINGS, "4-reglages")?;
+    let novice = after_keys(machine, dir, &["home", "ret"], "4-general")?;
+    let level = after_keys(machine, dir, &["down"], "5-intermediaire")?;
+    let n = level.changed(&novice).unwrap_or(0);
+    check(novice != page && n > 1_000, || {
+        format!("le niveau n'a changé que {n} points de la page")
+    })?;
+    let before = still(machine, dir, "6-avant")?;
+    let help = after_keys(machine, dir, &["meta_l-h"], "6-aide")?;
+    let n = help.changed(&before).unwrap_or(0);
+    check(n > 10_000, || format!("l'aide n'a changé que {n} points"))?;
+    let closed = after_keys(machine, dir, &["esc"], "6-aide-fermee")?;
+    let found = after_keys(machine, dir, &FIND_BLINK, "6-clignotant")?;
+    let place = found
+        .changed_box(&closed)
+        .ok_or_else(|| refuse("chercher « clign » n'a rien changé".into()))?;
+    // La seule liste trouvée, à gauche : l'aperçu, à droite, suit la taille du
+    // texte.
+    save_level(dir, &found, (place.0, place.1, place.0 + 230, place.3))?;
+    after_keys(machine, dir, &["backspace"; 5], "6-recherche-videe")?;
+    after_keys(machine, dir, &TEXT_LARGER, "7-taille")?;
+    after_keys(machine, dir, &["meta_l-a"], "8-terminal")?;
+    larger_text(machine, dir, "9")?;
+    all_said(machine, rig, &[])?;
+    ask_power_off(machine)?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)
+}
+
+/// Un volume sans protection, un shell ouvert : Silex + L ne ferme rien et le
+/// dit ; Échap écarte l'avis, l'écran est celui d'avant et le shell vit.
+fn nothing_to_lock(machine: &mut Machine, dir: &Path, name: &str) -> io::Result<()> {
+    let before = still(machine, dir, &format!("{name}-avant-verrouiller"))?;
+    let told = after_keys(
+        machine,
+        dir,
+        &["meta_l-l"],
+        &format!("{name}-rien-a-verrouiller"),
+    )?;
+    let n = told.changed(&before).unwrap_or(0);
+    check(n > 10_000, || {
+        format!("Silex + L sur un volume en clair : {n} points changés, aucun avis")
+    })?;
+    let after = after_keys(machine, dir, &["esc"], &format!("{name}-avis-ferme"))?;
+    let n = after.changed(&before).unwrap_or(u64::MAX);
+    check(n == 0, || {
+        format!("l'avis fermé, l'écran diffère de {n} points")
+    })?;
+    check(
+        shells_gone(machine) == 0 && said(machine, KEYS_LOCKED_ON_DEMAND) == 0,
+        || "Silex + L sur un volume en clair a fermé un shell ou le volume".to_string(),
+    )
+}
+
+/// Dans Réglages ouvert : la recherche sur « du texte » mène à la taille du
+/// texte du Terminal, sept pas de plus.
+const TEXT_LARGER: [&str; 17] = [
+    "ctrl-f", "d", "u", "spc", "t", "e", "x", "t", "e", "ret", "right", "right", "right", "right",
+    "right", "right", "right",
+];
+
+/// À une invite neuve (nacre lit la largeur une fois par ligne), une lettre
+/// est plus grande qu'au départ. Une ligne
+/// plus longue que la fenêtre s'efface d'un `^U` sans rien laisser : le shell
+/// compte les bonnes colonnes.
+fn larger_text(machine: &mut Machine, dir: &Path, name: &str) -> io::Result<()> {
+    after_keys(machine, dir, &["ret"], &format!("{name}-invite-neuve"))?;
+    after_keys(machine, dir, &["ctrl-l"], &format!("{name}-efface"))?;
+    let empty = still(machine, dir, &format!("{name}-invite"))?;
+    let one = after_keys(machine, dir, &["x"], &format!("{name}-lettre"))?;
+    let (x0, y0, x1, y1) = one
+        .changed_box(&empty)
+        .ok_or_else(|| refuse(format!("{name} : la frappe ne se voit pas")))?;
+    let (w, h) = ((x1 - x0) / 2, y1 - y0);
+    println!("cellule de {w} × {h}");
+    check(w > TERMINAL_CELL.0 * 5 / 4, || {
+        format!("{name} : cellule de {w} × {h}, le texte n'a pas grandi")
+    })?;
+    let long = after_keys(machine, dir, &["x"; 70], &format!("{name}-longue"))?;
+    let tall = long.changed_box(&empty).map_or(0, |b| b.3 - b.1);
+    check(tall > h, || format!("{name} : 71 lettres sur une ligne"))?;
+    after_keys(machine, dir, &["ctrl-u"], &format!("{name}-videe"))?;
+    let again = still(machine, dir, &format!("{name}-vide"))?;
+    let left = again.changed(&empty).unwrap_or(u64::MAX);
+    check(left == 0, || {
+        format!("{name} : la ligne effacée laisse {left} points, le shell compte mal ses colonnes")
+    })
+}
+
+/// Dans Réglages ouvert : cherche le clignotement du curseur, un réglage que
+/// seul un niveau au-dessus de Novice montre.
+const FIND_BLINK: [&str; 6] = ["ctrl-f", "c", "l", "i", "g", "n"];
+/// Ce que la recherche a trouvé au premier démarrage, et où.
+const FOUND_FILE: &str = "niveau.ppm";
+
+/// Garde le rectangle `place` de `picture` pour le démarrage suivant.
+fn save_level(dir: &Path, picture: &Picture, place: (u32, u32, u32, u32)) -> io::Result<()> {
+    without_key(picture, FOUND_FILE)?;
+    fs::write(dir.join(FOUND_FILE), picture.crop(place).to_ppm())?;
+    fs::write(dir.join("niveau.txt"), format!("{} {}", place.0, place.1))
+}
+
+/// Le niveau est encore Intermédiaire : la même recherche trouve le même
+/// réglage, au même endroit, point pour point.
+fn level_kept(machine: &mut Machine, dir: &Path) -> io::Result<()> {
+    let wanted = Picture::from_ppm(&fs::read(dir.join(FOUND_FILE))?)
+        .ok_or_else(|| refuse(format!("{FOUND_FILE} illisible")))?;
+    let at = fs::read_to_string(dir.join("niveau.txt"))?;
+    let at: Vec<u32> = at.split(' ').filter_map(|n| n.parse().ok()).collect();
+    let [x, y] = at[..] else {
+        return Err(refuse("niveau.txt illisible".into()));
+    };
+    // Comme au premier démarrage : Réglages est la fenêtre d'après l'avis, donc
+    // à la même place.
+    nothing_to_lock(machine, dir, "12")?;
+    after_keys(machine, dir, &OPEN_SETTINGS, "12-reglages")?;
+    after_keys(machine, dir, &["home", "ret"], "12-general")?;
+    let found = after_keys(machine, dir, &FIND_BLINK, "12-clignotant")?;
+    let shown = found.crop((x, y, x + wanted.width, y + wanted.height));
+    let n = shown.changed(&wanted).unwrap_or(u64::MAX);
+    check(n == 0, || {
+        format!("au second démarrage, le réglage du niveau Intermédiaire diffère de {n} points")
+    })
+}
+
+/// Au second démarrage, un Terminal neuf a la taille choisie, et Réglages le
+/// niveau choisi.
+fn terminal_still_set(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    desktop_shown(machine, rig)?;
+    machine.wait_for("init: reseau ended", network_timeout(rig))?;
+    after_keys(machine, dir, &OPEN_TERMINAL, "10-terminal")?;
+    said_times(machine, TERMINAL_SHELL, 1)?;
+    std::thread::sleep(Duration::from_secs(1));
+    larger_text(machine, dir, "11")?;
+    level_kept(machine, dir)
+}
+
+fn terminal_set_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
+    let content = disque::spare_file(after, SETTINGS_PATH).map_err(refuse)?;
+    let text = String::from_utf8_lossy(&content);
+    check(
+        text.contains("bureau.niveau=intermediaire\n")
+            && text.contains("bureau.terminal-taille=20\n"),
+        || format!("{SETTINGS_PATH} porte :\n{text}"),
+    )
+}
+
+/// Remplit le Terminal agrandi et neuf qui a le clavier, et vérifie chaque
+/// étape à l'écran. Chaque salve affiche son numéro : toutes sont arrivées
+/// (`terminald` n'a rien perdu) et une commande tapée après elles répond. Les
+/// cellules portent le `a` accentué, pas le `a` nu. La plus ancienne ligne
+/// gardée, trouvée par les numéros, dit combien l'historique en tient : 3 Mio
+/// de cellules à huit accents. L'écran alternatif, plein à son tour, n'a rien
+/// à remonter. Rend les cellules accentuées et les lignes que le bureau doit
+/// tenir pour cette fenêtre, au moins.
+fn fill_terminal(machine: &mut Machine, dir: &Path, n: usize) -> io::Result<Filled> {
+    let cell = TERMINAL_CELL;
+    let first = Typed::echo_42_in(machine, dir, cell, &format!("6-debut-{n}"))?;
+    let shown = after_keys(machine, dir, &["ret"], &format!("6-pret-{n}"))?;
+    check(first.answered(&shown, 0), || {
+        format!("Terminal {n} : le shell ne répond pas")
+    })?;
+    // Un `a` nu, un blanc, le `a` et ses huit accents : la ligne sous la
+    // commande, la quatrième.
+    let orders = (n - 1) * ORDERS;
+    let line = format!(
+        "{};{};{};echo a $x\n",
+        accented('y', STARTS + n - 1),
+        accented('z', orders),
+        accented('x', orders)
+    );
+    let sample = after_line(machine, dir, &line, &format!("6-modele-{n}"))?;
+    let mut grid = Grid {
+        left: first.left,
+        top: first.top,
+        cell,
+        rows: 0,
+    };
+    let (plain, filled) = (grid.cell(&sample, 0, 3), grid.cell(&sample, 2, 3));
+    check(
+        plain != filled && filled.iter().any(|p| *p != filled[0]),
+        || format!("Terminal {n} : le « a » accentué ne se distingue pas du « a » nu"),
+    )?;
+    // `f` : [`BURST_ROWS`] lignes pleines, une cellule de début puis des
+    // cellules de la réserve (neuf caractères chacune), puis son numéro, en
+    // points.
+    let line = format!(
+        "w(){{ for i in {{1..9}};do x=$x$x;done;r=$y${{x:0:{}}};}};w;\
+         f(){{ for i in {{1..{BURST_ROWS}}};do echo -n $r;done;echo;m=$m.;echo $m;}}\n",
+        (WIDE_COLUMNS - 1) * 9
+    );
+    after_line(machine, dir, &line, &format!("6-accents-{n}"))?;
+    let full = |grid: &Grid, picture: &Picture, filled: &[u32], what: &str| -> io::Result<u32> {
+        let runs: Vec<u32> = (0..grid.rows)
+            .map(|row| grid.run(picture, row, 1, filled) + 1)
+            .collect();
+        let columns = runs.iter().copied().max().unwrap_or(0);
+        let rows = runs.iter().filter(|c| **c == columns).count();
+        // Deux lignes sur dix au plus portent autre chose : fin de salve, numéro,
+        // invite.
+        let wanted = usize::try_from(grid.rows * 8 / 10).unwrap_or(usize::MAX);
+        check(columns == WIDE_COLUMNS && rows >= wanted, || {
+            format!(
+                "Terminal {n}, {what} : {rows} lignes pleines de {} cellules sur {}",
+                columns, grid.rows
+            )
+        })?;
+        Ok(columns)
+    };
+
+    burst(machine, BURSTS)?;
+    let bottom = answered_at_the_bottom(machine, dir, &format!("7-fini-{n}"))?;
+    grid.rows = (bottom.top - first.top) / cell.1 + 1;
+    check(grid.rows >= WIDE_ROWS && bottom.left == first.left, || {
+        format!("Terminal {n} : {} lignes", grid.rows)
+    })?;
+    let low = still(machine, dir, &format!("7-bas-{n}"))?;
+    let columns = full(&grid, &low, &filled, "écran principal")?;
+    machine.key("shift-home")?;
+    changed_from(machine, &low)?;
+    let high = still(machine, dir, &format!("7-haut-{n}"))?;
+    full(&grid, &high, &filled, "historique")?;
+    let (above, below) = (grid.markers(&high, &filled), grid.markers(&low, &filled));
+    let ([(row, old), (next, _), ..], Some((last_row, last))) = (&above[..], below.last()) else {
+        return Err(refuse(format!(
+            "Terminal {n} : numéros des salves introuvables : {above:?}, {below:?}"
+        )));
+    };
+    check(*last == BURSTS, || {
+        format!("Terminal {n} : {last} salves affichées sur {BURSTS}")
+    })?;
+    // De la plus ancienne ligne à la première de l'écran.
+    let kept = (last - old) * (next - row) + row - last_row;
+    let room = HISTORY.0 / (HISTORY.1 * columns);
+    println!(
+        "Terminal {n} : {columns} × {}, {kept} lignes gardées",
+        grid.rows
+    );
+    check(kept.abs_diff(room) <= room / 10, || {
+        format!("Terminal {n} : {kept} lignes d'historique, {room} attendues")
+    })?;
+    machine.key("shift-end")?;
+    changed_from(machine, &high)?;
+
+    // L'écran principal, dans son ordre : des salves entières, puis des lignes
+    // vides qui poussent hors de lui presque tout ce qui précédait, sans
+    // qu'il en perde.
+    let line = format!("{};w\n", accented('x', orders + 1));
+    after_line(machine, dir, &line, &format!("8-principal-{n}"))?;
+    burst(machine, BURSTS_MAIN)?;
+    answered_at_the_bottom(machine, dir, &format!("8-fini-{n}"))?;
+    // Chaque salve : sa commande, ses lignes, son numéro ; et cinq lignes de
+    // commandes et de réponse.
+    let written = BURSTS_MAIN * (BURST_ROWS + 2) + 5;
+    let blank = (grid.rows - LEFT_OVER)
+        .checked_sub(written)
+        .ok_or_else(|| refuse(format!("{written} lignes pour {} à l'écran", grid.rows)))?;
+    let line = format!("for i in {{1..{blank}}};do echo;done\n");
+    after_line(machine, dir, &line, &format!("8-pousse-{n}"))?;
+    let line = format!("{};w;echo $'\\u001b[?1049h'\n", accented('x', orders + 2));
+    after_line(machine, dir, &line, &format!("8-alternatif-{n}"))?;
+    burst(machine, BURSTS_AGAIN)?;
+    after_line(machine, dir, "echo $z\n", &format!("8-fin-{n}"))?;
+    answered_at_the_bottom(machine, dir, &format!("9-fini-{n}"))?;
+    let shown = still(machine, dir, &format!("9-bas-{n}"))?;
+    // Un autre ordre d'accents se dessine autrement : la cellule est celle qui
+    // remplit une ligne entière.
+    let filled = (0..grid.rows)
+        .map(|row| grid.cell(&shown, 1, row))
+        .find(|cell| {
+            cell.iter().any(|p| *p != cell[0])
+                && (0..grid.rows).any(|row| grid.run(&shown, row, 1, cell) + 1 >= columns)
+        })
+        .ok_or_else(|| refuse(format!("Terminal {n} : écran alternatif vide")))?;
+    full(&grid, &shown, &filled, "écran alternatif")?;
+    // La cellule seule qui finit l'écran n'est pas un numéro.
+    let last = (grid.markers(&shown, &filled).iter())
+        .rfind(|(_, m)| *m > 1)
+        .map(|(_, m)| *m);
+    check(last == Some(BURSTS + BURSTS_MAIN + BURSTS_AGAIN), || {
+        format!("Terminal {n}, écran alternatif : dernière salve {last:?}")
+    })?;
+    machine.key("shift-home")?;
+    let up = still(machine, dir, &format!("9-haut-{n}"))?;
+    let moved = up.changed_box(&shown).is_some_and(|b| b.3 - b.1 > cell.1);
+    check(!moved, || {
+        format!("Terminal {n} : l'écran alternatif a un historique, il n'est pas actif")
+    })?;
+    let alternate = (0..grid.rows)
+        .filter(|row| grid.run(&shown, *row, 1, &filled) + 1 == columns)
+        .count();
+    Ok(Filled {
+        // Deux lignes par salve ne sont pas pleines, sa commande et son numéro,
+        // et les dernières commandes tapées sont dans l'historique aussi.
+        history: kept - 2 * (kept / (BURST_ROWS + 2) + 1) - LAST_LINES,
+        main: BURSTS_MAIN * BURST_ROWS,
+        alternate: u32::try_from(alternate).unwrap_or(0),
+        lines: 3 * grid.rows + kept,
+    })
+}
+
+/// Salves qui remplissent l'écran principal et l'historique, puis l'écran
+/// alternatif.
+const BURSTS: u32 = 8;
+const BURSTS_MAIN: u32 = 3;
+const BURSTS_AGAIN: u32 = 6;
+/// Lignes pleines d'une salve.
+const BURST_ROWS: u32 = 27;
+/// Lignes courtes que l'historique garde après la dernière salve, au plus.
+const LAST_LINES: u32 = 4;
+/// Lignes de l'écran principal que l'historique d'avant peut encore occuper.
+const LEFT_OVER: u32 = 2;
+
+/// Lance `f` `times` fois, chacune finie avant la suivante : `terminald` ne
+/// garde que 256 Kio que la fenêtre n'a pas lus, une seule longue sortie
+/// perdrait presque tout.
+fn burst(machine: &mut Machine, times: u32) -> io::Result<()> {
+    for _ in 0..times {
+        let before = machine.settled()?;
+        machine.key("f")?;
+        machine.key("ret")?;
+        changed_from(machine, &before)?;
+    }
+    Ok(())
+}
+
+/// Tape « echo 42 » à l'invite de la dernière ligne et vérifie la réponse,
+/// montée d'une ligne par l'invite suivante : ce qui précédait est fini.
+fn answered_at_the_bottom(machine: &mut Machine, dir: &Path, name: &str) -> io::Result<Typed> {
+    // L'invite est là quand l'écran ne bouge plus.
+    still(machine, dir, &format!("{name}-invite"))?;
+    let typed = Typed::echo_42_in(machine, dir, TERMINAL_CELL, name)?;
+    let shown = after_keys(machine, dir, &["ret"], &format!("{name}-reponse"))?;
+    let digits = two_cells(&shown, typed.cell, typed.left, typed.top - typed.cell.1);
+    check(digits == typed.digits, || {
+        format!("{name} : le remplissage n'a pas fini, ou le shell ne répond plus")
+    })?;
+    Ok(typed)
 }
 
 const TERMINAL_JOURNAL: &str = TERMINAL_NO_SHELL;
@@ -4771,10 +6436,21 @@ fn settings_written(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<
     check(n > 100, || {
         format!("le schéma Ardoise n'a changé que {n} points")
     })?;
+    // Les réglages de la souris se gardent dans le même fichier.
+    let speed = after_keys(machine, dir, &POINTER_FASTER, "4-souris")?;
+    let n = speed.changed(&accent).unwrap_or(0);
+    check(n > 1_000, || {
+        format!("la vitesse du pointeur n'a changé que {n} points des réglages")
+    })?;
     ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)?;
     all_said(machine, rig, &["bureau: power off asked".to_string()])
 }
+
+/// Dans Réglages : la recherche (Ctrl+F) sur « sensib », mot de la seule
+/// vitesse du pointeur, Entrée va à son curseur, une flèche l'augmente d'un
+/// pas.
+const POINTER_FASTER: [&str; 9] = ["ctrl-f", "s", "e", "n", "s", "i", "b", "ret", "right"];
 
 /// Second démarrage : le bureau naît clair, sans qu'on touche à rien ; le
 /// fichier relu, pas réécrit.
@@ -4889,7 +6565,8 @@ fn settings_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
     check(
         text.starts_with("# reglages 1\n")
             && text.contains("bureau.theme=clair\n")
-            && text.contains("bureau.schema=ardoise\n"),
+            && text.contains("bureau.schema=ardoise\n")
+            && text.contains("bureau.souris-vitesse=125\n"),
         || format!("{SETTINGS_PATH} porte :\n{text}"),
     )
 }
@@ -5208,6 +6885,12 @@ fn play(
     let boots = std::iter::once(scenario.play).chain(scenario.then.iter().copied());
     for (n, boot) in boots.enumerate() {
         let mut machine = Machine::start(esp, dir, rig)?;
+        // Une clé neuve n'est qu'en mémoire : une machine éteinte n'en montre
+        // plus. Celle dont l'image est connue reste cherchée jusqu'au bout.
+        let unknown = SECRET.with_borrow(|secret| matches!(secret, Secret::Unknown));
+        if n == 0 || unknown {
+            SECRET.set(Secret::None);
+        }
         let result = boot(&mut machine, dir, rig);
         // Ce que Silex a envoyé aux serveurs de l'hôte avant la fin du
         // scénario leur arrive encore : l'émulateur vit jusque-là
@@ -5261,15 +6944,15 @@ fn play(
 }
 
 /// Une sorte d'image : essai de relance, coupure, liste de révocation,
-/// fichiers Intel d'essai.
-type ImageKind<'a> = (bool, Option<&'a str>, build::TestCrl, bool);
+/// fichiers Intel d'essai, bureau qui compte.
+type ImageKind<'a> = (bool, Option<&'a str>, build::TestCrl, bool, bool);
 
 /// Joue sur chaque machine de `rigs` les scénarios nommés (tous si
 /// `names` est vide), une machine neuve pour chacun ; s'arrête au premier
 /// échec. `esp` construit l'ESP ordinaire (`false`) ou celle du scénario
 /// de relance (`true`) ; chacune n'est construite qu'au besoin, une fois.
 pub fn run(
-    esp: &dyn Fn(bool, Option<build::Cut>, build::TestCrl, bool) -> io::Result<PathBuf>,
+    esp: &dyn Fn(bool, Option<build::Cut>, build::TestCrl, bool, bool) -> io::Result<PathBuf>,
     rigs: &[Rig],
     names: &[String],
 ) -> io::Result<()> {
@@ -5311,7 +6994,13 @@ pub fn run(
                 height,
                 ..*rig
             };
-            let kind = (scenario.death, scenario.cut, scenario.crl, scenario.intel);
+            let kind = (
+                scenario.death,
+                scenario.cut,
+                scenario.crl,
+                scenario.intel,
+                scenario.counted,
+            );
             let esp = if let Some((_, dir)) = built.iter().find(|(k, _)| *k == kind) {
                 dir.clone()
             } else {
@@ -5322,7 +7011,13 @@ pub fn run(
                     ),
                     None => None,
                 };
-                let dir = esp(scenario.death, cut, scenario.crl, scenario.intel)?;
+                let dir = esp(
+                    scenario.death,
+                    cut,
+                    scenario.crl,
+                    scenario.intel,
+                    scenario.counted,
+                )?;
                 built.push((kind, dir.clone()));
                 dir
             };
@@ -5382,8 +7077,10 @@ pub fn run(
 mod tests {
     use super::{
         ARDOISE_ALARMS, CLOCK_SLACK_SECS, Rig, UNBOUND_ACCOUNTS, announced_screen, ardoise_quiet,
-        clock_checked, failed, failures, launcher_steps, panicked,
+        clock_checked, failed, failures, launcher_steps, panicked, says_a_key,
     };
+
+    use crate::picture::Picture;
 
     /// Les cinq lignes neuves d'Ardoise 0.21.8 : celle d'un volume non lié
     /// n'est admise, et exigée, que devant un tel volume ; les autres jamais.
@@ -5397,6 +7094,171 @@ mod tests {
         for alarm in ARDOISE_ALARMS {
             assert!(ardoise_quiet(&format!("fs: {alarm}\r\n"), false).is_err());
         }
+    }
+
+    /// Chaque réserve est relevée seule : une ligne perdue par l'une ne se
+    /// cache pas dans une autre, et un ordre inattendu ne se lit pas.
+    #[test]
+    fn each_store_of_a_terminal_is_counted_alone() {
+        let log = |parts: &[&str]| -> String {
+            parts
+                .iter()
+                .map(|p| format!("bureau: TEST BUILD part: {p}\n"))
+                .collect()
+        };
+        let one = [
+            "0 51 100", "1 81 200", "2 95 300", "0 0 1", "2 94 290", "0 0 1",
+        ];
+        let two = [
+            "3 50 90", "4 81 200", "5 95 300", "3 0 1", "5 95 300", "3 0 1",
+        ];
+        let all = log(&[one, two].concat());
+        assert_eq!(
+            super::parts_of(&all, 0),
+            Some([[51, 100], [81, 200], [95, 300], [94, 290]])
+        );
+        assert_eq!(super::parts_of(&all, 1).map(|p| p[0]), Some([50, 90]));
+        assert_eq!(super::parts_of(&log(&one[..4]), 0), None);
+        assert_eq!(super::parts_of(&log(&["1 81 200", "0 51 100"]), 0), None);
+    }
+
+    /// Une clé, entière ou en partie, quoi qui l'entoure ; aucune ligne d'un
+    /// journal sain.
+    #[test]
+    fn a_key_in_the_log_is_seen_whatever_surrounds_it() {
+        let key = ["0a1B"; 16];
+        for text in [
+            key.join("-"),
+            key.join(" "),
+            key.join(", "),
+            key.join(" puis "),
+            key.concat(),
+            key[..4].join("-"),
+            key[..10].concat(),
+        ] {
+            for (before, after) in [("", ""), ("clé=", ","), ("recovery=", ";"), ("(", ")")] {
+                let line = format!("x\nbureau: {before}{text}{after} y\n");
+                assert!(says_a_key(&line), "{line}");
+            }
+        }
+        for line in [
+            "boot: gop #0: sizes: 1360x768 640x480 800x480 800x600 832x624 960x640 1024x600 \
+             1024x768 1152x864 1152x870 1280x720 1280x760 1280x768 1280x800",
+            "boot: cpu: cr0 0x80010033 cr4 0x668 efer 0xd00 apic 0xfee00900 pat 0x7040600070406",
+            "bureau: TEST BUILD part: 2 43148 92",
+            "le 2026-12-26, 8086:1234 et 0a1b-0a1b-0a1b",
+        ] {
+            assert!(!says_a_key(line), "{line}");
+        }
+    }
+
+    /// Une clé répartie sur plusieurs lignes, mêlées à celles d'autres
+    /// services ; et une clé connue, sous toutes ses formes.
+    #[test]
+    fn a_key_spread_over_lines_or_rewritten_is_seen() {
+        let groups: Vec<String> = (0..16)
+            .map(|n| format!("{:04x}", 0x0a1b + n * 3571))
+            .collect();
+        let key = groups.join("-");
+        for each in [1, 2, 8] {
+            let mut log = String::new();
+            for part in groups.chunks(each) {
+                log += &format!("bureau: {}\nreseau: lease of 3600 s\n", part.join("-"));
+            }
+            assert!(says_a_key(&log), "{log}");
+            assert!(super::says_this_key(&log, &key), "{log}");
+        }
+        let said = |text: String| super::says_this_key(&format!("a: b\nx {text} y\n"), &key);
+        assert!(said(key.clone()));
+        assert!(said(key.replace('-', "").to_uppercase()));
+        assert!(said(key.replace('-', "\n")));
+        assert!(said(groups[3..5].concat()));
+        assert!(said(format!(
+            "{} puis {}, {}",
+            groups[9], groups[2], groups[5]
+        )));
+        assert!(!said(format!("{} et {}", groups[9], groups[2])));
+        assert!(!says_a_key("a: 0a1b\nb: 8086:1234\nc: 2026\nd: 1360 768\n"));
+    }
+
+    /// Rien n'est écrit tant qu'une clé peut être à l'écran, ni si un seul de
+    /// ses groupes y est.
+    #[test]
+    fn no_picture_that_may_show_a_key_is_kept() {
+        let dir = crate::build::work_dir().join("essais/garde-cle");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (shown, key) = shown_key();
+        let kept = |name: &str| dir.join(format!("{name}.png")).exists();
+        super::key_may_show();
+        let empty = shown.masked((0, 0, shown.width, shown.height));
+        assert!(super::save(&dir, "avant", &empty).is_err() && !kept("avant"));
+        let known = super::ShownKey::new(&shown).unwrap();
+        assert!(super::save(&dir, "montree", &shown).is_err() && !kept("montree"));
+        assert!(known.nowhere(&shown, &dir, "masquee").is_err() && !kept("masquee"));
+        let (x, y) = key[3];
+        let one = paste(&empty, &shown.crop((x, y, x + 32, y + 10)), (5, 400));
+        assert!(super::save(&dir, "un-groupe", &one).is_err() && !kept("un-groupe"));
+        super::save(&dir, "vide", &empty).unwrap();
+        assert!(kept("vide"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// La clé qui revient est la même, groupe à groupe : deux échangés, ou un
+    /// répété, ne passent pas ; sa fenêtre peut avoir bougé.
+    #[test]
+    fn a_key_comes_back_in_the_same_order() {
+        let (shown, at) = shown_key();
+        let key = super::ShownKey::new(&shown).unwrap();
+        let group = |(x, y): (u32, u32)| shown.crop((x, y, x + 32, y + 10));
+        key.there(&shown, "la même").unwrap();
+        let empty = shown.masked((0, 0, shown.width, shown.height));
+        let all = shown.crop((0, 0, 460, 300));
+        key.there(&paste(&empty, &all, (30, 80)), "déplacée")
+            .unwrap();
+        let swapped = paste(&paste(&shown, &group(at[2]), at[9]), &group(at[9]), at[2]);
+        assert!(key.there(&swapped, "échangés").is_err());
+        let twice = paste(&shown, &group(at[2]), at[9]);
+        assert!(key.there(&twice, "répété").is_err());
+        assert!(super::ShownKey::new(&empty).is_err());
+    }
+
+    /// `part` posée sur `picture` en `at`.
+    fn paste(picture: &Picture, part: &Picture, at: (u32, u32)) -> Picture {
+        let mut all = picture.clone();
+        for y in 0..part.height {
+            let row = (y * part.width * 3) as usize..((y + 1) * part.width * 3) as usize;
+            let to = (((at.1 + y) * all.width + at.0) * 3) as usize;
+            all.rgb[to..to + row.len()].copy_from_slice(&part.rgb[row]);
+        }
+        all
+    }
+
+    /// Un écran qui montre une clé faite pour l'essai, et la place de ses
+    /// seize groupes.
+    fn shown_key() -> (Picture, Vec<(u32, u32)>) {
+        let title = Picture::from_ppm(super::KEY_TITLE).unwrap();
+        let (width, height) = (600, 420);
+        let blank = Picture {
+            width,
+            height,
+            rgb: vec![0; (width * height * 3) as usize],
+        };
+        let mut shown = paste(&blank, &title, (16, 56));
+        let mut at = Vec::new();
+        for n in 0..16u32 {
+            let place = (17 + n % 4 * 72, 201 + n / 4 * 24);
+            let rgb = (0..32 * 10 * 3u32)
+                .map(|i| u8::try_from((i * (n + 3) + n) % 251).unwrap())
+                .collect();
+            let group = Picture {
+                width: 32,
+                height: 10,
+                rgb,
+            };
+            shown = paste(&shown, &group, place);
+            at.push(place);
+        }
+        (shown, at)
     }
 
     fn host_now() -> u64 {

@@ -8,7 +8,6 @@
 //! est assaini par Jaspe avant d'être montré.
 
 use alloc::format;
-use alloc::vec::Vec;
 
 use jaspe_bureau::terminal::Journal;
 
@@ -57,37 +56,44 @@ impl<L: LogRead> KernelJournal<L> {
 }
 
 impl<L: LogRead> Journal for KernelJournal<L> {
-    fn read(&mut self, out: &mut Vec<u8>, max: usize) {
-        let limit = out.len().saturating_add(max);
+    fn read(&mut self, out: &mut [u8]) -> usize {
+        let mut at = 0;
         let mut chunk = [0u8; CHUNK];
-        // Chaque tour prend au moins un octet ou s'arrête : borné par `max`.
-        while out.len() < limit && !self.refused {
+        // Chaque tour pose au moins un octet ou s'arrête : borné par `out`.
+        while at < out.len() && !self.refused {
             let Some(read) = self.log.read(self.cursor, &mut chunk) else {
                 self.refused = true;
-                if limit.saturating_sub(out.len()) >= REFUSED.len() {
-                    out.extend_from_slice(REFUSED.as_bytes());
-                }
-                return;
+                return at + put(out, at, REFUSED.as_bytes()).unwrap_or(0);
             };
             let len = read.len.min(CHUNK);
             // Début de ce qui vient d'être copié : après les octets perdus.
             let start = read.next.saturating_sub(len as u64);
             if read.lost > 0 {
                 let notice = format!("… {} octets perdus …\n", read.lost);
-                if limit.saturating_sub(out.len()) < notice.len() {
-                    return;
-                }
-                out.extend_from_slice(notice.as_bytes());
+                let Some(put) = put(out, at, notice.as_bytes()) else {
+                    return at;
+                };
+                at += put;
                 self.cursor = start;
             }
             if len == 0 {
-                return;
+                return at;
             }
-            let taken = len.min(limit.saturating_sub(out.len()));
-            out.extend_from_slice(chunk.get(..taken).unwrap_or_default());
+            let taken = len.min(out.len() - at);
+            at += put(out, at, chunk.get(..taken).unwrap_or_default()).unwrap_or(0);
             self.cursor = start.saturating_add(taken as u64);
         }
+        at
     }
+}
+
+/// Pose `bytes` entiers à `at` dans `out`, et rend leur nombre ; `None` s'ils
+/// n'y tiennent pas.
+fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> Option<usize> {
+    out.get_mut(at..)?
+        .get_mut(..bytes.len())?
+        .copy_from_slice(bytes);
+    Some(bytes.len())
 }
 
 #[cfg(test)]
@@ -98,6 +104,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::vec;
+    use std::vec::Vec;
 
     /// Un journal du noyau d'essai : tout ce qui s'est écrit, et combien
     /// d'octets il garde.
@@ -136,8 +143,9 @@ mod tests {
     }
 
     fn drain(journal: &mut dyn Journal, max: usize) -> std::string::String {
-        let mut out = vec![];
-        journal.read(&mut out, max);
+        let mut out = vec![0; max];
+        let len = journal.read(&mut out);
+        out.truncate(len);
         std::string::String::from_utf8(out).unwrap()
     }
 

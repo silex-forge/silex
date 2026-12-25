@@ -276,7 +276,11 @@ pub fn about_lines(manifest: &str, silex: &str) -> Vec<(String, String)> {
 mod tests {
     use super::*;
     use jaspe_bureau::fake::MemoryFiles;
-    use jaspe_reglages::silex::{SCHEME, THEME};
+    use jaspe_reglages::silex::{
+        DOUBLE_CLICK, LEFT_HANDED, LEVEL, POINTER_ACCELERATION, POINTER_SPEED, SCALE, SCHEME,
+        SCROLL_DIRECTION, SCROLL_LINES, TERMINAL_BLINK, TERMINAL_COLORS, TERMINAL_CURSOR,
+        TERMINAL_FOLLOW_KEYS, TERMINAL_FOLLOW_OUTPUT, TERMINAL_HISTORY, TERMINAL_SIZE, THEME,
+    };
     use jaspe_reglages::{Client, Local, Settings, Value};
 
     /// « À propos » : Silex, puis chaque brique épinglée.
@@ -336,6 +340,44 @@ mod tests {
         let mut again = desk(settings_service(on(&files)).unwrap());
         assert_eq!(again.get(THEME), Ok(Value::Choice("clair".into())));
         assert_eq!(again.get(SCHEME), Ok(Value::Choice("onyx".into())));
+    }
+
+    /// Réglages de la souris et du Terminal, niveau, échelle gardée : valeurs de départ
+    /// sans fichier, puis écrits et relus par un service neuf.
+    #[test]
+    fn desktop_settings_survive_a_restart() {
+        let choice = |v: &str| Value::Choice(v.into());
+        let keys = [
+            (POINTER_SPEED, Value::Int(100), Value::Int(125)),
+            (POINTER_ACCELERATION, Value::Bool(false), Value::Bool(true)),
+            (SCROLL_DIRECTION, choice("classique"), choice("naturel")),
+            (SCROLL_LINES, Value::Int(3), Value::Int(7)),
+            (LEFT_HANDED, Value::Bool(false), Value::Bool(true)),
+            (DOUBLE_CLICK, choice("libre"), choice("long")),
+            (SCALE, choice("auto"), choice("2")),
+            (LEVEL, choice("novice"), choice("expert")),
+            (TERMINAL_SIZE, Value::Int(13), Value::Int(24)),
+            (TERMINAL_COLORS, choice("bureau"), choice("clair")),
+            (TERMINAL_CURSOR, choice("pave"), choice("trait")),
+            (TERMINAL_BLINK, Value::Bool(false), Value::Bool(true)),
+            (TERMINAL_HISTORY, choice("2000"), choice("500")),
+            (
+                TERMINAL_FOLLOW_OUTPUT,
+                Value::Bool(false),
+                Value::Bool(true),
+            ),
+            (TERMINAL_FOLLOW_KEYS, Value::Bool(true), Value::Bool(false)),
+        ];
+        let files = Shared::default();
+        let mut first = desk(settings_service(on(&files)).unwrap());
+        for (key, start, new) in &keys {
+            assert_eq!(first.get(key).as_ref(), Ok(start), "{key}");
+            first.set(key, new).unwrap();
+        }
+        let mut again = desk(settings_service(on(&files)).unwrap());
+        for (key, _, new) in &keys {
+            assert_eq!(again.get(key).as_ref(), Ok(new), "{key}");
+        }
     }
 
     /// Sans volume, en mémoire ; le journal le dit, comme chaque cas.

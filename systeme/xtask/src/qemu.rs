@@ -4,6 +4,7 @@
 use std::env;
 use std::fs;
 use std::io::{self, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::thread::sleep;
@@ -37,6 +38,85 @@ pub const DISK_SERIAL: &str = "SERIE-DISQUE-ESSAI";
 const MAX_LOG: u64 = 4 << 20;
 /// Pas des attentes.
 const STEP: Duration = Duration::from_millis(100);
+
+/// `O_NONBLOCK` de Linux : ouvrir un tube sans attendre qui y écrit.
+const NONBLOCK: i32 = 0o4000;
+/// Plus grande capture lue.
+const MAX_SCREEN: usize = 1 << 28;
+
+/// Le tube nommé par lequel QEMU rend l'écran : ses octets ne passent que par
+/// la mémoire du noyau, jamais par le disque. Une capture peut montrer une
+/// clé de secours.
+struct Screen {
+    path: PathBuf,
+}
+
+impl Screen {
+    /// Le tube de `dir`, neuf, à ce seul utilisateur.
+    fn new(dir: &Path) -> io::Result<Self> {
+        let path = dir.join("screen.tube");
+        for old in [&path, &dir.join("screen.ppm")] {
+            if old.exists() {
+                fs::remove_file(old)?;
+            }
+        }
+        let made = Command::new("mkfifo")
+            .args(["-m", "600"])
+            .arg(&path)
+            .status()?;
+        if made.success() {
+            Ok(Self { path })
+        } else {
+            Err(io::Error::other(format!("mkfifo a fini en {made}")))
+        }
+    }
+
+    /// Demande une capture par `ask`, qui reçoit le tube, et la lit.
+    fn take(
+        &self,
+        ask: impl FnOnce(&Path) -> io::Result<()>,
+        timeout: Duration,
+    ) -> io::Result<Picture> {
+        // Ouvert avant la demande : QEMU attendrait un lecteur.
+        let mut tube = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(NONBLOCK)
+            .open(&self.path)?;
+        ask(&self.path)?;
+        let end = Instant::now() + timeout;
+        let mut bytes = Vec::new();
+        let mut part = vec![0; 1 << 16];
+        loop {
+            match tube.read(&mut part) {
+                // Personne n'y écrit, encore ou déjà.
+                Ok(0) => {
+                    if let Some(picture) = Picture::from_ppm(&bytes) {
+                        return Ok(picture);
+                    }
+                    sleep(Duration::from_millis(5));
+                }
+                Ok(n) => bytes.extend_from_slice(&part[..n]),
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                    sleep(Duration::from_millis(1));
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+            if bytes.len() > MAX_SCREEN {
+                return Err(io::Error::other("capture d'écran trop grande"));
+            }
+            if Instant::now() >= end {
+                return Err(io::Error::other("capture d'écran absente après 10 s"));
+            }
+        }
+    }
+}
+
+impl Drop for Screen {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
 
 /// Plus grand pas d'un déplacement de souris, par axe.
 const MOUSE_STEP: i32 = 100;
@@ -168,7 +248,7 @@ impl Rig {
     pub const DEFAULT: Self = Self {
         width: 1360,
         height: 768,
-        memory_mib: 512,
+        memory_mib: 640,
         kvm: true,
         i8042: true,
         safe: false,
@@ -483,6 +563,7 @@ pub struct Machine {
     monitor: ChildStdin,
     dir: PathBuf,
     esp: PathBuf,
+    screen: Screen,
 }
 
 impl Machine {
@@ -493,6 +574,7 @@ impl Machine {
         if serial.exists() {
             fs::remove_file(&serial)?;
         }
+        let screen = Screen::new(dir)?;
         let mut child = cmd
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -504,6 +586,7 @@ impl Machine {
             monitor,
             dir: dir.to_path_buf(),
             esp: esp.to_path_buf(),
+            screen,
         })
     }
 
@@ -609,25 +692,13 @@ impl Machine {
 
     /// Capture l'écran de la carte `device` (`None` : la carte VGA).
     pub fn screenshot_of(&mut self, device: Option<&str>) -> io::Result<Picture> {
-        let path = self.dir.join("screen.ppm");
-        if path.exists() {
-            fs::remove_file(&path)?;
-        }
-        match device {
-            Some(device) => self.monitor(&format!("screendump {} {device}", path.display()))?,
-            None => self.monitor(&format!("screendump {}", path.display()))?,
-        }
-        let end = Instant::now() + Duration::from_secs(10);
-        loop {
-            sleep(STEP);
-            let ready = fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() < 1 << 30);
-            if ready && let Some(picture) = Picture::from_ppm(&fs::read(&path)?) {
-                return Ok(picture);
-            }
-            if Instant::now() >= end {
-                return Err(io::Error::other("capture d'écran absente après 10 s"));
-            }
-        }
+        let monitor = &mut self.monitor;
+        let ask = |path: &Path| {
+            let device = device.map_or(String::new(), |d| format!(" {d}"));
+            writeln!(monitor, "screendump {}{device}", path.display())?;
+            monitor.flush()
+        };
+        self.screen.take(ask, Duration::from_secs(10))
     }
 
     /// Capture l'écran une fois qu'il ne change plus (deux captures de
@@ -677,6 +748,58 @@ impl Drop for Machine {
 mod tests {
     use super::*;
 
+    /// Une capture passe d'un processus à l'autre sans devenir un fichier, et
+    /// rien n'en reste.
+    #[test]
+    fn a_capture_never_becomes_a_file() {
+        let dir = crate::build::work_dir().join("essais").join("tube");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("screen.ppm"), b"reste").unwrap();
+        let screen = Screen::new(&dir).unwrap();
+        let (width, height) = (640u32, 480u32);
+        let mut ppm = format!("P6\n{width} {height}\n255\n").into_bytes();
+        ppm.extend((0..width * height * 3).map(|i| (i % 251) as u8));
+        for _ in 0..2 {
+            let sent = ppm.clone();
+            let mut writer = None;
+            let picture = screen
+                .take(
+                    |path| {
+                        let path = path.to_path_buf();
+                        writer = Some(std::thread::spawn(move || {
+                            let mut out = fs::OpenOptions::new().write(true).open(path).unwrap();
+                            out.write_all(&sent).unwrap();
+                        }));
+                        Ok(())
+                    },
+                    Duration::from_secs(10),
+                )
+                .unwrap();
+            writer.unwrap().join().unwrap();
+            assert!(Picture::from_ppm(&ppm).unwrap() == picture);
+            let files: Vec<_> = fs::read_dir(&dir).unwrap().map(Result::unwrap).collect();
+            assert_eq!(files.len(), 1);
+            assert!(!files[0].file_type().unwrap().is_file());
+        }
+        // Une capture coupée en route n'est pas rendue.
+        let cut = screen.take(
+            |path| {
+                let path = path.to_path_buf();
+                std::thread::spawn(move || {
+                    let mut out = fs::OpenOptions::new().write(true).open(path).unwrap();
+                    let _ = out.write_all(b"P6\n640 480\n255\nabc");
+                });
+                Ok(())
+            },
+            Duration::from_millis(300),
+        );
+        assert!(cut.is_err());
+        drop(screen);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+        fs::remove_dir(&dir).unwrap();
+    }
+
     fn joined(rig: &Rig, mode: Mode) -> String {
         args(
             Path::new("/c.fd"),
@@ -700,7 +823,7 @@ mod tests {
         for part in [
             "-machine q35 ",
             "-cpu max,la57=off",
-            "-m 512M",
+            "-m 640M",
             "-vga none -device VGA,xres=1360,yres=768,vgamem_mb=4",
             "if=pflash,format=raw,readonly=on,file=/c.fd",
             "if=pflash,format=raw,file=/v.fd",

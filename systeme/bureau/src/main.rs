@@ -43,6 +43,11 @@
 extern crate alloc;
 
 mod carte;
+mod cles;
+#[cfg(feature = "essai-compte")]
+mod compte;
+mod coquilles;
+mod fils;
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -51,7 +56,7 @@ use alloc::rc::Rc;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::cell::{Cell, RefCell};
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use basalte_abi::{BUFFER_HANDLES, BUFFER_RIGHTS};
 use basalte_manifest::start::{START_BYTES, StartBlock, start_block_address};
@@ -63,7 +68,8 @@ use basalte_sys::{
     log_write, memory_map, message_info, notification_create, process_exit, stats_read, wait,
 };
 use carte::GpuCard;
-use jaspe_bureau::terminal::{Journal, JournalSession, TermSession};
+use coquilles::SHELLS;
+use jaspe_bureau::terminal::{Journal as _, JournalSession, TermSession};
 use jaspe_bureau::{
     ABOUT, DeviceEvent, Files, Inventory, Keys, Layout, Look, MetricsSource, Platform, Request,
     Sample, Screen, Section, Services, Setup, Time, scale_for,
@@ -75,30 +81,35 @@ use jaspe_reglages::Settings;
 use quartz_fb::Geometry;
 use quartz_wire::Words;
 use quartz_wire::input::{Client, Event, Link, Presence};
-use silex_messages::{Buffer, BytesWire, FilesWire};
+use silex_messages::{Buffer, BytesWire, BytesWireWithin, FilesWire, FilesWireWithin};
 use silex_pilotes::arret;
-use silex_pilotes::files::{ArdoiseFiles, Probe, VolumeCase};
+use silex_pilotes::files::{ArdoiseFiles, Probe, VolumeCase, patience};
 use silex_pilotes::input::{Found, Translator};
 use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts, Shown};
 use silex_pilotes::journal::{self, Chunk, KernelJournal, LogRead};
-use silex_pilotes::keys::{Aftermath, ArdoiseKeys, Doubt, Heard, Locks, Paced, Told, refine};
+use silex_pilotes::keys::{Doubt, Heard, Locks, Paced, STATE_WAIT_NS, refine};
 use silex_pilotes::manifeste::service;
 use silex_pilotes::mesures::{self, KernelMetrics, PAGE_BYTES, Stats};
 use silex_pilotes::notice;
 use silex_pilotes::octets::{Bytes, REGLAGES_LABEL, RESEAU_LABEL, Unanswered};
+use silex_pilotes::relay;
 use silex_pilotes::reseau::{Band, Downgrades, STATE_LABEL, State, Watch};
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
 use silex_pilotes::settings::{Ask, LockNotice, LockTold, about_lines};
-use silex_pilotes::shell::{Fallback, Shell, Shells};
+use silex_pilotes::shell::{self, Fallback, Session, Stuck};
 
 /// Borne du tas : le tas de processus de Basalte grandit à la demande
 /// jusque-là, débité du quota du manifeste (à garder en accord).
-const HEAP_BYTES: usize = 128 << 20;
+const HEAP_BYTES: usize = 232 << 20;
 
 #[global_allocator]
 static HEAP: ProcessHeap<{ heap_words(HEAP_BYTES) }> = ProcessHeap::new();
 /// Nombre de pilotes d'entrées.
 const SOURCES: usize = 2;
+
+/// Image d'essai : ce que le bureau attend après chaque objet qu'il copie (ns).
+#[cfg(feature = "essai-compte")]
+const COPY_PAUSE_NS: u64 = 100_000_000;
 
 /// Marque d'une image d'essai, lisible dans le binaire et dite au journal :
 /// jamais dans l'image d'une clé.
@@ -120,6 +131,23 @@ const NS_PER_MS: u64 = 1_000_000;
 /// Plus longue attente sans lire le pilote : relancé, il ne connaît plus
 /// son abonné et ne le réveille pas.
 const POLL_NS: u64 = 200 * NS_PER_MS;
+/// Ce que le bureau attend le service de fichiers au démarrage, avant d'être
+/// servi : le service monte ou formate d'abord son volume. Ensuite,
+/// [`patience`].
+const FILES_START_NS: u64 = 30_000 * NS_PER_MS;
+/// Ce qu'il attend `reglagesd` et `reseau`, au plus.
+const SERVICE_WAIT_NS: u64 = 10_000 * NS_PER_MS;
+/// Les mêmes attentes pendant une opération de clés : le service de fichiers
+/// ne répond à personne d'autre d'ici à sa fin, et ceux qui l'attendent non
+/// plus. Le bureau reste servi, l'application dit que rien ne répond.
+const WORKING_WAIT_NS: u64 = 50 * NS_PER_MS;
+/// Après un tel silence, le temps sans réessayer.
+const WORKING_REST_NS: u64 = 500 * NS_PER_MS;
+/// Ce que l'arrêt attend la dernière validation du volume, au plus.
+const KEEPER_WAIT_NS: u64 = 10_000 * NS_PER_MS;
+/// Tous les combien une fenêtre de « Terminal » qui attend redemande son
+/// shell.
+const SHELL_AGAIN_NS: u64 = 500 * NS_PER_MS;
 /// Tous les combien l'état de `reseau` est relu.
 const NETWORK_STATE_NS: u64 = 1_000 * NS_PER_MS;
 /// Ce que la boucle du bureau attend cette réponse, au plus : moins d'une
@@ -133,6 +161,8 @@ const NETWORK_WAIT_NS: u64 = 250 * NS_PER_MS;
 const KEY_STATE_TRIES: u32 = 3;
 /// Pause entre deux lectures de l'état des clés.
 const KEY_STATE_PAUSE_NS: u64 = 200 * NS_PER_MS;
+/// Pas de l'attente d'une lecture neuve de cet état, au démarrage.
+const FRESH_STEP_NS: u64 = 5 * NS_PER_MS;
 /// Image d'essai : le fichier du volume qui rend l'état des clés illisible
 /// au démarrage.
 #[cfg(feature = "essai-plein")]
@@ -153,6 +183,7 @@ const FAILED_NO_SCREEN: u64 = 0xB0_0004;
 const FAILED_GEOMETRY: u64 = 0xB0_0005;
 const FAILED_MAP: u64 = 0xB0_0006;
 const FAILED_STOPPED: u64 = 0xB0_0007;
+const FAILED_KEYS: u64 = 0xB0_000A;
 const FAILED_DESKTOP: u64 = 0xB0_0001;
 
 /// Poignée du journal de service (capacité `log`) ; 0 tant qu'elle n'est
@@ -193,6 +224,34 @@ fn fail(why: &[u8], code: u64) -> ! {
     say_parts(&[b"FAILED ", why]);
     process_exit(code)
 }
+
+/// Un lien du bureau vers un service de fichiers, et ce qu'il attend.
+type FilesLink = FilesWireWithin<fn([u64; 4], &[u8]) -> u64>;
+
+/// Le bureau est servi : plus rien n'y attend aussi longtemps qu'au démarrage.
+static SERVED: AtomicBool = AtomicBool::new(false);
+
+/// Ce que le prochain appel au service de fichiers attend.
+fn files_wait(words: [u64; 4], data: &[u8]) -> u64 {
+    if cles::working() {
+        WORKING_WAIT_NS
+    } else if SERVED.load(Ordering::Relaxed) {
+        patience(words, data)
+    } else {
+        FILES_START_NS
+    }
+}
+
+/// Ce que le prochain appel à `reglagesd` ou à `reseau` attend, et le repos
+/// après un silence.
+fn service_wait() -> (u64, u64) {
+    if cles::working() {
+        (WORKING_WAIT_NS, WORKING_REST_NS)
+    } else {
+        (SERVICE_WAIT_NS, 0)
+    }
+}
+
 /// Les poignées du bureau, chacune lue dans le bloc de départ par sa
 /// capacité, jamais par son rang ; 0 pour une capacité que le manifeste
 /// ne donne pas : l'appel est refusé et le service se dit absent.
@@ -555,7 +614,7 @@ struct Desk {
     notification: u64,
     /// Le service de fichiers de la partition d'essai, s'il est celui du
     /// bureau : l'arrêt lui fait valider ce qu'il tient avant d'éteindre.
-    keeper: Option<ArdoiseFiles<FilesWire>>,
+    keeper: Option<ArdoiseFiles<FilesLink>>,
     /// La carte graphique : le bureau y compose quand elle répond.
     gpu: GpuCard,
     /// Point d'appel du service d'arrêt.
@@ -571,26 +630,17 @@ struct Desk {
     network: Rc<Watch>,
     /// Le dernier bandeau du réseau écrit au journal.
     network_said: Option<Band>,
-    /// Ce qu'une opération de clés a laissé en suspens
-    /// (`silex_pilotes::keys::Doubt`).
-    aftermath: Rc<Aftermath>,
     /// Le bandeau des clés ou du réseau qui est à l'écran.
-    told_band: Option<&'static str>,
+    told_band: Option<String>,
+    /// Le journal dit qu'un shell ne meurt pas.
+    stuck_said: Option<Stuck>,
     /// Quand relire l'état de `reseau` (ns).
     network_next: u64,
     /// Le point d'appel de `reseau`.
     reseau: BytesWire,
-    /// Un verrouillage a réussi depuis le dernier tour
+    /// Le volume a été lu fermé depuis le dernier avis à `reglagesd`
     /// (`silex_pilotes::keys::Locks`).
     locked_now: Rc<Cell<bool>>,
-    /// Les shells de « Terminal », à fermer au verrouillage.
-    shells: Rc<Shells>,
-    /// Ce verrouillage leur a déjà été dit.
-    shells_told: bool,
-    /// Quand redemander les fermetures de shell restées sans réponse (ns).
-    shells_next: u64,
-    /// Le point d'appel de `terminald`.
-    terminal: BytesWire,
     /// L'avis de verrouillage à `reglagesd`, retenté tant qu'il n'a pas
     /// abouti.
     lock_notice: LockNotice,
@@ -630,29 +680,13 @@ impl Desk {
         });
     }
 
-    /// Au verrouillage, ferme les shells : ils ont pu garder ce qu'ils ont
-    /// lu des fichiers. Redemande aussi, sans figer le bureau, les
-    /// fermetures que `terminald` n'a pas entendues.
-    fn follow_shells(&mut self) {
-        let locked = self.locked_now.get();
-        if locked && !self.shells_told && self.shells.lock() > 0 {
-            say(b"keys: lock noted, open shells closed");
-        }
-        self.shells_told = locked;
-        let now = clock_now(0).unwrap_or(0);
-        if now >= self.shells_next {
-            self.shells_next = now.saturating_add(NETWORK_STATE_NS);
-            self.shells
-                .close_orphans(&mut self.terminal, NETWORK_POLL_NS);
-        }
-    }
-
     /// Retire le bandeau « état des clés illisible » dès qu'une lecture de
     /// l'état réussit (le bureau la refait quatre fois par seconde) : la part de
     /// l'écran revient au bureau, que Jaspe redessine en entier.
     fn lift_unread_band(&mut self) {
         if self.unread_band && self.keys_read.get() {
             self.unread_band = false;
+            self.told_band = None;
             self.display.settle(false);
             say(b"keys: state read again, band lifted");
         }
@@ -686,13 +720,43 @@ impl Desk {
                 say(band.line().as_bytes());
             }
         }
+        let stuck = SHELLS.stuck(clock_now(0).unwrap_or(0));
+        if stuck != self.stuck_said {
+            match stuck {
+                Some(Stuck::Volume) => say(b"keys: volume held closed, a shell is not known dead"),
+                Some(Stuck::Window) => {
+                    say(
+                        b"terminal: a closed window's shell is not known dead, no other is started",
+                    );
+                }
+                None => {}
+            }
+        }
+        self.stuck_said = stuck;
         let held = self.unread_band || (self.started && self.found.all() == Presence::NONE);
-        let keys = self.aftermath.band().map(Doubt::text);
+        let keys = match stuck {
+            Some(Stuck::Volume) => Some(notice::SHELL_ALIVE),
+            Some(Stuck::Window) => Some(notice::SHELL_LEFT),
+            None => relay::doubt(&&cles::BOARD).map(Doubt::text),
+        };
         let band = keys.or_else(|| band.map(Band::text));
-        if held || band == self.told_band {
+        // Une fois les shells morts, le bandeau qu'il cachait revient.
+        let band = match band {
+            _ if stuck.is_some() || !held => band.map(String::from),
+            _ if !matches!(
+                self.told_band.as_deref(),
+                Some(notice::SHELL_ALIVE | notice::SHELL_LEFT)
+            ) =>
+            {
+                return;
+            }
+            _ if self.unread_band => VolumeCase::KeysUnread.band(),
+            _ => Some(String::from(notice::NO_INPUT)),
+        };
+        if band == self.told_band {
             return;
         }
-        match band {
+        match &band {
             Some(text) => self.display.notice(text),
             None => {
                 self.display.settle(false);
@@ -842,8 +906,11 @@ impl Platform for Desk {
         self.lift_unread_band();
         self.follow_network();
         self.tell_bands();
-        self.follow_shells();
         self.forget_on_lock();
+        #[cfg(feature = "essai-compte")]
+        if compte::asked() {
+            return false;
+        }
         true
     }
 
@@ -951,6 +1018,42 @@ struct Reported {
     told: u8,
 }
 
+/// La session d'une fenêtre de « Terminal » : un shell, ou le journal et la
+/// raison ; `None` : pas maintenant ([`Session::Waiting`]).
+fn terminal_session(
+    (buffer, messages): (Buffer, u64),
+    handles: Handles,
+    on_partition: bool,
+) -> Option<Box<dyn TermSession>> {
+    // `terminald` relit le volume avant de lancer : il attendrait, et le
+    // bureau avec lui, la fin de l'opération de clés en cours.
+    if cles::working() {
+        return None;
+    }
+    let wire = BytesWire {
+        buffer,
+        endpoint: handles.terminal,
+    };
+    let state = || relay::state(&&cles::BOARD);
+    let state = on_partition.then_some(&state as &dyn Fn() -> _);
+    match shell::start(state, wire, &SHELLS) {
+        Session::Shell(shell) => {
+            say(b"terminal runs a shell");
+            Some(Box::new(shell))
+        }
+        Session::Waiting => None,
+        Session::Refused(why) => {
+            say(b"terminal has no shell, it reads the kernel journal");
+            let journal = KernelJournal::new(KernelLog {
+                handle: handles.log_read,
+                messages,
+            });
+            let journal = JournalSession::new(Box::new(journal));
+            Some(Box::new(Fallback::new(why, Box::new(journal))))
+        }
+    }
+}
+
 impl Reported {
     fn open(handles: &Handles, messages: u64) -> Self {
         say(b"monitor reads the kernel statistics");
@@ -984,10 +1087,9 @@ impl Reported {
             chunk.push_str(name);
         }
         say(format!("monitor processes:{chunk}").as_bytes());
-        // Image d'essai : le compte de chaque processus, une fois, pour
-        // juger les quotas du manifeste sur pièce.
-        // Et le temps processeur de chacun à chaque mesure, pour juger le
-        // coût d'un service au repos (scénario reseau-repos).
+        // Image d'essai : le temps processeur de chaque processus à chaque
+        // mesure, pour juger le coût d'un service au repos (scénario
+        // reseau-repos).
         #[cfg(feature = "essai-plein")]
         for p in &sample.processes {
             say(format!(
@@ -998,9 +1100,13 @@ impl Reported {
         }
         #[cfg(not(feature = "essai-plein"))]
         let _ = now_ms;
-        #[cfg(feature = "essai-plein")]
+        // La mémoire que le bureau tient de son quota, une fois ; celle de
+        // chaque processus dans l'image d'essai.
         if self.told == 1 {
-            for p in &sample.processes {
+            #[cfg(feature = "essai-compte")]
+            compte::ask();
+            let told = |name: &str| cfg!(feature = "essai-plein") || name == "bureau";
+            for p in sample.processes.iter().filter(|p| told(&p.name)) {
                 say(format!(
                     "monitor account {} {} of {} KiB",
                     p.name,
@@ -1027,7 +1133,11 @@ impl MetricsSource for Reported {
 /// répond ; sinon `None`, et le bureau les garde en mémoire (Réglages le
 /// dit).
 fn settings(buffer: Buffer, endpoint: u64) -> Option<Rc<RefCell<dyn Settings>>> {
-    let wire = BytesWire { buffer, endpoint };
+    let wire = BytesWireWithin {
+        wire: BytesWire { buffer, endpoint },
+        wait: service_wait,
+        resting: 0,
+    };
     let mut client = jaspe_reglages::Client::new(Bytes::new(wire, REGLAGES_LABEL));
     if client.keeping().is_ok() {
         say(b"settings served by reglagesd");
@@ -1112,7 +1222,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         keys_read: Rc::new(Cell::new(false)),
         network: Rc::default(),
         network_said: None,
-        aftermath: Rc::default(),
+        stuck_said: None,
         told_band: None,
         network_next: 0,
         reseau: BytesWire {
@@ -1120,13 +1230,6 @@ extern "C" fn basalte_main(word: u64) -> ! {
             endpoint: handles.reseau,
         },
         locked_now: Rc::new(Cell::new(false)),
-        shells: Rc::default(),
-        shells_told: false,
-        shells_next: 0,
-        terminal: BytesWire {
-            buffer,
-            endpoint: handles.terminal,
-        },
         lock_notice: LockNotice::default(),
         settings: None,
     };
@@ -1169,62 +1272,74 @@ extern "C" fn basalte_main(word: u64) -> ! {
     // partition là mais pas servie est dite par un bandeau dès le
     // démarrage, avant tout enregistrement (s'il n'y en a pas déjà un).
     say(b"asking the files service of the test partition");
-    let wire = |endpoint| FilesWire { buffer, endpoint };
+    let wire = |endpoint, wait: fn([u64; 4], &[u8]) -> u64| FilesWireWithin {
+        wire: FilesWire { buffer, endpoint },
+        wait,
+    };
     // Le service des clés : celui de la partition, dont le bureau est le
     // seul client `+cles` (table d'Ardoise). Chaque issue est dite au
     // journal (`Told`), une lecture réussie de l'état est notée (`Heard` :
     // le bandeau « état illisible » part), et chaque secret refusé impose
     // un délai croissant avant l'essai suivant (`Paced`).
-    let ardoise = ArdoiseKeys::new(wire(handles.files));
-    desk.aftermath = ardoise.aftermath();
+    // Le fil des clés (`cles`) fait seul ces appels et dit leur issue
+    // (`Told`) ; le bureau n'attend jamais une réponse.
     // Image d'essai : un volume qui porte `.essai-cles-illisibles` rend
     // l'état des clés illisible le temps du démarrage (scénario
     // `cles-illisibles`) ; Ardoise ne sait pas le faire sur commande.
     #[cfg(feature = "essai-plein")]
-    let ardoise = silex_pilotes::keys::FailingReads::new(
-        ardoise,
-        if ArdoiseFiles::new(wire(handles.files))
-            .stat(UNREADABLE_MARK)
-            .is_ok()
-        {
-            say(b"TEST BUILD: key state made unreadable for the start");
-            UNREADABLE_READS
-        } else {
-            0
-        },
-    );
-    let keys = Rc::new(RefCell::new(Told::after(
-        Locks::new(
-            Heard::new(
-                Paced::new(ardoise, || clock_now(0).ok().map(|ns| ns / NS_PER_MS)),
-                Rc::clone(&desk.keys_read),
-            ),
-            Rc::clone(&desk.locked_now),
+    let failing = if ArdoiseFiles::new(wire(handles.files, files_wait))
+        .stat(UNREADABLE_MARK)
+        .is_ok()
+    {
+        say(b"TEST BUILD: key state made unreadable for the start");
+        UNREADABLE_READS
+    } else {
+        0
+    };
+    #[cfg(not(feature = "essai-plein"))]
+    let failing = 0;
+    if cles::spawn(handles.files, failing).is_err() {
+        fail(b"keys thread", FAILED_KEYS);
+    }
+    if coquilles::spawn(handles.terminal).is_err() {
+        fail(b"shells thread", FAILED_KEYS);
+    }
+    let keys = Rc::new(RefCell::new(Locks::new(
+        Heard::new(
+            Paced::new(cles::remote(), || {
+                clock_now(0).ok().map(|ns| ns / NS_PER_MS)
+            }),
+            Rc::clone(&desk.keys_read),
         ),
-        say,
-        Rc::clone(&desk.aftermath),
+        Rc::clone(&desk.locked_now),
+        &SHELLS,
     )));
     // Un volume fermé ouvre encore sa racine : l'état des clés tranche.
     // Un état des clés illisible est relu trois fois, 200 ms entre deux :
     // une erreur passagère ne laisse ni bandeau ni volume tenu pour fermé.
+    let nap = |ns| {
+        let until = clock_now(0).map_or(0, |now| now.saturating_add(ns));
+        let _ = wait(notification, until);
+    };
     let probe = refine(
-        &mut *keys.borrow_mut(),
-        ArdoiseFiles::new(wire(handles.files)).probe(),
-        KEY_STATE_TRIES,
         || {
-            let until = clock_now(0).map_or(0, |now| now.saturating_add(KEY_STATE_PAUSE_NS));
-            let _ = wait(desk.notification, until);
+            cles::fresh(2 * STATE_WAIT_NS, || nap(FRESH_STEP_NS));
+            keys.borrow_mut().state()
         },
+        ArdoiseFiles::new(wire(handles.files, files_wait)).probe(),
+        KEY_STATE_TRIES,
+        || nap(KEY_STATE_PAUSE_NS),
     );
     let volume = if probe == Probe::Answers {
         VolumeCase::Kept
     } else {
-        let mut journal = alloc::vec::Vec::new();
-        KernelJournal::new(KernelLog {
+        let mut journal = alloc::vec![0; JOURNAL_SCANNED];
+        let len = KernelJournal::new(KernelLog {
             handle: handles.log_read,
             messages,
         })
-        .read(&mut journal, JOURNAL_SCANNED);
+        .read(&mut journal);
+        journal.truncate(len);
         VolumeCase::of(probe, core::str::from_utf8(&journal).unwrap_or_default())
     };
     let files_note = volume.note();
@@ -1268,8 +1383,10 @@ extern "C" fn basalte_main(word: u64) -> ! {
             | VolumeCase::Refused(_)
             | VolumeCase::Silent => b"files on the test partition, kept across restarts",
         });
-        desk.keeper = Some(ArdoiseFiles::new(wire(handles.files)));
-        ArdoiseFiles::new(wire(handles.files))
+        desk.keeper = Some(ArdoiseFiles::new(wire(handles.files, |_, _| {
+            KEEPER_WAIT_NS
+        })));
+        ArdoiseFiles::new(wire(handles.files, files_wait)).telling(say)
     } else {
         say(b"files in memory, nothing survives a restart");
         say(match volume {
@@ -1279,7 +1396,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
                 b"files volume: files service silent"
             }
         });
-        ArdoiseFiles::new(wire(handles.memory))
+        ArdoiseFiles::new(wire(handles.memory, patience)).telling(say)
     };
     // Jaspe ouvre le dialogue de déverrouillage devant le bureau quand le
     // volume est fermé, ou encore en clair (protéger). Sans partition
@@ -1303,6 +1420,13 @@ extern "C" fn basalte_main(word: u64) -> ! {
         }
         silex_pilotes::files::FillOnDemand::new(files)
     };
+    #[cfg(feature = "essai-compte")]
+    let files = silex_pilotes::files::PacedCopies::new(files, || {
+        if let (Ok(pause), Ok(now)) = (notification_create(), clock_now(0)) {
+            let _ = wait(pause, now.saturating_add(COPY_PAUSE_NS));
+            let _ = handle_close(pause);
+        }
+    });
     let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));
     desk.settings = settings(buffer, handles.reglages);
     // Le pilote USB sert aussi l'inventaire de ses périphériques.
@@ -1314,7 +1438,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         clock: clock.clone(),
         rank,
     };
-    let shells = Rc::clone(&desk.shells);
+    let on_partition = keys.is_some();
     let services = Services {
         files: Some(files),
         inventory: Some(Box::new(CountedInventory {
@@ -1342,9 +1466,13 @@ extern "C" fn basalte_main(word: u64) -> ! {
         ),
         network: Some(Rc::new(RefCell::new(Downgrades::new(
             jaspe_reseau::Client::new(Bytes::new(
-                BytesWire {
-                    buffer,
-                    endpoint: handles.reseau,
+                BytesWireWithin {
+                    wire: BytesWire {
+                        buffer,
+                        endpoint: handles.reseau,
+                    },
+                    wait: service_wait,
+                    resting: 0,
                 },
                 RESEAU_LABEL,
             )),
@@ -1361,42 +1489,47 @@ extern "C" fn basalte_main(word: u64) -> ! {
         // `terminald` (service `terminal`). Refusé, la fenêtre dit pourquoi
         // et montre le journal du noyau, relu par la capacité `log-read`
         // (Basalte 0.31.0), en lecture seule.
+        // Rappelée à l'ouverture du volume pour chaque fenêtre dont le
+        // verrouillage a fermé le shell ; volume fermé, aucun n'est lancé.
         terminal: Some(Box::new(move || {
-            let wire = BytesWire {
-                buffer,
-                endpoint: handles.terminal,
-            };
-            let session: Box<dyn TermSession> = match Shell::open(wire, Rc::clone(&shells)) {
-                Ok(shell) => {
-                    say(b"terminal runs a shell");
-                    Box::new(shell)
+            let session = terminal_session((buffer, messages), handles, on_partition);
+            if session.is_some() {
+                return session;
+            }
+            say(b"terminal waits for the volume, no shell");
+            let mut next = 0;
+            let waiting = shell::Waiting::new(move || {
+                // Les shells d'avant meurent en quelques millisecondes : dès
+                // que c'est fait, un premier essai.
+                if !SHELLS.settled() {
+                    return None;
                 }
-                Err(why) => {
-                    say(b"terminal has no shell, it reads the kernel journal");
-                    let journal = KernelJournal::new(KernelLog {
-                        handle: handles.log_read,
-                        messages,
-                    });
-                    let journal = JournalSession::new(Box::new(journal));
-                    Box::new(Fallback::new(why, Box::new(journal)))
+                let now = clock_now(0).unwrap_or(0);
+                if now < next {
+                    return None;
                 }
-            };
-            Some(session)
+                next = now.saturating_add(SHELL_AGAIN_NS);
+                terminal_session((buffer, messages), handles, on_partition)
+            });
+            Some(Box::new(waiting) as Box<dyn TermSession>)
         })),
-        journal: Some(Box::new(move || {
-            say(b"terminal reads the kernel journal");
-            Box::new(KernelJournal::new(KernelLog {
-                handle: handles.log_read,
-                messages,
-            })) as Box<dyn Journal>
-        })),
+        // Pas de journal ici : la fabrique ci-dessus le montre elle-même quand
+        // `terminald` refuse. Jaspe en ferait, pour une fenêtre ouverte
+        // fichiers verrouillés, une session qui le montre pour toujours ;
+        // sans lui, elle attend et rappelle la fabrique à l'ouverture.
+        journal: None,
         // « Moniteur » : les mesures du noyau par la capacité `stats`
         // (Basalte 0.32.0), une source par fenêtre.
         metrics: Some(Box::new(move || {
             Box::new(Reported::open(&handles, messages)) as Box<dyn MetricsSource>
         })),
     };
-    match jaspe_bureau::run_with(&mut desk, setup, services) {
+    SERVED.store(true, Ordering::Relaxed);
+    #[cfg(feature = "essai-compte")]
+    let ended = compte::run_with(&mut desk, setup, services);
+    #[cfg(not(feature = "essai-compte"))]
+    let ended = jaspe_bureau::run_with(&mut desk, setup, services);
+    match ended {
         Ok(()) => fail(b"desktop stopped", FAILED_STOPPED),
         Err(_) => fail(b"desktop", FAILED_DESKTOP),
     }

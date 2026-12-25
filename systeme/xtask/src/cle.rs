@@ -152,8 +152,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          Elle n'est pas faite pour autre chose qu'un essai. Sur matériel réel, une seule machine a été essayée,\n\
          un portable du commerce. Avec la clé 0.22.0 : le bureau s'affiche, Matériel\n\
          s'ouvre et défile, Fichiers crée un dossier et un fichier, une souris USB\n\
-         donne un pointeur, le bouton d'arrêt éteint la machine. L'écran y est resté\n\
-         en 800 × 600 : la résolution native n'a pas été prise, cause inconnue.\n\
+         donne un pointeur, le bouton d'arrêt éteint la machine. Depuis la 0.49.1,\n\
+         l'écran y prend sa résolution native (essai du 25 décembre 2026).\n\
          Pas essayés sur matériel réel : le redémarrage, le bureau au clavier seul,\n\
          le mode sûr, un périphérique USB branché après le démarrage. Aucune autre\n\
          machine n'a été essayée. Aucune clé postérieure à la 0.22.0 n'a de\n\
@@ -162,11 +162,23 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          le menu de Galet 0.8.1 qui dit le mode d'écran et pourquoi, ni la\n\
          lecture du disque de la clé 0.27, ni ce que cette clé apporte (des\n\
          fichiers gardés sur le disque) n'y ont tourné.\n\n\
+         ## Ce que la 0.50.0 change : Terminal défile et se règle\n\n\
+         « Terminal » a une barre de défilement et suit la molette, trois lignes\n\
+         par cran ; la molette sert aussi dans les autres fenêtres. « Réglages ›\n\
+         Clavier et souris » règle vitesse, accélération, sens et lignes du\n\
+         défilement, main gauche et double-clic. Une nouvelle échelle demande à\n\
+         être gardée, sinon l'ancienne revient après dix secondes. « Réglages ›\n\
+         Terminal » règle la taille du texte, les couleurs et le curseur ;\n\
+         « Réglages › Général » choisit entre novice, intermédiaire et expert. Le\n\
+         « ? » de la barre de titre, ou Silex + H, ouvre l'aide. « Verrouiller\n\
+         maintenant », ou Silex + L à tout moment, arrête la commande en cours dans Terminal et efface la\n\
+         fenêtre ; un shell neuf vient avec la phrase si le sien vivait encore.\n\
+         Il faut 480 Mio de mémoire, 592 pour un shell.\n\n\
          ## Ce que la 0.49.0 change : Terminal lance un shell\n\n\
          « Terminal », au lanceur, ouvre `nacre`, un shell compatible bash :\n\
          commandes intégrées, scripts et tubes entre elles, aucun programme externe\n\
          (ni `ls`, ni `cat`, ni `rm`). Il lit et remplace les fichiers partagés sans\n\
-         rien demander. Il faut 512 Mio de mémoire ; sans shell, la fenêtre montre\n\
+         rien demander. Il faut de la mémoire (voir plus haut) ; sans shell, la fenêtre montre\n\
          le journal et dit pourquoi. Ses licences, à la racine de\n\
          cette clé : `LICENCE.nacre.txt` (nacre et brush) et `LICENCES-TIERCES.txt`\n\
          (les bibliothèques qu'il lie). Rien n'a été essayé sur matériel réel.\n\n\
@@ -258,9 +270,10 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          `ext4: FAILED unsupported feature, volume refused`,\n\
          `ext4: FAILED sector size not supported` (secteurs de 4 096 octets),\n\
          `racine: no root listed: …`. Le bureau démarre dans tous ces cas.\n\n\
-         ## L'écran : reste-t-il en 800 × 600 ?\n\n\
-         Galet 0.11.2 (0.49.1) garde jusqu'au bureau le mode choisi au menu : à\n\
-         confirmer sur la machine. Deux démarrages, quelques photos.\n\n\
+         ## Si l'écran reste en 800 × 600\n\n\
+         Galet 0.11.2 (0.49.1) garde jusqu'au bureau le mode choisi au menu, vu\n\
+         sur une machine réelle. Sur une autre où l'écran resterait petit : deux\n\
+         démarrages, quelques photos.\n\n\
          **Premier démarrage : le rapport d'écran.**\n\n\
          1. Au menu « Silex — démarrage », **ne pas appuyer sur Échap**. Flèche\n\
          \x20  bas : le compte à rebours s'arrête et la dernière entrée, « Silex —\n\

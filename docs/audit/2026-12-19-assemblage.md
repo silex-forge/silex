@@ -862,14 +862,14 @@ mention.
   la même étiquette auprès d'Ardoise, et les deux shells aussi : ils
   partagent leurs fichiers ouverts et leur limite, l'un peut gêner l'autre.
   Même utilisateur, donc pas une frontière franchie ; se règle avec D-HOME.
-- **Dette D-HOME (2026-12-25, 0.50.0 visée) : pas de quota de fichiers à
+- **Dette D-HOME (2026-12-25, 0.51.0 visée) : pas de quota de fichiers à
   part.** Ardoise tient un seul compte pour `home` (2,25 Gio, 220 000
   fichiers, somme du bureau et du shell). Un script peut le remplir ;
   Fichiers et Notes n'enregistrent alors plus, les dossiers privés gardent
   leur place. Demandé à Ardoise : un compte par client partagé.
 - **Bornes.** Deux shells, 56 Mio chacun, enfants compris ; sortie gardée
-  bornée à 256 Kio par fenêtre ; fenêtre fermée, le shell est raccroché puis
-  tué après une seconde.
+  bornée à 256 Kio par fenêtre ; fenêtre fermée, le shell était
+  raccroché puis tué après une seconde (tué aussitôt depuis la 0.50.0).
 - **Échéances.** Le bureau attend `terminald` 5 s pour ouvrir une fenêtre
   (dont 2 s au plus pour le service de fichiers), 1 s pour toute autre
   demande ; passé ce délai la fenêtre le dit, n'est plus interrogée, et la
@@ -905,8 +905,8 @@ mention.
 - **Clés (Ardoise 0.22.0).** Une rotation que le disque n'a pas confirmée
   n'est pas dite réussie : bandeau, ligne au journal sans secret, clé neuve
   montrée quand même. Une réponse perdue (service mort en route) est dite
-  d'issue inconnue, avec quoi faire. **Dette J-CLE (2026-12-25, 0.50.0
-  visée)** : le dialogue de Jaspe garde ses mots de réussite au-dessus du
+  d'issue inconnue, avec quoi faire. **Dette J-CLE (2026-12-25, close
+  en 0.50.0)** : le dialogue de Jaspe garde ses mots de réussite au-dessus du
   bandeau, son trait ne sachant pas dire l'incertain. Demandé à Jaspe ;
   d'ici là le bandeau, visible en même temps et qui reste, dit de garder
   l'ancienne clé, et la phrase ouvre dans les deux cas.
@@ -916,3 +916,192 @@ mention.
 - *Non joué* : un disque qui refuse ou un service qui meurt pendant un
   changement de clé, un `terminald` muet (essais de l'hôte seulement),
   épuiser le quota sous QEMU, une vraie machine.
+
+## 0.50.0 : Terminal qui défile, verrouillage, clés
+
+- **Verrouiller.** Jaspe 0.83.0 ferme la session de chaque fenêtre, donc son
+  shell, et ne lit plus rien de lui ; écran, historique, titre, liens et
+  texte copié depuis un shell sont mis à zéro en mémoire, plus seulement
+  oubliés. Une commande en cours est tuée. Le shell neuf part à
+  l'ouverture, dans une fenêtre sans historique (scénario `defilement`, au
+  point près), si le sien vivait encore.
+- **Refus par défaut.** Un shell n'est lancé que sur un volume lu ouvert (ou
+  en mémoire), et l'état est relu une fois le shell lancé. État illisible,
+  service des clés occupé ou muet : volume tenu pour fermé, aucun shell. Le
+  bureau dit à `terminald` quels fichiers donner ; celui-ci revoit la
+  partition ouverte juste avant de lancer, et ne la remplace jamais par la
+  mémoire ni l'inverse.
+- **Une seule vérité : l'automate du verrou de Jaspe.** Lui seul dit si le
+  bureau est ouvert, et seule une preuve demandée depuis le dernier
+  verrouillage et acceptée le rouvre. L'assemblage ne tient plus d'état à lui :
+  il rend l'état lu, tel quel, et ne garde qu'un fait que Jaspe ne peut pas
+  connaître, « les shells d'avant sont-ils morts ». D'ici là il refuse toute
+  phrase (`Busy`), avant qu'elle parte au service ; un bandeau le dit si cela
+  dure. L'état peut donc dire « verrouillé » avant leur mort.
+- **Verrouiller pendant une opération de clés.** Un second fil du bureau (« fil des clés »)
+  parle seul au service des clés ; le fil de l'écran lui laisse ses demandes
+  dans une boîte et n'attend jamais. Verrouiller dépose la demande, coupe les
+  sessions des shells et demande leur mort dans le même tour. Une phrase pas
+  encore partie est annulée ; une rotation en route finit d'abord (Ardoise ne
+  sert qu'une demande à la fois), puis le volume se ferme : jusque-là ses clés
+  restent en mémoire d'`ardoised`, les vues étant déjà vides. Le compte des
+  demandes empêche la réponse d'une demande abandonnée de passer pour celle de
+  la suivante. `ardoised` est dans la bande de priorité du bureau : au-dessus,
+  ses calculs de clé auraient retardé le verrouillage jusqu'à leur fin (vu,
+  puis gardé par le scénario `verrouiller`).
+- **Une phrase en vol au moment de verrouiller.** Pas encore prise, elle est
+  retirée. Déjà chez Ardoise, elle peut ouvrir le volume : le fil des clés le
+  referme avant tout autre appel et avant de rendre l'état. Entre les deux
+  appels, `ardoised` peut servir une demande déjà dans sa file. Seuls `reseau`
+  et `reglages` voient alors le volume : les shells sont coupés, aucun ne se
+  lance, et aucune vue du bureau ne s'ouvre. L'intervalle est court quand
+  Ardoise répond ; muet, il est attendu 3 s pour verrouiller puis 2 s pour lire
+  l'état, et le verrouillage est redemandé au relevé. Il n'est pas refermé à
+  coup sûr : Ardoise valide ce qui attend avant de fermer, et refuse si le
+  disque refuse. Il reste alors ouvert, le bureau fermé, et le verrou est
+  redemandé à chaque relevé (dette A-ANNULE, 2026-12-26).
+- **La clé de secours neuve passe avant le verrouillage.** Tant qu'elle n'était
+  pas rendue, le bureau lisait « ouvert » et redemandait le verrou à chaque
+  relevé : des fermetures lentes pouvaient se succéder sans fin et la clé ne
+  jamais venir (relecture du 2026-12-26). Elle est rendue au bureau dès qu'elle
+  existe, et une fermeture constatée couvre les demandes arrivées pendant elle.
+  Elle n'y est qu'en mémoire : un bureau qui s'arrête avant qu'elle soit notée
+  la perd, rien ne la récupère. Tant qu'elle attend « Terminer », ni rotation,
+  ni phrase, ni activation ne part : une seconde demande ramène sa fenêtre, et
+  verrouiller puis déverrouiller la fait revenir, la même.
+- **Une clé de secours neuve n'est jamais à l'écran d'un bureau verrouillé**
+  (Jaspe 0.83.0). Verrouiller ne faisait que recouvrir sa fenêtre : Échap la
+  découvrait, et elle ouvre le volume. Elle quitte l'écran au verrouillage, et
+  ni Échap, ni Alt + Tab, ni le lanceur ne la montrent ; la phrase la ramène
+  (scénarios `cle-montree` pour une rotation, `cle-premiere` pour une première
+  protection, qui cherchent ses seize groupes dans chaque écran verrouillé).
+  L'arrêt demandé avant « Terminer » prévient qu'elle sera perdue, sans la
+  montrer si le bureau est verrouillé (`cle-arret`). Le bureau n'éteint que sur
+  la réponse à cette question : `Request::PowerOff` est la seule voie vers
+  `arret`. Le bouton de la machine tenu enfoncé, une coupure ou un arrêt du
+  bureau ne préviennent pas.
+- **Volume sans protection.** Silex + L n'appelle pas le service, ne tue aucun
+  shell et le dit (scénario `terminal-reglages`).
+- **Mort d'un shell.** Elle vaut pour tout ce qu'il a créé : `terminald` attend
+  que le noyau ne garde plus rien en réserve à son compte. Il attend 100 ms au
+  plus par shell, puis 800 ms après la fin de cet essai avant le suivant, qui
+  que ce soit qui le redemande et même si le shell est sorti de lui-même. Ce
+  que cela laisse au bureau n'est pas mesuré. Leur mort est constatée
+  entre-temps sans attendre. Au bout de deux secondes à l'heure du bureau, un
+  bandeau le dit, devant tout autre. Le mettre dans la bande du bureau a été
+  essayé et écarté : la mort des shells attendait la fin d'un calcul de clé
+  (scénario `verrouiller`).
+- **Reste** : si le noyau refuse de tuer un shell et que le service ne
+  verrouille pas, ce shell garde ses fichiers partagés jusqu'à l'arrêt.
+- **Fermeture.** Fermer un shell révoque son terminal et demande aussitôt sa
+  mort au noyau ; avant, il gardait une seconde ses fichiers partagés. La
+  fermeture n'est acquise qu'à sa mort vérifiée ; un refus du noyau, une
+  réponse illisible ou absente la laissent due, et elle est redemandée. La
+  poignée des fichiers d'un shell ne se révoque pas à part : seule sa mort la
+  ferme.
+- **Échéances des clés.** Sur le fil des clés : 2 s pour lire l'état, 3 s
+  pour verrouiller, 60 s pour une phrase, une heure pour une première protection
+  ou une rotation. Dette J-FIL close. Pendant une demande, `ardoised` ne répond
+  à personne : les autres appels du bureau qui en dépendent attendent 50 ms au
+  plus, le plus souvent sans réponse, aucun shell n'est lancé.
+- **Fil des shells.** Fermer une fenêtre ou verrouiller n'attend plus
+  `terminald` : le bureau note ce qui doit mourir, un troisième fil le demande
+  et publie l'acquittement, qui ne vaut que pour la coupure lue avant l'appel.
+  Aucune des six méthodes des clés n'attend un service.
+- **Reste : la boîte des clés n'a pas de borne stricte** (dette J-BOITE,
+  2026-12-26). Les deux fils la prennent par un verrou et cèdent leur cœur tant
+  qu'elle est prise. Elle n'est tenue que le temps de déplacer quelques mots,
+  sans appel au noyau ; mais un fil arrêté en la tenant ferait attendre l'autre
+  sans fin, écran compris.
+- **Reste : le fil de l'écran attend les autres services** (dette J-BOUCLE,
+  2026-12-26, 0.51.0 visée). Un service vivant mais lent fige le bureau, le
+  verrouillage compris, jusqu'à l'échéance de chaque échange, et une opération
+  en fait plusieurs : 5 s pour lire un fichier, 10 s pour le changer ou le
+  valider (30 s au démarrage, avant que le bureau soit servi), 10 s pour les
+  réglages et le réseau, 2 s pour le matériel, 5 s pour ouvrir un Terminal et 1
+  s par échange avec lui. Au-delà, une écriture lente est d'issue inconnue. Il
+  faut que Jaspe sache attendre ailleurs.
+- **Changement de fichier sans réponse.** Parti sans réponse, ou fait sans que
+  sa validation soit acquise, il est rendu `FilesError::Unconfirmed` : l'écran
+  et le journal disent qu'il a pu se faire. Restent des échecs certains
+  (`Unavailable`) : une lecture ; une demande que le noyau refuse avant de la
+  remettre, ou que l'horloge a empêché de partir ; un remplacement arrêté avant
+  le renommage de son brouillon, l'ancien contenu étant intact ; un service déjà
+  mort. Le noyau rend la même erreur quand plus personne ne reçoit et quand le
+  service meurt avec la demande : une question sans effet part donc avant
+  chaque changement, et sans réponse rien n'est envoyé. Restent un doute une
+  échéance passée et un service mort entre la question et le changement, que la
+  demande ait été livrée ou non.
+- **Copies et renommages.** `create_with` place un brouillon par un renommage qui
+  refuse l'existant : le service juge le nom final et le donne d'un seul geste.
+  Le nom du brouillon (`<nom>.~sfs`), lui, n'est pas protégé par Ardoise :
+  `Client::stage` supprime ce qui le porte, dossier vide d'un autre compris, sans
+  aucune concurrence. Défaut trouvé à la relecture de la 0.50.0 et déjà présent en
+  0.49.1 (`Client::replace`, pour Notes comme pour les copies). Le pont demande
+  maintenant si ce nom est libre et refuse sinon ; il refuse aussi tout nom en
+  `.~sfs`. Ardoise ne regarde pas les descendants d'un dossier renommé ; le pont
+  les parcourt quand le nom s'allonge, et refuse avant d'envoyer si l'un
+  dépasserait 255 octets, au-delà de 16 384 entrées, ou si l'objet ne se laisse
+  pas examiner. Restent (dette A-NOMS) : un dossier vide créé sous le nom du
+  brouillon entre la question et l'ouverture est supprimé ; deux programmes qui
+  placent le même nom au même moment peuvent se prendre le brouillon ; un
+  descendant créé entre le parcours et le renommage n'est pas vu ; un chemin de
+  plus de 125 octets ne reçoit pas de fichier, chemin de travail d'une copie
+  compris : des copies possibles en 0.49.1 sont refusées dans un dossier de plus
+  de 105 octets.
+- **Silex + L peut être perdu** (dette J-BOUCLE). Le bureau est figé par une copie,
+  service sain compris, ou par un service lent ; la file du pilote d'entrée garde
+  256 événements, et pleine elle est vidée. Un appui suivi de mouvements de souris
+  du même pilote disparaît alors, et l'écran reste ouvert. Déduit du code, ni
+  reproduit ni mesuré.
+- **Mémoire d'une copie** (dette J-TAS). Les noms du plan et le contenu lu sont
+  rendus au tas sans être mis à zéro ; ils peuvent rester dans la mémoire du bureau
+  après un verrouillage. Rien ne les affiche. Comme en 0.49.1.
+
+- **Secrets entre les deux fils.** La phrase est copiée une fois dans la boîte,
+  effacée après usage ou à l'abandon ; la clé neuve n'y reste que jusqu'à sa
+  lecture par le dialogue.
+- **Captures d'essai.** L'écran passe de QEMU au banc par un tube nommé, jamais
+  par un fichier. Dès qu'une clé de secours a pu être faite, l'unique fonction
+  qui écrit une image refuse, jusqu'à ce que celle de la clé soit connue ou
+  qu'il soit sûr qu'aucune n'a été faite. Ensuite, elle cherche les seize
+  groupes dans chaque image et n'écrit rien si un seul s'y trouve : aucun seuil
+  de points changés ne vaut preuve. Limite : un groupe redessiné autrement
+  (autre taille, autre couleur) ne serait pas reconnu ; la place qu'avait la
+  fenêtre est noircie en plus dans les images du verrouillage. La clé de secours
+  tapée (`chiffre-secours`) n'a pas de modèle : aucune image n'est gardée
+  ensuite.
+  Avant, chaque capture passait par un fichier effacé après lecture : un banc
+  interrompu pouvait l'y laisser. Le journal est aussi relu : quatre groupes de
+  quatre chiffres hexadécimaux qui se suivent, quarante chiffres sur une ligne,
+  quoi qui les entoure, ou seize chiffres répartis sur des lignes qui, après le
+  nom du service, ne portent que des groupes. Y échapperaient moins d'une ligne de
+  la clé, ou des groupes isolés au milieu d'autres mots. La clé tapée est connue :
+  deux groupes qui se suivent ou trois isolés suffisent, sans égard à la casse, à
+  la ponctuation ni aux fins de ligne.
+
+- **Le journal reste affiché** au verrouillage : il ne vient pas du volume.
+- **Clés.** Le dialogue dit l'issue (dette J-CLE close) ; une réponse perdue
+  n'est jamais une réussite. Une clé de secours dont le disque n'a rien confirmé
+  est montrée quand Ardoise la rend ; sinon l'issue est « réponse perdue ».
+  L'issue est gardée en mémoire jusqu'à « Terminer », verrouillage compris
+  (dette J-CONF close) ; une clé neuve n'est pas à l'écran pendant ce temps ; quatre places hors des 64 fenêtres sont gardées aux surfaces
+  du système. Le journal n'écrit un succès que sur une réponse complète.
+- **Mémoire.** Un Terminal tient au plus 42 Mio, démontré terme à terme par
+  Jaspe, et son image. À 3840 × 2160 : l'écran (32), deux Terminal et leurs
+  images (148), une image doublée le temps d'un changement de taille (32), le
+  reste du bureau et la réserve de Jaspe (20), soit un tas de 232 Mio et un
+  quota de 248. Mesuré le 2026-12-26, deux fenêtres vraiment
+  pleines : 146 Mio tenus (149 340 Kio au compte du noyau ; une mesure de la
+  veille, avant Jaspe 0.81, donnait 147 040).
+  Au-delà, une fenêtre est refusée et le bureau continue (dette J-MEM close) ;
+  l'image de l'écran et les petites demandes des applications restent des
+  erreurs qui l'arrêtent, d'où un tas compté au pire.
+- **Moniteur** écrit au journal, que Terminal peut montrer : ses trois
+  premières mesures (temps, appels, mémoire), le nom des processus vivants,
+  et ce que le noyau ne mesure pas. S'y ajoute dans cette version le compte de
+  mémoire par processus, limité au bureau dans l'image livrée.
+- *Non joué* : un disque qui refuse pendant un changement de clé (hôte
+  seulement), un service des clés muet, un noyau qui refuse de tuer (hôte
+  seulement), la molette et la barre sous QEMU (essais de Jaspe), une vraie
+  machine.

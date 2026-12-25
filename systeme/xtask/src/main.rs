@@ -42,7 +42,7 @@ const USAGE: &str = "usage : cargo xtask <build | essai | run | capture [fichier
 options de run, capture et test :
   --mode <L>x<H>   mode d'écran, le plus grand de sa mémoire vidéo (répétable pour test ; « tous » : 832x624, 1360x768, 1920x1080, 2560x1600)
   --tcg            sans KVM
-  --memoire <Mio>  mémoire de la machine (512 par défaut)
+  --memoire <Mio>  mémoire de la machine (640 par défaut)
   --sans-ps2       machine sans contrôleur i8042
 options de build, run, capture et cle (image livrée seulement ; refusées par essai, test et revisions) :
   --micrologiciel-realtek  micrologiciel Realtek (SILEX_WIFI_FW, sinon celui de linux-firmware installé) et sa licence
@@ -172,15 +172,21 @@ fn esp(death: bool, cut: Option<build::Cut>, wanted: build::Wanted) -> io::Resul
 
 /// Comme [`esp`], l'image d'essai portant la liste de révocation `crl`
 /// (scénarios de révocation) et, avec `intel`, les fichiers Intel d'essai
-/// de Quartz (scénario `wifi-intel-essai`), dans un dossier à part. Aucun
+/// de Quartz (scénario `wifi-intel-essai`), ou l'image livrée au bureau qui
+/// compte (`counted`), dans un dossier à part. Aucun
 /// micrologiciel n'y entre : les scénarios n'en demandent jamais.
 fn esp_with(
     death: bool,
     cut: Option<build::Cut>,
     crl: build::TestCrl,
     intel: bool,
+    counted: bool,
 ) -> io::Result<PathBuf> {
-    esp_built(death, cut, crl, intel, build::Wanted::default())
+    let wanted = build::Wanted {
+        counted,
+        ..build::Wanted::default()
+    };
+    esp_built(death, cut, crl, intel, wanted)
 }
 
 fn esp_built(
@@ -199,6 +205,7 @@ fn esp_built(
     let name = match (death, cut) {
         (_, Some(c)) => c.esp,
         (true, None) => "esp-mort",
+        (false, None) if wanted.counted => "esp-compte",
         (false, None) => "esp",
     };
     let suffix = if death { crl.suffix() } else { "" };

@@ -70,10 +70,23 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.50.0 adopte Jaspe 0.83.0. **Terminal défile** (barre, molette,
+clavier) **et se règle** (taille du texte, couleurs, curseur, historique) ; la
+molette sert enfin dans toutes les fenêtres ; **trois niveaux de maîtrise** et
+une **aide « ? »** par application ; **Silex + L verrouille**, même pendant une
+opération de clés (un autre service lent le retarde : dette J-BOUCLE),
+demande la mort du shell de chaque fenêtre et efface ce qu'elle montrait ; un
+shell neuf est demandé à l'ouverture du volume là où il en vivait un ; **le bureau répond
+pendant une demande aux clés**, dont le dialogue dit l'issue, incertaine
+comprise, et garde une clé neuve jusqu'à « Terminer » ; **un changement de fichier sans réponse est dit non
+confirmé** ; **la souris se règle** ; **une échelle se confirme** ; **une fenêtre
+trop grande pour la mémoire est refusée** au lieu d'arrêter le bureau. Son tas
+passe à 232 Mio : il faut 480 Mio de mémoire, 592 avec un shell.
+
 Silex 0.49.1 adopte Galet 0.11.2 : sur une machine dont le micrologiciel
 remettait un petit mode d'écran après le menu, le bureau démarre dans le mode
-choisi au menu (mode natif de la dalle). **À confirmer par un essai sur la
-machine.**
+choisi au menu (mode natif de la dalle). **Vu sur une machine réelle** le
+25 décembre 2026.
 
 Silex 0.49.0 donne un **shell** à Terminal (`nacre`, port de brush), lancé
 par le nouveau service `terminald` : commandes intégrées, scripts et tubes
@@ -189,8 +202,8 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Projet | Version épinglée | Révision épinglée | Dernière version publiée | Notes |
 |---|---|---|---|---|
 | Basalte (noyau, `init`) | 0.37.0 | `6b48acb` | **0.37.0** (`v0.37.0`) | mémoire du noyau comptée à part ; suites de l'audit du noyau (0.36.0) ; Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.37.0 |
-| Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; à confirmer sur la machine |
-| Jaspe (bureau, applications) | 0.75.0 | `9d46ba3` | **0.75.0** (`v0.75.0`) | infobulles, Alt-Tab mené au clavier |
+| Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; vu sur une machine réelle |
+| Jaspe (bureau, applications) | 0.83.0 | `e463e27` | **0.83.0** (`v0.83.0`) | Terminal réglable, niveaux de maîtrise, aide « ? », défilement, souris, échelle confirmée, un seul verrou, fenêtre refusée faute de mémoire |
 | Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.39.2 | `b3e1d32` | **0.39.2** (`v0.39.2`) | ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
 | Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.14.0 | `8d418e1` | **0.14.0** (`v0.14.0`) | délais et abandon partout, déclassement Wi-Fi refusé, filtre du trafic entrant ; client HTTP, politique et prises réseau non branchés |
@@ -203,8 +216,8 @@ de Silex, à la révision de `v0.5.0` ; Ardoise à celle de `v0.7.0`.
 Hors de l'assemblage, versions publiées au 2026-12-25 : **Pyrite 0.20.1**
 (`v0.20.1`, « Une porte qui reprend »), **Géode 0.5.1**
 (`v0.5.1`, « Miri dans les temps ») et **Obsidienne 0.2.12** (`v0.2.12`,
-« Le verrou »). Dernière version publiée de Silex : **0.48.3** (`v0.48.3`,
-« Non mesuré, et dit »). La source des révisions épinglées est
+« Le verrou »). Dernière version publiée de Silex : **0.49.1** (`v0.49.1`,
+« Le mode du menu va jusqu'au bureau »). La source des révisions épinglées est
 [`dependances.toml`](../dependances.toml) ; le `LISEZMOI.md` de chaque clé
 redit les révisions de son image.
 
@@ -213,7 +226,8 @@ redit les révisions de son image.
 - **Terminal** (0.41.0, Jaspe 0.67.0 ; journal depuis la 0.43.0) : ouvert
   du lanceur, plusieurs fenêtres, grille JetBrains Mono 80 × 24,
   sélection, copie et collage (presse-papiers des terminaux), historique
-  de 2 000 lignes. Depuis la 0.49.0, chaque fenêtre a son shell, deux au
+  de 2 000 lignes parcouru à la barre, à la molette ou au clavier
+  (0.50.0). Depuis la 0.49.0, chaque fenêtre a son shell, deux au
   plus ; sinon elle montre le journal du noyau, en lecture seule, octets
   perdus dits, et la raison.
 - **Moniteur** (0.43.0, Jaspe 0.69.0, Basalte 0.33.0) : occupation de
@@ -228,7 +242,8 @@ redit les révisions de son image.
   place gardée ; comptes dits au journal (`fs: quota of …`), gardés sur
   le volume.
 
-- **Réglages** (0.35.0) : thème, schéma, échelle, disposition du clavier,
+- **Réglages** (0.35.0) : niveau de maîtrise (0.50.0), thème, schéma, échelle
+  (à confirmer, 0.50.0), souris et Terminal (0.50.0), disposition du clavier,
   horloge et touche Silex, appliqués tout de suite (thème et schéma joués
   par le scénario `reglages`) ; `reglagesd` les garde dans `prive/reglages/.reglages` du
   volume de la partition d'essai quand il répond, en mémoire sinon, et
@@ -318,7 +333,7 @@ redit les révisions de son image.
 | Coupure à chacune des cinq étapes de l'activation : quatre états sains | oui (`chiffre-coupure-alea`, `-superblocs`, `-blocs`, `-construit`, `-active`) | **non** |
 | Souris USB | oui (`usb`) | **vu** (clé 0.22.0) |
 | Arrêt par le bouton du panneau | oui (`arret`, par le clavier) | **vu** (clé 0.22.0) |
-| Mode natif de l'écran, échelles 2 et 3 | oui (passage en 2560 × 1600 ; `grand-ecran` en 3840 × 2160) | **non** : resté en 800 × 600 (clés 0.14.3, 0.22.0 et du 24 décembre 2026) ; Galet 0.11.2, qui corrige la cause relevée sur le rapport d'écran, à confirmer par un essai sur la machine |
+| Mode natif de l'écran, échelles 2 et 3 | oui (passage en 2560 × 1600 ; `grand-ecran` en 3840 × 2160) | **vu** pour le mode natif (25 décembre 2026, Galet 0.11.2 ; les clés d'avant restaient en 800 × 600) |
 | Ligne « Écran : … » du menu, mode du micrologiciel jamais réduit, plafond de 3840 × 2400 (Galet 0.8) | en partie : la ligne et le plafond par les captures et `grand-ecran` ; le mode gardé parce que plus grand n'est prouvé que par les essais de Galet sur l'hôte | pas essayé |
 | Rapport d'écran, choix manuel du mode | oui (`diagnostic`, `mode-choisi`) | pas de résultat rapporté |
 | Mode sûr (Échap) | oui (`mode-sur`) | pas essayé |
@@ -345,7 +360,14 @@ redit les révisions de son image.
 | Pilote de la carte mort : bureau sur le micrologiciel, puis carte reprise après la relance | oui (`carte-mort`) | **non** |
 | Sans carte graphique virtio, le pilote le dit, le bureau reste sur le micrologiciel | oui (`bureau` l'exige) | tout démarrage réel le montre (aucune carte gérée) |
 | Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient quatorze capacités depuis la 0.48.1) | — (même image) |
-| Verrouiller ferme les shells ouverts (0.49.0) | oui (`verrouiller`) ; fenêtre vidée : essai de l'hôte | pas essayé |
+| Verrouiller ferme les shells ouverts (0.49.0), une commande en cours comprise ; un shell neuf demandé à l'ouverture si le sien vivait encore, dans une fenêtre identique au point près à une neuve, sans historique (0.50.0) | oui (`verrouiller`, `defilement`) | pas essayé |
+| Terminal défile : le début d'une sortie plus longue que la fenêtre retrouvé au point près, puis le bas (0.50.0) | oui (`defilement`, au clavier) ; molette et barre : essais de Jaspe | pas essayé |
+| Deux Terminal agrandis et pleins d'accents à 3840 × 2160, échelle 1 : le bureau reste sous son quota ; d'autres fenêtres agrandies, l'une est refusée, le bureau continue (0.50.0) | oui (`terminal-memoire`) | pas essayé |
+| Copier un dossier pendant qu'un shell écrit au même endroit : rien n'est écrasé, la copie prend le nom suivant ; manquée, elle reste dans « copie incomplète 0 » et Fichiers le dit (0.50.0) | oui (`copie-concurrente`, image d'essai où le bureau fait une pause après chaque objet : sans elle, le shell n'avance pas pendant une copie) | pas essayé |
+| Taille du texte du Terminal et niveau de maîtrise réglés, retrouvés au redémarrage ; aide ouverte et fermée ; `help` liste les commandes (0.50.0) | oui (`terminal-reglages`) ; les six autres réglages du Terminal : essai de l'hôte | pas essayé |
+| Verrouiller pendant qu'une clé de secours est refaite : l'écran répond avant la clé, le volume se ferme, la clé neuve est montrée après la phrase (0.50.0) | oui (`verrouiller`) ; service muet, noyau qui refuse de tuer un shell : essais de l'hôte | pas essayé |
+| Clé de secours neuve pas encore notée : jamais à l'écran bureau verrouillé, ramenée par la phrase, après une rotation ou une première protection ; éteindre prévient qu'elle sera perdue (0.50.0) | oui (`cle-montree`, `cle-premiere`, `cle-arret`) | pas essayé |
+| Vitesse du pointeur retrouvée au redémarrage (0.50.0) | oui (`reglages`) ; les cinq autres réglages de la souris et l'échelle : essai de l'hôte | pas essayé |
 | `terminald` muet : attendu 5 s à l'ouverture, 1 s ensuite, dit dans la fenêtre (0.49.0) | essais de l'hôte seulement | pas essayé |
 | Changement de clé non confirmé, réponse perdue, ou ancien secret resté sur le disque : bandeau, clé de secours neuve toujours montrée (0.49.0) | essais de l'hôte ; aucun scénario ne fait refuser le disque | pas essayé |
 | Terminal lance un shell : commande tapée et réponse lue à l'écran, tube entre commandes intégrées, rappel, `^C` sur une ligne et sur une boucle sans fin (le bureau reste vivant), fichier écrit relu sur le disque, troisième fenêtre en repli, fenêtre fermée en pleine sortie sans fin, qui rend sa place | oui (`shell`) ; protocole et sessions par les essais de l'hôte | pas essayé |
@@ -404,12 +426,12 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   l'appel sans échéance (L2) en 0.43.0 : un pilote Wi-Fi bloqué retarde
   l'arrêt de 2 s au plus, et le bureau n'attend `arret` que 5 s.
 - Le shell de Terminal n'a aucune commande externe (ni `ls`, ni `cat`, ni `rm`), et partage les
-  fichiers du bureau sans confirmation ; verrouiller le volume le ferme ; pas de presse-papiers du système. Le journal qu'il montre porte ce que les
+  fichiers du bureau sans confirmation ; verrouiller le volume le ferme et perd la commande en cours ; pas de presse-papiers du système. Le journal qu'il montre porte ce que les
   services y écrivent. Depuis la 0.48.1, les services de l'assemblage n'y
   mettent ni nom de réseau ni adresse entière ; les pilotes de Quartz
   (`quartz-wifid`, `quartz-netd`) non plus depuis la 0.48.3 (Quartz 0.39.2).
 - `materiel` tient `endpoint:disk`, qui permet de lire tout le disque,
-  pour n'en lire que la description : dette, 0.50.0 visée (Quartz n'a pas encore le droit « décrire »).
+  pour n'en lire que la description : dette, 0.51.0 visée (Quartz n'a pas encore le droit « décrire »).
 - Moniteur : réseau, disque, tampons de fichiers et
   appels par processus ne sont pas mesurés ; l'écran l'écrit.
 - Volume chiffré activé avant Ardoise 0.21.8 (Silex 0.48.2 et avant) :
@@ -462,7 +484,14 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   demandé par le bureau.
 - Les applications sont dans le processus du bureau : pas encore un
   processus par application.
-- Un seul cœur ordonnancé ; 384 Mio de mémoire au moins, 512 pour un shell.
+- Un seul cœur ordonnancé ; 480 Mio de mémoire au moins, 592 pour un shell.
+- Le tas du bureau est de 232 Mio : à 3840 × 2160, chaque fenêtre agrandie en
+  prend 32 ; celle qui n'y tient plus est refusée, et le panneau dit
+  « Mémoire pleine ».
+- Pendant une demande aux clés, fichiers, réglages et réseau ne sont attendus
+  que 50 ms par échange, souvent sans réponse : `ardoised` ne sert qu'une
+  demande à la fois.
+- Le shell lit la largeur de la fenêtre une fois par ligne (nacre).
 - Le chargeur n'est pas signé : Secure Boot doit être désactivé.
 - Ni comptes, ni bibliothèque standard livrée, ni compilateur, ni
   installation d'applications.
@@ -479,7 +508,6 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   manifeste à la construction ; la place gardée des dossiers privés
   (Ardoise 0.18.0) n'est pas écrite sur le volume, elle est redite à
   chaque démarrage depuis la table.
-- Sur le seul portable essayé, l'écran reste en 800 × 600.
 
 ## Prochaine étape : les fichiers sur le portable
 
