@@ -1,5 +1,5 @@
 //! Les mesures de « Moniteur » (Jaspe 0.74.0), tirées de la capacité
-//! `stats` de Basalte (0.32.0, `stats_read`) : temps de chaque cœur,
+//! `stats` de Basalte (0.32.0, `stats_read` ; mémoire du noyau : 0.37.0) : temps de chaque cœur,
 //! interruptions et appels `call` servis, mémoire en pages, et la liste
 //! des processus par leur nom.
 //!
@@ -16,8 +16,9 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use basalte_abi::{
-    PROCESS_DEAD, STATS_CPU, STATS_CPU_WORDS, STATS_MEMORY, STATS_MEMORY_WORDS, STATS_NEXT,
-    STATS_PROCESS_BYTES, STATS_PROCESSES, STATS_PROCESSES_PER_READ, STATS_REWIND, STATS_VERSION,
+    PROCESS_DEAD, STATS_CPU, STATS_CPU_WORDS, STATS_KERNEL, STATS_KERNEL_WORDS, STATS_MEMORY,
+    STATS_MEMORY_WORDS, STATS_NEXT, STATS_PROCESS_BYTES, STATS_PROCESSES, STATS_PROCESSES_PER_READ,
+    STATS_REWIND, STATS_VERSION,
 };
 use jaspe_bureau::{MAX_CORES, MAX_PROCESSES, MetricsSource, ProcessSample, Sample};
 
@@ -28,7 +29,8 @@ const PAGE: u64 = 4096;
 /// Intervalle entre deux mesures, en millisecondes.
 const INTERVAL_MS: u64 = 1000;
 /// Ce que le noyau ne mesure pas, et que la source rend `None`.
-pub const UNMEASURED: &str = "kernel memory, network bytes, disk bytes, file buffers and per-process IPC are not measured, and said so";
+pub const UNMEASURED: &str =
+    "network bytes, disk bytes, file buffers and per-process IPC are not measured, and said so";
 
 /// Les processus de Quartz, pilotes de matériel : leur mémoire compte dans
 /// celle « des pilotes et des tampons DMA » (noms des sections du
@@ -204,6 +206,7 @@ impl<S: Stats> MetricsSource for KernelMetrics<S> {
         }
         let cores = self.cores()?;
         let memory = self.page(STATS_MEMORY, 0, STATS_MEMORY_WORDS)?;
+        let kernel = self.page(STATS_KERNEL, 0, STATS_KERNEL_WORDS);
         let processes = self.processes()?;
         let Some((_, before)) = self.last.replace((now_ms, cores.ticks.clone())) else {
             // Le point de départ : aucune occupation ne se lit encore.
@@ -226,10 +229,9 @@ impl<S: Stats> MetricsSource for KernelMetrics<S> {
             at_ms: now_ms,
             cpu,
             mem_total: total,
-            // Pas mesurée. Totales − libres − débitées ne la donne pas : une
-            // mémoire est débitée en entier à sa création et prise au
-            // premier accès, la différence tombait à zéro (jusqu'à 0.48.0).
-            mem_kernel: None,
+            // Les trames que le noyau compte pour lui (Basalte 0.37.0),
+            // jamais déduites ; page refusée : non mesurée.
+            mem_kernel: kernel.map(|page| word(&page, 5).saturating_mul(PAGE)),
             mem_services: charged.saturating_sub(drivers),
             mem_buffers: None,
             mem_drivers: drivers.min(charged),
@@ -257,8 +259,12 @@ pub fn describe(sample: &Sample) -> String {
         names.push_str(&process.name);
     }
     let busy: Vec<String> = sample.cpu.iter().map(|c| alloc::format!("{c}")).collect();
+    let kernel = sample.mem_kernel.map_or_else(
+        || String::from("kernel memory not measured"),
+        |bytes| alloc::format!("kernel memory {} KiB", bytes / 1024),
+    );
     alloc::format!(
-        "{} cores busy {} per mille, {} interrupts and {} calls so far, memory {} of {} KiB charged, {} processes: {names}",
+        "{} cores busy {} per mille, {} interrupts and {} calls so far, memory {} of {} KiB charged, {kernel}, {} processes: {names}",
         sample.cpu.len(),
         busy.join("/"),
         sample.irq,
@@ -286,6 +292,8 @@ mod tests {
         cores: Vec<[u64; 5]>,
         /// (total, libres, débitées) en pages.
         memory: [u64; 3],
+        /// Prises par le noyau, en pages ; `None` : page refusée.
+        kernel: Option<u64>,
         /// (identifiant, état, ns, pages, limite, poignées, nom).
         processes: Vec<(u64, u64, u64, u64, u64, u64, &'static str)>,
         version: u64,
@@ -336,6 +344,14 @@ mod tests {
                     }
                     Some((STATS_MEMORY_WORDS, false))
                 }
+                STATS_KERNEL => {
+                    let taken = m.kernel?;
+                    let words = [m.version, 1100, 1000, 600, 270, taken, 64];
+                    for (i, w) in words.iter().enumerate() {
+                        put(out, i, *w);
+                    }
+                    Some((STATS_KERNEL_WORDS, false))
+                }
                 STATS_PROCESSES => {
                     if arg == STATS_REWIND {
                         m.cursor = 0;
@@ -365,6 +381,7 @@ mod tests {
             m.version = STATS_VERSION;
             m.cores = vec![[100, 0, 0, 5, 7], [100, 0, 0, 1, 2]];
             m.memory = [1000, 600, 300];
+            m.kernel = Some(130);
             m.processes = vec![
                 (1, 1, 50, 10, 0, 14, "init"),
                 (2, 1, 20, 40, 256, 6, "ps2"),
@@ -416,12 +433,10 @@ mod tests {
         // Pilotes : ps2 (40) et gpu (50) ; débitées 300 ; prises 400.
         assert_eq!(s.mem_drivers, 90 * 4096);
         assert_eq!(s.mem_services, 210 * 4096);
-        // La mémoire du noyau n'est pas mesurée (Basalte 0.35 ne la donne
-        // pas) : jamais déduite, et le journal le dit.
-        assert_eq!(s.mem_kernel, None);
+        // Celle du noyau est la sienne, pas un reste (1000 − 600 − 300).
+        assert_eq!(s.mem_kernel, Some(130 * 4096));
         // La libre est celle que le noyau compte, pas un reste.
         assert_eq!(s.mem_free, Some(600 * 4096));
-        assert!(UNMEASURED.contains("kernel memory"));
         assert_eq!(
             (s.mem_buffers, s.net_rx, s.net_tx, s.disk_read, s.disk_write),
             (None, None, None, None, None)
@@ -438,8 +453,21 @@ mod tests {
         assert_eq!(bureau.ipc, None);
         assert_eq!(
             describe(&s),
-            "2 cores busy 750/0 per mille, 9 interrupts and 19 calls so far, memory 1200 of 4000 KiB charged, 4 processes: init ps2 bureau gpu"
+            "2 cores busy 750/0 per mille, 9 interrupts and 19 calls so far, memory 1200 of 4000 KiB charged, kernel memory 520 KiB, 4 processes: init ps2 bureau gpu"
         );
+    }
+
+    /// Sans la page du noyau, sa mémoire est « non mesurée », le reste est là.
+    #[test]
+    fn a_refused_kernel_page_leaves_its_memory_unmeasured() {
+        let kernel = machine();
+        kernel.0.borrow_mut().kernel = None;
+        let mut source = KernelMetrics::new(kernel.clone());
+        source.sample(0);
+        second(&kernel);
+        let s = source.sample(1000).unwrap();
+        assert_eq!(s.mem_kernel, None);
+        assert!(describe(&s).contains(", kernel memory not measured, "));
     }
 
     #[test]
@@ -477,7 +505,7 @@ mod tests {
         // Les lectures de la liste sont bornées : au plus 86 par mesure.
         let per_sample = kernel.0.borrow().reads - reads;
         assert!(
-            per_sample <= MAX_CORES + 1 + MAX_PROCESSES / 3 + 1,
+            per_sample <= MAX_CORES + 2 + MAX_PROCESSES / 3 + 1,
             "{per_sample}"
         );
     }

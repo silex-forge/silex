@@ -6,22 +6,25 @@
 //! `bureau` qui lit et écrit ces octets :
 //!
 //! - [`FilesWire`] : le point d'appel d'un service de fichiers d'Ardoise
-//!   (`ardoise_proto::Link`) ;
+//!   (`ardoise_proto::Link`) ; [`FilesWireUntil`], à échéance ;
 //! - [`BytesWire`] : un protocole d'octets envoyé à un service
-//!   (`silex_pilotes::octets::Wire`) ;
+//!   (`silex_pilotes::octets::Wire`, `silex_pilotes::shell::Timed`) ;
 //! - [`Received`], [`receive_bytes`] et [`reply_bytes`] : le côté service
-//!   d'un protocole d'octets.
+//!   d'un protocole d'octets ; [`receive_with_handle`] et
+//!   [`reply_with_handle`] quand une poignée voyage avec lui.
 #![no_std]
 
 extern crate alloc;
 
 use alloc::vec::Vec;
 
-use basalte_abi::{BUFFER_DATA, MESSAGE_MAX_BYTES};
+use basalte_abi::{BUFFER_ACCEPT, BUFFER_DATA, BUFFER_HANDLES, BUFFER_RIGHTS, MESSAGE_MAX_BYTES};
 use basalte_sys::{
-    Error, INFO_NOTIFICATION, Message, call, call_until, message_info, receive, reply,
+    Error, INFO_NOTIFICATION, Message, Rights, call, call_until, clock_now, message_info, receive,
+    reply,
 };
 use silex_pilotes::octets::{Unanswered, Wire};
+use silex_pilotes::shell::Timed;
 
 /// Octets d'un message, au plus.
 pub const MAX_BYTES: usize = MESSAGE_MAX_BYTES as usize;
@@ -51,6 +54,24 @@ impl Buffer {
             unsafe { ((self.page + offset) as *mut u8).write_volatile(*byte) };
         }
         bytes.len()
+    }
+
+    /// Écrit `bytes` à l'octet `at` de la page : les champs du tampon qui
+    /// suivent les données (poignées, droits, acceptation).
+    fn write(&self, at: u64, bytes: &[u8]) {
+        for (offset, byte) in (at..).zip(bytes) {
+            // SAFETY: les champs écrits (`BUFFER_HANDLES`, `BUFFER_RIGHTS`,
+            // `BUFFER_ACCEPT`, 8 octets au plus) sont dans la page du
+            // tampon, comme pour `put`.
+            unsafe { ((self.page + offset) as *mut u8).write_volatile(*byte) };
+        }
+    }
+
+    /// La première poignée installée par le dernier message reçu.
+    fn first_handle(&self) -> u32 {
+        // SAFETY: mot aligné de la page du tampon, lu hors de tout appel au
+        // noyau.
+        unsafe { ((self.page + BUFFER_HANDLES) as *const u32).read_volatile() }
     }
 
     /// Remet à zéro toute la zone des données : rien d'un message (une
@@ -107,6 +128,28 @@ pub struct FilesWire {
     pub endpoint: u64,
 }
 
+impl FilesWire {
+    fn send(
+        self,
+        data: &[u8],
+        reply: &mut [u8; ardoise_proto::DATA_MAX],
+        call: impl FnOnce(u64, u64) -> Result<Message, Error>,
+    ) -> Result<([u64; 4], usize), Error> {
+        let data = data.get(..ardoise_proto::DATA_MAX).unwrap_or(data);
+        let len = self.buffer.put(data);
+        let info = message_info(len as u64, 0, ardoise_proto::LABEL, false);
+        let answer = call(self.endpoint, info).inspect_err(|_| self.buffer.wipe())?;
+        // Copiée droit dans `reply` (le tampon du client d'Ardoise, qu'il
+        // efface lui-même après une demande à secret) : pas de copie de
+        // travail. Rien d'une demande ni d'une réponse (une phrase secrète,
+        // une clé de secours, le contenu d'un fichier privé) ne reste dans
+        // le tampon du fil.
+        let len = self.buffer.take_into(data_len(answer.info), reply);
+        self.buffer.wipe();
+        Ok((answer.words, len))
+    }
+}
+
 impl ardoise_proto::Link for FilesWire {
     type Error = Error;
 
@@ -116,18 +159,35 @@ impl ardoise_proto::Link for FilesWire {
         data: &[u8],
         reply: &mut [u8; ardoise_proto::DATA_MAX],
     ) -> Result<([u64; 4], usize), Error> {
-        let data = data.get(..ardoise_proto::DATA_MAX).unwrap_or(data);
-        let len = self.buffer.put(data);
-        let info = message_info(len as u64, 0, ardoise_proto::LABEL, false);
-        let answer = call(self.endpoint, info, words).inspect_err(|_| self.buffer.wipe())?;
-        // Copiée droit dans `reply` (le tampon du client d'Ardoise, qu'il
-        // efface lui-même après une demande à secret) : pas de copie de
-        // travail. Rien d'une demande ni d'une réponse (une phrase secrète,
-        // une clé de secours, le contenu d'un fichier privé) ne reste dans
-        // le tampon du fil.
-        let len = self.buffer.take_into(data_len(answer.info), reply);
-        self.buffer.wipe();
-        Ok((answer.words, len))
+        self.send(data, reply, |endpoint, info| call(endpoint, info, words))
+    }
+}
+
+/// Comme [`FilesWire`], jusqu'à `deadline` (ns de l'horloge monotone) : pour
+/// un service que d'autres attendent.
+#[derive(Clone, Copy, Debug)]
+pub struct FilesWireUntil {
+    /// Le tampon et le point d'appel.
+    pub wire: FilesWire,
+    /// Échéance de tous ses appels.
+    pub deadline: u64,
+}
+
+impl ardoise_proto::Link for FilesWireUntil {
+    type Error = Error;
+
+    fn call(
+        &mut self,
+        words: [u64; 4],
+        data: &[u8],
+        reply: &mut [u8; ardoise_proto::DATA_MAX],
+    ) -> Result<([u64; 4], usize), Error> {
+        let (page, deadline) = (self.wire.buffer.page, self.deadline);
+        self.wire.send(data, reply, |endpoint, info| {
+            // SAFETY: `page` est le tampon de messages de ce fil, projeté en
+            // écriture par `init` pour la vie du processus ([`Buffer`]).
+            unsafe { call_until(page, endpoint, info, words, deadline) }
+        })
     }
 }
 
@@ -195,6 +255,20 @@ impl Wire for BytesWire {
     }
 }
 
+impl Timed for BytesWire {
+    /// Sans horloge, aucune attente.
+    fn exchange_within(
+        &mut self,
+        label: u32,
+        request: &[u8],
+        reply: &mut Vec<u8>,
+        wait: u64,
+    ) -> Result<(), Unanswered> {
+        let deadline = clock_now(0).unwrap_or(0).saturating_add(wait);
+        self.exchange_until(label, request, reply, deadline)
+    }
+}
+
 /// Une demande reçue par un service.
 #[derive(Debug)]
 pub struct Received {
@@ -226,9 +300,54 @@ pub fn receive_bytes(buffer: Buffer, endpoint: u64, deadline: u64) -> Option<Rec
 
 /// Répond `bytes` (au plus [`MAX_BYTES`]) sous `label` à la dernière
 /// demande reçue ; la demande est d'abord effacée du tampon. Un appelant
-/// mort entre-temps n'attend plus : le refus est ignoré.
-pub fn reply_bytes(buffer: Buffer, label: u32, bytes: &[u8]) {
+/// mort entre-temps, ou dont l'échéance est passée, n'attend plus : faux,
+/// la réponse n'est pas partie.
+pub fn reply_bytes(buffer: Buffer, label: u32, bytes: &[u8]) -> bool {
     buffer.wipe();
     let len = buffer.put(bytes);
-    let _ = reply(message_info(len as u64, 0, label, false), [0; 4]);
+    reply(message_info(len as u64, 0, label, false), [0; 4]).is_ok()
+}
+
+/// Comme [`receive_bytes`], en acceptant une poignée jointe à la demande :
+/// elle est rendue à part et l'appelant en répond (la garder ou la fermer).
+#[must_use]
+pub fn receive_with_handle(
+    buffer: Buffer,
+    endpoint: u64,
+    deadline: u64,
+) -> Option<(Received, Option<u64>)> {
+    buffer.write(BUFFER_ACCEPT, &1_u64.to_le_bytes());
+    let message = receive(endpoint, deadline).ok()?;
+    if message.info & INFO_NOTIFICATION != 0 {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    buffer.take(data_len(message.info), &mut bytes);
+    let handle = (message.info >> 9 & 7 != 0).then(|| u64::from(buffer.first_handle()));
+    Some((
+        Received {
+            caller: message.label,
+            label: label_of(message.info),
+            bytes,
+        },
+        handle,
+    ))
+}
+
+/// Comme [`reply_bytes`], `handle` jointe avec les droits `rights` ; faux si
+/// la réponse n'est pas partie : la poignée est alors restée ici.
+pub fn reply_with_handle(
+    buffer: Buffer,
+    label: u32,
+    bytes: &[u8],
+    handle: u64,
+    rights: Rights,
+) -> bool {
+    buffer.wipe();
+    let len = buffer.put(bytes);
+    // Une poignée qui ne tient pas dans 32 bits n'existe pas : 0 est refusé.
+    let handle = u32::try_from(handle).unwrap_or(0);
+    buffer.write(BUFFER_HANDLES, &handle.to_le_bytes());
+    buffer.write(BUFFER_RIGHTS, &rights.bits().to_le_bytes());
+    reply(message_info(len as u64, 1, label, false), [0; 4]).is_ok()
 }

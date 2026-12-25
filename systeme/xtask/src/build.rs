@@ -13,7 +13,8 @@ use basalte_image::{KERNEL_RUSTFLAGS, TARGET, USER_RUSTFLAGS};
 use silex_pki_essai::{Authority, REVOKED_SERIAL, ROOT_FILE};
 use silex_reseau::{NO_SAVED_NETWORK, SAVED_ENTRY, TEST_CRL_ENTRY, TEST_ROOT_ENTRY};
 
-use crate::image;
+use crate::cle::sha256_hex;
+use crate::{image, pins};
 
 /// Cible du chargeur.
 const UEFI_TARGET: &str = "x86_64-unknown-uefi";
@@ -134,7 +135,7 @@ pub struct Parts {
     pub kernel: Vec<u8>,
     pub boot_image: Vec<u8>,
     /// Fichiers posés à la racine de l'ESP et de la clé : licence d'un
-    /// micrologiciel porté et texte qui le dit (aucun sans micrologiciel).
+    /// micrologiciel porté et texte qui le dit, licence du shell.
     pub files: Vec<(String, Vec<u8>)>,
 }
 
@@ -336,6 +337,130 @@ pub const PNVM_MAX: u64 = 1 << 20;
 /// Variable qui désigne le fichier du réseau enregistré (`ssid=`,
 /// `psk=`) ; sans elle, l'image n'en porte aucun.
 pub const SAVED_VAR: &str = "SILEX_WIFI_RESEAU";
+
+/// Entrée de l'image de démarrage qui porte le shell, que `terminald` seul
+/// lit.
+pub const SHELL_ENTRY: &str = "nacre";
+/// Taille au plus de cet exécutable (4,1 Mo en 0.2.0).
+const SHELL_MAX: u64 = 16 << 20;
+/// Nom de son texte de licence, posé à la racine de l'ESP et de la clé.
+pub const SHELL_LICENCE_FILE: &str = "LICENCE.nacre.txt";
+/// La licence de `nacre` et de `brush`, dont il est le port (MIT), telle que
+/// son dépôt la porte, précédée d'où il vient.
+const SHELL_LICENCE: &str = include_str!("../../licences/nacre.txt");
+
+/// Les licences des crates que le shell lie, publiées avec lui : leur nom
+/// dans `freres/nacre/`, sur l'ESP et sur la clé.
+pub const SHELL_LICENCES_FILE: &str = "LICENCES-TIERCES.txt";
+/// Taille au plus de ce texte (1,5 Mo en 0.2.0).
+const SHELL_LICENCES_MAX: u64 = 8 << 20;
+
+/// Ce que pose `outils/shell.sh`.
+fn shell_file(name: &str) -> PathBuf {
+    copies().join("nacre").join(name)
+}
+
+/// Le fichier `path` que pose `outils/shell.sh`, d'empreinte `pin`.
+///
+/// # Errors
+/// Fichier absent, trop gros ou d'une autre empreinte, nommé `what`.
+fn pinned(path: &Path, what: &str, max: u64, pin: &str) -> io::Result<Vec<u8>> {
+    let bytes = read_firmware(path, what, max)?;
+    let sum = sha256_hex(&bytes);
+    if sum != pin {
+        return Err(io::Error::other(format!(
+            "{what}, {} : empreinte {sum}, {pin} attendue",
+            path.display()
+        )));
+    }
+    Ok(bytes)
+}
+
+/// Une image qui porte le shell part avec ses deux textes de licence.
+///
+/// # Errors
+/// Image illisible, ou l'un des textes manque dans `files`.
+pub fn shell_licensed(image: &[u8], files: &[(String, Vec<u8>)]) -> io::Result<()> {
+    let parsed = basalte_bootimg::Image::parse(image)
+        .map_err(|e| io::Error::other(format!("image de démarrage illisible : {e:?}")))?;
+    if parsed.find(SHELL_ENTRY).is_none() {
+        return Ok(());
+    }
+    for name in [SHELL_LICENCE_FILE, SHELL_LICENCES_FILE] {
+        if !files.iter().any(|(n, text)| n == name && !text.is_empty()) {
+            return Err(io::Error::other(format!(
+                "l'image de démarrage porte {SHELL_ENTRY} sans {name} : pas de clé"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Ce qui va sur la clé, contrôlé à la construction comme à la reprise :
+/// pas d'`ardoised` coupé ; le shell et ses licences joints, aux empreintes
+/// de `dependances.toml` ; aucun micrologiciel d'Intel ; celui de Realtek
+/// seulement si `realtek` (l'option) et avec sa licence. Rend si l'image
+/// porte ce dernier.
+///
+/// # Errors
+/// Image illisible, ou la première règle qui n'est pas tenue.
+pub fn fit_for_key(image: &[u8], files: &[(String, Vec<u8>)], realtek: bool) -> io::Result<bool> {
+    let refused = |why: String| Err(io::Error::other(format!("{why} : pas de clé")));
+    if carries_cut(image) {
+        return refused("l'image de démarrage porte l'ardoised coupé de l'activation".into());
+    }
+    shell_licensed(image, files)?;
+    let parsed = basalte_bootimg::Image::parse(image)
+        .map_err(|e| io::Error::other(format!("image de démarrage illisible : {e:?}")))?;
+    if let Some(entry) = parsed.find(SHELL_ENTRY) {
+        let texts = files.iter().find(|(n, _)| n == SHELL_LICENCES_FILE);
+        for (what, bytes, pin) in [
+            (
+                SHELL_ENTRY,
+                parsed.bytes(&entry),
+                pins::shell_sum(pins::PINS),
+            ),
+            (
+                SHELL_LICENCES_FILE,
+                texts.map_or(&[][..], |(_, text)| text),
+                pins::shell_licences_sum(pins::PINS),
+            ),
+        ] {
+            if sha256_hex(bytes) != pin.map_err(io::Error::other)? {
+                return refused(format!("{what} n'a pas l'empreinte de dependances.toml"));
+            }
+        }
+    }
+    let entries = firmware_entries(image)?;
+    if let Some(intel) = entries.iter().find(|e| **e != FIRMWARE_ENTRY) {
+        return refused(format!("l'image de démarrage porte {intel}"));
+    }
+    let carried = entries.contains(&FIRMWARE_ENTRY);
+    if carried && !(realtek && files.iter().any(|(n, _)| n == LICENCE_FILE)) {
+        return refused(format!(
+            "l'image de démarrage porte {FIRMWARE_ENTRY} sans {REALTEK_OPTION} ni sa licence"
+        ));
+    }
+    Ok(carried)
+}
+
+/// L'exécutable du shell pour l'image livrée : le fichier `path`, s'il a
+/// l'empreinte `pin`.
+///
+/// # Errors
+/// Fichier absent, trop gros, d'une autre empreinte que `pin`, ou qui n'est
+/// pas un exécutable de Silex.
+fn shell_binary(path: &Path, pin: &str) -> io::Result<Vec<u8>> {
+    const WHAT: &str = "shell nacre (outils/freres.sh le pose)";
+    let bytes = pinned(path, WHAT, SHELL_MAX, pin)?;
+    basalte_elf::pie::Pie::parse(&bytes).map_err(|e| {
+        io::Error::other(format!(
+            "{WHAT}, {} : pas un exécutable de Silex : {e:?}",
+            path.display()
+        ))
+    })?;
+    Ok(bytes)
+}
 
 /// Les micrologiciels demandés par la ligne de commande : sans l'option,
 /// rien n'entre, quoi que dise l'environnement.
@@ -593,19 +718,23 @@ fn test_intel_files() -> io::Result<(PathBuf, PathBuf)> {
     let dir = work_dir().join("iwl-essai");
     fs::create_dir_all(&dir)?;
     let (ucode, pnvm) = (dir.join("essai.ucode"), dir.join("essai.pnvm"));
+    // Écrits à part puis renommés : deux essais en parallèle ne se lisent
+    // jamais un fichier à demi écrit.
+    let part = dir.join(format!("{:?}.partiel", std::thread::current().id()));
     for (out, flag) in [(&ucode, false), (&pnvm, true)] {
         let mut command = Command::new("python3");
         command.arg("-I").arg(&script);
         if flag {
             command.arg("--pnvm");
         }
-        let status = command.arg(out).stdin(Stdio::null()).status()?;
+        let status = command.arg(&part).stdin(Stdio::null()).status()?;
         if !status.success() {
             return Err(io::Error::other(format!(
                 "{} : échec ({status})",
                 script.display()
             )));
         }
+        fs::rename(&part, out)?;
     }
     Ok((ucode, pnvm))
 }
@@ -829,12 +958,28 @@ fn image_data(death: bool, crl: TestCrl, intel: bool, wanted: Wanted) -> io::Res
     }
     let firmwares = shipped_firmwares(death, wanted)?;
     data.extend(firmwares.entries);
+    let mut files = firmwares.files;
+    // L'image d'essai n'a pas de shell : elle éprouve ce que Terminal
+    // montre sans lui.
+    if !death {
+        let pin = pins::shell_sum(pins::PINS).map_err(io::Error::other)?;
+        data.push((SHELL_ENTRY, shell_binary(&shell_file("nacre"), pin)?));
+        files.push((SHELL_LICENCE_FILE.to_string(), SHELL_LICENCE.into()));
+        let pin = pins::shell_licences_sum(pins::PINS).map_err(io::Error::other)?;
+        let licences = pinned(
+            &shell_file(SHELL_LICENCES_FILE),
+            "licences du shell nacre (outils/freres.sh les pose)",
+            SHELL_LICENCES_MAX,
+            pin,
+        )?;
+        files.push((SHELL_LICENCES_FILE.to_string(), licences));
+    }
     let saved = match std::env::var_os(SAVED_VAR) {
         Some(path) => fs::read(path)?,
         None => NO_SAVED_NETWORK.to_vec(),
     };
     data.push((SAVED_ENTRY, saved));
-    Ok((data, firmwares.files))
+    Ok((data, files))
 }
 
 /// Construit tout. Le noyau est le noyau livré, sans appel de
@@ -1116,6 +1261,17 @@ pub fn build_all(
         target_name: "user",
         env: &[],
     })?;
+    // Le shell de chaque fenêtre de « Terminal » et son pseudo-terminal.
+    let terminal = build(&Job {
+        workspace: &root,
+        package: "silex-terminal",
+        artifact: "terminald",
+        target: TARGET,
+        features: &["service"],
+        flags: USER_RUSTFLAGS,
+        target_name: "user",
+        env: &[],
+    })?;
     let programs = [
         ("init", init),
         ("quartz-ps2d", ps2),
@@ -1138,6 +1294,7 @@ pub fn build_all(
         ("reseau", network),
         ("reglagesd", reglages),
         ("materiel", hardware),
+        ("terminald", terminal),
     ];
     let (data, files) = image_data(death, crl, intel, wanted)?;
     let carries = |entry: &str| data.iter().any(|(name, _)| *name == entry);
@@ -1145,6 +1302,7 @@ pub fn build_all(
         wifi: carries(FIRMWARE_ENTRY),
         iwl_ucode: carries(IWL_UCODE_ENTRY),
         iwl_pnvm: carries(IWL_PNVM_ENTRY),
+        shell: carries(SHELL_ENTRY),
     };
     let boot_image =
         image::boot_image_with_data(&programs, &data, &image::manifest(death, firmware))
@@ -1481,6 +1639,7 @@ mod tests {
                 wifi: false,
                 iwl_ucode: false,
                 iwl_pnvm: false,
+                shell: false,
             },
         );
         assert!(!text.contains("boot-entry:iwl_"));
@@ -1529,6 +1688,57 @@ mod tests {
         };
         let found = firmwares(false, Wanted::default(), &env_of(&[]), &installed).unwrap();
         assert!(found.entries.is_empty() && found.notices.is_empty());
+    }
+
+    /// Le shell n'entre dans l'image livrée qu'avec l'empreinte épinglée, et
+    /// sa licence avec lui ; l'image d'essai n'en a pas.
+    #[test]
+    fn the_shell_enters_the_shipped_image_by_its_pinned_sum_alone() {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let missing = shell_binary(&here.join("absent"), "00").unwrap_err();
+        assert!(
+            missing.to_string().contains("outils/freres.sh"),
+            "{missing}"
+        );
+        let sum = sha256_hex(&fs::read(&here).unwrap());
+        let wrong = shell_binary(&here, "00").unwrap_err();
+        assert!(wrong.to_string().contains(&sum), "{wrong}");
+        // La bonne empreinte passe ; ce fichier n'est pas un exécutable.
+        let foreign = shell_binary(&here, &sum).unwrap_err();
+        assert!(foreign.to_string().contains("exécutable"), "{foreign}");
+        for death in [false, true] {
+            let (data, files) =
+                image_data(death, TestCrl::Revoking, false, Wanted::default()).unwrap();
+            assert_eq!(data.iter().any(|(n, _)| *n == SHELL_ENTRY), !death);
+            let licence = files.iter().find(|(n, _)| n == SHELL_LICENCE_FILE);
+            assert_eq!(licence.is_some(), !death);
+            if let Some((_, text)) = licence {
+                let text = String::from_utf8_lossy(text);
+                assert!(text.contains("MIT License") && text.contains("reuben olinsky"));
+            }
+            let third = files.iter().find(|(n, _)| n == SHELL_LICENCES_FILE);
+            assert_eq!(third.is_some(), !death);
+            if let Some((_, text)) = third {
+                assert!(String::from_utf8_lossy(text).contains("tokio"));
+            }
+        }
+        let absent = pinned(&here.join("absent"), "licences du shell", 10, "00");
+        assert!(absent.unwrap_err().to_string().contains("licences"));
+    }
+
+    /// Pas de clé qui porte le shell sans ses deux textes de licence.
+    #[test]
+    fn a_key_with_the_shell_needs_both_its_licence_texts() {
+        let image = basalte_image::pack(&[("init", b"x"), (SHELL_ENTRY, b"y")]).unwrap();
+        let own = (SHELL_LICENCE_FILE.to_string(), b"MIT".to_vec());
+        let third = (SHELL_LICENCES_FILE.to_string(), b"crates".to_vec());
+        let empty = (SHELL_LICENCES_FILE.to_string(), Vec::new());
+        assert!(shell_licensed(&image, &[own.clone(), third.clone()]).is_ok());
+        for files in [vec![], vec![own.clone()], vec![third], vec![own, empty]] {
+            assert!(shell_licensed(&image, &files).is_err());
+        }
+        let none = basalte_image::pack(&[("init", b"x")]).unwrap();
+        assert!(shell_licensed(&none, &[]).is_ok());
     }
 
     /// Lecture bornée : au-delà, refusé en nommant la variable et le

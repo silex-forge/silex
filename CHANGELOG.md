@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.49.0 — 2026-12-25 · « Un shell »
+
+Sujet sensible : nouveau service et nouveaux droits ; un programme lancé par
+l'utilisateur lit et remplace les fichiers partagés, sans confirmation.
+
+- **Terminal lance un shell** : `nacre` 0.2.0, port de brush, compatible
+  bash, dans l'image livrée et sur la clé. Commandes intégrées, scripts et
+  tubes entre elles ; pas encore de `ls`, `cat` ni `rm`, et aucun programme
+  externe.
+- **Nouveau service `terminald`** (21 services) : seul à tenir
+  `boot-entry:nacre`, il lance un shell par fenêtre, deux au plus, 56 Mio
+  chacun, à la priorité des applications. Le shell ne reçoit que son terminal
+  et les fichiers partagés, et partage le compte de fichiers de `home` avec
+  Fichiers et Notes : il peut le remplir (dette D-HOME, 0.50.0 visée).
+- **Binaire pris de sa publication** (`outils/shell.sh`, lancé par
+  `outils/freres.sh`) à l'adresse et au SHA-256 de `dependances.toml`, relu
+  avant d'entrer dans l'image. À la racine de la clé, la licence MIT de nacre
+  et de brush (`LICENCE.nacre.txt`) et celles des bibliothèques qu'il lie
+  (`LICENCES-TIERCES.txt`, épinglé de même) : pas de clé sans elles, reprise
+  d'une mise à jour interrompue comprise.
+- **Échéances** : le bureau attend `terminald` 5 s pour ouvrir une fenêtre,
+  1 s ensuite ; muet, il arrête ses fenêtres, qui le disent, pas le bureau.
+  Une ouverture non entendue est défaite, une fermeture perdue redemandée,
+  un shell muet fermé.
+- **« Verrouiller maintenant » ferme les shells ouverts** et vide leurs
+  fenêtres, même quand l'issue est inconnue ; un volume trouvé fermé aussi.
+  Ce qui est tapé et affiché est effacé de `terminald` dès qu'il en
+  sort.
+- **Repli dit à l'écran** : sans shell, la fenêtre montre le journal du
+  système, puis pourquoi.
+- **Changement de clé (Ardoise 0.22.0)** : quand le disque n'a pas confirmé,
+  n'a pas effacé l'ancien secret ou a refusé, ou que la réponse s'est
+  perdue, un bandeau le dit et le journal aussi ; la clé de secours neuve est montrée chaque fois qu'elle est
+  rendue. Essais de l'hôte seulement. Le dialogue garde ses mots de réussite
+  au-dessus du bandeau (dette J-CLE, 0.50.0 visée).
+- **Moniteur** : la mémoire du noyau est mesurée (Basalte 0.37.0).
+- **Adoptés** : Basalte 0.37.0 (`6b48acb`), Jaspe 0.75.0 (`9d46ba3`),
+  Ardoise 0.22.0 (`9be8124`), Grès 0.7.0 (`bd5691a`, une seule révision avec
+  Ardoise). nacre, bâti contre Basalte 0.35.0, tourne tel quel sur la 0.37.0.
+- **Mémoire** : 512 Mio pour un shell, 384 pour le bureau.
+- **Scénario `shell`**, 60 en tout, sur l'image livrée : réponse calculée et
+  tube lus à l'écran, `^C` sur une ligne et sur une boucle sans fin, fichier
+  relu sur le disque, troisième fenêtre en repli, fenêtre fermée en
+  pleine sortie sans fin, place rendue ; `verrouiller` ferme un shell. Image de
+  démarrage de 10,5 Mo.
+
 ## 0.48.3 — 2026-12-24 · « Non mesuré, et dit »
 
 Sujets sensibles : chiffrement au repos (dossiers privés liés à leur

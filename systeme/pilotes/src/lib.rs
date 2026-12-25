@@ -25,6 +25,7 @@
 //! - [`octets`] : les protocoles d'octets du bureau vers `reglagesd` et
 //!   `reseau`, chacun droit à son service ;
 //! - [`reseau`] : ce qu'un refus de se connecter veut dire ;
+//! - [`shell`] : le shell d'une fenêtre de Terminal, demandé à `terminald` ;
 //! - [`notice`] : le bandeau qui dit à l'écran que le pilote des entrées ne répond pas ;
 //! - [`screen`] : l'image du bureau recopiée, zone par zone, vers un tampon
 //!   d'écran dont la géométrie a été vérifiée par `quartz-fb`.
@@ -51,3 +52,4 @@ pub mod octets;
 pub mod reseau;
 pub mod screen;
 pub mod settings;
+pub mod shell;

@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
 basalte-abi = { path = "../../freres/basalte/lib/abi" }
+gres-wipe = { git = "https://github.com/silex-forge/gres", rev = "bd5691a558e71d79c04dbf1e0016721d9c42348e" } # 0.7.0
 jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
 jaspe-desktop = { path = "../../freres/jaspe/crates/jaspe-desktop" }
 jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }

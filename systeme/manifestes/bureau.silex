@@ -10,7 +10,7 @@
 # magasin `reglagesd`, sur la partition d'essai. Le bureau appelle lui-même
 # l'inventaire, `reglagesd`, `reseau` et `arret`. L'écran :
 # le pilote virtio-gpu de Quartz (`quartz-gpud`), dont le bureau est le seul
-# client.
+# client. Le shell de « Terminal » : `terminald`, que le bureau seul appelle.
 #
 # Un pilote = un processus isolé : le pilote PS/2 (`quartz-ps2d`) reçoit
 # seul les deux ports de l'i8042 et les lignes du clavier (1) et de la
@@ -29,13 +29,14 @@
 # tait.
 #
 # L'ordre de `caps` fixe les poignées de chaque service (à partir de 2).
-# Les processus de Silex (bureau, reseau, reglagesd, arret, racine, materiel) lisent
+# Les processus de Silex (bureau, reseau, reglagesd, arret, racine, materiel,
+# terminald) lisent
 # chacune par sa capacité, jamais par son rang (`silex_pilotes::manifeste`) ;
 # ceux de Quartz et d'Ardoise par leur rang : garder leurs `caps` en accord
 # avec leur code (`services/ps2/src/main.rs` de Quartz, …). Chaque service
 # n'a que ce qu'il utilise : `cargo xtask` le vérifie service par service.
 [system]
-reserve = 341M
+reserve = 457M
 
 # Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
 # secondes : le bureau le dit alors par un bandeau. Sans contrôleur, le
@@ -145,8 +146,9 @@ restart = 5/30s
 # rang ici) et lui donne ce que sa table dit — `home` au bureau, son seul
 # dossier privé `prive/<nom>` à `reseau` et à `reglagesd`, rien à un
 # autre. La table est tirée de ce manifeste par `cargo xtask`
-# (`ARDOISE_CLIENTS`) ; personne ne reçoit `endpoint:fs+give`, qui
-# donnerait l'identité. Le bureau est son seul client des clés (`+cles`) :
+# (`ARDOISE_CLIENTS`). Seul `terminal` reçoit `endpoint:fs+give` (0.49.0),
+# pour donner les fichiers partagés à ses shells : donner cette poignée
+# donne l'identité, ils sont donc `terminal` aux yeux d'Ardoise. Le bureau est son seul client des clés (`+cles`) :
 # activer et déverrouiller par la phrase calculent Argon2id sur 64 Mio (et
 # quelques octets) ; le tas d'`ardoised` est borné à 96 Mio, et Ardoise
 # demande un quota d'au moins 104 Mio (0.21.2), que voici, sans marge en
@@ -183,11 +185,11 @@ after = [ps2, xhci, fs, memoire, gpu, inventory, reglages, arret]
 # activité de chaque processus, Basalte 0.32.0) ; `log-read` : la relecture
 # du journal du noyau, pour « Terminal » (Basalte 0.31.0). Ces deux-là
 # révèlent toute la machine : il est le seul à les tenir, et ni l'une ni
-# l'autre ne se donne (`+give` refusé). Quatorze capacités (Basalte 0.27.0
+# l'autre ne se donne (`+give` refusé). Quinze capacités (Basalte 0.27.0
 # en permet 32), chacune lue par sa capacité.
 # Des fichiers, il n'appelle que les deux services d'Ardoise : aucun droit
 # sur le disque.
-caps = [framebuffer, log, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:memoire, endpoint:gpu, endpoint:inventory, endpoint:reglages, endpoint:reseau, endpoint:arret, stats, log-read, endpoint:materiel]
+caps = [framebuffer, log, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:memoire, endpoint:gpu, endpoint:inventory, endpoint:reglages, endpoint:reseau, endpoint:arret, stats, log-read, endpoint:materiel, endpoint:terminal]
 # Le tas grandit à la demande, jusqu'à 128 Mio (`HEAP_BYTES` du bureau),
 # débité de ce quota ; plus le binaire (polices et icônes) et la marge.
 quota = 152M
@@ -344,5 +346,24 @@ source = boot:materiel
 after = [disk]
 caps = [receive, endpoint:disk, smbios, log]
 quota = 3M
+priority = service
+restart = 5/30s
+
+# `terminal` lance le shell de chaque fenêtre de « Terminal » et sert son
+# pseudo-terminal (`terminald`), en dernier : les rangs des autres services
+# ne bougent pas. Il tient seul l'entrée `nacre` de l'image de démarrage
+# (jamais l'image entière), ôtée de cette ligne quand l'image n'a pas de
+# shell : le bureau montre alors le journal. Le shell et ses enfants ne
+# reçoivent de lui que leur terminal et les fichiers partagés (ceux de
+# Fichiers et de Notes : la partition, ou la mémoire si elle manque ;
+# jamais `prive/`), sous l'étiquette de `terminal` et dans le compte de
+# fichiers commun de `home`, que le bureau et lui se partagent. Le bureau seul l'appelle. Son quota : 56 Mio pour
+# chacun des deux shells (enfants compris) et 4 pour son tas, son binaire et
+# les tables de ses projections.
+[terminal]
+source = boot:terminald
+after = [fs]
+caps = [receive+tag, endpoint:fs+give, endpoint:memoire+give, log, boot-entry:nacre]
+quota = 116M
 priority = service
 restart = 5/30s

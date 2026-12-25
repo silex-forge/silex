@@ -70,6 +70,14 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.49.0 donne un **shell** à Terminal (`nacre`, port de brush), lancé
+par le nouveau service `terminald` : commandes intégrées, scripts et tubes
+entre elles, fichiers partagés, deux fenêtres au plus ; l'image livrée et la
+clé le portent. Adopte Basalte 0.37.0 (la **mémoire du noyau** est mesurée),
+Jaspe 0.75.0 et Ardoise 0.22.0 (après un changement de clé, l'**ancien
+secret est effacé** du disque ; sinon, ou sans confirmation du disque, un
+bandeau le dit). Rien n'en est essayé sur une vraie machine.
+
 Silex 0.48.3 adopte Basalte 0.35.0, Galet 0.11.1, Jaspe 0.74.0, Ardoise
 0.21.8, Quartz 0.39.2, Tourmaline 0.14.0 et Onyx 0.18.0 : le Moniteur écrit **« non
 mesuré »** au lieu de zéro ; sur un volume chiffré activé depuis cette
@@ -175,22 +183,23 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version épinglée | Révision épinglée | Dernière version publiée | Notes |
 |---|---|---|---|---|
-| Basalte (noyau, `init`) | 0.35.0 | `16a32c2` | **0.35.0** (`v0.35.0`) | tables de pages payées à la projection, notification orpheline dite ; Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.35.0 |
+| Basalte (noyau, `init`) | 0.37.0 | `6b48acb` | **0.37.0** (`v0.37.0`) | mémoire du noyau comptée à part ; suites de l'audit du noyau (0.36.0) ; Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.37.0 |
 | Galet (chargeur) | 0.11.1 | `398eb3e` | **0.11.1** (`v0.11.1`) | mode d'écran posé jugé, le suivant essayé ; effet sur le portable non prouvé |
-| Jaspe (bureau, applications) | 0.74.0 | `dcc1d4a` | **0.74.0** (`v0.74.0`) | « non mesuré » au Moniteur, fenêtre « Journal du système », vues de fichiers vidées au verrouillage |
+| Jaspe (bureau, applications) | 0.75.0 | `9d46ba3` | **0.75.0** (`v0.75.0`) | infobulles, Alt-Tab mené au clavier |
 | Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.39.2 | `b3e1d32` | **0.39.2** (`v0.39.2`) | ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
-| Ardoise (fichiers, ext4) | 0.21.8 | `0736294` | **0.21.8** (`v0.21.8`) | dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
+| Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.14.0 | `8d418e1` | **0.14.0** (`v0.14.0`) | délais et abandon partout, déclassement Wi-Fi refusé, filtre du trafic entrant ; client HTTP, politique et prises réseau non branchés |
 | Onyx (cryptographie) | 0.18.0 | `d86354a` | **0.18.0** (`v0.18.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
-| Grès (communs) | révision de 0.5.0 (`gres-gpt`, `gres-crc32`) | `b50220c` | **0.7.0** (`v0.7.0`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.2 (`bac927d`) ; 0.7.0 ajoute `gres-wipe` (effacement non éliminable) |
+| Nacre (shell, port de brush) | 0.2.0 | `f557c1d` | **0.2.0** (`nacre-v0.2.0`) | binaire publié, pris à son empreinte par `outils/shell.sh`, jamais compilé ici |
+| Grès (communs) | 0.7.0 (`gres-gpt`, `gres-crc32`, `gres-pty`, `gres-wipe`) | `bd5691a` | **0.7.0** (`v0.7.0`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.2 (`bac927d`) ; une seule révision dans l'assemblage et Ardoise |
 
-Quartz, Ardoise et l'outil d'assemblage prennent aussi Grès (`gres-gpt`,
-`gres-crc32`), la bibliothèque commune de Silex, à la révision de `v0.5.0`.
-Hors de l'assemblage, versions publiées au 2026-12-24 : **Pyrite 0.20.1**
+Quartz prend aussi Grès (`gres-gpt`, `gres-crc32`), la bibliothèque commune
+de Silex, à la révision de `v0.5.0` ; Ardoise à celle de `v0.7.0`.
+Hors de l'assemblage, versions publiées au 2026-12-25 : **Pyrite 0.20.1**
 (`v0.20.1`, « Une porte qui reprend »), **Géode 0.5.1**
 (`v0.5.1`, « Miri dans les temps ») et **Obsidienne 0.2.12** (`v0.2.12`,
-« Le verrou »). Dernière version publiée de Silex : **0.48.0** (`v0.48.0`,
-« La carte Intel initialisée, hors de la clé »). La source des révisions épinglées est
+« Le verrou »). Dernière version publiée de Silex : **0.48.3** (`v0.48.3`,
+« Non mesuré, et dit »). La source des révisions épinglées est
 [`dependances.toml`](../dependances.toml) ; le `LISEZMOI.md` de chaque clé
 redit les révisions de son image.
 
@@ -199,12 +208,12 @@ redit les révisions de son image.
 - **Terminal** (0.41.0, Jaspe 0.67.0 ; journal depuis la 0.43.0) : ouvert
   du lanceur, plusieurs fenêtres, grille JetBrains Mono 80 × 24,
   sélection, copie et collage (presse-papiers des terminaux), historique
-  de 2 000 lignes. Chaque fenêtre montre le journal du noyau depuis son
-  début, en lecture seule, octets perdus dits ; elle ne lance rien : ni
-  pseudo-terminal ni interpréteur dans Basalte.
+  de 2 000 lignes. Depuis la 0.49.0, chaque fenêtre a son shell, deux au
+  plus ; sinon elle montre le journal du noyau, en lecture seule, octets
+  perdus dits, et la raison.
 - **Moniteur** (0.43.0, Jaspe 0.69.0, Basalte 0.33.0) : occupation de
   chaque cœur, interruptions et appels, mémoire débitée aux pilotes et
-  aux services (celle du noyau n'est pas mesurée), chaque processus vivant par son nom, sa mémoire, son
+  aux services, celle du noyau (depuis la 0.49.0), chaque processus vivant par son nom, sa mémoire, son
   quota et ses poignées, mesurés par le noyau une fois par seconde.
   Octets du réseau et du disque, tampons de fichiers et appels par
   processus ne sont mesurés par personne : écrits « non mesuré » (Jaspe
@@ -243,13 +252,13 @@ redit les révisions de son image.
   carte prêtée ; pas de remappage des interruptions.
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
-  développement), `init` qui lance et relance vingt services isolés
+  développement), `init` qui lance et relance vingt et un services isolés
   (pilote PS/2, gestionnaire de périphériques, pilote USB xHCI, inventaire,
   pilote NVMe, relais de lecture seule, relais d'écriture, service de
   fichiers sur la partition d'essai, service de fichiers en mémoire,
   bureau, `ext4d`, `racine`, `arret`, le pilote de la carte graphique,
   puis le réseau, les pilotes Wi-Fi Realtek et Intel, `reglagesd` et,
-  depuis la 0.48.1, `materiel`), chacun avec les
+  depuis la 0.48.1, `materiel`, depuis la 0.49.0 `terminald`), chacun avec les
   seules capacités qu'il utilise, vérifié service par service sur le
   manifeste (pour les processus de Silex, contre ce que leur code lit).
 - **Bureau** : panneau, lanceur (touche Silex), Alt-Tab, fenêtres déplacées,
@@ -331,7 +340,11 @@ redit les révisions de son image.
 | Pilote de la carte mort : bureau sur le micrologiciel, puis carte reprise après la relance | oui (`carte-mort`) | **non** |
 | Sans carte graphique virtio, le pilote le dit, le bureau reste sur le micrologiciel | oui (`bureau` l'exige) | tout démarrage réel le montre (aucune carte gérée) |
 | Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient quatorze capacités depuis la 0.48.1) | — (même image) |
-| Terminal ouvert du lanceur sur le journal du noyau : une touche ne change rien, les lignes neuves (pilote PS/2 tué puis relancé) paraissent dans la fenêtre seule | oui (`terminal-journal`) ; relecture, octets perdus et refus par les essais de l'hôte de `silex_pilotes::journal` | pas essayé |
+| Verrouiller ferme les shells ouverts (0.49.0) | oui (`verrouiller`) ; fenêtre vidée : essai de l'hôte | pas essayé |
+| `terminald` muet : attendu 5 s à l'ouverture, 1 s ensuite, dit dans la fenêtre (0.49.0) | essais de l'hôte seulement | pas essayé |
+| Changement de clé non confirmé, réponse perdue, ou ancien secret resté sur le disque : bandeau, clé de secours neuve toujours montrée (0.49.0) | essais de l'hôte ; aucun scénario ne fait refuser le disque | pas essayé |
+| Terminal lance un shell : commande tapée et réponse lue à l'écran, tube entre commandes intégrées, rappel, `^C` sur une ligne et sur une boucle sans fin (le bureau reste vivant), fichier écrit relu sur le disque, troisième fenêtre en repli, fenêtre fermée en pleine sortie sans fin, qui rend sa place | oui (`shell`) ; protocole et sessions par les essais de l'hôte | pas essayé |
+| Terminal sans shell, ouvert du lanceur sur le journal du noyau : une touche ne change rien, les lignes neuves (pilote PS/2 tué puis relancé) paraissent dans la fenêtre seule | oui (`terminal-journal`) ; relecture, octets perdus et refus par les essais de l'hôte de `silex_pilotes::journal` | pas essayé |
 | Moniteur ouvert du lanceur : la fenêtre change, trois mesures du noyau dont le compte des appels croît, les services attendus dans la liste des processus | oui (`moniteur`) ; lecture des pages de `stats` par les essais de l'hôte de `silex_pilotes::mesures` | pas essayé |
 | `stats` et `log-read` au bureau seul | essais du manifeste, sur les quatre manifestes | — (même image) |
 | Certificat révoqué par la liste de l'autorité d'essai refusé, le serveur recevant `certificate_revoked` ; le valable accepté avec la liste | oui (`revocation`, `reseau`) ; essais de l'hôte dans le réseau simulé de Tourmaline | **non** |
@@ -385,14 +398,14 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   la classe PCI partagée (L3) et l'inventaire à racines (L4), en 0.42.0 ;
   l'appel sans échéance (L2) en 0.43.0 : un pilote Wi-Fi bloqué retarde
   l'arrêt de 2 s au plus, et le bureau n'attend `arret` que 5 s.
-- Terminal ne lance aucun programme (journal en lecture seule) ; pas de
-  presse-papiers du système. Le journal qu'il montre porte ce que les
+- Le shell de Terminal n'a aucune commande externe (ni `ls`, ni `cat`, ni `rm`), et partage les
+  fichiers du bureau sans confirmation ; verrouiller le volume le ferme ; pas de presse-papiers du système. Le journal qu'il montre porte ce que les
   services y écrivent. Depuis la 0.48.1, les services de l'assemblage n'y
   mettent ni nom de réseau ni adresse entière ; les pilotes de Quartz
   (`quartz-wifid`, `quartz-netd`) non plus depuis la 0.48.3 (Quartz 0.39.2).
 - `materiel` tient `endpoint:disk`, qui permet de lire tout le disque,
-  pour n'en lire que la description : dette, 0.49.0 visée.
-- Moniteur : mémoire du noyau, réseau, disque, tampons de fichiers et
+  pour n'en lire que la description : dette, 0.50.0 visée (Quartz n'a pas encore le droit « décrire »).
+- Moniteur : réseau, disque, tampons de fichiers et
   appels par processus ne sont pas mesurés ; l'écran l'écrit.
 - Volume chiffré activé avant Ardoise 0.21.8 (Silex 0.48.2 et avant) :
   ses dossiers privés ne sont liés à aucun service ; qui écrit le disque
@@ -444,9 +457,9 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   demandé par le bureau.
 - Les applications sont dans le processus du bureau : pas encore un
   processus par application.
-- Un seul cœur ordonnancé ; 384 Mio de mémoire au moins.
+- Un seul cœur ordonnancé ; 384 Mio de mémoire au moins, 512 pour un shell.
 - Le chargeur n'est pas signé : Secure Boot doit être désactivé.
-- Ni comptes, ni shell (Terminal sans programme), ni bibliothèque standard, ni compilateur, ni
+- Ni comptes, ni bibliothèque standard livrée, ni compilateur, ni
   installation d'applications.
 - Réseau : IPv4, un client TCP, des noms résolus et TLS 1.3 (0.38.0),
   mais aucune application ne s'en sert : seule la sonde de l'image d'essai

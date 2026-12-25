@@ -14,6 +14,7 @@ members = [
     "systeme/messages",
     "systeme/reglages",
     "systeme/materiel",
+    "systeme/terminal",
     "systeme/pki-essai",
 ]
 # `bureau`, `racine`, `arret`, `messages`, `reglages` et `materiel` ne se
@@ -22,13 +23,14 @@ default-members = [
     "systeme/xtask",
     "systeme/pilotes",
     "systeme/reseau",
+    "systeme/terminal",
     "systeme/pki-essai",
 ]
 # Les copies gardent chacune leur espace de travail.
 exclude = ["freres"]
 
 [workspace.package]
-version = "0.48.3"
+version = "0.49.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/silex-forge/silex"

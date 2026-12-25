@@ -1,0 +1,33 @@
+[package]
+name = "silex-terminal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Service de Silex qui lance le shell d'une fenêtre de Terminal et sert son pseudo-terminal : seul à tenir l'entrée du shell dans l'image de démarrage, appelé par le bureau seul"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "terminald"
+path = "src/main.rs"
+test = false
+bench = false
+required-features = ["service"]
+
+[features]
+# Le processus, qui ne se construit que pour la cible nue ; sans elle, la
+# logique seule, essayée sur l'hôte.
+service = ["dep:basalte-abi", "dep:basalte-manifest", "dep:basalte-sys", "dep:silex-messages"]
+
+[dependencies]
+basalte-abi = { path = "../../freres/basalte/lib/abi", optional = true }
+basalte-manifest = { path = "../../freres/basalte/lib/manifest", optional = true }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc", "spawn"], optional = true }
+gres-pty = { git = "https://github.com/silex-forge/gres", rev = "bd5691a558e71d79c04dbf1e0016721d9c42348e" } # 0.7.0
+gres-wipe = { git = "https://github.com/silex-forge/gres", rev = "bd5691a558e71d79c04dbf1e0016721d9c42348e" } # 0.7.0
+silex-messages = { path = "../messages", optional = true }
+silex-pilotes = { path = "../pilotes" }

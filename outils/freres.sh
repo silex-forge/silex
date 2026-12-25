@@ -4,6 +4,7 @@
 # dépôt frère, et son arbre de travail, que d'autres modifient, n'est pas lu).
 # L'assemblage ne compile que ces copies. À relancer après chaque changement
 # d'épinglage ; une copie déjà à la bonne révision est gardée.
+# Prend aussi le shell de Terminal (outils/shell.sh).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 pins="$root/dependances.toml"
@@ -90,3 +91,5 @@ for entry in "${entries[@]}"; do
   printf '%s' "$rev" >"$copy/.revision"
   echo "$name : copié à $rev"
 done
+# Le shell de Terminal, publié tout fait.
+"$root/outils/shell.sh"

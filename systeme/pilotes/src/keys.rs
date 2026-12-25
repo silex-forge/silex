@@ -25,16 +25,110 @@ use alloc::vec::Vec;
 
 use alloc::rc::Rc;
 use ardoise_proto::{
-    Client, Error, KeyState as Wire, Link, RECOVERY_LEN, Status, parse_recovery, recovery_text,
+    Client, Error, KeyState as Wire, Link, Old, RECOVERY_LEN, Status, parse_recovery, recovery_text,
 };
 use core::cell::Cell;
 
 use jaspe_bureau::{KeyState, Keys, KeysCall, KeysError, KeysReply, Started};
 
+use crate::notice;
+
+/// Ce qu'un changement de phrase ou de clé de secours laisse en suspens
+/// (Ardoise 0.22.0). Le dialogue de Jaspe ne sait dire que « fait » ou
+/// « refusé » : le bureau le dit par un bandeau, qui reste jusqu'à une
+/// opération entièrement réussie ou au redémarrage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Doubt {
+    /// Fait, mais l'ancienne table des clés est restée sur le disque.
+    Left,
+    /// Phrase : le disque n'a pas confirmé, l'une des deux seulement
+    /// ouvrira.
+    PhraseUnsettled,
+    /// Clé de secours : de même. **Pas une réussite** ; la clé neuve est
+    /// montrée quand même, rien ne la rendra plus.
+    RecoveryUnsettled,
+    /// Phrase : la réponse s'est perdue (service mort en route), l'issue est
+    /// inconnue.
+    PhraseUnknown,
+    /// Clé de secours : de même ; la neuve, si elle existe, n'a pas été vue.
+    RecoveryUnknown,
+    /// Le disque a refusé : rien n'a changé, le volume ne s'écrit plus.
+    Refused,
+}
+
+impl Doubt {
+    /// Le texte du bandeau.
+    #[must_use]
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::Left => notice::OLD_KEY_LEFT,
+            Self::PhraseUnsettled => notice::PHRASE_UNSETTLED,
+            Self::RecoveryUnsettled => notice::RECOVERY_UNSETTLED,
+            Self::PhraseUnknown => notice::PHRASE_UNKNOWN,
+            Self::RecoveryUnknown => notice::RECOVERY_UNKNOWN,
+            Self::Refused => notice::KEYS_NOT_CHANGED,
+        }
+    }
+
+    /// La ligne du journal.
+    #[must_use]
+    pub const fn line(self) -> &'static [u8] {
+        match self {
+            Self::Left => b"keys: changed, old secret NOT erased from the disk",
+            Self::PhraseUnsettled => b"keys: passphrase change NOT confirmed by the disk",
+            Self::RecoveryUnsettled => {
+                b"keys: recovery key change NOT confirmed by the disk, new key shown"
+            }
+            Self::PhraseUnknown => b"keys: passphrase change without an answer, outcome unknown",
+            Self::RecoveryUnknown => {
+                b"keys: recovery key change without an answer, outcome unknown, no key shown"
+            }
+            Self::Refused => b"keys: not changed, the disk refused",
+        }
+    }
+}
+
+/// L'issue des opérations de clés, partagée entre [`ArdoiseKeys`], qui la
+/// pose, le journal ([`Told`]) et le bandeau du bureau.
+#[derive(Debug, Default)]
+pub struct Aftermath {
+    last: Cell<Option<Doubt>>,
+    shown: Cell<Option<Doubt>>,
+}
+
+impl Aftermath {
+    /// Ce que le bandeau doit dire.
+    #[must_use]
+    pub fn band(&self) -> Option<Doubt> {
+        self.shown.get()
+    }
+
+    /// Une opération a laissé `doubt` ; `settled` : elle a tout réussi.
+    fn note(&self, doubt: Option<Doubt>, settled: bool) {
+        self.last.set(doubt);
+        if settled || doubt.is_some() {
+            self.shown.set(doubt);
+        }
+    }
+}
+
+/// Le doute que laisse le refus `error` d'une opération de clés ;
+/// `unsettled` : celui d'une issue que le disque n'a pas confirmée ;
+/// `unknown` : celui d'une réponse perdue.
+const fn doubt_of<E>(error: &Error<E>, unsettled: Doubt, unknown: Doubt) -> Option<Doubt> {
+    match error {
+        Error::Refused(Status::Unsettled) => Some(unsettled),
+        Error::Refused(Status::Io | Status::Corrupted) => Some(Doubt::Refused),
+        Error::Link(_) | Error::Malformed => Some(unknown),
+        Error::Refused(_) | Error::Unsendable => None,
+    }
+}
+
 /// Le service des clés de Jaspe servi par le service de fichiers de la
 /// partition d'essai.
 pub struct ArdoiseKeys<L> {
     client: Client<L>,
+    aftermath: Rc<Aftermath>,
 }
 
 impl<L> core::fmt::Debug for ArdoiseKeys<L> {
@@ -47,10 +141,18 @@ impl<L: Link> ArdoiseKeys<L> {
     /// Sur ce lien vers le service (celui de la partition, pas le volume en
     /// mémoire).
     #[must_use]
-    pub const fn new(link: L) -> Self {
+    pub fn new(link: L) -> Self {
         Self {
             client: Client::new(link),
+            aftermath: Rc::default(),
         }
+    }
+
+    /// Ce que ses opérations laissent en suspens, à partager avec
+    /// [`Told::after`] et le bandeau du bureau.
+    #[must_use]
+    pub fn aftermath(&self) -> Rc<Aftermath> {
+        Rc::clone(&self.aftermath)
     }
 }
 
@@ -88,6 +190,8 @@ fn refusal<E>(error: Error<E>) -> KeysError {
             | Status::Integrity
             | Status::Corrupted
             | Status::Io
+            // Dit en plus par un bandeau ([`Doubt`]).
+            | Status::Unsettled
             | Status::Unsupported
             | Status::Limit
             | Status::TooManyHandles
@@ -128,15 +232,47 @@ impl<L: Link> Keys for ArdoiseKeys<L> {
     }
 
     fn change_passphrase(&mut self, old: &[u8], new: &[u8]) -> Result<(), KeysError> {
-        self.client.change_passphrase(old, new).map_err(refusal)
+        let outcome = self.client.change_passphrase(old, new);
+        match &outcome {
+            Ok(Old::Erased) => self.aftermath.note(None, true),
+            Ok(Old::Left) => self.aftermath.note(Some(Doubt::Left), false),
+            // Ardoise le rend par un refus ; dit de même s'il venait ici.
+            Ok(Old::Unsettled) => {
+                self.aftermath.note(Some(Doubt::PhraseUnsettled), false);
+                return Err(KeysError::Unavailable);
+            }
+            Err(e) => self.aftermath.note(
+                doubt_of(e, Doubt::PhraseUnsettled, Doubt::PhraseUnknown),
+                false,
+            ),
+        }
+        outcome.map(|_| ()).map_err(refusal)
     }
 
     /// La rotation d'Ardoise sous la même phrase : clé maîtresse et clé de
-    /// secours neuves, chaque fichier rescellé, le tout en une génération
-    /// (un refus n'écrit rien et garde l'ancienne clé de secours).
+    /// secours neuves, chaque fichier rescellé. La clé rendue est toujours
+    /// montrée, même quand le disque n'a pas confirmé
+    /// ([`Doubt::RecoveryUnsettled`]) : si la rotation a tenu, c'est la
+    /// seule qui vaille.
     fn new_recovery(&mut self, phrase: &[u8]) -> Result<Vec<u8>, KeysError> {
-        let raw = self.client.rotate(phrase, phrase).map_err(refusal)?;
-        Ok(shown(raw))
+        match self.client.rotate(phrase, phrase) {
+            Ok((raw, old)) => {
+                let doubt = match old {
+                    Old::Erased => None,
+                    Old::Left => Some(Doubt::Left),
+                    Old::Unsettled => Some(Doubt::RecoveryUnsettled),
+                };
+                self.aftermath.note(doubt, doubt.is_none());
+                Ok(shown(raw))
+            }
+            Err(e) => {
+                self.aftermath.note(
+                    doubt_of(&e, Doubt::RecoveryUnsettled, Doubt::RecoveryUnknown),
+                    false,
+                );
+                Err(refusal(e))
+            }
+        }
     }
 
     /// Ardoise valide d'abord ce qui attend, puis oublie la clé du volume.
@@ -236,6 +372,8 @@ pub struct Told<K, F> {
     waiting: Option<Asked>,
     /// Le dernier état dit : relu sans changement, il n'est pas redit.
     last: Option<Result<KeyState, KeysError>>,
+    /// Ce que la dernière opération de clés a laissé en suspens.
+    aftermath: Rc<Aftermath>,
 }
 
 impl<K, F> core::fmt::Debug for Told<K, F> {
@@ -246,12 +384,19 @@ impl<K, F> core::fmt::Debug for Told<K, F> {
 
 impl<K: Keys, F: FnMut(&[u8])> Told<K, F> {
     /// `keys`, dont les issues sont dites par `say`.
-    pub const fn new(keys: K, say: F) -> Self {
+    pub fn new(keys: K, say: F) -> Self {
+        Self::after(keys, say, Rc::default())
+    }
+
+    /// Comme [`Told::new`] ; dit aussi ce que les opérations de clés
+    /// laissent en suspens ([`ArdoiseKeys::aftermath`]).
+    pub const fn after(keys: K, say: F, aftermath: Rc<Aftermath>) -> Self {
         Self {
             keys,
             say,
             waiting: None,
             last: None,
+            aftermath,
         }
     }
 
@@ -266,9 +411,12 @@ impl<K: Keys, F: FnMut(&[u8])> Told<K, F> {
     }
 
     fn tell<T>(&mut self, asked: Asked, outcome: &Result<T, KeysError>) {
-        match outcome {
-            Ok(_) => (self.say)(asked.done()),
-            Err(error) => self.refused(*error),
+        let changes = matches!(asked, Asked::Change | Asked::NewRecovery);
+        let doubt = self.aftermath.last.get().filter(|_| changes);
+        match (outcome, doubt) {
+            (Ok(_) | Err(KeysError::Unavailable), Some(doubt)) => (self.say)(doubt.line()),
+            (Ok(_), None) => (self.say)(asked.done()),
+            (Err(error), _) => self.refused(*error),
         }
     }
 }
@@ -752,15 +900,17 @@ impl<K: Keys> Keys for Heard<K> {
     }
 }
 
-/// Note dans `locked` chaque verrouillage réussi (appel direct, ou
-/// demande dont la réponse vient par `poll`) : le bureau fait alors
-/// oublier à `reglagesd` ce qu'il a lu du volume. Tout le reste passe tel
-/// quel.
+/// Note dans `locked` chaque verrouillage demandé qui a réussi ou dont
+/// l'issue est inconnue, et chaque passage de l'état lu à « fermé », demandé
+/// ou non : le bureau fait alors oublier à `reglagesd` et aux shells ce
+/// qu'ils ont lu du volume. Tout le reste passe tel quel.
 pub struct Locks<K> {
     keys: K,
     locked: Rc<Cell<bool>>,
     /// Un verrouillage attend sa réponse.
     waiting: bool,
+    /// Le dernier état lu n'était pas « fermé », rien n'a été noté depuis.
+    open: bool,
 }
 
 impl<K> core::fmt::Debug for Locks<K> {
@@ -772,19 +922,39 @@ impl<K> core::fmt::Debug for Locks<K> {
 }
 
 impl<K: Keys> Locks<K> {
-    /// `keys`, dont chaque verrouillage réussi est noté dans `locked`.
+    /// `keys`, dont chaque verrouillage est noté dans `locked`.
     pub const fn new(keys: K, locked: Rc<Cell<bool>>) -> Self {
         Self {
             keys,
             locked,
             waiting: false,
+            open: false,
+        }
+    }
+
+    /// Un verrouillage demandé a rendu `outcome`. Sans réponse claire, le
+    /// volume est tenu pour fermé.
+    fn asked<T>(&mut self, outcome: &Result<T, KeysError>) {
+        if matches!(outcome, Ok(_) | Err(KeysError::Unavailable)) {
+            self.open = false;
+            self.locked.set(true);
         }
     }
 }
 
 impl<K: Keys> Keys for Locks<K> {
     fn state(&mut self) -> Result<KeyState, KeysError> {
-        self.keys.state()
+        let state = self.keys.state();
+        match state {
+            Ok(KeyState::Locked) => {
+                if core::mem::take(&mut self.open) {
+                    self.locked.set(true);
+                }
+            }
+            Ok(_) => self.open = true,
+            Err(_) => {}
+        }
+        state
     }
 
     fn unlock(&mut self, phrase: &[u8]) -> Result<(), KeysError> {
@@ -809,9 +979,7 @@ impl<K: Keys> Keys for Locks<K> {
 
     fn lock(&mut self) -> Result<(), KeysError> {
         let outcome = self.keys.lock();
-        if outcome.is_ok() {
-            self.locked.set(true);
-        }
+        self.asked(&outcome);
         outcome
     }
 
@@ -819,7 +987,7 @@ impl<K: Keys> Keys for Locks<K> {
         let lock = matches!(call, KeysCall::Lock);
         let started = self.keys.start(call);
         match &started {
-            Started::Done(Ok(_)) if lock => self.locked.set(true),
+            Started::Done(outcome) if lock => self.asked(outcome),
             Started::Waiting => self.waiting = lock,
             Started::Done(_) => {}
         }
@@ -828,8 +996,8 @@ impl<K: Keys> Keys for Locks<K> {
 
     fn poll(&mut self) -> Option<Result<KeysReply, KeysError>> {
         let outcome = self.keys.poll()?;
-        if core::mem::take(&mut self.waiting) && outcome.is_ok() {
-            self.locked.set(true);
+        if core::mem::take(&mut self.waiting) {
+            self.asked(&outcome);
         }
         Some(outcome)
     }
@@ -847,7 +1015,7 @@ mod tests {
         BuildOptions, Dir, EntropySource, Entry, FsWriter, MemDevice, RandomError, WriteOptions,
         build,
     };
-    use ardoise_proto::{DATA_MAX, RECOVERY_TEXT_LEN, Reply, Words};
+    use ardoise_proto::{DATA_MAX, Hidden, RECOVERY_TEXT_LEN, Reply, Words};
     use ardoise_serve::{ArdoiseVolume, Server, parse_table};
 
     use super::*;
@@ -901,6 +1069,114 @@ mod tests {
         ) -> Result<(Words, usize), ()> {
             Reply::Refused(self.0).encode(reply).ok_or(())
         }
+    }
+
+    /// Un service qui rend dans l'ordre les réponses prévues.
+    struct Scripted(Vec<Reply<'static>>);
+
+    impl Link for Scripted {
+        type Error = ();
+
+        fn call(
+            &mut self,
+            _: Words,
+            _: &[u8],
+            reply: &mut [u8; DATA_MAX],
+        ) -> Result<(Words, usize), ()> {
+            self.0.remove(0).encode(reply).ok_or(())
+        }
+    }
+
+    /// Chaque issue d'Ardoise 0.22.0 : la clé de secours neuve est montrée
+    /// même sans confirmation du disque, mais ni le bandeau ni le journal
+    /// ne la disent alors acquise ; une phrase incertaine est un refus ; un
+    /// refus du disque dit que rien n'a changé ; une autre demande ne fait
+    /// pas taire le doute, une opération entièrement réussie le lève.
+    #[test]
+    fn what_a_key_change_leaves_behind_is_told() {
+        const RAW: [u8; 32] = [7; 32];
+        let new_key = |old| Reply::NewKey {
+            key: Hidden(&RAW),
+            old,
+        };
+        let (said, say) = journal();
+        let inner = ArdoiseKeys::new(Scripted(alloc::vec![
+            new_key(Old::Unsettled),
+            Reply::Refused(Status::BadSecret),
+            new_key(Old::Left),
+            Reply::Refused(Status::Unsettled),
+            Reply::Rekeyed(Old::Left),
+            Reply::Refused(Status::Io),
+            Reply::Refused(Status::ReadOnly),
+            Reply::Rekeyed(Old::Erased),
+        ]));
+        let aftermath = inner.aftermath();
+        let mut k = Told::after(inner, say, Rc::clone(&aftermath));
+        let key = recovery_text(&RAW).to_vec();
+        assert_eq!(k.new_recovery(PHRASE), Ok(key.clone()));
+        assert_eq!(aftermath.band(), Some(Doubt::RecoveryUnsettled));
+        assert_eq!(k.new_recovery(PHRASE), Err(KeysError::WrongSecret));
+        assert_eq!(aftermath.band(), Some(Doubt::RecoveryUnsettled));
+        assert_eq!(k.new_recovery(PHRASE), Ok(key));
+        assert_eq!(aftermath.band(), Some(Doubt::Left));
+        for (outcome, band) in [
+            (Err(KeysError::Unavailable), Some(Doubt::PhraseUnsettled)),
+            (Ok(()), Some(Doubt::Left)),
+            (Err(KeysError::Unavailable), Some(Doubt::Refused)),
+            (Err(KeysError::Unavailable), Some(Doubt::Refused)),
+            (Ok(()), None),
+        ] {
+            assert_eq!(k.change_passphrase(PHRASE, PHRASE), outcome);
+            assert_eq!(aftermath.band(), band);
+        }
+        assert_eq!(
+            String::from_utf8(said.borrow().clone()).unwrap(),
+            "keys: recovery key change NOT confirmed by the disk, new key shown\n\
+             keys: wrong secret, still locked\n\
+             keys: changed, old secret NOT erased from the disk\n\
+             keys: passphrase change NOT confirmed by the disk\n\
+             keys: changed, old secret NOT erased from the disk\n\
+             keys: not changed, the disk refused\n\
+             keys: key service unavailable\n\
+             keys: passphrase changed, recovery key unchanged\n"
+        );
+    }
+
+    /// Le service meurt pendant un changement de clé : l'issue est inconnue,
+    /// et dite telle ; une demande qui n'est pas partie n'en laisse pas.
+    #[test]
+    fn an_answer_lost_during_a_key_change_is_told_as_unknown() {
+        struct Dead;
+        impl Link for Dead {
+            type Error = ();
+            fn call(
+                &mut self,
+                _: Words,
+                _: &[u8],
+                _: &mut [u8; DATA_MAX],
+            ) -> Result<(Words, usize), ()> {
+                Err(())
+            }
+        }
+        let (said, say) = journal();
+        let inner = ArdoiseKeys::new(Dead);
+        let aftermath = inner.aftermath();
+        let mut k = Told::after(inner, say, Rc::clone(&aftermath));
+        assert_eq!(k.new_recovery(&[]), Err(KeysError::Unavailable));
+        assert_eq!(aftermath.band(), None, "jamais partie");
+        assert_eq!(k.new_recovery(PHRASE), Err(KeysError::Unavailable));
+        assert_eq!(aftermath.band(), Some(Doubt::RecoveryUnknown));
+        assert_eq!(
+            k.change_passphrase(PHRASE, PHRASE),
+            Err(KeysError::Unavailable)
+        );
+        assert_eq!(aftermath.band(), Some(Doubt::PhraseUnknown));
+        assert_eq!(
+            String::from_utf8(said.borrow().clone()).unwrap(),
+            "keys: key service unavailable\n\
+             keys: recovery key change without an answer, outcome unknown, no key shown\n\
+             keys: passphrase change without an answer, outcome unknown\n"
+        );
     }
 
     /// Aléa d'essai à graine fixée (SplitMix64) ; `None` : aucun aléa.
@@ -1705,7 +1981,10 @@ mod tests {
         assert_eq!(k.state(), Ok(KeyState::Locked));
         // Refusé : rien de noté.
         let locked = Rc::new(Cell::new(false));
-        let mut k = Locks::new(ArdoiseKeys::new(Refusing(Status::Io)), Rc::clone(&locked));
+        let mut k = Locks::new(
+            ArdoiseKeys::new(Refusing(Status::Denied)),
+            Rc::clone(&locked),
+        );
         assert!(k.lock().is_err());
         assert!(!locked.get());
         // Par `start`, réponse plus tard.
@@ -1722,6 +2001,36 @@ mod tests {
             k.start(KeysCall::Unlock(PHRASE)),
             Started::Done(Ok(KeysReply::Done))
         );
+        assert!(!locked.get());
+    }
+
+    /// La réponse au verrouillage se perd, ou le service redémarre fermé
+    /// sans qu'on le lui demande : noté aussi, une fois ; un volume jamais vu
+    /// ouvert ne note rien.
+    #[test]
+    fn a_volume_that_may_be_closed_is_noted() {
+        let (server, _) = protected(29);
+        let (inner, down) = keys(&server, BUREAU);
+        let (mut other, _) = keys(&server, BUREAU);
+        assert_eq!(other.lock(), Ok(()));
+        let locked = Rc::new(Cell::new(false));
+        let mut k = Locks::new(inner, Rc::clone(&locked));
+        assert_eq!(k.state(), Ok(KeyState::Locked));
+        assert!(!locked.get(), "jamais vu ouvert");
+        assert_eq!(k.unlock(PHRASE), Ok(()));
+        assert_eq!(k.state(), Ok(KeyState::Unlocked));
+        down.set(true);
+        assert_eq!(k.lock(), Err(KeysError::Unavailable));
+        assert!(locked.replace(false), "issue inconnue");
+        assert!(k.state().is_err());
+        assert!(!locked.get(), "une seule fois");
+
+        down.set(false);
+        assert_eq!(k.state(), Ok(KeyState::Unlocked));
+        assert_eq!(other.lock(), Ok(()));
+        assert_eq!(k.state(), Ok(KeyState::Locked));
+        assert!(locked.replace(false), "passage à fermé");
+        assert_eq!(k.state(), Ok(KeyState::Locked));
         assert!(!locked.get());
     }
 

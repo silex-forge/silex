@@ -71,6 +71,37 @@ pub fn parse(text: &str) -> Vec<(&str, &str)> {
         .collect()
 }
 
+/// L'empreinte SHA-256 du shell publié (`# empreinte : …`, table `nacre`),
+/// celle que vérifie aussi `outils/shell.sh`.
+///
+/// # Errors
+/// Pas une seule ligne, ou pas 64 chiffres hexadécimaux.
+pub fn shell_sum(text: &str) -> Result<&str, String> {
+    one_sum(text, "# empreinte : ")
+}
+
+/// De même, celle des licences des crates que le shell lie
+/// (`# empreinte des licences : …`).
+///
+/// # Errors
+/// Comme [`shell_sum`].
+pub fn shell_licences_sum(text: &str) -> Result<&str, String> {
+    one_sum(text, "# empreinte des licences : ")
+}
+
+fn one_sum<'a>(text: &'a str, mark: &str) -> Result<&'a str, String> {
+    let mut sums = text.lines().filter_map(|line| line.strip_prefix(mark));
+    match (sums.next(), sums.next()) {
+        (Some(sum), None) if sum.len() == 64 && sum.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            Ok(sum)
+        }
+        _ => Err(format!(
+            "manifeste : une ligne « {} » de 64 chiffres attendue",
+            mark.trim_end()
+        )),
+    }
+}
+
 /// La table des révisions assemblées, en Markdown, tirée de `text` (le
 /// manifeste) : la date de la ligne `# publication vérifiée le
 /// AAAA-MM-JJ`, puis pour chaque frère copié son nom, sa version, sa
@@ -283,6 +314,21 @@ mod tests {
         let text = "# titre\nformat = 1\n\n[[dependance]]\nnom = \"basalte\"\nsha = \"abc\"\n# sha = \"faux\"\nchemins = [\"outils/freres.sh\"]\n\n[[dependance]]\nnom = \"gres\"\nsha = \"def\"\nchemins = [\"systeme/xtask/Cargo.toml\"]\n\n[[dependance]]\nnom = \"galet\"\nsha = \"012\"\nchemins = [\"x\", \"outils/freres.sh\"]\n";
         // Grès n'est pas copié dans freres/ : Cargo le prend.
         assert_eq!(parse(text), [("basalte", "abc"), ("galet", "012")]);
+    }
+
+    /// L'empreinte du shell est celle du manifeste, une seule et entière.
+    #[test]
+    fn the_shell_sum_is_one_whole_sha256() {
+        let sum = "ab".repeat(32);
+        let line = format!("# empreinte : {sum}\n");
+        assert_eq!(shell_sum(&line), Ok(sum.as_str()));
+        assert!(shell_sum("").is_err());
+        assert!(shell_sum("# empreinte : abcd\n").is_err());
+        assert!(shell_sum(&format!("{line}{line}")).is_err());
+        assert!(shell_sum(&line.replace("ab", "zz")).is_err());
+        assert!(shell_sum(PINS).is_ok());
+        assert!(shell_licences_sum(&line).is_err());
+        assert_ne!(shell_licences_sum(PINS).unwrap(), shell_sum(PINS).unwrap());
     }
 
     #[test]

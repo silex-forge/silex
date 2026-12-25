@@ -99,11 +99,11 @@ jobs:
         run: outils/gres-dependances.sh
 
       - name: fmt
-        run: cargo fmt -p xtask -p silex-pilotes -p silex-bureau -p silex-racine -p silex-arret -p silex-reseau -p silex-messages -p silex-reglages -p silex-materiel -p silex-pki-essai -- --check
+        run: cargo fmt -p xtask -p silex-pilotes -p silex-bureau -p silex-racine -p silex-arret -p silex-reseau -p silex-messages -p silex-reglages -p silex-materiel -p silex-terminal -p silex-pki-essai -- --check
       - name: clippy (hôte)
-        run: cargo clippy --locked --offline -p xtask -p silex-pilotes -p silex-reseau -p silex-pki-essai --all-targets -- -D warnings
+        run: cargo clippy --locked --offline -p xtask -p silex-pilotes -p silex-reseau -p silex-terminal -p silex-pki-essai --all-targets -- -D warnings
       - name: clippy (cible nue)
-        run: cargo clippy --locked --offline -p silex-bureau -p silex-racine -p silex-arret -p silex-messages -p silex-reglages -p silex-materiel --target x86_64-unknown-none -- -D warnings
+        run: cargo clippy --locked --offline -p silex-bureau -p silex-racine -p silex-arret -p silex-messages -p silex-reglages -p silex-materiel -p silex-terminal --features silex-terminal/service --target x86_64-unknown-none -- -D warnings
       - name: clippy (cible nue, bureau de l'image d'essai)
         run: cargo clippy --locked --offline -p silex-bureau --features essai-plein --target x86_64-unknown-none -- -D warnings
       - name: clippy (cible nue, service réseau, livré et d'essai)
@@ -115,7 +115,7 @@ jobs:
           cargo clippy --locked --offline -p silex-reseau --features service --target x86_64-unknown-none -- -D warnings
           cargo clippy --locked --offline -p silex-reseau --features essai-sonde --target x86_64-unknown-none -- -D warnings
       - name: essais de l'hôte
-        run: cargo test --locked --offline -p xtask -p silex-pilotes -p silex-reseau -p silex-pki-essai
+        run: cargo test --locked --offline -p xtask -p silex-pilotes -p silex-reseau -p silex-terminal -p silex-pki-essai
 
       # La clé comme dans un arbre neuf : sans aucune trace d'essai du
       # chiffrement (secrets tirés, images de disque des scénarios, que le

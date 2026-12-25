@@ -61,6 +61,18 @@ pub const UNCUT_NETWORK: &str =
 /// peut être reconnu, et un réseau ouvert rejoint n'est pas retenu.
 pub const UNKNOWN_NETWORKS: &str =
     "Volume verrouillé : réseaux retenus encore inconnus, un réseau ouvert ne sera pas retenu.";
+/// Clés changées, l'ancienne table restée sur le disque.
+pub const OLD_KEY_LEFT: &str = "C'est fait, mais l'ancienne clé n'a pas pu être effacée. Redémarrez : fichiers en lecture seule d'ici là.";
+/// Changement de phrase que le disque n'a pas confirmé.
+pub const PHRASE_UNSETTLED: &str = "Disque sans confirmation : gardez les deux phrases. Redémarrez, essayez la nouvelle d'abord, puis recommencez.";
+/// Clé de secours neuve que le disque n'a pas confirmée.
+pub const RECOVERY_UNSETTLED: &str = "Disque sans confirmation : notez cette clé, mais gardez aussi l'ancienne. Redémarrez, puis recommencez.";
+/// Changement de phrase dont la réponse s'est perdue.
+pub const PHRASE_UNKNOWN: &str = "Réponse perdue : la phrase a peut-être changé. Gardez les deux, redémarrez, essayez la nouvelle d'abord.";
+/// Clé de secours neuve dont la réponse s'est perdue.
+pub const RECOVERY_UNKNOWN: &str = "Réponse perdue : l'ancienne clé ne vaut peut-être plus. Redémarrez, ouvrez par la phrase, redemandez une clé.";
+/// Opération de clés refusée par le disque.
+pub const KEYS_NOT_CHANGED: &str = "Rien n'a changé, le disque a refusé : l'ancien secret vaut toujours. Fichiers en lecture seule, redémarrez.";
 /// Ce que l'explorateur dit du volume de la partition d'essai.
 pub const PARTITION_VOLUME: &str =
     "Partition d'essai « silex-essai » : les fichiers restent après l'arrêt.";
@@ -180,6 +192,12 @@ mod tests {
             TWIN_NETWORK,
             UNCUT_NETWORK,
             UNKNOWN_NETWORKS,
+            OLD_KEY_LEFT,
+            PHRASE_UNSETTLED,
+            RECOVERY_UNSETTLED,
+            PHRASE_UNKNOWN,
+            RECOVERY_UNKNOWN,
+            KEYS_NOT_CHANGED,
         ];
         for text in texts {
             let wide = render(4000, text).unwrap();

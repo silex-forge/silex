@@ -4,16 +4,16 @@
 # sont pris par chemin (`freres/<nom>`, posés par outils/freres.sh) ; la
 # ligne `# publication : …` de chaque table, et la date ci-dessous, font la
 # table des révisions du README (`cargo xtask revisions`).
-# publication vérifiée le 2026-12-24
+# publication vérifiée le 2026-12-25
 format = 1
 licence_depot = "MIT OR Apache-2.0"
 
 [[dependance]]
 nom = "ardoise"
 url = "https://github.com/silex-forge/ardoise"
-sha = "0736294118393569e45c919c630ced5d84f21359"
-version = "0.21.8"
-# publication : étiquette `v0.21.8`
+sha = "9be81245c9e7114a53ee2077f9ab72bb3a7685ef"
+version = "0.22.0"
+# publication : étiquette `v0.22.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -21,9 +21,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "basalte"
 url = "https://github.com/silex-forge/basalte"
-sha = "16a32c2fbfae498fc627c54def187789f02043c3"
-version = "0.35.0"
-# publication : étiquette `v0.35.0`
+sha = "6b48acbb4c60358ae5e002180235b8f5fd444bae"
+version = "0.37.0"
+# publication : étiquette `v0.37.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -41,9 +41,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "jaspe"
 url = "https://github.com/silex-forge/jaspe"
-sha = "dcc1d4a21a8fd3b7cd1f7e750d9df8382f809001"
-version = "0.74.0"
-# publication : étiquette `v0.74.0`
+sha = "9d46ba3305f2d579bcf2a09562706097c0255f8a"
+version = "0.75.0"
+# publication : étiquette `v0.75.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -81,9 +81,27 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "gres"
 url = "https://github.com/silex-forge/gres"
-sha = "b50220c4b9cc7c213e6d5a06946e8f7fd68ab227"
-version = "0.5.0"
-# publication : étiquette `v0.5.0` (objet annoté 8575bd4, commit b50220c)
+sha = "bd5691a558e71d79c04dbf1e0016721d9c42348e"
+version = "0.7.0"
+# publication : étiquette `v0.7.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
-chemins = ["systeme/xtask/Cargo.toml"]
+chemins = ["systeme/pilotes/Cargo.toml", "systeme/terminal/Cargo.toml", "systeme/xtask/Cargo.toml"]
+
+# Le shell de Terminal, port de brush : jamais compilé ici, pris tout fait de
+# sa publication par outils/shell.sh, que outils/freres.sh lance. `cargo
+# xtask` et le script lisent ses lignes `# binaire`, `# licences` et les deux empreintes, et
+# refusent tout autre fichier.
+[[dependance]]
+nom = "nacre"
+url = "https://github.com/silex-forge/nacre"
+sha = "f557c1dafd66e94813db77c7fec5812b19dbcc52"
+version = "0.2.0"
+# publication : étiquette `nacre-v0.2.0`
+# binaire : https://github.com/silex-forge/nacre/releases/download/nacre-v0.2.0/nacre-0.2.0-x86_64-silex
+# empreinte : f16526aa22673ad57ba4ec01cb61b7b9eb24749ad1d235aa093ac7113232c1ac
+# licences : https://github.com/silex-forge/nacre/releases/download/nacre-v0.2.0/LICENCES-TIERCES.txt
+# empreinte des licences : a4db81f19d7b7c7c05beb86cda122a16c7dac6a238d40200ddc9733515b69c07
+licence = "MIT"
+nature = "programme-separe"
+chemins = ["outils/shell.sh"]

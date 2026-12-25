@@ -76,7 +76,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 59] = [
+const SCENARIOS: [Scenario; 60] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -703,6 +703,25 @@ const SCENARIOS: [Scenario; 59] = [
         play: card_death,
         then: &[],
         verify: None,
+    },
+    Scenario {
+        name: "shell",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: false,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        play: shell,
+        then: &[],
+        verify: Some(kept_on_disk),
     },
     Scenario {
         name: "terminal-journal",
@@ -1432,9 +1451,9 @@ const NO_PARTITION: &str = "fs: FAILED no partition granted, nothing written";
 const FOREIGN: &str = "fs: FAILED foreign partition refused, nothing written";
 /// Le volume en mémoire sert le bureau.
 const MEMORY_SERVING: &str =
-    "memoire: serving 3 clients of the table, private folders under prive/";
+    "memoire: serving 4 clients of the table, private folders under prive/";
 /// Le service de la partition d'essai sert les clients de sa table.
-const TABLE_SERVING: &str = "fs: serving 3 clients of the table, private folders under prive/";
+const TABLE_SERVING: &str = "fs: serving 4 clients of the table, private folders under prive/";
 /// Le service de fichiers a formaté la partition d'essai vierge.
 const FORMATTED: &str = "fs: blank partition formatted, generation ";
 /// Le bureau a pris le volume en mémoire.
@@ -2621,8 +2640,8 @@ const LOCK_NOW: [&str; 4] = ["ret", "tab", "tab", "ret"];
 /// Verrouiller à la demande (Silex 0.46.0) : le volume chiffré ouvert par
 /// la phrase, « Réglages › Sécurité », « Verrouiller maintenant » ; le
 /// volume se ferme, `reglagesd` oublie ce qu'il en a lu, la phrase est
-/// redemandée et rouvre tout, réglages relus. Ce qui était déjà à l'écran
-/// n'est pas fermé (limite, demande à Jaspe) : le scénario ne le juge pas.
+/// redemandée et rouvre tout, réglages relus. Le shell ouvert est fermé ; que
+/// sa fenêtre soit vidée est jugé sur l'hôte (`silex_pilotes::shell`).
 fn lock_on_demand(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let shown = desktop_with_dialog(machine, rig)?;
     save(dir, "1-ferme", &shown)?;
@@ -2639,6 +2658,9 @@ fn lock_on_demand(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()
     machine.wait_for(RESEAU_REREAD, keys_timeout(rig))?;
     let open = machine.settled()?;
     save(dir, "2-ouvert", &open)?;
+    // Un shell ouvert, qui a pu lire les fichiers.
+    after_keys(machine, dir, &OPEN_TERMINAL, "3-terminal")?;
+    said_times(machine, TERMINAL_SHELL, 1)?;
     let opened = after_keys(machine, dir, &OPEN_SETTINGS, "3-reglages")?;
     let panel = after_keys(machine, dir, &OPEN_SECURITY, "4-securite")?;
     let n = panel.changed(&opened).unwrap_or(0);
@@ -2650,7 +2672,12 @@ fn lock_on_demand(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()
     }
     machine.wait_for(KEYS_LOCKED_ON_DEMAND, keys_timeout(rig))?;
     machine.wait_for(SETTINGS_FORGOTTEN, keys_timeout(rig))?;
-    all_said(machine, rig, &[LOCK_TOLD.to_string()])?;
+    all_said(
+        machine,
+        rig,
+        &[LOCK_TOLD.to_string(), SHELLS_CLOSED.to_string()],
+    )?;
+    shell_stopped(machine, "le verrouillage a laissé vivre le shell")?;
     machine.wait_for(RESEAU_FORGOT, keys_timeout(rig))?;
     let asked = changed_from(machine, &panel)?;
     save(dir, "5-verrouille", &asked)?;
@@ -2681,7 +2708,9 @@ const RESEAU_REREAD: &str = "reseau: volume open: 0 saved networks read again, 0
 const RESEAU_FORGOT: &str =
     "reseau: volume locked: 0 wifi passphrases forgotten, file kept, a connection stays";
 /// Le bureau a demandé à `reglagesd` d'oublier.
-const LOCK_TOLD: &str = "bureau: keys: locked on demand, reglagesd asked to forget the volume";
+const LOCK_TOLD: &str = "bureau: keys: lock noted, reglagesd asked to forget the volume";
+/// Le bureau a fermé les shells ouverts.
+const SHELLS_CLOSED: &str = "bureau: keys: lock noted, open shells closed";
 /// `reglagesd` a oublié ce qu'il avait lu du volume.
 const SETTINGS_FORGOTTEN: &str =
     "reglages: settings forgotten, the volume locked: schema values until it opens again";
@@ -4013,8 +4042,221 @@ fn terminal_journal(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<
     check(!log.contains("panic"), || format!("panique :\n{log}"))
 }
 
-/// Ce que dit le bureau quand une fenêtre de « Terminal » ouvre le journal.
-const TERMINAL_JOURNAL: &str = "bureau: terminal reads the kernel journal";
+/// Une fenêtre de « Terminal » a son shell.
+const TERMINAL_SHELL: &str = "bureau: terminal runs a shell";
+/// Elle n'en a pas, et montre le journal.
+const TERMINAL_NO_SHELL: &str = "bureau: terminal has no shell, it reads the kernel journal";
+/// Shells qui ne sont plus, d'après le journal : finis au raccrochage, ou
+/// tués.
+fn shells_gone(machine: &Machine) -> usize {
+    let log = machine.log();
+    ["terminal: shell ended", "terminal: shell killed"]
+        .iter()
+        .map(|line| log.matches(line).count())
+        .sum()
+}
+
+/// Attend qu'un shell ne soit plus ; `why` sinon.
+fn shell_stopped(machine: &Machine, why: &str) -> io::Result<()> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while shells_gone(machine) == 0 {
+        check(std::time::Instant::now() < deadline, || why.to_string())?;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+/// Longueur de « silex$ echo », avec son espace, en cellules.
+const TYPED_AT: u32 = 12;
+
+/// Attend que `line` soit `count` fois au journal.
+fn said_times(machine: &Machine, line: &str, count: usize) -> io::Result<()> {
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while machine.log().matches(line).count() < count {
+        check(std::time::Instant::now() < deadline, || {
+            format!("« {line} » attendu {count} fois :\n{}", machine.log())
+        })?;
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+/// Un « 42 » tapé après « silex$ echo », et de quoi lire à l'écran la ligne
+/// que la commande affiche sous lui.
+struct Typed {
+    /// Colonne du bord gauche de la fenêtre et ligne de la commande, en
+    /// points.
+    left: u32,
+    top: u32,
+    /// Une cellule.
+    cell: (u32, u32),
+    /// Les points des deux chiffres tapés.
+    digits: Vec<u32>,
+}
+
+impl Typed {
+    /// Tape « echo 42 » (sans l'espace final) à l'invite.
+    fn echo_42(machine: &mut Machine, dir: &Path, rig: &Rig, name: &str) -> io::Result<Self> {
+        let cell = (TERMINAL_CELL.0 * scale(rig), TERMINAL_CELL.1 * scale(rig));
+        let (w, h) = cell;
+        let echo = ["e", "c", "h", "o", "spc"];
+        let prompt = after_keys(machine, dir, &echo, &format!("{name}-echo"))?;
+        let picture = after_keys(
+            machine,
+            dir,
+            &["shift-4", "shift-2"],
+            &format!("{name}-tape"),
+        )?;
+        let at = picture
+            .changed_box(&prompt)
+            .ok_or_else(|| refuse(format!("{name} : rien ne s'affiche à la frappe")))?;
+        check((at.2 - at.0, at.3 - at.1) == (3 * w, h), || {
+            format!("{name} : {at:?}, pas deux chiffres et le curseur")
+        })?;
+        let left = at.0.checked_sub(TYPED_AT * w);
+        let left = left.ok_or_else(|| refuse(format!("{name} : invite trop courte : {at:?}")))?;
+        let digits = two_cells(&picture, cell, at.0, at.1);
+        check(digits.iter().any(|p| *p != digits[0]), || {
+            format!("{name} : les chiffres tapés ne se voient pas")
+        })?;
+        Ok(Self {
+            left,
+            top: at.1,
+            cell,
+            digits,
+        })
+    }
+
+    /// « 42 » est-il à la colonne `column` de la ligne suivante ?
+    fn answered(&self, picture: &Picture, column: u32) -> bool {
+        let (x, y) = (self.left + column * self.cell.0, self.top + self.cell.1);
+        two_cells(picture, self.cell, x, y) == self.digits
+    }
+}
+
+/// Les points de deux cellules, depuis (`x`, `y`).
+fn two_cells(picture: &Picture, (w, h): (u32, u32), x: u32, y: u32) -> Vec<u32> {
+    (y..y + h)
+        .flat_map(|y| (x..x + 2 * w).map(move |x| (x, y)))
+        .map(|(x, y)| picture.pixel(x, y))
+        .collect()
+}
+
+/// Le shell publié, dans l'image livrée, à une fenêtre de « Terminal ».
+/// `echo 42 $((6*7))` : la ligne de sortie, lue cellule par cellule à
+/// l'écran, porte deux fois le « 42 » tapé, le second étant calculé par le
+/// shell. La flèche haut rappelle la ligne, `^C` l'abandonne. `^C` arrête
+/// aussi une boucle sans fin : l'invite revient, et un tube entre commandes
+/// intégrées, `echo 42|(read x;echo $x)`, affiche « 42 ». Une commande écrit
+/// « essai.txt » dans les fichiers partagés ([`kept_on_disk`]). Une
+/// troisième fenêtre, au-delà des deux shells permis, montre le journal ;
+/// fermer une fenêtre, même pendant une sortie sans fin, arrête son shell et
+/// rend sa place.
+fn shell(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    machine.wait_for("init: reseau ended", network_timeout(rig))?;
+    after_keys(machine, dir, &OPEN_TERMINAL, "2-terminal")?;
+    said_times(machine, TERMINAL_SHELL, 1)?;
+
+    let typed = Typed::echo_42(machine, dir, rig, "3")?;
+    let sum = [
+        "spc",
+        "bracket_right",
+        "5",
+        "5",
+        "shift-6",
+        "backslash",
+        "shift-7",
+        "minus",
+        "minus",
+        "ret",
+    ];
+    let shown = after_keys(machine, dir, &sum, "5-sortie")?;
+    for (what, column) in [("recopié", 0), ("calculé", 3)] {
+        check(typed.answered(&shown, column), || {
+            format!("sortie de echo : « 42 » {what} absent de la ligne suivante")
+        })?;
+    }
+
+    let recalled = after_keys(machine, dir, &["up"], "6-rappel")?;
+    let (left, top, (w, h)) = (typed.left, typed.top, typed.cell);
+    check(
+        (left..left + 21 * w)
+            .all(|x| (0..h).all(|y| recalled.pixel(x, top + 2 * h + y) == shown.pixel(x, top + y))),
+        || "la flèche haut n'a pas rappelé la commande".to_string(),
+    )?;
+    after_keys(machine, dir, &["ctrl-c"], "7-abandonne")?;
+
+    // while true;do true;done
+    let endless = [
+        "z", "h", "i", "l", "e", "spc", "t", "r", "u", "e", "comma", "d", "o", "spc", "t", "r",
+        "u", "e", "comma", "d", "o", "n", "e", "ret",
+    ];
+    after_keys(machine, dir, &endless, "8-boucle")?;
+    after_keys(machine, dir, &["ctrl-c"], "8-interrompue")?;
+    let typed = Typed::echo_42(machine, dir, rig, "9")?;
+    // |(read x;echo $x)
+    let pipe = [
+        "alt_r-6",
+        "5",
+        "r",
+        "e",
+        "q",
+        "d",
+        "spc",
+        "x",
+        "comma",
+        "e",
+        "c",
+        "h",
+        "o",
+        "spc",
+        "bracket_right",
+        "x",
+        "minus",
+        "ret",
+    ];
+    let shown = after_keys(machine, dir, &pipe, "9-tube")?;
+    check(typed.answered(&shown, 0), || {
+        "après ^C, le tube n'a pas affiché « 42 »".to_string()
+    })?;
+
+    let mut write = vec!["e", "c", "h", "o", "spc", "b", "o", "n", "j", "o", "u", "r"];
+    write.push("shift-less");
+    write.extend(ESSAI_TXT);
+    after_keys(machine, dir, &write, "10-ecrit")?;
+
+    after_keys(machine, dir, &OPEN_TERMINAL, "11-deuxieme")?;
+    said_times(machine, TERMINAL_SHELL, 2)?;
+    after_keys(machine, dir, &OPEN_TERMINAL, "12-troisieme")?;
+    said_times(machine, TERMINAL_NO_SHELL, 1)?;
+    // La troisième, puis la deuxième.
+    after_keys(machine, dir, &["meta_l-a"], "13-ferme")?;
+    // while true;do echo 42;done, sans fin : le bureau lit, reste vivant, et
+    // fermer la fenêtre arrête quand même le shell.
+    let flood = [
+        "z", "h", "i", "l", "e", "spc", "t", "r", "u", "e", "comma", "d", "o", "spc", "e", "c",
+        "h", "o", "spc", "shift-4", "shift-2", "comma", "d", "o", "n", "e", "ret",
+    ];
+    for key in flood {
+        machine.key(key)?;
+    }
+    std::thread::sleep(Duration::from_secs(2));
+    save(dir, "14-flot", &machine.screenshot()?)?;
+    check(shells_gone(machine) == 0, || {
+        "le shell a fini avant la fermeture de sa fenêtre".to_string()
+    })?;
+    after_keys(machine, dir, &["meta_l-a"], "14-ferme")?;
+    shell_stopped(machine, "la fenêtre fermée a gardé son shell")?;
+    after_keys(machine, dir, &OPEN_TERMINAL, "15-quatrieme")?;
+    said_times(machine, TERMINAL_SHELL, 3)?;
+    all_said(machine, rig, &[])?;
+    ask_power_off(machine)?;
+    machine.wait_exit(POWER_OFF_TIMEOUT)
+}
+
+const TERMINAL_JOURNAL: &str = TERMINAL_NO_SHELL;
 
 /// Une cellule du Terminal, en points à l'échelle 1 (Jaspe 0.67.0 :
 /// JetBrains Mono 13/20, avance de 8 points).
@@ -4068,13 +4310,20 @@ fn monitor(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let log = machine.log();
     for line in [
         "bureau: monitor reads the kernel statistics",
-        "bureau: monitor: kernel memory, network bytes, disk bytes, file buffers and per-process IPC are not measured, and said so",
+        "bureau: monitor: network bytes, disk bytes, file buffers and per-process IPC are not measured, and said so",
         "bureau: monitor sample 1: 1 cores busy ",
     ] {
         check(log.contains(line), || {
             format!("« {line} » absent du journal :\n{log}")
         })?;
     }
+    let kernel = log
+        .split("bureau: monitor sample 1: kernel memory ")
+        .nth(1)
+        .and_then(|rest| rest.split(" KiB").next()?.parse::<u64>().ok());
+    check(kernel.is_some_and(|kib| kib > 0), || {
+        format!("mémoire du noyau non mesurée :\n{log}")
+    })?;
     let calls: Vec<u64> = (1..=3)
         .map(|n| monitor_calls(&log, n))
         .collect::<io::Result<_>>()?;
@@ -4576,12 +4825,13 @@ fn private_refused(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
         "bureau: private probe: home lists neither prive nor .reseau".to_string(),
     ]);
     all_said(machine, rig, &lines)?;
-    // Les comptes de la table (Ardoise 0.18.0) : `home` et le dossier
-    // privé du bureau ensemble, chaque dossier privé de service à part,
+    // Les comptes de la table (Ardoise 0.18.0) : `home`, partagé par le
+    // bureau et le shell, chaque dossier privé de service à part,
     // sa place gardée.
     let log = machine.log();
     for (name, kib, files, kept) in [
-        ("home", 2 << 20, 200_000, ""),
+        // Compte commun du bureau et du shell : la somme de leurs quotas.
+        ("home", (2 << 20) + (256 << 10), 220_000, ""),
         ("reseau", 256, 32, ", room kept"),
         ("reglages", 256, 32, ", room kept"),
     ] {

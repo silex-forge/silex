@@ -722,7 +722,7 @@ disque et les tables SMBIOS ; données privées au journal.
   service suffirait à s'en servir. Remède : un point d'appel « décrire
   seulement » du relais de Quartz (demandé, D-MAT des
   [exigences](../exigences-entre-projets.md)). Version visée : la première
-  version mineure de l'assemblage après la 0.48.x (0.49.0), à confirmer
+  version mineure de l'assemblage après la 0.49.x (0.50.0 ; la 0.49.0 était visée, Quartz ne l'a pas encore), à confirmer
   par Quartz ; tant que la dette court, `materiel` ne reçoit aucun autre
   droit et n'est appelé que par le bureau.
 - *Droits* : 86 capacités en 20 processus pour l'image d'essai, 84 pour
@@ -848,3 +848,71 @@ mention.
 - *Non joué* : le déclassement et son bandeau sous QEMU ou sur une carte
   réelle (pas de Wi-Fi simulé dans le banc) ; l'échange de deux dossiers privés sous QEMU, une poignée
   dérivée après la relance d'`ardoised`, tout essai sur une vraie machine.
+
+## 0.49.0 : un shell
+
+- **Qui tient quoi.** `terminald` seul tient `boot-entry:nacre`, sans
+  `+give` (jamais `boot-image`, essai du manifeste) et donne au shell deux
+  poignées : son terminal, dérivée et étiquetée, et les fichiers partagés.
+  Ni réseau, ni disque, ni journal, ni `prive/`, ni image : le shell ne peut
+  lancer aucun programme. Le bureau n'a que `endpoint:terminal`.
+- **Ce que le shell peut faire.** Lire et remplacer tout ce que Fichiers
+  montre, sans confirmation : même confiance que Fichiers et Notes. Un script
+  hostile ouvert par l'utilisateur a ce pouvoir. `terminald` et le shell ont
+  la même étiquette auprès d'Ardoise, et les deux shells aussi : ils
+  partagent leurs fichiers ouverts et leur limite, l'un peut gêner l'autre.
+  Même utilisateur, donc pas une frontière franchie ; se règle avec D-HOME.
+- **Dette D-HOME (2026-12-25, 0.50.0 visée) : pas de quota de fichiers à
+  part.** Ardoise tient un seul compte pour `home` (2,25 Gio, 220 000
+  fichiers, somme du bureau et du shell). Un script peut le remplir ;
+  Fichiers et Notes n'enregistrent alors plus, les dossiers privés gardent
+  leur place. Demandé à Ardoise : un compte par client partagé.
+- **Bornes.** Deux shells, 56 Mio chacun, enfants compris ; sortie gardée
+  bornée à 256 Kio par fenêtre ; fenêtre fermée, le shell est raccroché puis
+  tué après une seconde.
+- **Échéances.** Le bureau attend `terminald` 5 s pour ouvrir une fenêtre
+  (dont 2 s au plus pour le service de fichiers), 1 s pour toute autre
+  demande ; passé ce délai la fenêtre le dit, n'est plus interrogée, et la
+  fermeture de son shell est demandée. Une
+  ouverture que le bureau n'a pas entendue est défaite par `terminald` ; une
+  fermeture sans réponse est redemandée chaque seconde, 5 ms au plus.
+  `terminald` sonde le service de fichiers sans rien y ouvrir ; un refus
+  n'est pas pris pour une absence : pas de shell, plutôt qu'un shell sur les
+  fichiers en mémoire.
+- **Verrouiller ferme les shells.** « Verrouiller maintenant » arrête chaque
+  shell ouvert et vide sa fenêtre, historique compris : il a pu garder ce
+  qu'il a lu. De même quand l'issue du verrouillage est inconnue ou qu'il
+  échoue, et quand l'état des clés, relu quatre fois par seconde, passe à
+  fermé sans qu'on l'ait demandé. Un script en cours est perdu. Ce qui a été copié reste au
+  presse-papiers des terminaux. La mémoire du shell est rendue au noyau, la
+  grille de Jaspe est vidée, pas effacée octet par octet.
+- **Effacement.** Ce qui est tapé et affiché est effacé dans `terminald` dès
+  qu'il en sort et à la fermeture, et côté bureau dans les messages et les
+  touches en attente ; pas dans la grille de Jaspe, ni dans le shell.
+- **Priorité** : celle des applications, sous le
+  bureau. Trouvé par le scénario `shell` avant publication : lancé par erreur
+  dans la bande des services, `while true;do true;done` figeait tout le
+  bureau, `^C` compris.
+- **Provenance.** Binaire publié par `silex-forge/nacre`, pris par HTTPS et
+  jugé sur son SHA-256, écrit dans `dependances.toml` : par le script, puis
+  par l'outil avant d'entrer dans l'image. L'empreinte prouve que c'est le
+  fichier publié, pas qu'il vient des sources étiquetées : il n'est pas
+  reconstruit ici. Sa licence et celle de brush (MIT) sont jointes, comme
+  celles des 152 crates qu'il lie et de la bibliothèque standard
+  (`LICENCES-TIERCES.txt`, publié par nacre, épinglé de même) : pas de clé
+  avec le shell sans ces deux textes. `cargo xtask cle reprendre` refait les
+  mêmes contrôles (`build::fit_for_key`), empreintes comprises.
+- **Clés (Ardoise 0.22.0).** Une rotation que le disque n'a pas confirmée
+  n'est pas dite réussie : bandeau, ligne au journal sans secret, clé neuve
+  montrée quand même. Une réponse perdue (service mort en route) est dite
+  d'issue inconnue, avec quoi faire. **Dette J-CLE (2026-12-25, 0.50.0
+  visée)** : le dialogue de Jaspe garde ses mots de réussite au-dessus du
+  bandeau, son trait ne sachant pas dire l'incertain. Demandé à Jaspe ;
+  d'ici là le bandeau, visible en même temps et qui reste, dit de garder
+  l'ancienne clé, et la phrase ouvre dans les deux cas.
+- **Carte graphique.** `endpoint:gpu` reste au bureau seul, sans `+give`, et
+  `[gpu]` ne nomme aucun moteur de rendu (demande OA d'Opale, déjà tenue par
+  les essais du manifeste).
+- *Non joué* : un disque qui refuse ou un service qui meurt pendant un
+  changement de clé, un `terminald` muet (essais de l'hôte seulement),
+  épuiser le quota sous QEMU, une vraie machine.

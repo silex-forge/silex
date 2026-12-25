@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "ardoise-core"
-version = "0.21.8"
+version = "0.22.0"
 dependencies = [
  "ardoise-format",
  "ardoise-proto",
@@ -60,7 +60,7 @@ dependencies = [
 
 [[package]]
 name = "ardoise-disk"
-version = "0.21.8"
+version = "0.22.0"
 dependencies = [
  "ardoise-core",
  "ardoise-format",
@@ -69,7 +69,7 @@ dependencies = [
 
 [[package]]
 name = "ardoise-ext4"
-version = "0.21.8"
+version = "0.22.0"
 dependencies = [
  "ardoise-core",
  "ardoise-format",
@@ -77,15 +77,15 @@ dependencies = [
 
 [[package]]
 name = "ardoise-format"
-version = "0.21.8"
+version = "0.22.0"
 
 [[package]]
 name = "ardoise-proto"
-version = "0.21.8"
+version = "0.22.0"
 
 [[package]]
 name = "ardoise-serve"
-version = "0.21.8"
+version = "0.22.0"
 dependencies = [
  "ardoise-core",
  "ardoise-ext4",
@@ -114,40 +114,40 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "basalte-abi"
-version = "0.35.0"
+version = "0.37.0"
 
 [[package]]
 name = "basalte-arch"
-version = "0.35.0"
+version = "0.37.0"
 
 [[package]]
 name = "basalte-boot-info"
-version = "0.35.0"
+version = "0.37.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-bootimg"
-version = "0.35.0"
+version = "0.37.0"
 
 [[package]]
 name = "basalte-elf"
-version = "0.35.0"
+version = "0.37.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-heap"
-version = "0.35.0"
+version = "0.37.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-image"
-version = "0.35.0"
+version = "0.37.0"
 dependencies = [
  "basalte-boot-info",
  "basalte-bootimg",
@@ -157,23 +157,25 @@ dependencies = [
 
 [[package]]
 name = "basalte-manifest"
-version = "0.35.0"
+version = "0.37.0"
 dependencies = [
  "basalte-abi",
 ]
 
 [[package]]
 name = "basalte-sys"
-version = "0.35.0"
+version = "0.37.0"
 dependencies = [
  "basalte-abi",
+ "basalte-elf",
  "basalte-heap",
+ "basalte-manifest",
  "basalte-uspace",
 ]
 
 [[package]]
 name = "basalte-uspace"
-version = "0.35.0"
+version = "0.37.0"
 dependencies = [
  "basalte-abi",
 ]
@@ -537,22 +539,36 @@ dependencies = [
 
 [[package]]
 name = "gres-crc32"
-version = "0.5.0"
-source = "git+https://github.com/silex-forge/gres?rev=b50220c4b9cc7c213e6d5a06946e8f7fd68ab227#b50220c4b9cc7c213e6d5a06946e8f7fd68ab227"
+version = "0.7.0"
+source = "git+https://github.com/silex-forge/gres?rev=bd5691a558e71d79c04dbf1e0016721d9c42348e#bd5691a558e71d79c04dbf1e0016721d9c42348e"
 
 [[package]]
 name = "gres-gpt"
-version = "0.5.0"
-source = "git+https://github.com/silex-forge/gres?rev=b50220c4b9cc7c213e6d5a06946e8f7fd68ab227#b50220c4b9cc7c213e6d5a06946e8f7fd68ab227"
+version = "0.7.0"
+source = "git+https://github.com/silex-forge/gres?rev=bd5691a558e71d79c04dbf1e0016721d9c42348e#bd5691a558e71d79c04dbf1e0016721d9c42348e"
 dependencies = [
  "gres-crc32",
  "gres-secu",
 ]
 
 [[package]]
+name = "gres-pty"
+version = "0.7.0"
+source = "git+https://github.com/silex-forge/gres?rev=bd5691a558e71d79c04dbf1e0016721d9c42348e#bd5691a558e71d79c04dbf1e0016721d9c42348e"
+dependencies = [
+ "gres-secu",
+ "gres-wipe",
+]
+
+[[package]]
 name = "gres-secu"
-version = "0.5.0"
-source = "git+https://github.com/silex-forge/gres?rev=b50220c4b9cc7c213e6d5a06946e8f7fd68ab227#b50220c4b9cc7c213e6d5a06946e8f7fd68ab227"
+version = "0.7.0"
+source = "git+https://github.com/silex-forge/gres?rev=bd5691a558e71d79c04dbf1e0016721d9c42348e#bd5691a558e71d79c04dbf1e0016721d9c42348e"
+
+[[package]]
+name = "gres-wipe"
+version = "0.7.0"
+source = "git+https://github.com/silex-forge/gres?rev=bd5691a558e71d79c04dbf1e0016721d9c42348e#bd5691a558e71d79c04dbf1e0016721d9c42348e"
 
 [[package]]
 name = "group"
@@ -624,7 +640,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-bureau"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-charts",
  "jaspe-desktop",
@@ -644,7 +660,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-charts"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -654,7 +670,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-desktop"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-gpu",
@@ -669,7 +685,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-display"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -679,11 +695,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-geom"
-version = "0.74.0"
+version = "0.75.0"
 
 [[package]]
 name = "jaspe-gpu"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -691,7 +707,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-iconpark"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-icons",
  "jaspe-svg-subset",
@@ -699,7 +715,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-icons"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -709,7 +725,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-layout"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-theme",
@@ -717,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-raster"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-wipe",
@@ -725,18 +741,18 @@ dependencies = [
 
 [[package]]
 name = "jaspe-reglages"
-version = "0.74.0"
+version = "0.75.0"
 
 [[package]]
 name = "jaspe-reseau"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-wipe",
 ]
 
 [[package]]
 name = "jaspe-svg-subset"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -744,7 +760,7 @@ dependencies = [
 
 [[package]]
 name = "jaspe-text"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -753,11 +769,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-theme"
-version = "0.74.0"
+version = "0.75.0"
 
 [[package]]
 name = "jaspe-ui"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-display",
  "jaspe-geom",
@@ -771,11 +787,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-vt"
-version = "0.74.0"
+version = "0.75.0"
 
 [[package]]
 name = "jaspe-widgets"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-icons",
@@ -787,11 +803,11 @@ dependencies = [
 
 [[package]]
 name = "jaspe-wipe"
-version = "0.74.0"
+version = "0.75.0"
 
 [[package]]
 name = "jaspe-wire"
-version = "0.74.0"
+version = "0.75.0"
 dependencies = [
  "jaspe-geom",
  "jaspe-raster",
@@ -1240,7 +1256,7 @@ dependencies = [
 
 [[package]]
 name = "silex-arret"
-version = "0.48.3"
+version = "0.49.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1250,7 +1266,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.48.3"
+version = "0.49.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1270,7 +1286,7 @@ dependencies = [
 
 [[package]]
 name = "silex-materiel"
-version = "0.48.3"
+version = "0.49.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1281,7 +1297,7 @@ dependencies = [
 
 [[package]]
 name = "silex-messages"
-version = "0.48.3"
+version = "0.49.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1291,12 +1307,13 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.48.3"
+version = "0.49.0"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
  "ardoise-serve",
  "basalte-abi",
+ "gres-wipe",
  "jaspe-bureau",
  "jaspe-desktop",
  "jaspe-geom",
@@ -1313,7 +1330,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pki-essai"
-version = "0.48.3"
+version = "0.49.0"
 dependencies = [
  "ed25519-dalek",
  "onyx-crypto",
@@ -1323,7 +1340,7 @@ dependencies = [
 
 [[package]]
 name = "silex-racine"
-version = "0.48.3"
+version = "0.49.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1334,7 +1351,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reglages"
-version = "0.48.3"
+version = "0.49.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1346,7 +1363,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reseau"
-version = "0.48.3"
+version = "0.49.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1368,6 +1385,19 @@ dependencies = [
  "tourmaline-stack",
  "tourmaline-tls",
  "tourmaline-wpa",
+]
+
+[[package]]
+name = "silex-terminal"
+version = "0.49.0"
+dependencies = [
+ "basalte-abi",
+ "basalte-manifest",
+ "basalte-sys",
+ "gres-pty",
+ "gres-wipe",
+ "silex-messages",
+ "silex-pilotes",
 ]
 
 [[package]]
@@ -1643,7 +1673,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.48.3"
+version = "0.49.0"
 dependencies = [
  "ardoise-core",
  "ardoise-disk",

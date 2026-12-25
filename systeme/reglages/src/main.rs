@@ -133,6 +133,6 @@ extern "C" fn basalte_main(word: u64) -> ! {
             }
         }
         // Un autre protocole : réponse vide, que le client refuse.
-        reply_bytes(buffer, REGLAGES_LABEL, &answer);
+        let _ = reply_bytes(buffer, REGLAGES_LABEL, &answer);
     }
 }

@@ -52,6 +52,17 @@ impl<L: Link> ArdoiseFiles<L> {
         }
     }
 
+    /// Le service sert-il son volume, même verrouillé ? Faux : personne ne
+    /// répond ; `None` : il répond autre chose. Rien n'est ouvert : une
+    /// réponse perdue à l'échéance ne laisse pas de poignée au service.
+    pub fn serves(&mut self) -> Option<bool> {
+        match self.client.stat_path(b"") {
+            Ok(_) | Err(Error::Refused(Status::Locked)) => Some(true),
+            Err(Error::Link(_)) => Some(false),
+            Err(_) => None,
+        }
+    }
+
     /// Demande au volume de valider ce qu'il a reçu ; rend la génération
     /// validée.
     ///
@@ -432,6 +443,8 @@ fn refusal<E>(error: Error<E>) -> FilesError {
             Status::Integrity
             | Status::Corrupted
             | Status::Io
+            // Une opération de clés seulement (`keys::Doubt`).
+            | Status::Unsettled
             | Status::Unsupported
             | Status::Limit
             | Status::TooManyHandles
@@ -651,6 +664,43 @@ mod tests {
             ArdoiseFiles::new(Refusing(Status::Corrupted)).probe(),
             Probe::Silent
         );
+    }
+
+    /// Demander si le service sert n'y prend rien, même quand la réponse se
+    /// perd ; un refus n'est pas une absence.
+    #[test]
+    fn asking_whether_the_service_serves_leaves_nothing_open() {
+        /// Le service fait la demande, la réponse n'arrive pas.
+        struct Late<L>(L);
+        impl<L: Link<Error = ()>> Link for Late<L> {
+            type Error = ();
+            fn call(
+                &mut self,
+                words: Words,
+                data: &[u8],
+                reply: &mut [u8; DATA_MAX],
+            ) -> Result<(Words, usize), ()> {
+                self.0.call(words, data, reply).and(Err(()))
+            }
+        }
+        let server: Shared = Rc::new(RefCell::new(volume_server(true)));
+        let link = || Loop {
+            server: Rc::clone(&server),
+            down: Rc::default(),
+            syncs: Rc::default(),
+            caller: 1,
+        };
+        let mut late = ArdoiseFiles::new(Late(link()));
+        for _ in 0..2_000 {
+            assert_eq!(late.serves(), Some(false));
+        }
+        let mut files = ArdoiseFiles::new(link());
+        assert_eq!(files.serves(), Some(true));
+        assert_eq!(files.probe(), Probe::Answers, "table des poignées pleine");
+        let refusing = |status| ArdoiseFiles::new(Refusing(status)).serves();
+        assert_eq!(refusing(Status::Locked), Some(true));
+        assert_eq!(refusing(Status::Io), None);
+        assert_eq!(refusing(Status::TooManyHandles), None);
     }
 
     /// Relecture de Silex 0.45.0, m6 : l'arrêt sur un volume fermé ne dit

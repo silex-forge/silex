@@ -835,7 +835,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             }
             // La demande a pu porter une phrase secrète.
             wipe(&mut asked.bytes);
-            reply_bytes(buffer, asked.label, &answer);
+            let _ = reply_bytes(buffer, asked.label, &answer);
             changed |= asked.label == RESEAU_LABEL;
         }
         if changed {

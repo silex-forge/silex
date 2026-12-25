@@ -31,8 +31,8 @@ ardoise-core = { path = "../../freres/ardoise/crates/ardoise-core" }
 # bureau la montre.
 ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
 ardoise-disk = { path = "../../freres/ardoise/crates/ardoise-disk" }
-gres-crc32 = { git = "https://github.com/silex-forge/gres", rev = "b50220c4b9cc7c213e6d5a06946e8f7fd68ab227" } # 0.5.0
-gres-gpt = { git = "https://github.com/silex-forge/gres", rev = "b50220c4b9cc7c213e6d5a06946e8f7fd68ab227" } # 0.5.0
+gres-crc32 = { git = "https://github.com/silex-forge/gres", rev = "bd5691a558e71d79c04dbf1e0016721d9c42348e" } # 0.7.0
+gres-gpt = { git = "https://github.com/silex-forge/gres", rev = "bd5691a558e71d79c04dbf1e0016721d9c42348e" } # 0.7.0
 # Le scénario HTTPS : l'autorité d'essai et ses serveurs (sur l'hôte), le
 # nom de l'entrée de l'image qui porte sa racine.
 onyx-rustls = { path = "../../freres/onyx/crates/onyx-rustls" }

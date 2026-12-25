@@ -162,6 +162,14 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          le menu de Galet 0.8.1 qui dit le mode d'écran et pourquoi, ni la\n\
          lecture du disque de la clé 0.27, ni ce que cette clé apporte (des\n\
          fichiers gardés sur le disque) n'y ont tourné.\n\n\
+         ## Ce que la 0.49.0 change : Terminal lance un shell\n\n\
+         « Terminal », au lanceur, ouvre `nacre`, un shell compatible bash :\n\
+         commandes intégrées, scripts et tubes entre elles, aucun programme externe\n\
+         (ni `ls`, ni `cat`, ni `rm`). Il lit et remplace les fichiers partagés sans\n\
+         rien demander. Il faut 512 Mio de mémoire ; sans shell, la fenêtre montre\n\
+         le journal et dit pourquoi. Ses licences, à la racine de\n\
+         cette clé : `LICENCE.nacre.txt` (nacre et brush) et `LICENCES-TIERCES.txt`\n\
+         (les bibliothèques qu'il lie). Rien n'a été essayé sur matériel réel.\n\n\
          ## Ce que la 0.42.0 change : chaque pilote sa classe, le Wi-Fi son entrée\n\n\
          Quartz 0.34.0 : le gestionnaire de périphériques ne confie plus un\n\
          contrôleur par un masque de classe de base mais par sa **classe PCI\n\
@@ -551,6 +559,9 @@ pub const BACKUP: &str = "silex-precedente";
 /// Marque d'un remplacement commencé : ses sommes, au format de [`SUMS`].
 pub const MARK: &str = "silex-maj-interrompue";
 
+/// L'image de démarrage dans le lot.
+const BOOT_IMAGE: &str = "silex/boot.img";
+
 /// Le lot de la clé : les fichiers de l'ESP, leurs sommes et le mode
 /// d'emploi, chacun avec son chemin.
 pub fn lot(parts: &Parts, version: &str) -> Vec<(String, Vec<u8>)> {
@@ -694,9 +705,10 @@ fn finish(dir: &Path, marks: &[(String, String)]) -> io::Result<()> {
 ///
 /// Le lot qui sortira (préparé, ou déjà posé) est contrôlé d'abord comme
 /// par [`write`] : programme d'essai, secrets d'essai (`secrets`) ; rien
-/// n'est déplacé s'il en porte. La préparation a pu être faite par une
+/// n'est déplacé s'il en porte ; puis comme par la construction
+/// ([`build::fit_for_key`], `realtek` : son option). La préparation a pu être faite par une
 /// autre construction, ou changée depuis.
-pub fn resume(dir: &Path, secrets: &Path) -> io::Result<()> {
+pub fn resume(dir: &Path, secrets: &Path, realtek: bool) -> io::Result<()> {
     if !dir.join(MARK).exists() {
         return Err(io::Error::other(format!(
             "{} : aucune mise à jour interrompue",
@@ -724,6 +736,15 @@ pub fn resume(dir: &Path, secrets: &Path) -> io::Result<()> {
         )));
     }
     refuse_carriers(&outgoing, secrets)?;
+    let image = outgoing
+        .iter()
+        .find(|(path, _)| path == BOOT_IMAGE)
+        .map_or(&[][..], |(_, bytes)| bytes);
+    build::fit_for_key(image, &outgoing, realtek).map_err(|e| {
+        io::Error::other(format!(
+            "reprise refusée, rien n'est déplacé : {e} ; pour refaire la clé entière, effacer {MARK} puis relancer cargo xtask cle"
+        ))
+    })?;
     for (path, _) in &marks {
         let ready = staging.join(path);
         if !ready.exists() {
@@ -948,7 +969,7 @@ mod tests {
             cut += 1;
         }
         let before = fs::read(dir.join(&new[0].0)).ok();
-        let refused = resume(&dir, &secrets).unwrap_err();
+        let refused = resume(&dir, &secrets, false).unwrap_err();
         assert!(refused.to_string().contains("secret d'essai"), "{refused}");
         assert!(dir.join(MARK).exists());
         assert_eq!(fs::read(dir.join(&new[0].0)).ok(), before);
@@ -959,9 +980,46 @@ mod tests {
         Parts {
             loader: vec![byte; 3],
             kernel: vec![byte; 10],
-            boot_image: vec![byte; 20],
+            boot_image: basalte_image::pack(&[("init", &[byte])]).unwrap(),
             files: Vec::new(),
         }
+    }
+
+    /// Une mise à jour préparée par une construction qui ne joignait pas les
+    /// licences du shell, ou portant un micrologiciel, n'est pas reprise :
+    /// mêmes contrôles qu'à la construction, avant tout déplacement.
+    #[test]
+    fn resuming_checks_the_lot_as_building_does() {
+        let dir = build::work_dir().join("test-cle-reprise-licences");
+        let texts = [build::SHELL_LICENCE_FILE, build::SHELL_LICENCES_FILE];
+        for (entry, joined, why) in [
+            (build::SHELL_ENTRY, &texts[..0], build::SHELL_LICENCE_FILE),
+            (build::SHELL_ENTRY, &texts[..], "empreinte"),
+            (build::IWL_PNVM_ENTRY, &[], build::IWL_PNVM_ENTRY),
+            (build::FIRMWARE_ENTRY, &[], build::REALTEK_OPTION),
+        ] {
+            let _ = fs::remove_dir_all(&dir);
+            update(&dir, &lot(&parts(1), "1.0.0"), &mut |_| Ok(())).unwrap();
+            let mut new = parts(2);
+            new.boot_image = basalte_image::pack(&[("init", b"x"), (entry, b"y")]).unwrap();
+            new.files = joined
+                .iter()
+                .map(|n| ((*n).into(), b"x".to_vec()))
+                .collect();
+            let cut = update(&dir, &lot(&new, "2.0.0"), &mut |step| {
+                if step.starts_with("gardé") {
+                    Err(io::Error::other("coupure"))
+                } else {
+                    Ok(())
+                }
+            });
+            assert!(cut.is_err() && dir.join(MARK).exists());
+            let staged = dir.join(STAGING).join("silex/boot.img");
+            let refused = resume(&dir, &drawn(), false).unwrap_err().to_string();
+            assert!(refused.contains(why), "{entry} : {refused}");
+            assert!(staged.exists() && dir.join(MARK).exists());
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Une clé tenue à jour en place : la nouvelle version est préparée
@@ -1020,7 +1078,7 @@ mod tests {
             if dir.join(MARK).exists() {
                 let refused = update(&dir, &new, &mut |_| Ok(())).unwrap_err();
                 assert!(refused.to_string().contains("reprendre"), "{refused}");
-                resume(&dir, &drawn()).unwrap();
+                resume(&dir, &drawn(), false).unwrap();
                 verify(&dir, &marks(&new)).unwrap();
             } else {
                 verify(&dir, &marks(&old)).unwrap();
@@ -1028,7 +1086,7 @@ mod tests {
             assert!(!dir.join(MARK).exists());
             cut += 1;
         }
-        assert!(resume(&dir, &drawn()).is_err(), "rien à reprendre");
+        assert!(resume(&dir, &drawn(), false).is_err(), "rien à reprendre");
         fs::remove_dir_all(&dir).unwrap();
     }
 

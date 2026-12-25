@@ -242,7 +242,7 @@ fn key(options: &Options) -> io::Result<()> {
         )));
     };
     if options.rest.first().map(String::as_str) == Some("reprendre") {
-        cle::resume(out, &build::work_dir())?;
+        cle::resume(out, &build::work_dir(), options.wanted.realtek)?;
         println!("clé d'essai reprise : {}", out.display());
         return Ok(());
     }
@@ -255,33 +255,7 @@ fn key(options: &Options) -> io::Result<()> {
         )));
     }
     let parts = parts(false, None, build::TestCrl::Revoking, false, options.wanted)?;
-    if build::carries_cut(&parts.boot_image) {
-        return Err(io::Error::other(
-            "l'image de démarrage porte l'ardoised coupé de l'activation : pas de clé",
-        ));
-    }
-    let entries = build::firmware_entries(&parts.boot_image)?;
-    let intel: Vec<&str> = entries
-        .iter()
-        .copied()
-        .filter(|e| *e != build::FIRMWARE_ENTRY)
-        .collect();
-    if !intel.is_empty() {
-        return Err(io::Error::other(format!(
-            "l'image de démarrage porte {} : pas de clé",
-            intel.join(", ")
-        )));
-    }
-    if entries.contains(&build::FIRMWARE_ENTRY) {
-        // Seulement par l'option, et jamais sans sa licence jointe.
-        let licensed = parts.files.iter().any(|(n, _)| n == build::LICENCE_FILE);
-        if !options.wanted.realtek || !licensed {
-            return Err(io::Error::other(format!(
-                "l'image de démarrage porte {} sans {} ni sa licence : pas de clé",
-                build::FIRMWARE_ENTRY,
-                build::REALTEK_OPTION
-            )));
-        }
+    if build::fit_for_key(&parts.boot_image, &parts.files, options.wanted.realtek)? {
         println!(
             "clé : micrologiciel Realtek {} et sa licence {} sur la clé (voir {}) ; aucune entrée iwl_ucode ni iwl_pnvm",
             build::FIRMWARE_ENTRY,

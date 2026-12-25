@@ -157,6 +157,6 @@ extern "C" fn basalte_main(word: u64) -> ! {
         } else {
             Vec::new()
         };
-        reply_bytes(buffer, LABEL, &answer);
+        let _ = reply_bytes(buffer, LABEL, &answer);
     }
 }

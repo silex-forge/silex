@@ -63,7 +63,7 @@ use basalte_sys::{
     log_write, memory_map, message_info, notification_create, process_exit, stats_read, wait,
 };
 use carte::GpuCard;
-use jaspe_bureau::terminal::Journal;
+use jaspe_bureau::terminal::{Journal, JournalSession, TermSession};
 use jaspe_bureau::{
     ABOUT, DeviceEvent, Files, Inventory, Keys, Layout, Look, MetricsSource, Platform, Request,
     Sample, Screen, Section, Services, Setup, Time, scale_for,
@@ -81,7 +81,7 @@ use silex_pilotes::files::{ArdoiseFiles, Probe, VolumeCase};
 use silex_pilotes::input::{Found, Translator};
 use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts, Shown};
 use silex_pilotes::journal::{self, Chunk, KernelJournal, LogRead};
-use silex_pilotes::keys::{ArdoiseKeys, Heard, Locks, Paced, Told, refine};
+use silex_pilotes::keys::{Aftermath, ArdoiseKeys, Doubt, Heard, Locks, Paced, Told, refine};
 use silex_pilotes::manifeste::service;
 use silex_pilotes::mesures::{self, KernelMetrics, PAGE_BYTES, Stats};
 use silex_pilotes::notice;
@@ -89,6 +89,7 @@ use silex_pilotes::octets::{Bytes, REGLAGES_LABEL, RESEAU_LABEL, Unanswered};
 use silex_pilotes::reseau::{Band, Downgrades, STATE_LABEL, State, Watch};
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
 use silex_pilotes::settings::{Ask, LockNotice, LockTold, about_lines};
+use silex_pilotes::shell::{Fallback, Shell, Shells};
 
 /// Borne du tas : le tas de processus de Basalte grandit à la demande
 /// jusque-là, débité du quota du manifeste (à garder en accord).
@@ -218,6 +219,8 @@ struct Handles {
     arret: u64,
     /// Les disques et le micrologiciel décrits (« Matériel »).
     materiel: u64,
+    /// Le shell des fenêtres de « Terminal ».
+    terminal: u64,
     /// Les statistiques du système (`stats`, Basalte 0.32.0), pour
     /// « Moniteur ».
     stats: u64,
@@ -244,6 +247,7 @@ impl Handles {
             reseau: endpoint(service("reseau")),
             arret: endpoint(service("arret")),
             materiel: endpoint(service("materiel")),
+            terminal: endpoint(service("terminal")),
             stats: cap(Cap::Stats),
             log_read: cap(Cap::LogRead),
         }
@@ -567,8 +571,11 @@ struct Desk {
     network: Rc<Watch>,
     /// Le dernier bandeau du réseau écrit au journal.
     network_said: Option<Band>,
-    /// Celui qui est à l'écran.
-    network_band: Option<Band>,
+    /// Ce qu'une opération de clés a laissé en suspens
+    /// (`silex_pilotes::keys::Doubt`).
+    aftermath: Rc<Aftermath>,
+    /// Le bandeau des clés ou du réseau qui est à l'écran.
+    told_band: Option<&'static str>,
     /// Quand relire l'état de `reseau` (ns).
     network_next: u64,
     /// Le point d'appel de `reseau`.
@@ -576,6 +583,14 @@ struct Desk {
     /// Un verrouillage a réussi depuis le dernier tour
     /// (`silex_pilotes::keys::Locks`).
     locked_now: Rc<Cell<bool>>,
+    /// Les shells de « Terminal », à fermer au verrouillage.
+    shells: Rc<Shells>,
+    /// Ce verrouillage leur a déjà été dit.
+    shells_told: bool,
+    /// Quand redemander les fermetures de shell restées sans réponse (ns).
+    shells_next: u64,
+    /// Le point d'appel de `terminald`.
+    terminal: BytesWire,
     /// L'avis de verrouillage à `reglagesd`, retenté tant qu'il n'a pas
     /// abouti.
     lock_notice: LockNotice,
@@ -608,11 +623,28 @@ impl Desk {
         };
         say(match told {
             LockTold::Forgotten => {
-                b"keys: locked on demand, reglagesd asked to forget the volume".as_slice()
+                b"keys: lock noted, reglagesd asked to forget the volume".as_slice()
             }
-            LockTold::GaveUp => b"keys: locked on demand, reglagesd did not answer",
-            LockTold::NoService => b"keys: locked on demand, no settings service to tell",
+            LockTold::GaveUp => b"keys: lock noted, reglagesd did not answer",
+            LockTold::NoService => b"keys: lock noted, no settings service to tell",
         });
+    }
+
+    /// Au verrouillage, ferme les shells : ils ont pu garder ce qu'ils ont
+    /// lu des fichiers. Redemande aussi, sans figer le bureau, les
+    /// fermetures que `terminald` n'a pas entendues.
+    fn follow_shells(&mut self) {
+        let locked = self.locked_now.get();
+        if locked && !self.shells_told && self.shells.lock() > 0 {
+            say(b"keys: lock noted, open shells closed");
+        }
+        self.shells_told = locked;
+        let now = clock_now(0).unwrap_or(0);
+        if now >= self.shells_next {
+            self.shells_next = now.saturating_add(NETWORK_STATE_NS);
+            self.shells
+                .close_orphans(&mut self.terminal, NETWORK_POLL_NS);
+        }
     }
 
     /// Retire le bandeau « état des clés illisible » dès qu'une lecture de
@@ -644,8 +676,9 @@ impl Desk {
     /// ([`Watch`]) : réseau refusé ou coupé parce qu'il est moins protégé
     /// que le réseau retenu, réseaux retenus pas encore connus. « Aucune
     /// entrée » et « état des clés illisible » gardent leur place : seul le
-    /// journal le dit alors, et le bandeau vient quand ils sont partis.
-    fn tell_network(&mut self) {
+    /// journal le dit alors, et le bandeau vient quand ils sont partis. Ce
+    /// qu'une opération de clés a laissé en suspens passe avant le réseau.
+    fn tell_bands(&mut self) {
         let band = self.network.band();
         if band != self.network_said {
             self.network_said = band;
@@ -654,16 +687,18 @@ impl Desk {
             }
         }
         let held = self.unread_band || (self.started && self.found.all() == Presence::NONE);
-        if held || band == self.network_band {
+        let keys = self.aftermath.band().map(Doubt::text);
+        let band = keys.or_else(|| band.map(Band::text));
+        if held || band == self.told_band {
             return;
         }
         match band {
-            Some(band) => self.display.notice(band.text()),
+            Some(text) => self.display.notice(text),
             None => {
                 self.display.settle(false);
             }
         }
-        self.network_band = band;
+        self.told_band = band;
     }
 
     /// Prend à chaque pilote les événements qu'il a, [`PUMP_MAX`] au plus.
@@ -728,10 +763,10 @@ impl Desk {
         if all == Presence::NONE {
             self.noticed = true;
             self.unread_band = false;
-            self.network_band = None;
+            self.told_band = None;
             self.display.notice(notice::NO_INPUT);
         } else if self.noticed {
-            self.network_band = None;
+            self.told_band = None;
             self.display.notice(notice::BACK);
         }
     }
@@ -806,7 +841,8 @@ impl Platform for Desk {
         }
         self.lift_unread_band();
         self.follow_network();
-        self.tell_network();
+        self.tell_bands();
+        self.follow_shells();
         self.forget_on_lock();
         true
     }
@@ -1076,13 +1112,21 @@ extern "C" fn basalte_main(word: u64) -> ! {
         keys_read: Rc::new(Cell::new(false)),
         network: Rc::default(),
         network_said: None,
-        network_band: None,
+        aftermath: Rc::default(),
+        told_band: None,
         network_next: 0,
         reseau: BytesWire {
             buffer,
             endpoint: handles.reseau,
         },
         locked_now: Rc::new(Cell::new(false)),
+        shells: Rc::default(),
+        shells_told: false,
+        shells_next: 0,
+        terminal: BytesWire {
+            buffer,
+            endpoint: handles.terminal,
+        },
         lock_notice: LockNotice::default(),
         settings: None,
     };
@@ -1132,6 +1176,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
     // le bandeau « état illisible » part), et chaque secret refusé impose
     // un délai croissant avant l'essai suivant (`Paced`).
     let ardoise = ArdoiseKeys::new(wire(handles.files));
+    desk.aftermath = ardoise.aftermath();
     // Image d'essai : un volume qui porte `.essai-cles-illisibles` rend
     // l'état des clés illisible le temps du démarrage (scénario
     // `cles-illisibles`) ; Ardoise ne sait pas le faire sur commande.
@@ -1148,7 +1193,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             0
         },
     );
-    let keys = Rc::new(RefCell::new(Told::new(
+    let keys = Rc::new(RefCell::new(Told::after(
         Locks::new(
             Heard::new(
                 Paced::new(ardoise, || clock_now(0).ok().map(|ns| ns / NS_PER_MS)),
@@ -1157,6 +1202,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             Rc::clone(&desk.locked_now),
         ),
         say,
+        Rc::clone(&desk.aftermath),
     )));
     // Un volume fermé ouvre encore sa racine : l'état des clés tranche.
     // Un état des clés illisible est relu trois fois, 200 ms entre deux :
@@ -1268,6 +1314,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         clock: clock.clone(),
         rank,
     };
+    let shells = Rc::clone(&desk.shells);
     let services = Services {
         files: Some(files),
         inventory: Some(Box::new(CountedInventory {
@@ -1310,11 +1357,32 @@ extern "C" fn basalte_main(word: u64) -> ! {
             },
             Rc::clone(&desk.network),
         )))),
-        // Basalte n'a ni pty ni interpréteur de commandes : sans
-        // programme, chaque fenêtre de « Terminal » montre le journal du
-        // noyau, relu par la capacité `log-read` (Basalte 0.31.0), en lecture
-        // seule ; rien de ce qui est tapé n'est lu.
-        terminal: None,
+        // Chaque fenêtre de « Terminal » a son shell, lancé et servi par
+        // `terminald` (service `terminal`). Refusé, la fenêtre dit pourquoi
+        // et montre le journal du noyau, relu par la capacité `log-read`
+        // (Basalte 0.31.0), en lecture seule.
+        terminal: Some(Box::new(move || {
+            let wire = BytesWire {
+                buffer,
+                endpoint: handles.terminal,
+            };
+            let session: Box<dyn TermSession> = match Shell::open(wire, Rc::clone(&shells)) {
+                Ok(shell) => {
+                    say(b"terminal runs a shell");
+                    Box::new(shell)
+                }
+                Err(why) => {
+                    say(b"terminal has no shell, it reads the kernel journal");
+                    let journal = KernelJournal::new(KernelLog {
+                        handle: handles.log_read,
+                        messages,
+                    });
+                    let journal = JournalSession::new(Box::new(journal));
+                    Box::new(Fallback::new(why, Box::new(journal)))
+                }
+            };
+            Some(session)
+        })),
         journal: Some(Box::new(move || {
             say(b"terminal reads the kernel journal");
             Box::new(KernelJournal::new(KernelLog {

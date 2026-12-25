@@ -21,7 +21,11 @@ pub const CHIP_RIGHTS: &str = include_str!("../../manifestes/puces.txt");
 /// micrologiciel et son PNVM par leurs entrées seules (Quartz 0.39.1).
 const IWL_ENTRIES: &str = ", boot-entry:iwl_ucode, boot-entry:iwl_pnvm]";
 
-/// Les micrologiciels que porte l'image ; chacun donne au pilote qui le lit
+/// L'entrée du shell dans le manifeste du dépôt, à `terminal` seul.
+const SHELL_ENTRIES: &str = ", boot-entry:nacre]";
+
+/// Les micrologiciels et le shell que porte l'image ; chacun donne au
+/// service qui le lit
 /// la capacité de son entrée, et elle seule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Firmware {
@@ -31,6 +35,8 @@ pub struct Firmware {
     pub iwl_ucode: bool,
     /// Le PNVM de la carte Intel (`iwl_pnvm`).
     pub iwl_pnvm: bool,
+    /// Le shell des fenêtres de « Terminal » (`nacre`).
+    pub shell: bool,
 }
 
 #[cfg(test)]
@@ -40,12 +46,14 @@ impl Firmware {
         wifi: true,
         iwl_ucode: true,
         iwl_pnvm: true,
+        shell: true,
     };
     /// Aucun.
     pub const NONE: Self = Self {
         wifi: false,
         iwl_ucode: false,
         iwl_pnvm: false,
+        shell: false,
     };
 }
 
@@ -60,6 +68,7 @@ impl Firmware {
 pub fn manifest(test: bool, firmware: Firmware) -> String {
     assert_eq!(BUREAU_MANIFEST.matches(WIFI_ENTRY).count(), 1);
     assert_eq!(BUREAU_MANIFEST.matches(IWL_ENTRIES).count(), 1);
+    assert_eq!(BUREAU_MANIFEST.matches(SHELL_ENTRIES).count(), 1);
     let mut text = BUREAU_MANIFEST.to_string();
     if !firmware.wifi {
         text = text.replacen(WIFI_ENTRY, "]", 1);
@@ -73,6 +82,9 @@ pub fn manifest(test: bool, firmware: Firmware) -> String {
     }
     intel.push(']');
     text = text.replacen(IWL_ENTRIES, &intel, 1);
+    if !firmware.shell {
+        text = text.replacen(SHELL_ENTRIES, "]", 1);
+    }
     if test {
         let with_root = format!(
             "{RESEAU_ENTRY} boot-entry:{}, boot-entry:{},",
@@ -101,10 +113,11 @@ pub fn manifest(test: bool, firmware: Firmware) -> String {
 /// en tout, que le bureau, qui remplit le reste, ne prend jamais. Un
 /// remplacement tient deux fois la place du fichier : `.reseau` et
 /// `.reglages`, quelques Kio, en sont loin.
-pub const FILES_CLIENTS: [(&str, &str, &str, &[&str]); 3] = [
+pub const FILES_CLIENTS: [(&str, &str, &str, &[&str]); 4] = [
     ("bureau", "partage+cles", "2G/200000", &[]),
     ("reseau", "prive", "256K/32", &[".reseau"]),
     ("reglages", "prive", "256K/32", &[".reglages"]),
+    ("terminal", "partage", "256M/20000", &[]),
 ];
 
 /// La table des clients d'`ardoised` (`ARDOISE_CLIENTS`) : pour chaque
@@ -191,7 +204,9 @@ mod tests {
     use basalte_manifest::{Band, Cap, Service, entry_tag, text};
 
     use super::*;
-    use crate::build::{CHIP_RIGHTS_ENTRY, FIRMWARE_ENTRY, IWL_PNVM_ENTRY, IWL_UCODE_ENTRY};
+    use crate::build::{
+        CHIP_RIGHTS_ENTRY, FIRMWARE_ENTRY, IWL_PNVM_ENTRY, IWL_UCODE_ENTRY, SHELL_ENTRY,
+    };
 
     /// Les classes PCI exactes de `registry:` (Quartz 0.33.0) : classe de
     /// base, sous-classe, interface ; `LIST` est le droit de lister.
@@ -275,10 +290,11 @@ mod tests {
         assert_eq!(bureau.source(), "bureau");
         // L'écran, son journal, les deux pilotes d'entrées, les deux
         // services de fichiers, le pilote de la carte graphique,
-        // l'inventaire, les réglages, le réseau, l'arrêt et `materiel` : ni port ni
+        // l'inventaire, les réglages, le réseau, l'arrêt, `materiel` et
+        // `terminal` : ni port ni
         // interruption, ni périphérique, ni disque, ni l'arrêt lui-même.
         // Les statistiques du système et la relecture du journal du noyau
-        // (« Moniteur » et « Terminal »). Quatorze capacités, lues par leur
+        // (« Moniteur » et « Terminal »). Quinze capacités, lues par leur
         // capacité (`Handles` de `systeme/bureau/src/main.rs`) : l'ordre ne
         // fixe plus rien.
         assert_eq!(
@@ -298,6 +314,7 @@ mod tests {
                 Cap::Stats,
                 Cap::LogRead,
                 Cap::Endpoint(index("materiel")),
+                Cap::Endpoint(index("terminal")),
             ]
         );
         assert_eq!(bureau.band, Band::Session);
@@ -395,13 +412,17 @@ mod tests {
             // Lire tout le disque : à `ext4d`, et à `materiel`, qui n'en
             // demande que la description (0.48.1).
             assert_eq!(calls(disk), ["ext4", "materiel"].contains(&name), "{name}");
-            // Les fichiers en mémoire : au bureau seul ; ceux de la
+            // Les fichiers en mémoire : au bureau et au shell ; ceux de la
             // partition d'essai : au bureau, au magasin des réglages et au
             // gestionnaire de réseau (les réseaux enregistrés).
-            assert_eq!(calls(memory), name == "bureau", "{name}");
+            assert_eq!(
+                calls(memory),
+                ["bureau", "terminal"].contains(&name),
+                "{name}"
+            );
             assert_eq!(
                 calls(files),
-                ["bureau", "reglages", "reseau"].contains(&name),
+                ["bureau", "reglages", "reseau", "terminal"].contains(&name),
                 "{name}"
             );
             // Le pilote de stockage du gestionnaire : au pilote NVMe seul.
@@ -523,7 +544,7 @@ mod tests {
     /// table de l'image ni les autres entrées ; dans l'image d'essai
     /// seulement, `reseau` lit aussi la racine de l'autorité d'essai de sa
     /// sonde HTTPS. Sans micrologiciel dans l'image, le pilote Wi-Fi ne tient
-    /// plus aucune entrée. Joué sur les douze manifestes possibles.
+    /// plus aucune entrée. Joué sur tous les manifestes possibles.
     #[test]
     fn nobody_holds_the_whole_boot_image_and_each_entry_has_one_reader() {
         for (test, firmware) in every_manifest() {
@@ -581,7 +602,8 @@ mod tests {
                 let any = s.caps().iter().any(|c| matches!(c, Cap::BootEntry(_)));
                 let reads = ["reseau", "devmgr"].contains(&s.name())
                     || (s.name() == "wifi" && firmware.wifi)
-                    || (s.name() == "iwl" && (firmware.iwl_ucode || firmware.iwl_pnvm));
+                    || (s.name() == "iwl" && (firmware.iwl_ucode || firmware.iwl_pnvm))
+                    || (s.name() == "terminal" && firmware.shell);
                 assert_eq!(any, reads, "{} ({which})", s.name());
             }
         }
@@ -597,14 +619,17 @@ mod tests {
         for test in [false, true] {
             for wifi in [false, true] {
                 for (iwl_ucode, iwl_pnvm) in [(false, false), (true, false), (true, true)] {
-                    all.push((
-                        test,
-                        Firmware {
-                            wifi,
-                            iwl_ucode,
-                            iwl_pnvm,
-                        },
-                    ));
+                    for shell in [false, true] {
+                        all.push((
+                            test,
+                            Firmware {
+                                wifi,
+                                iwl_ucode,
+                                iwl_pnvm,
+                                shell,
+                            },
+                        ));
+                    }
                 }
             }
         }
@@ -619,6 +644,7 @@ mod tests {
             wifi: true,
             iwl_ucode: false,
             iwl_pnvm: false,
+            shell: true,
         };
         let text = manifest(false, firmware);
         assert!(text.contains("caps = [receive, registry:0x03028000, log]\n"));
@@ -633,7 +659,7 @@ mod tests {
     /// statistiques du système (`stats` : noms et activité de chaque
     /// processus) et la relecture du journal (`log-read` : tout ce
     /// qu'écrivent le noyau et les services) — ne sont qu'au bureau, qui
-    /// les montre (« Moniteur », « Terminal »), sur les douze manifestes.
+    /// les montre (« Moniteur », « Terminal »), sur tous les manifestes.
     #[test]
     fn statistics_and_the_journal_are_read_by_the_desktop_alone() {
         for (test, firmware) in every_manifest() {
@@ -649,6 +675,44 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// Le shell : `terminal` seul tient son entrée (jamais l'image entière),
+    /// ne redonne que les fichiers, et n'est appelé que par le bureau ; sans
+    /// `nacre` dans l'image, il perd cette entrée et rien d'autre.
+    #[test]
+    fn the_terminal_service_alone_holds_the_shell_and_gives_files_only() {
+        for (test, firmware) in every_manifest() {
+            let text = manifest(test, firmware);
+            let parsed = text::parse(&text).unwrap();
+            let services = parsed.services();
+            let index = by_name(services);
+            let [terminal, fs, memory] = ["terminal", "fs", "memoire"].map(&index);
+            let shell = Cap::BootEntry(entry_tag(SHELL_ENTRY));
+            for s in services {
+                let name = s.name();
+                let own = name == "terminal";
+                assert_eq!(s.caps().contains(&shell), own && firmware.shell, "{name}");
+                assert_eq!(
+                    s.caps().contains(&Cap::Endpoint(terminal)),
+                    name == "bureau",
+                    "{name}"
+                );
+                assert!(!s.caps().contains(&Cap::BootImage), "{name}");
+                assert!(s.tags() || !own, "{name}");
+                for cap in s.caps() {
+                    assert_eq!(
+                        s.gives(*cap),
+                        own && [Cap::Endpoint(fs), Cap::Endpoint(memory)].contains(cap),
+                        "{name}"
+                    );
+                }
+            }
+            let service = &services[usize::from(terminal)];
+            assert_eq!(service.after, 1 << fs);
+            // Deux shells de 56 Mio, et de quoi vivre à côté.
+            assert!(matches!(service.quota, basalte_manifest::Quota::Pages(p) if p >= 113 << 8));
         }
     }
 
@@ -918,7 +982,7 @@ mod tests {
     fn each_service_holds_only_what_it_uses() {
         let shipped = text::parse(BUREAU_MANIFEST).unwrap();
         let shipped: usize = shipped.services().iter().map(|s| s.caps().len()).sum();
-        assert_eq!(shipped, 84);
+        assert_eq!(shipped, 90);
         let text = manifest(true, Firmware::ALL);
         let manifest = text::parse(&text).unwrap();
         let services = manifest.services();
@@ -990,6 +1054,7 @@ mod tests {
             ("arret", "arret"),
             ("racine", "racine"),
             ("materiel", "materiel"),
+            ("terminal", "terminal"),
         ];
         for s in services {
             let name = s.name();
@@ -1005,7 +1070,7 @@ mod tests {
         }
         assert_eq!(services.len(), foreign.len() + silex.len());
         let total: usize = services.iter().map(|s| s.caps().len()).sum();
-        assert_eq!((total, services.len()), (86, 20));
+        assert_eq!((total, services.len()), (92, 21));
     }
 
     /// La carte graphique : son pilote la reçoit seul du gestionnaire
@@ -1048,12 +1113,14 @@ mod tests {
         let services = manifest.services();
         let index = by_name(services);
         let table = ardoise_clients(BUREAU_MANIFEST).unwrap();
-        let [bureau, reseau, reglages] = ["bureau", "reseau", "reglages"].map(&index);
+        let [bureau, reseau, reglages, terminal] =
+            ["bureau", "reseau", "reglages", "terminal"].map(&index);
         assert_eq!(
             table,
             format!(
                 "{bureau}:bureau:partage+cles:2G/200000;{reseau}:reseau:prive:256K/32:.reseau;\
-                 {reglages}:reglages:prive:256K/32:.reglages"
+                 {reglages}:reglages:prive:256K/32:.reglages;\
+                 {terminal}:terminal:partage:256M/20000"
             )
         );
         // La valeur calculée à la main pour ce manifeste : le bureau, qui
@@ -1061,7 +1128,7 @@ mod tests {
         assert_eq!(
             table,
             "17:bureau:partage+cles:2G/200000;15:reseau:prive:256K/32:.reseau;\
-             16:reglages:prive:256K/32:.reglages"
+             16:reglages:prive:256K/32:.reglages;20:terminal:partage:256M/20000"
         );
         let [files, memory] = ["fs", "memoire"].map(&index);
         for server in [files, memory] {
@@ -1090,12 +1157,13 @@ mod tests {
         assert_eq!(keyed, ["bureau"]);
         let parsed = ardoise_serve::parse_table(table.as_bytes()).unwrap();
         let keys: Vec<bool> = parsed.iter().map(|a| a.keys).collect();
-        assert_eq!(keys, [true, false, false]);
+        assert_eq!(keys, [true, false, false, false]);
     }
 
     /// Le bureau n'a aucun moyen d'atteindre `prive/reseau` : Ardoise ne
     /// donne ce dossier qu'à l'étiquette de `reseau`, que seul `init` pose et
-    /// qui ne se transmet que par `endpoint:fs+give`, que personne ne tient ;
+    /// qui ne se transmet que par `endpoint:fs+give`, que seul `terminal` tient,
+    /// pour la sienne (`partage`), donnée au shell ;
     /// le bureau a son propre rang, `partage` (`home`) ; et son point
     /// d'appel vers `reseau` ne porte pas de fichiers : `reseau` ne donne
     /// rien.
@@ -1120,11 +1188,13 @@ mod tests {
         let space = |name: &str| entries.iter().find(|e| e[1] == name).unwrap()[2];
         assert_eq!(space("reseau"), "prive");
         assert_eq!(space("bureau"), "partage+cles");
+        assert_eq!(space("terminal"), "partage");
         for s in services {
             for server in [files, memory] {
                 // L'identité ne se transmet pas : personne ne donne sa
-                // poignée d'un service de fichiers.
-                assert!(!s.gives(Cap::Endpoint(server)), "{}", s.name());
+                // poignée d'un service de fichiers, sauf `terminal` au shell.
+                let gives = s.gives(Cap::Endpoint(server));
+                assert_eq!(gives, s.name() == "terminal", "{}", s.name());
             }
         }
         // `reseau` ne donne rien, et le bureau ne reçoit aucun appel.
