@@ -70,6 +70,11 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.49.1 adopte Galet 0.11.2 : sur une machine dont le micrologiciel
+remettait un petit mode d'écran après le menu, le bureau démarre dans le mode
+choisi au menu (mode natif de la dalle). **À confirmer par un essai sur la
+machine.**
+
 Silex 0.49.0 donne un **shell** à Terminal (`nacre`, port de brush), lancé
 par le nouveau service `terminald` : commandes intégrées, scripts et tubes
 entre elles, fichiers partagés, deux fenêtres au plus ; l'image livrée et la
@@ -184,7 +189,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Projet | Version épinglée | Révision épinglée | Dernière version publiée | Notes |
 |---|---|---|---|---|
 | Basalte (noyau, `init`) | 0.37.0 | `6b48acb` | **0.37.0** (`v0.37.0`) | mémoire du noyau comptée à part ; suites de l'audit du noyau (0.36.0) ; Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.37.0 |
-| Galet (chargeur) | 0.11.1 | `398eb3e` | **0.11.1** (`v0.11.1`) | mode d'écran posé jugé, le suivant essayé ; effet sur le portable non prouvé |
+| Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; à confirmer sur la machine |
 | Jaspe (bureau, applications) | 0.75.0 | `9d46ba3` | **0.75.0** (`v0.75.0`) | infobulles, Alt-Tab mené au clavier |
 | Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.39.2 | `b3e1d32` | **0.39.2** (`v0.39.2`) | ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
 | Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
@@ -313,7 +318,7 @@ redit les révisions de son image.
 | Coupure à chacune des cinq étapes de l'activation : quatre états sains | oui (`chiffre-coupure-alea`, `-superblocs`, `-blocs`, `-construit`, `-active`) | **non** |
 | Souris USB | oui (`usb`) | **vu** (clé 0.22.0) |
 | Arrêt par le bouton du panneau | oui (`arret`, par le clavier) | **vu** (clé 0.22.0) |
-| Mode natif de l'écran, échelles 2 et 3 | oui (passage en 2560 × 1600 ; `grand-ecran` en 3840 × 2160) | **non** : resté en 800 × 600 (clés 0.14.3, 0.22.0 et du 24 décembre 2026) ; Galet 0.11.1, qui corrige des causes possibles, pas essayé |
+| Mode natif de l'écran, échelles 2 et 3 | oui (passage en 2560 × 1600 ; `grand-ecran` en 3840 × 2160) | **non** : resté en 800 × 600 (clés 0.14.3, 0.22.0 et du 24 décembre 2026) ; Galet 0.11.2, qui corrige la cause relevée sur le rapport d'écran, à confirmer par un essai sur la machine |
 | Ligne « Écran : … » du menu, mode du micrologiciel jamais réduit, plafond de 3840 × 2400 (Galet 0.8) | en partie : la ligne et le plafond par les captures et `grand-ecran` ; le mode gardé parce que plus grand n'est prouvé que par les essais de Galet sur l'hôte | pas essayé |
 | Rapport d'écran, choix manuel du mode | oui (`diagnostic`, `mode-choisi`) | pas de résultat rapporté |
 | Mode sûr (Échap) | oui (`mode-sur`) | pas essayé |

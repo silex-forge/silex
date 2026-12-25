@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.49.1 — 2026-12-25 · « Le mode du menu va jusqu'au bureau »
+
+Sujet sensible : ce que le noyau reçoit de l'écran (Galet). Seul le chargeur
+change : l'assemblage adopte Galet 0.11.2 (`d6d8fb8`) à la place de la 0.11.1.
+
+- **Résolution** : sur une machine dont le micrologiciel remettait un petit
+  mode d'écran après le menu, le bureau démarre désormais dans le mode choisi
+  au menu (le mode natif de la dalle). **À confirmer par un essai sur la
+  machine.**
+- Après le menu graphique, le chargeur n'appelle plus la console du
+  micrologiciel ; il relit le mode avant chaque écriture et le repose s'il a
+  changé.
+- Une adresse d'écran aberrante est refusée : le noyau reçoit « pas d'écran ».
+- Le menu dit « Silex (noyau X) » : le nombre est la version du noyau, pas
+  celle de Silex (dette D-VER).
+
 ## 0.49.0 — 2026-12-25 · « Un shell »
 
 Sujet sensible : nouveau service et nouveaux droits ; un programme lancé par

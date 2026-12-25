@@ -31,9 +31,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "galet"
 url = "https://github.com/silex-forge/galet"
-sha = "398eb3ed0a599c98bb9b30259c817e53a02a3290"
-version = "0.11.1"
-# publication : étiquette `v0.11.1`
+sha = "d6d8fb8c78c1b1f3daac35c6898f32ee87bb3caf"
+version = "0.11.2"
+# publication : étiquette `v0.11.2`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]

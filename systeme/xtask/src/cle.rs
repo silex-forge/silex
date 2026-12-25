@@ -258,8 +258,9 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          `ext4: FAILED unsupported feature, volume refused`,\n\
          `ext4: FAILED sector size not supported` (secteurs de 4 096 octets),\n\
          `racine: no root listed: …`. Le bureau démarre dans tous ces cas.\n\n\
-         ## L'écran : pourquoi reste-t-il en 800 × 600 ?\n\n\
-         La clé sert aussi à le trouver. Deux démarrages, quelques photos.\n\n\
+         ## L'écran : reste-t-il en 800 × 600 ?\n\n\
+         Galet 0.11.2 (0.49.1) garde jusqu'au bureau le mode choisi au menu : à\n\
+         confirmer sur la machine. Deux démarrages, quelques photos.\n\n\
          **Premier démarrage : le rapport d'écran.**\n\n\
          1. Au menu « Silex — démarrage », **ne pas appuyer sur Échap**. Flèche\n\
          \x20  bas : le compte à rebours s'arrête et la dernière entrée, « Silex —\n\
