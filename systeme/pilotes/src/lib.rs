@@ -25,6 +25,7 @@
 //! - [`octets`] : les protocoles d'octets du bureau vers `reglagesd` et
 //!   `reseau`, chacun droit à son service ;
 //! - [`relay`] : les clés sans attente, par un second fil du bureau ;
+//! - [`rendu`] : le moteur de rendu par carte graphique, gardé par `rendud` ;
 //! - [`reseau`] : ce qu'un refus de se connecter veut dire ;
 //! - [`shell`] : le shell d'une fenêtre de Terminal, demandé à `terminald` ;
 //! - [`notice`] : le bandeau qui dit à l'écran que le pilote des entrées ne répond pas ;
@@ -51,6 +52,7 @@ pub mod mesures;
 pub mod notice;
 pub mod octets;
 pub mod relay;
+pub mod rendu;
 pub mod reseau;
 pub mod screen;
 pub mod settings;

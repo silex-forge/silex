@@ -4,7 +4,7 @@
 # sont pris par chemin (`freres/<nom>`, posés par outils/freres.sh) ; la
 # ligne `# publication : …` de chaque table, et la date ci-dessous, font la
 # table des révisions du README (`cargo xtask revisions`).
-# publication vérifiée le 2026-12-25
+# publication vérifiée le 2026-12-26
 format = 1
 licence_depot = "MIT OR Apache-2.0"
 
@@ -21,9 +21,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "basalte"
 url = "https://github.com/silex-forge/basalte"
-sha = "6b48acbb4c60358ae5e002180235b8f5fd444bae"
-version = "0.37.0"
-# publication : étiquette `v0.37.0`
+sha = "3fbda4b79c1efba1e417fd7c38750ea1117895c9"
+version = "0.38.1"
+# publication : étiquette `v0.38.1`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -41,9 +41,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "jaspe"
 url = "https://github.com/silex-forge/jaspe"
-sha = "e463e27d998ee306c7d6fb0debee44fde2b51400"
-version = "0.83.0"
-# publication : étiquette `v0.83.0`
+sha = "abf6c1428e72277778ed50d9ec85dbade8b81b3d"
+version = "0.85.0"
+# publication : étiquette `v0.85.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]
@@ -59,11 +59,21 @@ nature = "frere"
 chemins = ["outils/freres.sh"]
 
 [[dependance]]
+nom = "opale"
+url = "https://github.com/silex-forge/opale"
+sha = "e8cdb8976bb8f3a4eeb2f352873a9e49dd9a871c"
+version = "0.13.2"
+# publication : étiquette `v0.13.2`
+licence = "MIT OR Apache-2.0"
+nature = "frere"
+chemins = ["outils/freres.sh"]
+
+[[dependance]]
 nom = "quartz"
 url = "https://github.com/silex-forge/quartz"
-sha = "b3e1d3262c868063775b5334e1b6a1ce9e7938e6"
-version = "0.39.2"
-# publication : étiquette `v0.39.2`
+sha = "6500d7a4e12cb39923221525b91e9335c166aea7"
+version = "0.41.0"
+# publication : étiquette `v0.41.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]

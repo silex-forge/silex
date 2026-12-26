@@ -38,6 +38,9 @@ for entry in "${entries[@]}"; do
   if [[ $name == ardoise && -f $copy/quartz.rev && ! -f $copy/target/quartz/crates/quartz-wire/Cargo.toml ]]; then
     complete=no
   fi
+  if [[ $name == opale && -f $copy/quartz.rev && ! -f $copy/target/quartz/target/basalte/Cargo.toml ]]; then
+    complete=no
+  fi
   # La marque ne suffit pas : chaque fichier suivi de la copie est comparé
   # aux objets Git de la révision, par `git` dans un index à part (rien
   # n'est écrit dans le dépôt frère ; même jugement que xtask, pins::differs).
@@ -87,6 +90,19 @@ for entry in "${entries[@]}"; do
     mkdir -p "$copy/target/quartz/target"
     ln -sfn ../../basalte "$copy/target/quartz/target/basalte"
     echo "$name : son Quartz copié à $own"
+  fi
+  # `opaled` se construit contre le Quartz qu'Opale a épinglé (`quartz.rev`),
+  # sous son `target/quartz`, et contre le Basalte de ce Quartz, dessous.
+  if [[ $name == opale ]]; then
+    own=$(tr -d '[:space:]' <"$copy/quartz.rev")
+    [[ $own =~ ^[0-9a-f]{40}$ ]] || { echo "$name : quartz.rev illisible" >&2; exit 1; }
+    mkdir -p "$copy/target/quartz"
+    git -C "$root/../quartz" archive --format=tar "$own" | tar -x -C "$copy/target/quartz"
+    base=$(tr -d '[:space:]' <"$copy/target/quartz/basalte.rev")
+    [[ $base =~ ^[0-9a-f]{40}$ ]] || { echo "$name : basalte.rev illisible" >&2; exit 1; }
+    mkdir -p "$copy/target/quartz/target/basalte"
+    git -C "$root/../basalte" archive --format=tar "$base" | tar -x -C "$copy/target/quartz/target/basalte"
+    echo "$name : son Quartz copié à $own, son Basalte à $base"
   fi
   printf '%s' "$rev" >"$copy/.revision"
   echo "$name : copié à $rev"

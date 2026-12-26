@@ -11,6 +11,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use crate::picture::Picture;
+use crate::vnc::Vnc;
 
 /// Micrologiciels essayés : (code, variables).
 const OVMF: [(&str, &str); 3] = [
@@ -199,6 +200,52 @@ pub fn settle_until(
     }
 }
 
+/// La carte graphique virtio-gpu de la machine.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Gpu {
+    #[default]
+    None,
+    /// Elle montre ce qu'on lui donne, sans dessiner.
+    Plain,
+    /// Elle sait dessiner : Venus, par la carte de l'hôte ([`venus_missing`]).
+    Venus,
+}
+
+/// Mémoire que la carte de l'hôte partage avec Silex, en Mio.
+const VENUS_WINDOW_MIB: u32 = 256;
+
+/// Le programme que virglrenderer lance pour Venus, là où les distributions
+/// le posent ; sa variable d'environnement passe avant.
+const RENDER_SERVERS: [&str; 4] = [
+    "/usr/lib/virgl_render_server",
+    "/usr/libexec/virgl_render_server",
+    "/usr/lib/virglrenderer/virgl_render_server",
+    "/usr/local/libexec/virgl_render_server",
+];
+
+/// Ce qui manque à cet hôte pour une carte [`Gpu::Venus`] ; `None` : rien.
+#[must_use]
+pub fn venus_missing() -> Option<&'static str> {
+    let server = env::var_os("RENDER_SERVER_EXEC_PATH").map(PathBuf::from);
+    let known = RENDER_SERVERS.iter().map(PathBuf::from);
+    if !server.into_iter().chain(known).any(|path| path.is_file()) {
+        return Some("virgl_render_server");
+    }
+    let node = fs::read_dir("/dev/dri").is_ok_and(|entries| {
+        let mut names = entries.flatten().map(|e| e.file_name());
+        names.any(|name| name.to_string_lossy().starts_with("renderD"))
+    });
+    if !node {
+        return Some("une carte graphique de l'hôte (/dev/dri/renderD*)");
+    }
+    let devices = Command::new("qemu-system-x86_64")
+        .args(["-device", "help"])
+        .output();
+    let known = devices
+        .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("\"virtio-gpu-gl-pci\""));
+    (!known).then_some("virtio-gpu-gl-pci dans QEMU")
+}
+
 /// La machine d'essai : écran, mémoire, accélération, contrôleur PS/2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rig {
@@ -229,7 +276,7 @@ pub struct Rig {
     /// Carte graphique virtio-gpu (`gpu0`) de la définition du mode, à
     /// côté de la carte VGA du micrologiciel, montrée à un client VNC par
     /// la prise `vnc.sock` du dossier de la machine.
-    pub gpu: bool,
+    pub gpu: Gpu,
     /// Un contrôleur réseau « autre » (classe 02.80.00, celle du Wi-Fi)
     /// qui n'est pas la puce RTL8851B : le commutateur `rocker` de QEMU
     /// (1b36:0006). Le droit par puce du pilote Wi-Fi ne doit pas l'ouvrir.
@@ -248,7 +295,7 @@ impl Rig {
     pub const DEFAULT: Self = Self {
         width: 1360,
         height: 768,
-        memory_mib: 640,
+        memory_mib: 768,
         kvm: true,
         i8042: true,
         safe: false,
@@ -256,7 +303,7 @@ impl Rig {
         nvme: false,
         foreign: false,
         net: None,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         https_failure: None,
@@ -290,8 +337,10 @@ impl Rig {
         if self.net.is_some() {
             label.push_str("-reseau");
         }
-        if self.gpu {
-            label.push_str("-carte");
+        match self.gpu {
+            Gpu::None => {}
+            Gpu::Plain => label.push_str("-carte"),
+            Gpu::Venus => label.push_str("-venus"),
         }
         if self.decoy {
             label.push_str("-leurre");
@@ -430,6 +479,10 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
     if rig.kvm {
         machine.push_str(KVM_IRQCHIP);
     }
+    let venus = rig.gpu == Gpu::Venus;
+    if venus {
+        machine.push_str(",memory-backend=mem");
+    }
     let mut args = vec!["-machine".to_string(), machine, "-no-reboot".to_string()];
     let mut cpu = String::from(if rig.kvm {
         "host,la57=off"
@@ -502,11 +555,24 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
     if rig.decoy {
         args.extend(["-device".to_string(), DECOY_DEVICE.to_string()]);
     }
-    if rig.gpu {
+    if venus {
+        // Ce que la carte de l'hôte partage avec Silex demande que la mémoire de
+        // la machine soit elle-même partageable.
+        args.extend([
+            "-object".to_string(),
+            format!("memory-backend-memfd,id=mem,size={}M", rig.memory_mib),
+        ]);
+    }
+    if rig.gpu != Gpu::None {
+        let model = if venus {
+            format!("virtio-gpu-gl-pci,venus=on,blob=on,hostmem={VENUS_WINDOW_MIB}M")
+        } else {
+            "virtio-gpu-pci".to_string()
+        };
         args.extend([
             "-device".to_string(),
             format!(
-                "virtio-gpu-pci,id={GPU_DEVICE},xres={},yres={}",
+                "{model},id={GPU_DEVICE},xres={},yres={}",
                 rig.width, rig.height
             ),
             "-vnc".to_string(),
@@ -517,7 +583,7 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
         Mode::Window => args.extend(["-serial", "stdio"].map(String::from)),
         Mode::Driven => args.extend([
             "-display".to_string(),
-            "none".to_string(),
+            if venus { "egl-headless" } else { "none" }.to_string(),
             "-monitor".to_string(),
             "stdio".to_string(),
             "-serial".to_string(),
@@ -564,6 +630,10 @@ pub struct Machine {
     dir: PathBuf,
     esp: PathBuf,
     screen: Screen,
+    /// La vue de la carte qui dessine ([`Gpu::Venus`]) : son image est une
+    /// texture de l'hôte, que `screendump` ne sait pas rendre ; toutes les
+    /// captures se font par elle.
+    venus: Option<Option<Vnc>>,
 }
 
 impl Machine {
@@ -587,6 +657,7 @@ impl Machine {
             dir: dir.to_path_buf(),
             esp: esp.to_path_buf(),
             screen,
+            venus: (rig.gpu == Gpu::Venus).then_some(None),
         })
     }
 
@@ -692,6 +763,14 @@ impl Machine {
 
     /// Capture l'écran de la carte `device` (`None` : la carte VGA).
     pub fn screenshot_of(&mut self, device: Option<&str>) -> io::Result<Picture> {
+        if let Some(view) = &mut self.venus {
+            if view.is_none() {
+                *view = Some(Vnc::connect(&vnc_socket(&self.dir))?);
+            }
+            if let Some(vnc) = view {
+                return vnc.picture();
+            }
+        }
         let monitor = &mut self.monitor;
         let ask = |path: &Path| {
             let device = device.map_or(String::new(), |d| format!(" {d}"));
@@ -823,7 +902,7 @@ mod tests {
         for part in [
             "-machine q35 ",
             "-cpu max,la57=off",
-            "-m 640M",
+            "-m 768M",
             "-vga none -device VGA,xres=1360,yres=768,vgamem_mb=4",
             "if=pflash,format=raw,readonly=on,file=/c.fd",
             "if=pflash,format=raw,file=/v.fd",
@@ -937,7 +1016,7 @@ mod tests {
                 echo: 40007,
                 https: [40443, 40444, 40445, 40446],
             }),
-            gpu: true,
+            gpu: Gpu::Plain,
             decoy: true,
             rdrand: true,
             https_failure: None,

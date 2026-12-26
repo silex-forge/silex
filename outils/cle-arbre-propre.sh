@@ -21,7 +21,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 work="$root/target/cle-propre"
 tree="$work/silex"
 out="$tree/target/cle-pub"
-briques=(ardoise basalte galet jaspe onyx quartz tourmaline)
+briques=(ardoise basalte galet jaspe onyx opale quartz tourmaline)
 
 if [[ -d $tree ]]; then
   git -C "$root" worktree remove --force "$tree"

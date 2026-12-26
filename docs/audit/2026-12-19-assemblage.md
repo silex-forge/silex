@@ -1105,3 +1105,40 @@ mention.
   seulement), un service des clés muet, un noyau qui refuse de tuer (hôte
   seulement), la molette et la barre sous QEMU (essais de Jaspe), une vraie
   machine.
+
+## 0.51.0 : le bureau dessiné par la carte
+
+- **Ce qui sort.** Des copies des couches du bureau vont à `opaled`, jamais une
+  fenêtre protégée, un champ masqué, une surface du système ni l'écran verrouillé
+  (Jaspe, `exit.rs`, porte unique et fermée par défaut). Le réglage est éteint au
+  départ.
+- **Qui tient quoi.** `opaled` : son point de réception, son journal,
+  l'accélération. `rendud` : de quoi le lancer et le tuer ; il ne lui parle
+  jamais. Le bureau : `endpoint:rendu` et l'écran, pas l'accélération. Les essais
+  du manifeste refusent tout autre tenant.
+- **Retrait.** La mémoire de transfert est dérivée et reprise par le noyau à la
+  mort, à la fermeture et à la condamnation. Oubli non confirmé, ou 5 s de
+  silence : le moteur est tué, la mort redemandée toutes les 100 ms, et rien ne lui
+  est plus confié avant le prochain démarrage.
+- **Écran d'un bureau précédent** : effacé à chaque prise de la carte, avant de
+  savoir si la session est verrouillée.
+- **Limites acceptées et dites.** Un moteur compromis voit les fenêtres
+  ordinaires et peut imiter la demande de phrase. L'hôte d'une machine virtuelle
+  peut garder des copies après un oubli confirmé. La mort du moteur n'efface ni la
+  carte ni l'anneau.
+- **Bornes réelles.** Un appel au moteur « borné à 5 ms » rend la main en 5 à
+  23 ms : le noyau sert les échéances à son battement de 10 ms (130 appels
+  mesurés, 57 au-delà de 5,5 ms). Un moteur muet peut donc retarder de 46 ms
+  l'arrêt au verrouillage (deux appels), de 69 si le bureau finit au même tour, un
+  tour ordinaire de 62, un tour où un doute est découvert de 85 ; composition et
+  présentation par le processeur en plus, non bornées. Calculé d'après la pire
+  attente mesurée, non prouvé. Dette D-BATTEMENT (Basalte 0.39.0).
+- **Images en retard en 3840 × 2160.** Deux essais de `opale-ferme-4k` sur dix ont
+  échoué sur une image au-delà de 200 ms, cause non établie (la charge de la
+  machine ne l'explique pas). Le processeur reprend l'écran ; rien n'est gardé ni
+  montré à tort. Le scénario reste strict.
+- **Mémoire.** Quotas réservés : 627 Mio. Mesuré le 2026-12-26 : bureau à partir
+  de 496 Mio, shell de 624, `rendu` de 672. En dessous, il n'est pas lancé et le
+  processeur dessine.
+- *Non joué* : une carte réelle ; ces scénarios en intégration continue, où Venus
+  manque.

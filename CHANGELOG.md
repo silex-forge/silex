@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.51.0 — 2026-12-26 · « L'ombre des fenêtres »
+
+Sujet sensible : des copies de ce que montre le bureau sortent de son processus.
+La carte graphique peut dessiner le bureau, par Opale. **Éteint au départ, et
+sous QEMU seulement** (carte virtio-gpu avec Venus) : aucune carte réelle n'est
+gérée. Partout ailleurs, le processeur dessine, comme avant.
+
+- **Réglages › Apparence › « Dessin par la carte graphique »** : allumé, les
+  fenêtres ont une ombre. Le reste de l'image est celui du processeur. Sans carte
+  qui sache dessiner, le réglage est grisé et dit pourquoi ; au niveau novice, il
+  est caché.
+- **Le bureau reste maître de l'écran.** Il ne confie au moteur que des copies,
+  dans une mémoire qu'il peut reprendre à tout instant, et n'attend jamais une
+  image : si elle tarde, le processeur dessine.
+- **Rien de secret n'est confié.** Verrou, phrase à l'écran ou fenêtre protégée :
+  le moteur doit oublier, l'écran repasse au processeur, la séance est fermée.
+- **Un moteur qui n'a pas prouvé avoir oublié est tué**, et ne ressert plus avant
+  le prochain démarrage. Nouveau service `rendu` (`rendud`) : seul à pouvoir lancer
+  et tuer `opaled`, il ne voit ni pixel ni phrase. Le bureau n'a aucun accès à la
+  carte accélérée, le moteur n'en a aucun à l'écran, aux fichiers ni au réseau.
+- **L'écran d'un bureau précédent est effacé** dès que la carte est prise.
+- La carte virtio-gpu tient maintenant une définition de 3840 × 2160.
+- **Il faut plus de mémoire** : 496 Mio pour le bureau (480 avant), 624 avec un
+  shell (592 avant), 672 pour que la carte puisse aussi dessiner. En dessous,
+  c'est ce dernier service qui manque, et le processeur dessine.
+- **Limites.** L'ombre manque chaque fois que de grandes surfaces sont à recopier :
+  moins d'une seconde après le lanceur en 1360 × 768, 4 à 6 s en 3840 × 2160, et
+  plus si on l'ouvre et le ferme sans cesse. À cette taille, survoler une ligne
+  l'enlève aussi un instant, et une image dépasse parfois son délai de 200 ms : le
+  processeur la dessine, et la carte est réessayée une seconde après ou plus. Un
+  moteur malhonnête pourrait imiter la demande de
+  phrase : le manuel dit quoi faire (Silex + L d'abord).
+- **Ce que le moteur peut faire attendre au bureau.** Un appel est borné à 5 ms,
+  mais ce noyau sert les échéances à son battement de 10 ms : il rend la main en 5
+  à 23 ms (mesuré). D'après ce pire cas, verrouiller attend le moteur
+  jusqu'à 46 ms, un tour ordinaire du bureau 62, le pire 85, dessin du processeur
+  en plus. Des échéances
+  plus fines sont attendues de Basalte 0.39.0 (dette D-BATTEMENT).
+- Adopte Opale 0.13.2, nouvelle brique, Quartz 0.41.0 et Jaspe 0.85.0.
+
 ## 0.50.1 — 2026-12-26 · « Attendre l'invite »
 
 Le système est celui de la 0.50.0, au numéro de version et à une ligne des notes

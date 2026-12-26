@@ -13,6 +13,14 @@ pub struct Picture {
 /// Plus grande dimension acceptée d'une capture.
 const MAX_DIMENSION: u32 = 16_384;
 
+/// Ce que donne [`Picture::against`], en points.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Drawn {
+    pub same: u64,
+    pub shaded: u64,
+    pub wrong: u64,
+}
+
 impl Picture {
     /// Lit un PPM binaire (`P6`, 255 niveaux). `None` s'il est incomplet
     /// ou d'un autre genre.
@@ -115,6 +123,40 @@ impl Picture {
             }
         }
         found
+    }
+
+    /// Cette image, dessinée par la carte, contre `other`, la même dessinée par
+    /// le processeur, hors du rectangle `except` ; `None` si les tailles
+    /// diffèrent. Un point est le même à `tolerance` niveaux près par couleur
+    /// (la carte mélange avec d'autres arrondis) ; plus sombre, il est à
+    /// l'ombre, que seule la carte dessine ; sinon il est faux.
+    pub fn against(
+        &self,
+        other: &Self,
+        tolerance: u8,
+        except: (u32, u32, u32, u32),
+    ) -> Option<Drawn> {
+        if (self.width, self.height) != (other.width, other.height) {
+            return None;
+        }
+        let (x0, y0, x1, y1) = except;
+        let mut drawn = Drawn::default();
+        let points = self.rgb.chunks_exact(3).zip(other.rgb.chunks_exact(3));
+        for (at, (ours, theirs)) in (0_u32..).zip(points) {
+            let (x, y) = (at % self.width, at / self.width);
+            if (x0..x1).contains(&x) && (y0..y1).contains(&y) {
+                continue;
+            }
+            let pairs = || ours.iter().zip(theirs);
+            if pairs().all(|(a, b)| a.abs_diff(*b) <= tolerance) {
+                drawn.same += 1;
+            } else if pairs().all(|(a, b)| *a <= b.saturating_add(tolerance)) {
+                drawn.shaded += 1;
+            } else {
+                drawn.wrong += 1;
+            }
+        }
+        Some(drawn)
     }
 
     /// Où `part` se trouve, au point près ; `None` si nulle part.
@@ -317,5 +359,35 @@ mod tests {
     fn colors_are_counted_up_to_the_limit() {
         assert_eq!(two_by_one().colors(16), 2);
         assert_eq!(two_by_one().colors(1), 1);
+    }
+
+    /// L'ombre n'est ni une erreur ni la même chose ; un point plus clair, ou
+    /// d'une autre teinte, est faux.
+    #[test]
+    fn a_picture_of_the_card_may_only_be_darker() {
+        let of = |points: [[u8; 3]; 5]| Picture {
+            width: 5,
+            height: 1,
+            rgb: points.concat(),
+        };
+        let processor = of([[100, 100, 100]; 5]);
+        let card = of([
+            [101, 99, 100],
+            [60, 60, 60],
+            [103, 100, 100],
+            [60, 60, 110],
+            [0, 200, 0],
+        ]);
+        let found = card.against(&processor, 1, (4, 0, 5, 1));
+        let wanted = super::Drawn {
+            same: 1,
+            shaded: 1,
+            wrong: 2,
+        };
+        assert_eq!(found, Some(wanted));
+        assert_eq!(
+            card.against(&of([[0; 3]; 5]).crop((0, 0, 4, 1)), 1, (0, 0, 0, 0)),
+            None
+        );
     }
 }

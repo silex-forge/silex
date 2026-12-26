@@ -343,6 +343,9 @@ pub const PNVM_MAX: u64 = 1 << 20;
 /// `psk=`) ; sans elle, l'image n'en porte aucun.
 pub const SAVED_VAR: &str = "SILEX_WIFI_RESEAU";
 
+/// Entrée de l'image de démarrage qui porte le moteur de rendu d'Opale, que
+/// `rendud` seul lit et lance.
+pub const ENGINE_ENTRY: &str = "opaled";
 /// Entrée de l'image de démarrage qui porte le shell, que `terminald` seul
 /// lit.
 pub const SHELL_ENTRY: &str = "nacre";
@@ -475,10 +478,42 @@ pub struct Wanted {
     pub realtek: bool,
     /// [`INTEL_OPTION`].
     pub intel: bool,
-    /// Le bureau dit ce que ses Terminal gardent ([`COUNT_FEATURE`]) : pour un
-    /// scénario, sans option de ligne de commande.
-    pub counted: bool,
+    /// Ce qu'un scénario change à l'image livrée, sans option de ligne de
+    /// commande.
+    pub twist: Twist,
 }
+
+/// L'image livrée, un seul programme remplacé par le sien d'essai (marqué,
+/// refusé par `cle`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Twist {
+    /// Rien : l'image livrée.
+    #[default]
+    None,
+    /// Le bureau dit ce que ses Terminal gardent ([`COUNT_FEATURE`]).
+    Counted,
+    /// `rendud` tue le premier moteur en pleine séance.
+    EngineDies,
+    /// Un moteur qui dit oui à tout et ne dit jamais avoir oublié
+    /// ([`LIAR_FEATURE`]).
+    EngineLies,
+}
+
+impl Twist {
+    /// Ce qui distingue le dossier de cette image.
+    #[must_use]
+    pub const fn suffix(self) -> &'static str {
+        match self {
+            Self::None => "",
+            Self::Counted => "-compte",
+            Self::EngineDies => "-moteur-mort",
+            Self::EngineLies => "-moteur-menteur",
+        }
+    }
+}
+
+/// Fonctionnalité de `silex-rendu` : le moteur menteur (binaire `menteur`).
+const LIAR_FEATURE: &str = "essai-menteur";
 
 /// Les micrologiciels d'une image, et ce qu'il faut en dire à qui la
 /// construit.
@@ -1182,13 +1217,13 @@ pub fn build_all(
         target: TARGET,
         // Image d'essai : un dossier « essai-plein » créé dans l'explorateur
         // remplit le volume du service de fichiers.
-        features: match (death, wanted.counted) {
+        features: match (death, wanted.twist == Twist::Counted) {
             (true, _) => &[FULL_FEATURE],
             (false, true) => &[COUNT_FEATURE],
             (false, false) => &[],
         },
         flags: USER_RUSTFLAGS,
-        target_name: match (death, wanted.counted) {
+        target_name: match (death, wanted.twist == Twist::Counted) {
             (true, _) => "user-plein",
             (false, true) => "user-compte",
             (false, false) => "user",
@@ -1288,6 +1323,47 @@ pub fn build_all(
         target_name: "user",
         env: &[],
     })?;
+    // Le moteur de rendu d'Opale, construit contre le Quartz et le Basalte
+    // qu'il épingle, et son gardien ; deux images d'essai les remplacent
+    // ([`Twist`], scénarios opale-mort et opale-menteur).
+    let engine = if wanted.twist == Twist::EngineLies {
+        build(&Job {
+            workspace: &root,
+            package: "silex-rendu",
+            artifact: "menteur",
+            target: TARGET,
+            features: &[LIAR_FEATURE],
+            flags: USER_RUSTFLAGS,
+            target_name: "user-menteur",
+            env: &[],
+        })?
+    } else {
+        build(&Job {
+            workspace: &sibling("opale")?.join("silex"),
+            package: "opaled",
+            artifact: "opaled",
+            target: TARGET,
+            features: &[],
+            flags: USER_RUSTFLAGS,
+            target_name: "opale",
+            env: &[],
+        })?
+    };
+    let dies = wanted.twist == Twist::EngineDies;
+    let keeper = build(&Job {
+        workspace: &root,
+        package: "silex-rendu",
+        artifact: "rendud",
+        target: TARGET,
+        features: if dies {
+            &[SERVICE_FEATURE, DEATH_FEATURE]
+        } else {
+            &[SERVICE_FEATURE]
+        },
+        flags: USER_RUSTFLAGS,
+        target_name: if dies { "user-moteur-mort" } else { "user" },
+        env: &[],
+    })?;
     let programs = [
         ("init", init),
         ("quartz-ps2d", ps2),
@@ -1311,6 +1387,8 @@ pub fn build_all(
         ("reglagesd", reglages),
         ("materiel", hardware),
         ("terminald", terminal),
+        ("rendud", keeper),
+        (ENGINE_ENTRY, engine),
     ];
     let (data, files) = image_data(death, crl, intel, wanted)?;
     let carries = |entry: &str| data.iter().any(|(name, _)| *name == entry);
@@ -1618,7 +1696,7 @@ mod tests {
     const INTEL: Wanted = Wanted {
         realtek: false,
         intel: true,
-        counted: false,
+        twist: Twist::None,
     };
 
     /// Les variables Intel posées sans l'option : ignorées, et c'est dit ;
@@ -1671,7 +1749,7 @@ mod tests {
         let all = Wanted {
             realtek: true,
             intel: true,
-            counted: false,
+            twist: Twist::None,
         };
         let found = firmwares(true, all, &env_of(&vars), &Installed::NONE).unwrap();
         assert!(found.entries.is_empty());
@@ -1825,7 +1903,7 @@ mod tests {
     const REALTEK: Wanted = Wanted {
         realtek: true,
         intel: false,
-        counted: false,
+        twist: Twist::None,
     };
 
     /// Avec l'option Realtek : le fichier vérifié par l'analyse de Quartz,

@@ -162,6 +162,15 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          le menu de Galet 0.8.1 qui dit le mode d'écran et pourquoi, ni la\n\
          lecture du disque de la clé 0.27, ni ce que cette clé apporte (des\n\
          fichiers gardés sur le disque) n'y ont tourné.\n\n\
+         ## Ce que la 0.51.0 change : la carte graphique peut dessiner\n\n\
+         « Réglages › Apparence › Dessin par la carte graphique » donne une ombre\n\
+         aux fenêtres, sous QEMU avec une carte virtio-gpu qui parle Venus. Sur\n\
+         une machine réelle, aucune carte n'est encore gérée : le réglage est\n\
+         grisé (caché au niveau novice) et le bureau est celui d'avant. Une\n\
+         fenêtre demande votre phrase sans raison ? Silex + L d'abord, puis\n\
+         tapez-la seulement dans l'écran qui la demande.\n\
+         Il faut 496 Mio de mémoire, 624 pour un shell, 672 pour que la carte\n\
+         puisse dessiner.\n\n\
          ## Ce que la 0.50 change : Terminal défile et se règle\n\n\
          « Terminal » a une barre de défilement et suit la molette, trois lignes\n\
          par cran ; la molette sert aussi dans les autres fenêtres. « Réglages ›\n\
@@ -172,8 +181,7 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          « Réglages › Général » choisit entre novice, intermédiaire et expert. Le\n\
          « ? » de la barre de titre, ou Silex + H, ouvre l'aide. « Verrouiller\n\
          maintenant », ou Silex + L à tout moment, arrête la commande en cours dans Terminal et efface la\n\
-         fenêtre ; un shell neuf vient avec la phrase si le sien vivait encore.\n\
-         Il faut 480 Mio de mémoire, 592 pour un shell.\n\n\
+         fenêtre ; un shell neuf vient avec la phrase si le sien vivait encore.\n\n\
          ## Ce que la 0.49.0 change : Terminal lance un shell\n\n\
          « Terminal », au lanceur, ouvre `nacre`, un shell compatible bash :\n\
          commandes intégrées, scripts et tubes entre elles, aucun programme externe\n\

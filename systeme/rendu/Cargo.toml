@@ -1,0 +1,48 @@
+[package]
+name = "silex-rendu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Service de Silex qui garde le moteur de rendu par carte graphique : il dit s'il y a une carte, lance `opaled` d'Opale en enfant, prévient le bureau de sa mort et le tue sur demande"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rendud"
+path = "src/main.rs"
+test = false
+bench = false
+required-features = ["service"]
+
+# Image d'essai seulement : mis à la place d'`opaled`.
+[[bin]]
+name = "menteur"
+path = "src/menteur.rs"
+test = false
+bench = false
+required-features = ["essai-menteur"]
+
+[features]
+# Le processus, qui ne se construit que pour la cible nue ; sans elle, la
+# logique seule, essayée sur l'hôte.
+service = ["dep:basalte-abi", "dep:basalte-manifest", "dep:basalte-sys", "dep:basalte-elf", "dep:quartz-wire", "dep:silex-messages"]
+# Image d'essai seulement : tue le moteur quelques secondes après l'avoir
+# donné, comme une panne en pleine séance.
+essai-mort = ["service"]
+# Image d'essai seulement : le moteur menteur.
+essai-menteur = ["service", "dep:jaspe-gpu", "dep:jaspe-geom"]
+
+[dependencies]
+basalte-abi = { path = "../../freres/basalte/lib/abi", optional = true }
+basalte-elf = { path = "../../freres/basalte/lib/elf", optional = true }
+basalte-manifest = { path = "../../freres/basalte/lib/manifest", optional = true }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc", "spawn"], optional = true }
+jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom", optional = true }
+jaspe-gpu = { path = "../../freres/jaspe/crates/jaspe-gpu", optional = true }
+quartz-wire = { path = "../../freres/quartz/crates/quartz-wire", optional = true }
+silex-messages = { path = "../messages", optional = true }
+silex-pilotes = { path = "../pilotes" }

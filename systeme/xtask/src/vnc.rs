@@ -11,6 +11,8 @@ use std::path::Path;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use crate::picture::Picture;
+
 /// Encodages RFB : pixels bruts, et pseudo-encodages du curseur et de la
 /// taille de l'écran (étendue, celle qui permet de la demander).
 const RAW: i32 = 0;
@@ -37,6 +39,10 @@ pub struct Vnc {
     pub height: u16,
     /// Dernière forme du curseur reçue.
     pub cursor: Option<Shape>,
+    /// L'image, trois octets par point (rouge, vert, bleu), et ce que la
+    /// dernière mise à jour en a donné (points).
+    frame: Vec<u8>,
+    painted: usize,
 }
 
 fn refused(what: String) -> io::Error {
@@ -65,6 +71,8 @@ impl Vnc {
             width: 0,
             height: 0,
             cursor: None,
+            frame: Vec::new(),
+            painted: 0,
         };
         if !vnc.read(12)?.starts_with(b"RFB 003.") {
             return Err(refused("bannière inattendue".into()));
@@ -123,8 +131,31 @@ impl Vnc {
     /// Lit ce que QEMU envoie pendant `time` : taille de l'écran et forme
     /// du curseur retenues, pixels ignorés.
     pub fn drain(&mut self, time: Duration) -> io::Result<()> {
-        let end = Instant::now() + time;
-        loop {
+        self.read_until(Instant::now() + time, |_| false)
+    }
+
+    /// L'image entière, demandée et reçue maintenant, sans le curseur.
+    pub fn picture(&mut self) -> io::Result<Picture> {
+        // Une taille changée entre-temps : l'image est redemandée.
+        for _ in 0..5 {
+            self.painted = 0;
+            self.request()?;
+            self.read_until(Instant::now() + DEADLINE, |vnc| vnc.painted > 0)?;
+            let (width, height) = (u32::from(self.width), u32::from(self.height));
+            if self.painted == width as usize * height as usize {
+                return Ok(Picture {
+                    width,
+                    height,
+                    rgb: self.frame.clone(),
+                });
+            }
+        }
+        Err(refused("aucune image entière reçue".into()))
+    }
+
+    /// Lit ce que QEMU envoie jusqu'à `end`, ou jusqu'à ce que `done` le dise.
+    fn read_until(&mut self, end: Instant, done: impl Fn(&Self) -> bool) -> io::Result<()> {
+        while !done(self) {
             let left = end.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;
@@ -174,7 +205,8 @@ impl Vnc {
             let area = usize::from(width) * usize::from(height);
             match encoding {
                 RAW => {
-                    self.read(area * 4)?;
+                    let bytes = self.read(area * 4)?;
+                    self.paint((x, y, width, height), &bytes);
                 }
                 CURSOR => {
                     let bytes = self.read(area * 4)?;
@@ -213,6 +245,24 @@ impl Vnc {
             }
         }
         Ok(())
+    }
+
+    /// Pose dans l'image le rectangle reçu ; ce qui en sort est ignoré.
+    fn paint(&mut self, (x, y, width, height): (u16, u16, u16, u16), bytes: &[u8]) {
+        let [x, y, width, height] = [x, y, width, height].map(usize::from);
+        let (across, down) = (usize::from(self.width), usize::from(self.height));
+        self.frame.resize(across * down * 3, 0);
+        if width == 0 || x + width > across || y + height > down {
+            return;
+        }
+        for (row, line) in bytes.chunks_exact(width * 4).enumerate() {
+            let at = ((y + row) * across + x) * 3;
+            let into = &mut self.frame[at..at + width * 3];
+            for (to, from) in into.chunks_exact_mut(3).zip(line.chunks_exact(4)) {
+                to.copy_from_slice(&[from[2], from[1], from[0]]);
+            }
+        }
+        self.painted += width * height;
     }
 
     /// La forme du curseur, après une demande de tout l'écran.

@@ -20,6 +20,7 @@ use basalte_sys::{
     handle_info, memory_map, memory_unmap, message_info,
 };
 use jaspe_geom::{Point, Rect, Size};
+use jaspe_gpu::engine::BlobFault;
 use jaspe_gpu::{CURSOR_SIDE, Card, Fault, Offer};
 use quartz_fb::RawRect;
 use quartz_wire::Words;
@@ -144,6 +145,15 @@ const fn fault<E>(error: &gpu::Error<E>) -> Fault {
     }
 }
 
+/// Ce que devient le refus de montrer une image du moteur de rendu.
+const fn blob_fault<E>(error: &gpu::Error<E>) -> BlobFault {
+    match error {
+        gpu::Error::Refused(gpu::STATUS_BLOB_TAKEN) => BlobFault::Taken,
+        gpu::Error::Refused(gpu::STATUS_NO_BLOB) => BlobFault::Gone,
+        _ => BlobFault::Card(fault(error)),
+    }
+}
+
 /// L'image tenue.
 struct Held {
     scanout: gpu::Scanout,
@@ -159,6 +169,8 @@ pub struct GpuCard {
     taken: bool,
     /// La première présentation partielle a été dite.
     partial_said: bool,
+    /// La première image du moteur de rendu montrée a été dite.
+    blob_said: bool,
     /// Capacités dites au dernier `hello`.
     caps: u64,
     /// La place du curseur est à dire (sa forme vient d'être donnée).
@@ -173,6 +185,7 @@ impl GpuCard {
             held: None,
             taken: false,
             partial_said: false,
+            blob_said: false,
             caps: 0,
             place_unsaid: false,
         }
@@ -186,6 +199,30 @@ impl GpuCard {
             say(b"card lost, back to the firmware screen");
         }
         fault
+    }
+
+    /// Si l'image qui vient d'être projetée à [`GPU_VA`] porte encore quelque
+    /// chose, l'efface, montre l'écran noir et cache le curseur. Une image
+    /// neuve est déjà nulle : rien n'est présenté pour elle. Un refus du
+    /// pilote sera vu à la première présentation du bureau.
+    fn blank(&mut self, scanout: &gpu::Scanout) {
+        let words = usize::try_from(scanout.bytes / 4).unwrap_or(0);
+        // SAFETY: `scanout.bytes` octets sont projetés en lecture et écriture à
+        // `GPU_VA` par `map` ; ce seul fil y touche tant que vit cette tranche.
+        let image = unsafe { core::slice::from_raw_parts_mut(GPU_VA as *mut u32, words) };
+        if image.iter().all(|pixel| *pixel == 0) {
+            return;
+        }
+        image.fill(0);
+        let all = RawRect {
+            x0: 0,
+            y0: 0,
+            x1: i32::try_from(scanout.width).unwrap_or(i32::MAX),
+            y1: i32::try_from(scanout.height).unwrap_or(i32::MAX),
+        };
+        let _ = gpu::present(&mut self.link, &[all]);
+        let _ = gpu::cursor_hide(&mut self.link);
+        say(b"card image of a former desktop erased");
     }
 
     fn offer(width: u32, height: u32, caps: u64, generation: u64) -> Offer {
@@ -238,6 +275,11 @@ impl Card for GpuCard {
         )
         .as_bytes());
         self.taken = true;
+        // Le pilote prête la même mémoire à qui prend l'écran, avec la dernière
+        // image de celui d'avant, peut-être d'avant un verrouillage : elle est
+        // effacée, l'écran avec elle, et le curseur caché, avant toute autre
+        // chose.
+        self.blank(&scanout);
         // Les capacités sont celles du dernier `hello`, qui précède
         // toujours la prise de l'image.
         let offer = Self::offer(scanout.width, scanout.height, self.caps, scanout.generation);
@@ -300,6 +342,19 @@ impl Card for GpuCard {
                 done.rects, done.pixels
             )
             .as_bytes());
+        }
+        Ok(())
+    }
+
+    fn show_blob(&mut self, resource: u32, rects: &[Rect]) -> Result<(), BlobFault> {
+        let wire: alloc::vec::Vec<RawRect> = rects.iter().map(wire_rect).collect();
+        gpu::show_blob(&mut self.link, resource, &wire).map_err(|error| {
+            let _ = self.failed(&error);
+            blob_fault(&error)
+        })?;
+        if !self.blob_said {
+            self.blob_said = true;
+            say(b"first frame drawn by the graphics card shown");
         }
         Ok(())
     }

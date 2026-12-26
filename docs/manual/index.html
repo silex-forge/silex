@@ -16,7 +16,7 @@
     <p class="brand">
       <a href="index.html"><img src="silex.svg" alt="" width="26" height="26">Silex</a>
       <span class="sub">Manuel</span>
-      <span class="version">0.50.1</span>
+      <span class="version">0.51.0</span>
     </p>
     <nav class="site-nav" aria-label="Pages du manuel">
       <ul>
@@ -35,7 +35,7 @@
       <summary id="toc-titre">Sur cette page</summary>
       <ol>
         <li><a href="index.html#silex">Silex en bref</a></li>
-        <li><a href="index.html#projets">Les dix projets, et le terminal</a></li>
+        <li><a href="index.html#projets">Les projets, et le terminal</a></li>
         <li><a href="index.html#etat">Où en est le système</a></li>
         <li><a href="index.html#guides">Les guides</a></li>
         <li><a href="index.html#noyau">Le manuel du noyau</a></li>
@@ -64,7 +64,7 @@
       </section>
 
       <section id="projets" aria-labelledby="projets-titre">
-        <h2 id="projets-titre">Les dix projets, et le terminal</h2>
+        <h2 id="projets-titre">Les projets, et le terminal</h2>
         <p>Depuis le 9 décembre 2026, Silex est découpé en projets à noms de pierres, chacun avec son dépôt. Ce manuel décrit le système qu'ils forment ensemble.</p>
         <div class="table-wrap">
           <table>
@@ -76,6 +76,7 @@
               <tr><th scope="row">Galet <span class="role">Amorceur</span></th><td>Le chargeur de démarrage UEFI et son menu</td><td><a href="https://github.com/silex-forge/galet"><code>silex-forge/galet</code></a></td></tr>
               <tr><th scope="row">Jaspe <span class="role">Interface</span></th><td>La boîte à outils graphique et le système de design</td><td><a href="https://github.com/silex-forge/jaspe"><code>silex-forge/jaspe</code></a></td></tr>
               <tr><th scope="row">Quartz <span class="role">Pilotes</span></th><td>Les pilotes en espace utilisateur (PS/2, USB xHCI, gestionnaire de périphériques, inventaire, NVMe et ses deux relais, virtio-net, Wi-Fi, virtio-gpu)</td><td><a href="https://github.com/silex-forge/quartz"><code>silex-forge/quartz</code></a></td></tr>
+              <tr><th scope="row">Opale <span class="role">Rendu</span></th><td>Le rendu par carte graphique : compose le bureau et l'ombre des fenêtres, sous QEMU seulement pour l'instant</td><td><a href="https://github.com/silex-forge/opale"><code>silex-forge/opale</code></a></td></tr>
               <tr><th scope="row">Pyrite <span class="role">Compilateur</span></th><td>La bibliothèque standard de Rust et le compilateur sur Silex</td><td><a href="https://github.com/silex-forge/pyrite"><code>silex-forge/pyrite</code></a></td></tr>
               <tr><th scope="row">Géode <span class="role">Applications</span></th><td>Le répertoire d'applications : paquets, signatures, installation, magasin ; et la mise à jour du système (prévue)</td><td><a href="https://github.com/silex-forge/geode"><code>silex-forge/geode</code></a></td></tr>
               <tr><th scope="row">Ardoise <span class="role">Fichiers</span></th><td>Le système de fichiers : format sur disque, cœur, outil hôte, et à terme le service de fichiers</td><td><a href="https://github.com/silex-forge/ardoise"><code>silex-forge/ardoise</code></a></td></tr>
@@ -110,7 +111,7 @@
             </tbody>
           </table>
         </div>
-        <p>Aujourd'hui (0.50.x), Silex démarre sous QEMU ou depuis une clé USB : menu graphique du chargeur, noyau, puis <code>init</code> qui lance et supervise vingt et un services isolés (pilotes PS/2 et USB, gestionnaire de périphériques, inventaire, pilote NVMe et ses deux relais, deux services de fichiers, pilote virtio-gpu, pilotes réseau et Wi-Fi (Realtek et Intel), <code>reseau</code>, <code>reglagesd</code>, <code>arret</code>, <code>materiel</code>, bureau, <code>ext4d</code>, <code>racine</code>, <code>terminald</code>, qui lance le shell de Terminal). Un premier bureau tourne : panneau, lanceur, sept applications intégrées (Notes, À propos, Fichiers, Matériel, Réglages, Terminal, Moniteur), clavier et souris PS/2 ou USB, arrêt de la machine. Les fichiers et réglages vivent sur la partition d'essai <code>silex-essai</code> du disque et restent après l'arrêt ; sans elle, en mémoire, et rien n'en survit. Sur matériel réel, une seule machine a été essayée, un portable : le bureau, Fichiers, Matériel, une souris USB et l'arrêt y ont été vus (clé 0.22.0) ; le 24 décembre 2026, le Wi-Fi y a marché jusqu'à l'adresse, et le 25 l'écran y a pris sa résolution native. La partition Linux du disque NVMe est lue en lecture seule (sa racine s'écrit au journal du noyau) ; hors de la partition d'essai, rien n'est écrit sur un disque. Tout ce qui touche au chiffrement, au HTTPS et à virtio-gpu n'est prouvé que sous QEMU. Il n'y a ni comptes ni applications à installer. L'état tenu à jour, avec ce qui est prouvé et où : <a href="../etat.md"><code>docs/etat.md</code></a>.</p>
+        <p>Aujourd'hui (0.51.x), Silex démarre sous QEMU ou depuis une clé USB : menu graphique du chargeur, noyau, puis <code>init</code> qui lance et supervise vingt-deux services isolés (pilotes PS/2 et USB, gestionnaire de périphériques, inventaire, pilote NVMe et ses deux relais, deux services de fichiers, pilote virtio-gpu, pilotes réseau et Wi-Fi (Realtek et Intel), <code>reseau</code>, <code>reglagesd</code>, <code>arret</code>, <code>materiel</code>, bureau, <code>ext4d</code>, <code>racine</code>, <code>terminald</code>, qui lance le shell de Terminal, <code>rendud</code>, qui garde le moteur de rendu). Un premier bureau tourne : panneau, lanceur, sept applications intégrées (Notes, À propos, Fichiers, Matériel, Réglages, Terminal, Moniteur), clavier et souris PS/2 ou USB, arrêt de la machine. Les fichiers et réglages vivent sur la partition d'essai <code>silex-essai</code> du disque et restent après l'arrêt ; sans elle, en mémoire, et rien n'en survit. Sur matériel réel, une seule machine a été essayée, un portable : le bureau, Fichiers, Matériel, une souris USB et l'arrêt y ont été vus (clé 0.22.0) ; le 24 décembre 2026, le Wi-Fi y a marché jusqu'à l'adresse, et le 25 l'écran y a pris sa résolution native. La partition Linux du disque NVMe est lue en lecture seule (sa racine s'écrit au journal du noyau) ; hors de la partition d'essai, rien n'est écrit sur un disque. Tout ce qui touche au chiffrement, au HTTPS et à virtio-gpu n'est prouvé que sous QEMU. Il n'y a ni comptes ni applications à installer. L'état tenu à jour, avec ce qui est prouvé et où : <a href="../etat.md"><code>docs/etat.md</code></a>.</p>
       </section>
 
       <section id="guides" aria-labelledby="guides-titre">

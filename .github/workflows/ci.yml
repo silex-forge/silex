@@ -43,7 +43,7 @@ jobs:
       # révisions épinglées (et du Basalte propre à Quartz et à Ardoise).
       - name: Projets frères, à côté du dépôt
         run: |
-          for name in ardoise basalte galet jaspe onyx quartz tourmaline gres; do
+          for name in ardoise basalte galet jaspe onyx opale quartz tourmaline gres; do
             git clone --quiet --filter=blob:none --no-checkout \
               "https://github.com/silex-forge/$name.git" "../$name"
           done
@@ -82,6 +82,7 @@ jobs:
           cargo fetch --locked --manifest-path freres/galet/Cargo.toml
           cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml
           cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml
+          cargo fetch --locked --manifest-path freres/opale/silex/Cargo.toml
           cargo fetch --locked
 
       # Aucune dépendance tierce : seul `target` vaut d'être gardé. La clé
@@ -99,13 +100,17 @@ jobs:
         run: outils/gres-dependances.sh
 
       - name: fmt
-        run: cargo fmt -p xtask -p silex-pilotes -p silex-bureau -p silex-racine -p silex-arret -p silex-reseau -p silex-messages -p silex-reglages -p silex-materiel -p silex-terminal -p silex-pki-essai -- --check
+        run: cargo fmt -p xtask -p silex-pilotes -p silex-bureau -p silex-racine -p silex-arret -p silex-reseau -p silex-messages -p silex-reglages -p silex-materiel -p silex-terminal -p silex-rendu -p silex-pki-essai -- --check
       - name: clippy (hôte)
-        run: cargo clippy --locked --offline -p xtask -p silex-pilotes -p silex-reseau -p silex-terminal -p silex-pki-essai --all-targets -- -D warnings
+        run: cargo clippy --locked --offline -p xtask -p silex-pilotes -p silex-reseau -p silex-terminal -p silex-rendu -p silex-pki-essai --all-targets -- -D warnings
       - name: clippy (cible nue)
-        run: cargo clippy --locked --offline -p silex-bureau -p silex-racine -p silex-arret -p silex-messages -p silex-reglages -p silex-materiel -p silex-terminal --features silex-terminal/service --target x86_64-unknown-none -- -D warnings
+        run: cargo clippy --locked --offline -p silex-bureau -p silex-racine -p silex-arret -p silex-messages -p silex-reglages -p silex-materiel -p silex-terminal -p silex-rendu --features silex-terminal/service,silex-rendu/service --target x86_64-unknown-none -- -D warnings
       - name: clippy (cible nue, bureau de l'image d'essai)
         run: cargo clippy --locked --offline -p silex-bureau --features essai-plein --target x86_64-unknown-none -- -D warnings
+      - name: clippy (cible nue, moteurs de rendu d'essai)
+        run: |
+          cargo clippy --locked --offline -p silex-rendu --features essai-mort --target x86_64-unknown-none -- -D warnings
+          cargo clippy --locked --offline -p silex-rendu --features essai-menteur --target x86_64-unknown-none -- -D warnings
       - name: clippy (cible nue, service réseau, livré et d'essai)
         # Moteurs logiciels d'Onyx sur la cible nue (WPA2 et TLS 1.3 de
         # Tourmaline), comme xtask les construit (RESEAU_RUSTFLAGS).
@@ -115,7 +120,7 @@ jobs:
           cargo clippy --locked --offline -p silex-reseau --features service --target x86_64-unknown-none -- -D warnings
           cargo clippy --locked --offline -p silex-reseau --features essai-sonde --target x86_64-unknown-none -- -D warnings
       - name: essais de l'hôte
-        run: cargo test --locked --offline -p xtask -p silex-pilotes -p silex-reseau -p silex-terminal -p silex-pki-essai
+        run: cargo test --locked --offline -p xtask -p silex-pilotes -p silex-reseau -p silex-terminal -p silex-rendu -p silex-pki-essai
 
       # La clé comme dans un arbre neuf : sans aucune trace d'essai du
       # chiffrement (secrets tirés, images de disque des scénarios, que le

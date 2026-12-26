@@ -35,6 +35,7 @@ basalte-abi = { path = "../../freres/basalte/lib/abi" }
 basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
 basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
 jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
+jaspe-desktop = { path = "../../freres/jaspe/crates/jaspe-desktop" }
 jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
 jaspe-gpu = { path = "../../freres/jaspe/crates/jaspe-gpu" }
 jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }

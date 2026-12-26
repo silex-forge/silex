@@ -36,7 +36,7 @@
 # avec leur code (`services/ps2/src/main.rs` de Quartz, …). Chaque service
 # n'a que ce qu'il utilise : `cargo xtask` le vérifie service par service.
 [system]
-reserve = 553M
+reserve = 627M
 
 # Relancé par `init` s'il meurt ; abandonné après cinq morts en trente
 # secondes : le bureau le dit alors par un bandeau. Sans contrôleur, le
@@ -183,23 +183,26 @@ after = [ps2, xhci, fs, memoire, gpu, inventory, reglages, arret]
 # disques et le micrologiciel ; `endpoint:reglages` : Réglages ;
 # `endpoint:reseau` : son panneau Réseau ; `endpoint:arret` : le bouton
 # d'arrêt du panneau (l'arrêt et le pilote Wi-Fi sont chez `arret`) ;
-# `endpoint:gpu` : la carte graphique, dont il est le seul client ;
+# `endpoint:gpu` : la carte graphique, dont il est seul à tenir l'écran ;
+# `endpoint:rendu` : le moteur de rendu, demandé à son gardien (ni la carte
+# accélérée, ni un droit sur le processus) ;
 # `stats` : les statistiques du système, pour « Moniteur » (noms et
 # activité de chaque processus, Basalte 0.32.0) ; `log-read` : la relecture
 # du journal du noyau, pour « Terminal » (Basalte 0.31.0). Ces deux-là
 # révèlent toute la machine : il est le seul à les tenir, et ni l'une ni
-# l'autre ne se donne (`+give` refusé). Quinze capacités (Basalte 0.27.0
+# l'autre ne se donne (`+give` refusé). Seize capacités (Basalte 0.27.0
 # en permet 32), chacune lue par sa capacité.
 # Des fichiers, il n'appelle que les deux services d'Ardoise : aucun droit
 # sur le disque.
-caps = [framebuffer, log, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:memoire, endpoint:gpu, endpoint:inventory, endpoint:reglages, endpoint:reseau, endpoint:arret, stats, log-read, endpoint:materiel, endpoint:terminal]
+caps = [framebuffer, log, endpoint:ps2, endpoint:xhci, endpoint:fs, endpoint:memoire, endpoint:gpu, endpoint:inventory, endpoint:reglages, endpoint:reseau, endpoint:arret, stats, log-read, endpoint:materiel, endpoint:terminal, endpoint:rendu]
 # Le tas grandit à la demande, jusqu'à 232 Mio (`HEAP_BYTES` du bureau),
 # débité de ce quota ; plus le binaire (polices et icônes) et la marge. Au
-# pire, en 3840 × 2160 : l'écran (32), deux Terminal de 42 et leurs images
+# pire, en 3840 × 2160 (à part, 2 Mio pour la mémoire de transfert prêtée au
+# moteur de rendu, ses tables et son double) : l'écran (32), deux Terminal de 42 et leurs images
 # (148), une image doublée le temps d'un changement de taille (32), le reste
 # du bureau et la réserve de Jaspe (20). Au-delà, une fenêtre est refusée ou
 # garde sa taille, et le panneau dit « Mémoire pleine ».
-quota = 248M
+quota = 250M
 priority = session
 restart = never
 role = check
@@ -244,12 +247,17 @@ restart = never
 # tient `registry:0x038000` : il ne pourrait que réclamer la carte avant lui.
 # Sans carte virtio-gpu, il le dit et offre « rien » ; le bureau reste sur
 # le tampon du micrologiciel. Son quota : l'image de balayage (une
-# définition de 2560 × 1600 et sa marge) et le binaire.
+# définition de 3840 × 2160, 32 Mio), le binaire, et 4 Mio pour
+# l'accélération (demande AS-10 d'Opale).
+#
+# `endpoint:rendu` n'est jamais appelé : c'est ainsi que le pilote apprend à
+# qui il sert l'accélération (Quartz 0.40.0), et à lui seul. Deux noms ici la
+# fermeraient à tous.
 [gpu]
 source = boot:quartz-gpud
 after = [devmgr]
-caps = [receive, registry:0x038000, log]
-quota = 24M
+caps = [receive, registry:0x038000, log, endpoint:rendu]
+quota = 44M
 priority = service
 restart = 5/30s
 
@@ -374,5 +382,25 @@ source = boot:terminald
 after = [fs]
 caps = [receive+tag, endpoint:fs+give, endpoint:memoire+give, log, boot-entry:nacre]
 quota = 116M
+priority = service
+restart = 5/30s
+
+# `rendu` garde le moteur de rendu par carte graphique (`rendud`), en dernier :
+# les rangs des autres services ne bougent pas. Il lance `opaled` d'Opale
+# quand le bureau le demande, le prévient de sa mort et le tue sur sa demande :
+# `init` relance un service, il n'en tue aucun, et un moteur qui n'a pas
+# prouvé avoir oublié doit mourir. Il tient seul l'entrée `opaled` de l'image.
+# Au moteur il donne un point de réception neuf, son journal et le pilote de la
+# carte (`+give`), dont l'étiquette, celle de ce service, est la seule à qui
+# le pilote serve l'accélération ; ni l'écran, ni les fichiers, ni le réseau.
+# Sans carte qui sache dessiner, aucun moteur n'est lancé. Son quota : 48 Mio
+# pour le moteur (demande AS-9 d'Opale) et 4 pour lui. Le moteur tourne dans la
+# bande du bureau : dans celle des services, un moteur qui tourne à vide
+# figerait le bureau.
+[rendu]
+source = boot:rendud
+after = [gpu]
+caps = [receive, endpoint:gpu+give, log+give, boot-entry:opaled]
+quota = 52M
 priority = service
 restart = 5/30s

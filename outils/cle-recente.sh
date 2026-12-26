@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fabrique une clé de démarrage de Silex avec la version la plus récente de
-# chaque brique (Ardoise, Basalte, Galet, Jaspe, Onyx, Quartz, Tourmaline),
+# chaque brique (Ardoise, Basalte, Galet, Jaspe, Onyx, Opale, Quartz, Tourmaline),
 # sans toucher à l'épinglage officiel de `dependances.toml`.
 #
 # Grès n'est pas une brique qu'on choisit ici : Ardoise et Quartz épinglent
@@ -63,7 +63,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 work="$root/target/cle-recente"
 tree="$work/silex"
 out="$work/cle"
-briques=(ardoise basalte galet jaspe onyx quartz tourmaline)
+briques=(ardoise basalte galet jaspe onyx opale quartz tourmaline)
 mkdir -p "$work"
 
 # 1. Révision retenue pour chaque brique.
@@ -143,6 +143,7 @@ cargo fetch -q --locked --manifest-path freres/basalte/Cargo.toml
 cargo fetch -q --locked --manifest-path freres/galet/Cargo.toml
 cargo fetch -q --locked --manifest-path freres/quartz/services/Cargo.toml
 cargo fetch -q --locked --manifest-path freres/ardoise/services/Cargo.toml
+cargo fetch -q --locked --manifest-path freres/opale/silex/Cargo.toml
 # Le Cargo.lock de Silex note la version de chaque brique : il est recalculé
 # ici dans l'arbre d'essai seulement (jamais commité), puis ses dépendances
 # git (Grès, pour l'outil d'assemblage) sont cherchées.

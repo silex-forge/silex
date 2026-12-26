@@ -18,6 +18,7 @@ gres-wipe = { git = "https://github.com/silex-forge/gres", rev = "bd5691a558e71d
 jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
 jaspe-desktop = { path = "../../freres/jaspe/crates/jaspe-desktop" }
 jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
+jaspe-gpu = { path = "../../freres/jaspe/crates/jaspe-gpu" }
 jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
 jaspe-reglages = { path = "../../freres/jaspe/crates/jaspe-reglages" }
 jaspe-reseau = { path = "../../freres/jaspe/crates/jaspe-reseau" }

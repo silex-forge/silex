@@ -12,7 +12,9 @@
 //!   (`silex_pilotes::octets::Wire`, `silex_pilotes::shell::Timed`) ;
 //! - [`Received`], [`receive_bytes`] et [`reply_bytes`] : le côté service
 //!   d'un protocole d'octets ; [`receive_with_handle`] et
-//!   [`reply_with_handle`] quand une poignée voyage avec lui.
+//!   [`reply_with_handle`] quand une poignée voyage avec lui ;
+//! - [`call_words`], [`receive_words`] et [`reply_words`] : un protocole de
+//!   quatre mots, une poignée au plus dans chaque sens.
 #![no_std]
 
 extern crate alloc;
@@ -21,10 +23,11 @@ use alloc::vec::Vec;
 
 use basalte_abi::{BUFFER_ACCEPT, BUFFER_DATA, BUFFER_HANDLES, BUFFER_RIGHTS, MESSAGE_MAX_BYTES};
 use basalte_sys::{
-    Error, INFO_NOTIFICATION, Message, Rights, call, call_until, clock_now, message_info, receive,
-    reply,
+    Error, INFO_NOTIFICATION, Message, Rights, call, call_until, clock_now, handle_close,
+    message_info, receive, reply,
 };
 use silex_pilotes::octets::{Unanswered, Wire};
+use silex_pilotes::rendu::Missed;
 use silex_pilotes::shell::Timed;
 
 /// Octets d'un message, au plus.
@@ -420,4 +423,117 @@ pub fn reply_with_handle(
     buffer.write(BUFFER_HANDLES, &handle.to_le_bytes());
     buffer.write(BUFFER_RIGHTS, &rights.bits().to_le_bytes());
     reply(message_info(len as u64, 1, label, false), [0; 4]).is_ok()
+}
+
+/// Pourquoi un appel n'a pas de réponse : [`Error::TimedOut`] ou autre chose.
+fn missed(error: Error) -> Missed {
+    match error {
+        Error::TimedOut => Missed::Late,
+        _ => Missed::Gone,
+    }
+}
+
+/// Les poignées jointes à un message : bits 9 à 11 du mot `info`.
+const fn joined(info: u64) -> bool {
+    info >> 9 & 7 != 0
+}
+
+/// Appelle `endpoint` avec quatre mots, `given` jointe (elle est à celui qui
+/// reçoit, ou fermée ici si l'appel n'est pas parti), la réponse attendue
+/// `wait` ns au plus. Une poignée n'est acceptée que si `accept`.
+///
+/// # Errors
+/// [`Missed`].
+pub fn call_words(
+    buffer: Buffer,
+    endpoint: u64,
+    label: u32,
+    words: [u64; 4],
+    given: Option<(u64, Rights)>,
+    accept: bool,
+    wait: u64,
+) -> Result<([u64; 4], Option<u64>), Missed> {
+    let close = |given: Option<(u64, Rights)>| {
+        if let Some((handle, _)) = given {
+            // Partie avec le message, elle n'existe plus ici : le noyau numérote
+            // chaque poignée, il n'en ferme jamais une autre.
+            let _ = handle_close(handle);
+        }
+    };
+    let Ok(now) = clock_now(0) else {
+        close(given);
+        return Err(Missed::Late);
+    };
+    if let Some((handle, rights)) = given {
+        // Une poignée qui ne tient pas dans 32 bits n'existe pas : 0 est refusé.
+        let handle = u32::try_from(handle).unwrap_or(0);
+        buffer.write(BUFFER_HANDLES, &handle.to_le_bytes());
+        buffer.write(BUFFER_RIGHTS, &rights.bits().to_le_bytes());
+    }
+    buffer.write(BUFFER_ACCEPT, &u64::from(accept).to_le_bytes());
+    let info = message_info(0, u64::from(given.is_some()), label, false);
+    let deadline = now.saturating_add(wait);
+    // SAFETY: `page` est le tampon de messages de ce fil, projeté en écriture
+    // par `init` pour la vie du processus ([`Buffer`]).
+    let answer = unsafe { call_until(buffer.page, endpoint, info, words, deadline) };
+    buffer.write(BUFFER_ACCEPT, &0_u64.to_le_bytes());
+    match answer {
+        Ok(answer) => {
+            let handle = joined(answer.info).then(|| u64::from(buffer.first_handle()));
+            Ok((answer.words, handle))
+        }
+        Err(error) => {
+            close(given);
+            Err(missed(error))
+        }
+    }
+}
+
+/// Une demande de quatre mots reçue par un service.
+#[derive(Clone, Copy, Debug)]
+pub struct Asked {
+    /// L'étiquette du protocole.
+    pub label: u32,
+    /// Ses mots.
+    pub words: [u64; 4],
+    /// Des octets l'accompagnaient : elle n'est pas de ces protocoles.
+    pub bytes: bool,
+    /// La poignée jointe : à qui reçoit d'en répondre.
+    pub handle: Option<u64>,
+}
+
+/// La prochaine demande sur `endpoint`, comme [`receive_with_handle`].
+#[must_use]
+pub fn receive_words(buffer: Buffer, endpoint: u64, deadline: u64) -> Option<Asked> {
+    buffer.write(BUFFER_ACCEPT, &1_u64.to_le_bytes());
+    let message = receive(endpoint, deadline).ok()?;
+    if message.info & INFO_NOTIFICATION != 0 {
+        return None;
+    }
+    Some(Asked {
+        label: label_of(message.info),
+        words: message.words,
+        bytes: data_len(message.info) != 0,
+        handle: joined(message.info).then(|| u64::from(buffer.first_handle())),
+    })
+}
+
+/// Répond quatre mots, `given` jointe ; faux si la réponse n'est pas partie :
+/// la poignée est alors restée ici.
+pub fn reply_words(
+    buffer: Buffer,
+    label: u32,
+    words: [u64; 4],
+    given: Option<(u64, Rights)>,
+) -> bool {
+    if let Some((handle, rights)) = given {
+        let handle = u32::try_from(handle).unwrap_or(0);
+        buffer.write(BUFFER_HANDLES, &handle.to_le_bytes());
+        buffer.write(BUFFER_RIGHTS, &rights.bits().to_le_bytes());
+    }
+    reply(
+        message_info(0, u64::from(given.is_some()), label, false),
+        words,
+    )
+    .is_ok()
 }

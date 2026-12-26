@@ -173,17 +173,17 @@ fn esp(death: bool, cut: Option<build::Cut>, wanted: build::Wanted) -> io::Resul
 /// Comme [`esp`], l'image d'essai portant la liste de révocation `crl`
 /// (scénarios de révocation) et, avec `intel`, les fichiers Intel d'essai
 /// de Quartz (scénario `wifi-intel-essai`), ou l'image livrée au bureau qui
-/// compte (`counted`), dans un dossier à part. Aucun
+/// ou au moteur d'essai (`twist`), dans un dossier à part. Aucun
 /// micrologiciel n'y entre : les scénarios n'en demandent jamais.
 fn esp_with(
     death: bool,
     cut: Option<build::Cut>,
     crl: build::TestCrl,
     intel: bool,
-    counted: bool,
+    twist: build::Twist,
 ) -> io::Result<PathBuf> {
     let wanted = build::Wanted {
-        counted,
+        twist,
         ..build::Wanted::default()
     };
     esp_built(death, cut, crl, intel, wanted)
@@ -205,10 +205,13 @@ fn esp_built(
     let name = match (death, cut) {
         (_, Some(c)) => c.esp,
         (true, None) => "esp-mort",
-        (false, None) if wanted.counted => "esp-compte",
         (false, None) => "esp",
     };
-    let suffix = if death { crl.suffix() } else { "" };
+    let suffix = if death {
+        crl.suffix()
+    } else {
+        wanted.twist.suffix()
+    };
     let intel = if death && intel { "-iwl-essai" } else { "" };
     let dir = build::work_dir().join(format!("{name}{suffix}{intel}"));
     build::write_esp(&dir, &parts)?;

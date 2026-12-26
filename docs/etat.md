@@ -1,4 +1,4 @@
-# État de la version 0.48.x
+# État de la version 0.51.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -69,6 +69,13 @@ Wi-Fi ne lit plus que l'entrée de son micrologiciel**
 quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
+
+Silex 0.51.0 adopte Opale 0.13.2 et Quartz 0.41.0 : **la carte graphique
+peut dessiner le bureau**, ombre des fenêtres comprise, sous QEMU avec Venus
+seulement. Éteint au départ (Réglages › Apparence) ; sans une telle carte, le
+processeur dessine et le réglage est grisé. Un nouveau service, `rendu`, garde le
+moteur et le tue s'il n'a pas prouvé avoir oublié ce qu'on lui a confié. Il faut
+496 Mio de mémoire, 624 avec un shell, 672 pour que la carte dessine.
 
 Silex 0.50 (0.50.1) adopte Jaspe 0.83.0. **Terminal défile** (barre, molette,
 clavier) **et se règle** (taille du texte, couleurs, curseur, historique) ; la
@@ -201,10 +208,11 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version épinglée | Révision épinglée | Dernière version publiée | Notes |
 |---|---|---|---|---|
-| Basalte (noyau, `init`) | 0.37.0 | `6b48acb` | **0.37.0** (`v0.37.0`) | mémoire du noyau comptée à part ; suites de l'audit du noyau (0.36.0) ; Quartz et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.37.0 |
+| Basalte (noyau, `init`) | 0.38.1 | `3fbda4b` | **0.38.1** (`v0.38.1`) | mémoire prêtée reprise à tout instant par son propriétaire (`memory_revoke`) ; Quartz, Opale et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.38.1 |
 | Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; vu sur une machine réelle |
-| Jaspe (bureau, applications) | 0.83.0 | `e463e27` | **0.83.0** (`v0.83.0`) | Terminal réglable, niveaux de maîtrise, aide « ? », défilement, souris, échelle confirmée, un seul verrou, fenêtre refusée faute de mémoire |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.39.2 | `b3e1d32` | **0.39.2** (`v0.39.2`) | ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
+| Jaspe (bureau, applications) | 0.85.0 | `abf6c14` | **0.85.0** (`v0.85.0`) | bureau confié à la carte graphique à la demande, copie qui n'écrase jamais, Terminal réglable, niveaux de maîtrise, aide « ? », un seul verrou |
+| Opale (rendu par carte graphique) | 0.13.2 | `e8cdb89` | **0.13.2** (`v0.13.2`) | `opaled` construit contre le Quartz qu'Opale épingle ; sous QEMU avec Venus seulement |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.41.0 | `6500d7a` | **0.41.0** (`v0.41.0`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
 | Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.14.0 | `8d418e1` | **0.14.0** (`v0.14.0`) | délais et abandon partout, déclassement Wi-Fi refusé, filtre du trafic entrant ; client HTTP, politique et prises réseau non branchés |
 | Onyx (cryptographie) | 0.18.0 | `d86354a` | **0.18.0** (`v0.18.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
@@ -272,13 +280,13 @@ redit les révisions de son image.
   carte prêtée ; pas de remappage des interruptions.
 
 - **Démarrage** : menu graphique de Galet, noyau livré (aucun appel de
-  développement), `init` qui lance et relance vingt et un services isolés
+  développement), `init` qui lance et relance vingt-deux services isolés
   (pilote PS/2, gestionnaire de périphériques, pilote USB xHCI, inventaire,
   pilote NVMe, relais de lecture seule, relais d'écriture, service de
   fichiers sur la partition d'essai, service de fichiers en mémoire,
   bureau, `ext4d`, `racine`, `arret`, le pilote de la carte graphique,
   puis le réseau, les pilotes Wi-Fi Realtek et Intel, `reglagesd` et,
-  depuis la 0.48.1, `materiel`, depuis la 0.49.0 `terminald`), chacun avec les
+  depuis la 0.48.1, `materiel`, depuis la 0.49.0 `terminald`, depuis la 0.51.0 `rendud`), chacun avec les
   seules capacités qu'il utilise, vérifié service par service sur le
   manifeste (pour les processus de Silex, contre ce que leur code lit).
 - **Bureau** : panneau, lanceur (touche Silex), Alt-Tab, fenêtres déplacées,
@@ -358,8 +366,12 @@ redit les révisions de son image.
 | Curseur matériel déplacé sans toucher à l'image ni redonner sa forme | oui (`carte-curseur`) | **non** |
 | Définition changée sans redémarrer (2560 × 1600 demandé par VNC, échelle 2) | oui (`carte-taille`) | **non** |
 | Pilote de la carte mort : bureau sur le micrologiciel, puis carte reprise après la relance | oui (`carte-mort`) | **non** |
+| Bureau dessiné par la carte (Opale, 0.51.0) : la même image que le processeur, à deux niveaux de couleur près sur 256, l'ombre en plus | oui (`opale`, avec Venus) | **non** (aucune carte gérée) |
+| Verrouiller pendant que la carte dessine : le moteur confirme l'oubli, l'écran verrouillé est du processeur ; vingt fois de suite en 3840 × 2160, toujours accéléré ensuite | oui (`opale-verrou`, `opale-verrous-4k`) | **non** |
+| Vingt fenêtres ouvertes puis fermées, dans la même séance, sans aucun oubli ; une fenêtre fermée en plein remplissage : tout est oublié, le bureau vit, la carte dessine de nouveau | oui (`opale-fenetres`, `opale-fenetres-4k`, `opale-ferme-4k`) | **non** |
+| Moteur mort en pleine séance : le processeur reprend, rien ne reste figé ; moteur menteur : condamné, tué, jamais relancé | oui (`opale-mort`, `opale-menteur`) | **non** |
 | Sans carte graphique virtio, le pilote le dit, le bureau reste sur le micrologiciel | oui (`bureau` l'exige) | tout démarrage réel le montre (aucune carte gérée) |
-| Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient quatorze capacités depuis la 0.48.1) | — (même image) |
+| Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient seize capacités depuis la 0.51.0) | — (même image) |
 | Verrouiller ferme les shells ouverts (0.49.0), une commande en cours comprise ; un shell neuf demandé à l'ouverture si le sien vivait encore, dans une fenêtre identique au point près à une neuve, sans historique (0.50.0) | oui (`verrouiller`, `defilement`) | pas essayé |
 | Terminal défile : le début d'une sortie plus longue que la fenêtre retrouvé au point près, puis le bas (0.50.0) | oui (`defilement`, au clavier) ; molette et barre : essais de Jaspe | pas essayé |
 | Deux Terminal agrandis et pleins d'accents à 3840 × 2160, échelle 1 : le bureau reste sous son quota ; d'autres fenêtres agrandies, l'une est refusée, le bureau continue (0.50.0) | oui (`terminal-memoire`) | pas essayé |
@@ -484,7 +496,21 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   demandé par le bureau.
 - Les applications sont dans le processus du bureau : pas encore un
   processus par application.
-- Un seul cœur ordonnancé ; 480 Mio de mémoire au moins, 592 pour un shell.
+- Un seul cœur ordonnancé ; 496 Mio de mémoire au moins, 624 pour un shell,
+  672 pour que la carte graphique puisse dessiner.
+- Dessin par la carte graphique : sous QEMU avec Venus seulement, aucune carte
+  réelle. L'ombre manque tant que de grandes surfaces sont recopiées : en
+  1360 × 768, moins d'une seconde après le lanceur ; en 3840 × 2160, 4 à 6 s,
+  plus s'il s'ouvre et se ferme sans cesse, et un instant à chaque ligne survolée ; une image y dépasse parfois son
+  délai de 200 ms (vu dans deux essais de `opale-ferme-4k` sur dix, qui échouent
+  alors) : le processeur la dessine, la carte est réessayée après une seconde ou
+  plus. Un appel au
+  moteur « borné à 5 ms » rend la main en 5 à 23 ms, car le noyau sert les
+  échéances à son battement de 10 ms : verrouiller attend le moteur 46 ms au
+  plus, un tour ordinaire du bureau 62, le pire 85, dessin du processeur en plus
+  (dette D-BATTEMENT).
+- Un moteur de rendu compromis peut imiter la demande de phrase et l'indicateur
+  « Système » : Silex + L d'abord, dont l'écran est dessiné par le processeur.
 - Le tas du bureau est de 232 Mio : à 3840 × 2160, chaque fenêtre agrandie en
   prend 32 ; celle qui n'y tient plus est refusée, et le panneau dit
   « Mémoire pleine ».

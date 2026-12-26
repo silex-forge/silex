@@ -8,7 +8,7 @@
 //! services de fichiers d'Ardoise (`ardoised` sur la partition d'essai, et
 //! en mémoire), le pilote de la carte graphique, l'inventaire de Quartz
 //! (« Matériel »), `reglagesd` (Réglages), `reseau` (son panneau Réseau) et
-//! `arret`, et deux lectures du noyau, à lui seul : les statistiques du
+//! `arret`, `rendud`, et deux lectures du noyau, à lui seul : les statistiques du
 //! système (`stats`, pour « Moniteur ») et la relecture du journal
 //! (`log-read`, pour « Terminal »). Chaque poignée est lue par sa capacité ([`Handles`]), jamais
 //! par son rang. Aucun port, aucune ligne d'interruption, aucun
@@ -24,6 +24,11 @@
 //! matériel ; à une autre définition ou un pilote relancé, tout est
 //! recomposé ; quand elle se tait, le bureau revient au tampon du
 //! micrologiciel et la reprend quand elle répond de nouveau.
+//!
+//! Avec une carte qui sait dessiner (Venus, sous QEMU) et le réglage allumé,
+//! Jaspe confie des copies de ses couches à Opale (`moteur`,
+//! `silex_pilotes::rendu`), dont `rendud` garde le processus ; le bureau reste
+//! seul maître de l'écran et revient au processeur au moindre doute.
 //!
 //! Ses lignes d'état passent par le journal de service de Basalte
 //! (capacité `log`) : elles s'écrivent aussi sous un noyau livré. Le bouton
@@ -48,6 +53,7 @@ mod cles;
 mod compte;
 mod coquilles;
 mod fils;
+mod moteur;
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -74,8 +80,10 @@ use jaspe_bureau::{
     ABOUT, DeviceEvent, Files, Inventory, Keys, Layout, Look, MetricsSource, Platform, Request,
     Sample, Screen, Section, Services, Setup, Time, scale_for,
 };
+use jaspe_desktop::EngineNews;
 use jaspe_geom::{Rect, Size};
 use jaspe_gpu::Card;
+use jaspe_gpu::engine::Engine;
 use jaspe_raster::Pixels;
 use jaspe_reglages::Settings;
 use quartz_fb::Geometry;
@@ -93,6 +101,7 @@ use silex_pilotes::mesures::{self, KernelMetrics, PAGE_BYTES, Stats};
 use silex_pilotes::notice;
 use silex_pilotes::octets::{Bytes, REGLAGES_LABEL, RESEAU_LABEL, Unanswered};
 use silex_pilotes::relay;
+use silex_pilotes::rendu::Remote;
 use silex_pilotes::reseau::{Band, Downgrades, STATE_LABEL, State, Watch};
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
 use silex_pilotes::settings::{Ask, LockNotice, LockTold, about_lines};
@@ -280,6 +289,8 @@ struct Handles {
     materiel: u64,
     /// Le shell des fenêtres de « Terminal ».
     terminal: u64,
+    /// Le gardien du moteur de rendu (`rendud`).
+    rendu: u64,
     /// Les statistiques du système (`stats`, Basalte 0.32.0), pour
     /// « Moniteur ».
     stats: u64,
@@ -307,6 +318,7 @@ impl Handles {
             arret: endpoint(service("arret")),
             materiel: endpoint(service("materiel")),
             terminal: endpoint(service("terminal")),
+            rendu: endpoint(service("rendu")),
             stats: cap(Cap::Stats),
             log_read: cap(Cap::LogRead),
         }
@@ -617,6 +629,8 @@ struct Desk {
     keeper: Option<ArdoiseFiles<FilesLink>>,
     /// La carte graphique : le bureau y compose quand elle répond.
     gpu: GpuCard,
+    /// Le moteur de rendu, s'il y en a un.
+    engine: Remote<moteur::Kernel>,
     /// Point d'appel du service d'arrêt.
     arret: u64,
     /// Page du tampon de messages du fil (échéance de `call_until`).
@@ -883,6 +897,14 @@ impl Platform for Desk {
         Some(&mut self.gpu)
     }
 
+    fn engine(&mut self) -> Option<&mut dyn Engine> {
+        self.engine.offered()
+    }
+
+    fn engine_news(&mut self, news: EngineNews) {
+        self.engine.news(news);
+    }
+
     /// Horloge monotone du noyau, en millisecondes ; pas d'horloge murale
     /// offerte à un service : le panneau ne montre pas l'heure.
     fn time(&mut self) -> Time {
@@ -900,9 +922,13 @@ impl Platform for Desk {
             let poll = clock_now(0).map_or(0, |now| now.saturating_add(POLL_NS));
             let until = deadline.map_or(poll, |ms| ms.saturating_mul(NS_PER_MS).min(poll));
             // Réveil, échéance ou refus : dans tous les cas, lire.
-            let _ = wait(self.notification, until);
+            let bits = wait(self.notification, until);
+            // La mort du moteur réveille aussi le bureau.
+            self.engine.woken(bits.unwrap_or(0));
             self.pump();
         }
+        self.engine
+            .poll(clock_now(0).map_or(0, |ns| ns / NS_PER_MS));
         self.lift_unread_band();
         self.follow_network();
         self.tell_bands();
@@ -1216,6 +1242,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         notification,
         keeper: None,
         gpu: GpuCard::new(handles.gpu, messages),
+        engine: Remote::new(moteur::Kernel::new(buffer, handles.rendu, notification)),
         arret: handles.arret,
         messages,
         unread_band: false,

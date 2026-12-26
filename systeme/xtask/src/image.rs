@@ -205,7 +205,8 @@ mod tests {
 
     use super::*;
     use crate::build::{
-        CHIP_RIGHTS_ENTRY, FIRMWARE_ENTRY, IWL_PNVM_ENTRY, IWL_UCODE_ENTRY, SHELL_ENTRY,
+        CHIP_RIGHTS_ENTRY, ENGINE_ENTRY, FIRMWARE_ENTRY, IWL_PNVM_ENTRY, IWL_UCODE_ENTRY,
+        SHELL_ENTRY,
     };
 
     /// Les classes PCI exactes de `registry:` (Quartz 0.33.0) : classe de
@@ -290,11 +291,11 @@ mod tests {
         assert_eq!(bureau.source(), "bureau");
         // L'écran, son journal, les deux pilotes d'entrées, les deux
         // services de fichiers, le pilote de la carte graphique,
-        // l'inventaire, les réglages, le réseau, l'arrêt, `materiel` et
-        // `terminal` : ni port ni
+        // l'inventaire, les réglages, le réseau, l'arrêt, `materiel`,
+        // `terminal` et le gardien du moteur de rendu : ni port ni
         // interruption, ni périphérique, ni disque, ni l'arrêt lui-même.
         // Les statistiques du système et la relecture du journal du noyau
-        // (« Moniteur » et « Terminal »). Quinze capacités, lues par leur
+        // (« Moniteur » et « Terminal »). Seize capacités, lues par leur
         // capacité (`Handles` de `systeme/bureau/src/main.rs`) : l'ordre ne
         // fixe plus rien.
         assert_eq!(
@@ -315,6 +316,7 @@ mod tests {
                 Cap::LogRead,
                 Cap::Endpoint(index("materiel")),
                 Cap::Endpoint(index("terminal")),
+                Cap::Endpoint(index("rendu")),
             ]
         );
         assert_eq!(bureau.band, Band::Session);
@@ -603,6 +605,7 @@ mod tests {
                 let reads = ["reseau", "devmgr"].contains(&s.name())
                     || (s.name() == "wifi" && firmware.wifi)
                     || (s.name() == "iwl" && (firmware.iwl_ucode || firmware.iwl_pnvm))
+                    || s.name() == "rendu"
                     || (s.name() == "terminal" && firmware.shell);
                 assert_eq!(any, reads, "{} ({which})", s.name());
             }
@@ -702,9 +705,14 @@ mod tests {
                 assert!(!s.caps().contains(&Cap::BootImage), "{name}");
                 assert!(s.tags() || !own, "{name}");
                 for cap in s.caps() {
+                    // Seul autre don : celui de `rendu` au moteur
+                    // (`only_the_named_keeper_reaches_the_accelerated_card`).
+                    let to_engine =
+                        name == "rendu" && [Cap::Endpoint(index("gpu")), Cap::Log].contains(cap);
                     assert_eq!(
                         s.gives(*cap),
-                        own && [Cap::Endpoint(fs), Cap::Endpoint(memory)].contains(cap),
+                        to_engine
+                            || own && [Cap::Endpoint(fs), Cap::Endpoint(memory)].contains(cap),
                         "{name}"
                     );
                 }
@@ -975,14 +983,15 @@ mod tests {
     /// l'essai ; l'autorité totale est comptée (75 capacités en 19
     /// processus avec l'aiguillage, en 0.38.0 ; 79 en 19 en 0.46.0, avec
     /// le pilote de la carte Intel ; 81 en 0.48.0, avec ses deux entrées de
-    /// micrologiciel ; 86 en 20 en 0.48.1, avec `materiel`). Relevé sur le manifeste de
+    /// micrologiciel ; 86 en 20 en 0.48.1, avec `materiel` ; 98 en 22 en 0.51.0, avec le
+    /// gardien du moteur de rendu). Relevé sur le manifeste de
     /// l'image d'essai, dont `reseau` lit aussi la racine d'essai de sa
     /// sonde ; celui de la clé n'en diffère que par elle.
     #[test]
     fn each_service_holds_only_what_it_uses() {
         let shipped = text::parse(BUREAU_MANIFEST).unwrap();
         let shipped: usize = shipped.services().iter().map(|s| s.caps().len()).sum();
-        assert_eq!(shipped, 90);
+        assert_eq!(shipped, 96);
         let text = manifest(true, Firmware::ALL);
         let manifest = text::parse(&text).unwrap();
         let services = manifest.services();
@@ -1022,7 +1031,11 @@ mod tests {
             ("fs", vec![Cap::Receive, to("partition"), Cap::Log]),
             ("memoire", vec![Cap::Receive, Cap::Log]),
             ("ext4", vec![Cap::Receive, to("disk"), Cap::Log]),
-            ("gpu", vec![Cap::Receive, registry(GPU), Cap::Log]),
+            // Le dernier ne sert qu'à nommer le client de l'accélération.
+            (
+                "gpu",
+                vec![Cap::Receive, registry(GPU), Cap::Log, to("rendu")],
+            ),
             ("net", vec![Cap::Receive, registry(ETHERNET), Cap::Log]),
             // Avec le micrologiciel Intel et son PNVM (0.48.0, Quartz
             // 0.39.1) : ses deux entrées, et rien d'autre.
@@ -1055,6 +1068,7 @@ mod tests {
             ("racine", "racine"),
             ("materiel", "materiel"),
             ("terminal", "terminal"),
+            ("rendu", "rendu"),
         ];
         for s in services {
             let name = s.name();
@@ -1070,37 +1084,118 @@ mod tests {
         }
         assert_eq!(services.len(), foreign.len() + silex.len());
         let total: usize = services.iter().map(|s| s.caps().len()).sum();
-        assert_eq!((total, services.len()), (92, 21));
+        assert_eq!((total, services.len()), (98, 22));
     }
 
-    /// La carte graphique : son pilote la reçoit seul du gestionnaire
-    /// (classe PCI 0x038000) — un autre service qui tiendrait la même
-    /// classe pourrait la réclamer avant lui — et seul le bureau,
-    /// le compositeur, l'appelle.
-    #[test]
-    fn only_the_gpu_driver_claims_the_card_and_only_the_desktop_calls_it() {
-        let manifest = text::parse(BUREAU_MANIFEST).unwrap();
+    /// Qui atteint la carte graphique, ou pourquoi ce manifeste est refusé :
+    /// son pilote la reçoit seul du gestionnaire ; il nomme **un** gardien du
+    /// moteur de rendu, `rendu` ; seuls le bureau, qui a l'écran, et ce gardien
+    /// l'appellent ; le gardien seul redonne sa poignée, au moteur ; et seul le
+    /// bureau appelle le gardien.
+    fn card_rights(text: &str) -> Result<(), String> {
+        let manifest = text::parse(text).map_err(|e| format!("{e:?}"))?;
         let services = manifest.services();
         let index = by_name(services);
-        let [gpu, devmgr] = ["gpu", "devmgr"].map(&index);
-        let driver = &services[usize::from(gpu)];
-        assert_eq!(driver.source(), "quartz-gpud");
-        assert_eq!(
-            driver.caps(),
-            [Cap::Receive, Cap::Registry(devmgr, GPU), Cap::Log]
-        );
-        assert_eq!(driver.after, 1 << devmgr);
-        assert_eq!(driver.band, Band::Service);
+        let [gpu, keeper, devmgr] = ["gpu", "rendu", "devmgr"].map(&index);
+        let named: Vec<Cap> = services[usize::from(gpu)]
+            .caps()
+            .iter()
+            .copied()
+            .filter(|c| matches!(c, Cap::Endpoint(_)))
+            .collect();
+        if named != [Cap::Endpoint(keeper)] {
+            return Err("le pilote ne nomme pas le seul gardien".into());
+        }
         for s in services {
-            let claims = s.caps().iter().any(|c| matches!(c, Cap::Registry(_, GPU)));
-            assert_eq!(claims, s.name() == "gpu", "{}", s.name());
-            assert_eq!(
-                s.caps().contains(&Cap::Endpoint(gpu)),
-                s.name() == "bureau",
-                "{}",
-                s.name()
+            let name = s.name();
+            let holds = |cap| s.caps().contains(&cap);
+            for (what, holds, wanted) in [
+                ("carte", holds(Cap::Registry(devmgr, GPU)), name == "gpu"),
+                (
+                    "pilote",
+                    holds(Cap::Endpoint(gpu)),
+                    ["bureau", "rendu"].contains(&name),
+                ),
+                (
+                    "don du pilote",
+                    s.gives(Cap::Endpoint(gpu)),
+                    name == "rendu",
+                ),
+                (
+                    "gardien",
+                    holds(Cap::Endpoint(keeper)),
+                    ["bureau", "gpu"].contains(&name),
+                ),
+                (
+                    "moteur",
+                    holds(Cap::BootEntry(entry_tag(ENGINE_ENTRY))),
+                    name == "rendu",
+                ),
+            ] {
+                if holds != wanted {
+                    return Err(format!("{what} : {name}"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_named_keeper_reaches_the_accelerated_card() {
+        for (test, firmware) in every_manifest() {
+            assert_eq!(card_rights(&manifest(test, firmware)), Ok(()));
+        }
+        // Chaque écart est pris.
+        for (from, to, why) in [
+            (
+                "log, endpoint:rendu]\nquota = 44M",
+                "log]\nquota = 44M",
+                "gardien",
+            ),
+            (
+                "log, endpoint:rendu]\nquota = 44M",
+                "log, endpoint:rendu, endpoint:terminal]\nquota = 44M",
+                "gardien",
+            ),
+            (
+                "endpoint:gpu, endpoint:inventory",
+                "endpoint:gpu+give, endpoint:inventory",
+                "don du pilote : bureau",
+            ),
+            (
+                "caps = [endpoint:ext4, log]",
+                "caps = [endpoint:ext4, log, endpoint:gpu]",
+                "pilote : racine",
+            ),
+            (
+                "caps = [endpoint:ext4, log]",
+                "caps = [endpoint:ext4, log, endpoint:rendu]",
+                "gardien : racine",
+            ),
+            (
+                "caps = [endpoint:ext4, log]",
+                "caps = [endpoint:ext4, log, boot-entry:opaled]",
+                "moteur : racine",
+            ),
+        ] {
+            assert_eq!(BUREAU_MANIFEST.matches(from).count(), 1, "{from}");
+            let refused = card_rights(&BUREAU_MANIFEST.replacen(from, to, 1));
+            assert!(
+                refused.as_ref().is_err_and(|e| e.contains(why)),
+                "{to} : {refused:?}"
             );
         }
+        // Le pilote, et de quoi loger un moteur de 48 Mio (demande AS-9).
+        let parsed = text::parse(BUREAU_MANIFEST).unwrap();
+        let services = parsed.services();
+        let index = by_name(services);
+        let driver = &services[usize::from(index("gpu"))];
+        assert_eq!(driver.source(), "quartz-gpud");
+        assert_eq!(driver.band, Band::Service);
+        let keeper = &services[usize::from(index("rendu"))];
+        assert_eq!(keeper.source(), "rendud");
+        assert_eq!(keeper.after, 1 << index("gpu"));
+        assert!(matches!(keeper.quota, basalte_manifest::Quota::Pages(p) if p >= 50 << 8));
     }
 
     /// La table des clients d'Ardoise suit le manifeste : le rang de chaque

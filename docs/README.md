@@ -1,6 +1,6 @@
 # Documentation de Silex
 
-Silex est découpé en dix projets, plus le terminal rustty (voir le
+Silex est découpé en projets, plus le terminal rustty (voir le
 [README du dépôt](../README.md)).
 Ce dossier garde ce qui traverse les projets et ce qui n'a pas encore de
 projet à soi. L'état de la version courante (ce qui marche, où c'est

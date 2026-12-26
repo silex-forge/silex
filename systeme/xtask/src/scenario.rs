@@ -15,7 +15,7 @@ use crate::echo::EchoServer;
 use crate::https::{BODY_PREFIX, HttpsServers, Judge};
 use crate::image;
 use crate::picture::Picture;
-use crate::qemu::{DISK_IMAGE, GPU_DEVICE, Machine, NetPorts, Rig, vnc_socket};
+use crate::qemu::{self, DISK_IMAGE, GPU_DEVICE, Gpu, Machine, NetPorts, Rig, vnc_socket};
 use crate::vnc::{Shape, Vnc};
 
 /// Délai du démarrage jusqu'à la première image du bureau : sans KVM,
@@ -50,7 +50,7 @@ struct Scenario {
     net: bool,
     /// Machine à carte graphique virtio-gpu de la définition du mode,
     /// montrée à un client VNC (voir [`Rig::gpu`]).
-    gpu: bool,
+    gpu: Gpu,
     /// Machine au leurre réseau « autre » (voir [`Rig::decoy`]).
     decoy: bool,
     /// Le processeur annonce `rdrand` (voir [`Rig::rdrand`]).
@@ -63,9 +63,10 @@ struct Scenario {
     /// L'image d'essai porte les fichiers Intel d'essai de Quartz
     /// (micrologiciel et PNVM faits par son script, rien d'Intel).
     intel: bool,
-    /// Le bureau compte ce que son tas tient, et fait une pause après chaque
-    /// objet copié (image livrée pour le reste).
-    counted: bool,
+    /// Le programme d'essai mis dans l'image livrée (voir [`build::Twist`]) :
+    /// le bureau qui compte ce que son tas tient et fait une pause après chaque
+    /// objet copié, ou un moteur de rendu qui meurt ou ment.
+    twist: build::Twist,
     /// Premier démarrage.
     play: Play,
     /// Démarrages suivants, sur le même disque.
@@ -80,7 +81,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 67] = [
+const SCENARIOS: [Scenario; 75] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -90,13 +91,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: desktop,
         then: &[],
         verify: None,
@@ -110,13 +111,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: keyboard,
         then: &[],
         verify: None,
@@ -130,13 +131,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: keyboard_only,
         then: &[],
         verify: None,
@@ -150,13 +151,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: mouse,
         then: &[],
         verify: None,
@@ -170,13 +171,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: power_off,
         then: &[],
         verify: None,
@@ -190,13 +191,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: no_controller,
         then: &[],
         verify: None,
@@ -210,13 +211,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: true,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: usb_mouse,
         then: &[],
         verify: None,
@@ -230,13 +231,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: true,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: usb_keyboard,
         then: &[],
         verify: None,
@@ -250,13 +251,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: files,
         then: &[],
         verify: None,
@@ -270,13 +271,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: disk_read,
         then: &[],
         verify: None,
@@ -290,13 +291,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: notes,
         then: &[],
         verify: None,
@@ -310,13 +311,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: notes_question,
         then: &[],
         verify: None,
@@ -330,13 +331,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: notes_full,
         then: &[],
         verify: None,
@@ -350,13 +351,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: copy_quota,
         then: &[],
         verify: None,
@@ -370,13 +371,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: hardware,
         then: &[],
         verify: None,
@@ -390,13 +391,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: true,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: hardware_filled,
         then: &[],
         verify: None,
@@ -410,13 +411,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: files_death,
         then: &[],
         verify: None,
@@ -430,13 +431,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: large_screen,
         then: &[],
         verify: None,
@@ -450,13 +451,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: safe_mode,
         then: &[],
         verify: None,
@@ -470,13 +471,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: diagnostic,
         then: &[],
         verify: None,
@@ -490,13 +491,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: chosen_mode,
         then: &[],
         verify: None,
@@ -510,13 +511,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: driver_death,
         then: &[],
         verify: None,
@@ -530,13 +531,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: kept_written,
         then: &[kept_read],
         verify: Some(kept_on_disk),
@@ -550,13 +551,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: cut_written,
         then: &[cut_read],
         verify: Some(cut_on_disk),
@@ -570,13 +571,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Foreign),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: foreign_refused,
         then: &[],
         verify: None,
@@ -590,13 +591,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: network,
         then: &[],
         verify: None,
@@ -610,13 +611,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: network_at_rest,
         then: &[],
         verify: None,
@@ -630,13 +631,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: settings_written,
         then: &[settings_read],
         verify: Some(settings_on_disk),
@@ -650,13 +651,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Legacy),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: private_refused,
         then: &[],
         verify: Some(private_on_disk),
@@ -670,13 +671,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: true,
+        gpu: Gpu::Plain,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: card,
         then: &[],
         verify: None,
@@ -690,13 +691,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: true,
+        gpu: Gpu::Plain,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: card_cursor,
         then: &[],
         verify: None,
@@ -710,13 +711,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: true,
+        gpu: Gpu::Plain,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: card_size,
         then: &[],
         verify: None,
@@ -730,13 +731,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: true,
+        gpu: Gpu::Plain,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: card_death,
         then: &[],
         verify: None,
@@ -750,13 +751,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: shell,
         then: &[],
         verify: Some(kept_on_disk),
@@ -770,13 +771,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: true,
+        twist: build::Twist::Counted,
         play: copy_raced,
         then: &[],
         verify: Some(raced_on_disk),
@@ -790,13 +791,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Encrypted),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: scrolled_then_locked,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -810,13 +811,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: true,
+        twist: build::Twist::Counted,
         play: terminals_in_memory,
         then: &[],
         verify: None,
@@ -830,13 +831,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: terminal_set,
         then: &[terminal_still_set],
         verify: Some(terminal_set_on_disk),
@@ -850,13 +851,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: terminal_journal,
         then: &[],
         verify: None,
@@ -870,13 +871,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: monitor,
         then: &[],
         verify: None,
@@ -890,13 +891,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: revocation,
         then: &[],
         verify: None,
@@ -910,13 +911,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Truncated,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: revocation_truncated,
         then: &[],
         verify: None,
@@ -930,13 +931,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Absent,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: revocation_absent,
         then: &[],
         verify: None,
@@ -950,13 +951,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Large,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: revocation_large,
         then: &[],
         verify: None,
@@ -970,13 +971,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::TooLarge,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: revocation_too_large,
         then: &[],
         verify: None,
@@ -990,13 +991,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Stranger,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: revocation_stranger,
         then: &[],
         verify: None,
@@ -1010,13 +1011,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: true,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: chip_rights,
         then: &[],
         verify: None,
@@ -1030,13 +1031,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: intel_absent,
         then: &[],
         verify: None,
@@ -1050,13 +1051,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: None,
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: true,
-        counted: false,
+        twist: build::Twist::None,
         play: intel_test_files,
         then: &[],
         verify: None,
@@ -1070,13 +1071,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Unreadable),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: keys_unreadable,
         then: &[],
         verify: None,
@@ -1090,13 +1091,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: encrypt_activate,
         then: &[encrypt_unlock, encrypt_relocked],
         verify: Some(activated_on_disk),
@@ -1110,13 +1111,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Legacy),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: encrypt_old_clear,
         then: &[],
         verify: Some(old_clear_on_disk),
@@ -1130,13 +1131,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: false,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: encrypt_without_random,
         then: &[],
         verify: Some(kept_on_disk),
@@ -1150,13 +1151,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: Some("alea"),
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_drawn],
         verify: Some(cut_drawn_on_disk),
@@ -1170,13 +1171,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: Some("superblocs"),
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_wiped],
         verify: Some(cut_clear_empty_on_disk),
@@ -1190,13 +1191,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: Some("blocs"),
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_wiped],
         verify: Some(cut_clear_empty_on_disk),
@@ -1210,13 +1211,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: Some("construit"),
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_built],
         verify: Some(cut_clear_empty_on_disk),
@@ -1230,13 +1231,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: Some("active"),
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: cut_activation_prepare,
         then: &[cut_activation, cut_after_activated],
         verify: Some(cut_sealed_on_disk),
@@ -1250,13 +1251,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Encrypted),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: false,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: locked_without_random,
         then: &[],
         verify: Some(locked_without_random_on_disk),
@@ -1270,13 +1271,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::EncryptedNoHome),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: false,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: cut_then_no_random,
         then: &[],
         verify: Some(locked_without_random_on_disk),
@@ -1290,13 +1291,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Encrypted),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: recovery_unlock,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -1310,13 +1311,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Unbound),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: unbound_volume_said,
         then: &[],
         verify: None,
@@ -1330,13 +1331,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Encrypted),
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: lock_on_demand,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -1350,13 +1351,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Encrypted),
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: new_key_waits,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -1370,13 +1371,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Wiped),
         net: false,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: first_key_waits,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -1390,13 +1391,13 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Encrypted),
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: stop_warns_of_the_key,
         then: &[],
         verify: Some(recovery_on_disk),
@@ -1410,14 +1411,174 @@ const SCENARIOS: [Scenario; 67] = [
         usb: false,
         disk: Some(Spare::Legacy),
         net: true,
-        gpu: false,
+        gpu: Gpu::None,
         decoy: false,
         rdrand: true,
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        counted: false,
+        twist: build::Twist::None,
         play: saved_network_not_named,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: engine_draws,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-verrou",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: engine_locked,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-verrous-4k",
+        i8042: true,
+        mode: Some((3840, 2160)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: engine_locked_often,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-fenetres",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: engine_keeps_up,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-fenetres-4k",
+        i8042: true,
+        mode: Some((3840, 2160)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: engine_keeps_up,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-ferme-4k",
+        i8042: true,
+        mode: Some((3840, 2160)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: engine_starts_over,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-mort",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::EngineDies,
+        play: engine_dies,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-menteur",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::EngineLies,
+        play: engine_lies,
         then: &[],
         verify: None,
     },
@@ -5202,9 +5363,25 @@ fn shown_when(
     shows: impl Fn(&Picture) -> bool,
 ) -> io::Result<Picture> {
     let deadline = std::time::Instant::now() + PROMPT_TIMEOUT;
-    let picture = wait_shown(|| machine.settled_until(deadline), deadline, name, shows)?;
-    save(dir, name, &picture)?;
-    Ok(picture)
+    let mut last = None;
+    let next = || {
+        let picture = machine.settled_until(deadline)?;
+        last = Some(picture.clone());
+        Ok(picture)
+    };
+    match wait_shown(next, deadline, name, shows) {
+        Ok(picture) => {
+            save(dir, name, &picture)?;
+            Ok(picture)
+        }
+        Err(error) => {
+            // Ce qu'il montrait à la place, si aucune clé ne peut y être.
+            if let Some(picture) = last {
+                save(dir, &format!("{name}-refuse"), &picture)?;
+            }
+            Err(error)
+        }
+    }
 }
 
 /// Tape `text` à l'invite et attend qu'elle revienne : la commande est finie,
@@ -5352,7 +5529,7 @@ fn scrolled_then_locked(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Res
 const SCALE_ONE: [&str; 8] = ["ctrl-f", "w", "o", "o", "semicolon", "ret", "down", "ret"];
 
 /// Quota du bureau au manifeste, en Kio : celui que le noyau doit compter.
-const DESKTOP_QUOTA_KIB: u64 = 253_952;
+const DESKTOP_QUOTA_KIB: u64 = 256_000;
 /// Ce que le bureau tient au moins quand tout est plein (149 340 Kio, soit
 /// 146 Mio, mesurés le 2026-12-26 avec Jaspe 0.81 ) : moins, c'est que rien
 /// n'est prouvé.
@@ -6872,7 +7049,10 @@ fn card(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     // La même machine sans carte : le bureau sur le micrologiciel.
     let gop_dir = dir.join("sans-carte");
     fs::create_dir_all(&gop_dir)?;
-    let plain = Rig { gpu: false, ..*rig };
+    let plain = Rig {
+        gpu: Gpu::None,
+        ..*rig
+    };
     let mut reference = Machine::start(machine.esp(), &gop_dir, &plain)?;
     let gop = desktop_shown(&mut reference, &plain)?;
     save(dir, "3-micrologiciel", &gop)?;
@@ -7008,6 +7188,438 @@ fn card_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     clean(machine, rig, 1)
 }
 
+/// Le bureau sait que la carte sait dessiner.
+const ENGINE_THERE: &str = "bureau: engine: the graphics card can draw the desktop";
+/// Un moteur lancé par son gardien.
+const ENGINE_STARTED: &str = "rendu: engine started\r";
+/// Une séance de dessin ouverte chez lui.
+const ENGINE_OPENED: &str = "bureau: engine: drawing session opened";
+/// La première image dessinée par la carte est à l'écran.
+const ENGINE_SHOWN: &str = "bureau: first frame drawn by the graphics card shown";
+/// Il a confirmé avoir tout oublié.
+const ENGINE_FORGOT: &str = "bureau: engine: everything shown forgotten";
+/// Le bureau ne lui confiera plus rien.
+const ENGINE_CONDEMNED: &str = "bureau: engine: condemned";
+/// Son gardien l'a vu mort.
+const ENGINE_DEAD: &str = "rendu: engine dead";
+/// Dans Réglages : la recherche sur « opale », mot du seul « Dessin par la
+/// carte graphique » (clavier lu en AZERTY : la touche Q donne « a »), Entrée
+/// va à son interrupteur. Espace le bascule.
+const FIND_ENGINE: [&str; 7] = ["ctrl-f", "o", "p", "q", "l", "e", "ret"];
+/// Écart admis entre la carte et le processeur, en niveaux sur 255 par
+/// couleur : tous deux mélangent les bords des lettres et des coins, chacun
+/// avec ses arrondis.
+const CARD_TOLERANCE: u8 = 2;
+
+/// L'écran dessiné par le processeur, Réglages ouvert sur « Dessin par la
+/// carte graphique », éteint ; et où cette page se dessine.
+struct Unaided {
+    picture: Picture,
+    page: (u32, u32, u32, u32),
+}
+
+/// Ouvre Réglages sur l'interrupteur, éteint au départ : aucun moteur n'est
+/// lancé pour autant.
+fn engine_setting(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<Unaided> {
+    machine.wait_for(ENGINE_THERE, boot_timeout(rig))?;
+    let bare = machine.settled()?;
+    let opened = after_keys(machine, dir, &OPEN_SETTINGS, "2-reglages")?;
+    let picture = after_keys(machine, dir, &FIND_ENGINE, "3-reglage-eteint")?;
+    // La fenêtre va jusqu'au bout de ce que son ouverture a changé ; ce que la
+    // recherche y change commence sous son titre.
+    let (Some(window), Some(found)) = (opened.changed_box(&bare), picture.changed_box(&opened))
+    else {
+        return Err(refuse("Réglages, ou sa recherche, n'a rien changé".into()));
+    };
+    check(said(machine, ENGINE_STARTED) == 0, || {
+        "un moteur a été lancé, réglage éteint".to_string()
+    })?;
+    Ok(Unaided {
+        picture,
+        page: (found.0, found.1, window.2, window.3),
+    })
+}
+
+/// Allume le réglage : l'écran au repos, dessiné par la carte. Hors de la page
+/// de Réglages, c'est l'image du processeur, l'ombre des fenêtres en plus.
+fn engine_on(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+    before: &Unaided,
+) -> io::Result<Picture> {
+    machine.key("spc")?;
+    machine.wait_for(ENGINE_SHOWN, boot_timeout(rig))?;
+    let shown = changed_from(machine, &before.picture)?;
+    save(dir, "4-par-la-carte", &shown)?;
+    like_the_processor(&shown, before)?;
+    Ok(shown)
+}
+
+/// `shown` est de la carte : voir [`engine_on`]. Dans la page, seuls changent
+/// l'interrupteur, le texte qui le suit et la ligne sous le pointeur : un
+/// dixième, au plus.
+fn like_the_processor(shown: &Picture, before: &Unaided) -> io::Result<()> {
+    let drawn = shown
+        .against(&before.picture, CARD_TOLERANCE, before.page)
+        .ok_or_else(|| refuse("l'écran a changé de taille".into()))?;
+    let page = shown
+        .crop(before.page)
+        .against(
+            &before.picture.crop(before.page),
+            CARD_TOLERANCE,
+            (0, 0, 0, 0),
+        )
+        .ok_or_else(|| refuse("page hors de l'écran".into()))?;
+    let good =
+        drawn.wrong == 0 && drawn.shaded > 1_000 && page.same > 9 * (page.shaded + page.wrong);
+    check(good, || {
+        format!("la carte ne dessine pas ce que dessine le processeur : {drawn:?}, page {page:?}")
+    })
+}
+
+/// L'écran est au processeur : au point près, celui d'avant hors de la page
+/// de Réglages, ombres parties.
+fn back_to_the_processor(
+    machine: &mut Machine,
+    dir: &Path,
+    before: &Unaided,
+    name: &str,
+) -> io::Result<Picture> {
+    let drawn = |p: &Picture| p.against(&before.picture, 0, before.page);
+    let points = |p: &Picture| drawn(p).map_or(1, |d| d.wrong + d.shaded);
+    shown_when(machine, dir, name, |p| points(p) == 0)
+}
+
+/// Le bureau dessiné par la carte (Opale) : éteint au départ, le réglage
+/// allumé la fait dessiner la même image que le processeur, à
+/// [`CARD_TOLERANCE`] près, l'ombre des fenêtres en plus ; éteint, le
+/// processeur redonne la sienne au point près, tout étant oublié.
+fn engine_draws(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let base = desktop_shown(machine, rig)?;
+    save(dir, "1-bureau", &base)?;
+    let before = engine_setting(machine, dir, rig)?;
+    engine_on(machine, dir, rig, &before)?;
+    machine.key("spc")?;
+    back_to_the_processor(machine, dir, &before, "5-eteint")?;
+    machine.wait_for(ENGINE_FORGOT, keys_timeout(rig))?;
+    // Rallumé : une séance neuve, le même moteur.
+    machine.key("spc")?;
+    wait_nth(machine, ENGINE_OPENED, 2, keys_timeout(rig))?;
+    let on = shown_when(machine, dir, "6-rallume", |p| {
+        like_the_processor(p, &before).is_ok()
+    })?;
+    // Une fenêtre s'ouvre et se ferme, dessinée par la carte.
+    machine.key("meta_l")?;
+    shown_when(machine, dir, "7-lanceur", |p| launcher_left(p, &on))?;
+    machine.key("esc")?;
+    shown_when(machine, dir, "8-lanceur-ferme", |p| {
+        like_the_processor(p, &before).is_ok()
+    })?;
+    check(said(machine, ENGINE_STARTED) == 1, || {
+        "le moteur a été relancé".to_string()
+    })?;
+    unharmed(machine)?;
+    clean(machine, rig, 0)
+}
+
+/// Aucun défaut du moteur au journal.
+fn unharmed(machine: &Machine) -> io::Result<()> {
+    let log = machine.log();
+    let faults = [
+        "bureau: engine: left",
+        "bureau: engine: given up",
+        ENGINE_CONDEMNED,
+        ENGINE_DEAD,
+    ];
+    match faults.iter().find(|line| log.contains(**line)) {
+        None => Ok(()),
+        Some(line) => Err(refuse(format!("« {line} » au journal :\n{log}"))),
+    }
+}
+
+/// Tape la phrase au dialogue et attend la `n`-ième ouverture du volume.
+fn unlocked(machine: &mut Machine, rig: &Rig, n: usize) -> io::Result<()> {
+    type_text(machine, &test_phrase()?)?;
+    machine.key("ret")?;
+    wait_nth(machine, KEYS_UNLOCKED, n, keys_timeout(rig))
+}
+
+/// Volume chiffré ouvert par la phrase, réglage allumé, la carte dessine.
+fn engine_on_a_sealed_volume(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+) -> io::Result<(Unaided, Picture)> {
+    let closed = desktop_with_dialog(machine, rig)?;
+    save(dir, "1-ferme", &closed)?;
+    unlocked(machine, rig, 1)?;
+    machine.wait_for(SETTINGS_REREAD, keys_timeout(rig))?;
+    changed_from(machine, &closed)?;
+    let before = engine_setting(machine, dir, rig)?;
+    let on = engine_on(machine, dir, rig, &before)?;
+    Ok((before, on))
+}
+
+/// Silex + L : le moteur confirme l'oubli, le volume se ferme. L'écran quitte
+/// l'image de la carte et n'y revient jamais.
+fn locked_from(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+    shown: &Picture,
+    (n, name): (usize, &str),
+) -> io::Result<Picture> {
+    let place = (rig.width / 4, rig.height / 4, rig.width / 2, rig.height / 2);
+    let content = shown.crop(place);
+    machine.key("meta_l-l")?;
+    let end = std::time::Instant::now() + keys_timeout(rig);
+    let mut left = false;
+    while said(machine, KEYS_LOCKED_ON_DEMAND) < n || !left {
+        let there = machine.screenshot()?.crop(place) == content;
+        check(!(left && there), || {
+            "l'image d'avant le verrouillage est revenue".to_string()
+        })?;
+        left |= !there;
+        check(std::time::Instant::now() < end, || {
+            format!("pas verrouillé à l'échéance (écran quitté : {left})")
+        })?;
+    }
+    wait_nth(machine, ENGINE_FORGOT, n, keys_timeout(rig))?;
+    let locked = machine.settled()?;
+    save(dir, name, &locked)?;
+    Ok(locked)
+}
+
+/// Verrouiller quand la carte dessine : tout est oublié avant que l'écran de
+/// verrouillage, le même que sans elle, ne paraisse ; aucune
+/// séance ne s'ouvre avant la phrase, une neuve après.
+fn engine_locked(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let (before, on) = engine_on_a_sealed_volume(machine, dir, rig)?;
+    let locked = locked_from(machine, dir, rig, &on, (1, "5-verrouille"))?;
+    // La phrase se tape, et rien ne sort.
+    let phrase = test_phrase()?;
+    type_text(machine, &phrase)?;
+    std::thread::sleep(Duration::from_secs(2));
+    let typed = machine.settled()?;
+    let n = typed.changed(&locked).unwrap_or(0);
+    check(n > 0, || "la phrase tapée ne se voit pas".to_string())?;
+    check(said(machine, ENGINE_OPENED) == 1, || {
+        "une séance s'est ouverte, bureau verrouillé".to_string()
+    })?;
+    machine.key("ret")?;
+    wait_nth(machine, KEYS_UNLOCKED, 2, keys_timeout(rig))?;
+    wait_nth(machine, ENGINE_OPENED, 2, keys_timeout(rig))?;
+    shown_when(machine, dir, "6-rouvert", |p| {
+        like_the_processor(p, &before).is_ok()
+    })?;
+    // Le même verrouillage, dessiné sans la carte de bout en bout.
+    machine.key("spc")?;
+    let plain = back_to_the_processor(machine, dir, &before, "7-eteint")?;
+    machine.key("meta_l-l")?;
+    wait_nth(machine, KEYS_LOCKED_ON_DEMAND, 2, keys_timeout(rig))?;
+    changed_from(machine, &plain)?;
+    // Seul l'interrupteur, derrière le dialogue, n'est pas le même : moins d'un
+    // centième de l'écran, d'un seul tenant, dans la page.
+    let page = before.page;
+    shown_when(machine, dir, "8-verrouille-sans-carte", |p| {
+        p.changed_box(&locked).is_some_and(|(x0, y0, x1, y1)| {
+            (x1 - x0) * (y1 - y0) < p.width * p.height / 100
+                && (x0 >= page.0 && y0 >= page.1 && x1 <= page.2 && y1 <= page.3)
+        })
+    })?;
+    unharmed(machine)?;
+    secret_not_said(machine, &phrase)?;
+    clean(machine, rig, 0)
+}
+
+/// Verrouillages de suite de `opale-verrous-4k`.
+const MANY_LOCKS: usize = 20;
+
+/// Vingt verrouillages en 3840 × 2160 : après chacun la carte dessine encore,
+/// la même image à la fin qu'au début.
+fn engine_locked_often(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let (before, on) = engine_on_a_sealed_volume(machine, dir, rig)?;
+    for n in 1..=MANY_LOCKS {
+        locked_from(machine, dir, rig, &on, (n, "5-verrouille"))?;
+        unlocked(machine, rig, n + 1)?;
+        wait_nth(machine, ENGINE_OPENED, n + 1, keys_timeout(rig))?;
+        shown_when(machine, dir, "6-rouvert", |p| {
+            like_the_processor(p, &before).is_ok()
+        })?;
+    }
+    check(said(machine, ENGINE_STARTED) == 1, || {
+        "le moteur a été relancé".to_string()
+    })?;
+    unharmed(machine)?;
+    clean(machine, rig, 0)
+}
+
+/// Le bureau sans moteur, condamné : son image revient d'elle-même, il répond,
+/// et n'en relance aucun.
+fn on_without_engine(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+    before: &Unaided,
+) -> io::Result<()> {
+    machine.wait_for(ENGINE_CONDEMNED, keys_timeout(rig))?;
+    machine.wait_for(ENGINE_DEAD, keys_timeout(rig))?;
+    machine.wait_for("bureau: engine: killed and dead", keys_timeout(rig))?;
+    let plain = back_to_the_processor(machine, dir, before, "5-sans-moteur")?;
+    let launcher = after_keys(machine, dir, &["meta_l"], "6-lanceur")?;
+    check(launcher_left(&launcher, &plain), || {
+        "le bureau ne répond plus".to_string()
+    })?;
+    machine.key("esc")?;
+    back_to_the_processor(machine, dir, before, "7-lanceur-ferme")?;
+    check(said(machine, ENGINE_STARTED) == 1, || {
+        "un moteur a été relancé après la condamnation".to_string()
+    })?;
+    clean(machine, rig, 0)
+}
+
+/// Fenêtres ouvertes puis fermées par `opale-fenetres` et `opale-fenetres-4k`.
+const MANY_WINDOWS: usize = 20;
+
+/// Un point à l'ombre d'une fenêtre, que seule la carte dessine : le plus à
+/// gauche de ceux où `on`, de la carte, est plus sombre que `bare`, du
+/// processeur.
+fn shadow_point(bare: &Picture, on: &Picture) -> Option<(u32, u32)> {
+    (0..on.width)
+        .flat_map(|x| (0..on.height).map(move |y| (x, y)))
+        .find(|&(x, y)| in_the_shadow(bare, on, (x, y)))
+}
+
+/// Ce point de `on` est nettement plus sombre que dans `bare`.
+fn in_the_shadow(bare: &Picture, on: &Picture, (x, y): (u32, u32)) -> bool {
+    let sum = |p: &Picture| {
+        p.pixel(x, y).to_le_bytes()[..3]
+            .iter()
+            .map(|c| u32::from(*c))
+            .sum::<u32>()
+    };
+    sum(on) + 9 < sum(bare)
+}
+
+/// L'image du bureau sans autre fenêtre que celle d'origine, `bare` étant
+/// celle du processeur : la même, l'ombre en plus.
+fn alone_by_the_card(bare: &Picture, now: &Picture) -> bool {
+    let drawn = now.against(bare, CARD_TOLERANCE, (0, 0, 0, 0));
+    drawn.is_some_and(|d| d.wrong == 0 && d.shaded > 1_000)
+}
+
+/// Attentes, après l'ouverture de la séance, avant de fermer Réglages : copié
+/// le dernier, il doit l'être en partie, sans que tout le soit. La durée du
+/// remplissage dépend de la machine.
+const CLOSE_AFTER_MS: [u64; 8] = [3_000, 2_600, 3_500, 2_200, 4_000, 1_800, 1_400, 1_000];
+
+/// Une fenêtre à moitié confiée se ferme pendant un remplissage : le moteur
+/// oublie tout, le bureau vit, et la carte dessine de nouveau.
+fn engine_starts_over(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let bare = desktop_shown(machine, rig)?;
+    machine.wait_for(ENGINE_THERE, boot_timeout(rig))?;
+    for (n, wait) in CLOSE_AFTER_MS.into_iter().enumerate() {
+        after_keys(machine, dir, &OPEN_SETTINGS, &format!("2-reglages-{n}"))?;
+        after_keys(machine, dir, &FIND_ENGINE, &format!("3-interrupteur-{n}"))?;
+        if n > 0 {
+            // Allumé par l'essai d'avant : éteint, tout est oublié.
+            let forgot = said(machine, ENGINE_FORGOT);
+            machine.key("spc")?;
+            wait_nth(machine, ENGINE_FORGOT, forgot + 1, keys_timeout(rig))?;
+            machine.settled()?;
+        }
+        let (opened, forgot) = (said(machine, ENGINE_OPENED), said(machine, ENGINE_FORGOT));
+        machine.key("spc")?;
+        wait_nth(machine, ENGINE_OPENED, opened + 1, keys_timeout(rig))?;
+        std::thread::sleep(Duration::from_millis(wait));
+        // Silex + Q (clavier lu en AZERTY) : Réglages se ferme.
+        machine.key("meta_l-a")?;
+        shown_when(machine, dir, &format!("4-la-carte-{n}"), |p| {
+            alone_by_the_card(&bare, p)
+        })?;
+        unharmed(machine)?;
+        // Tout confié ou rien encore de Réglages : le fermer n'oublie rien.
+        if said(machine, ENGINE_FORGOT) > forgot {
+            println!("remplissage arrêté : Réglages fermé {wait} ms après l'ouverture");
+            return clean(machine, rig, 0);
+        }
+    }
+    Err(refuse(
+        "aucun remplissage arrêté par la fermeture de Réglages".into(),
+    ))
+}
+
+/// Vingt fenêtres ouvertes puis fermées une à une, tout étant confié : la
+/// carte dessine après chacune, dans la même séance, sans aucun oubli.
+fn engine_keeps_up(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let bare = desktop_shown(machine, rig)?;
+    engine_setting(machine, dir, rig)?;
+    machine.key("spc")?;
+    machine.wait_for(ENGINE_SHOWN, boot_timeout(rig))?;
+    machine.key("meta_l-a")?;
+    let alone = |p: &Picture| alone_by_the_card(&bare, p);
+    let on = shown_when(machine, dir, "4-la-carte", alone)?;
+    let shade = shadow_point(&bare, &on).ok_or_else(|| refuse("aucune ombre".into()))?;
+    let sessions = (said(machine, ENGINE_OPENED), said(machine, ENGINE_FORGOT));
+
+    // En grand écran, vingt fenêtres à la fois ne tiennent pas en mémoire.
+    let together = if scale(rig) == 1 { MANY_WINDOWS } else { 4 };
+    let mut last = on;
+    for round in 0..MANY_WINDOWS / together {
+        for n in 0..together {
+            machine.key("meta_l")?;
+            let launcher = changed_from(machine, &last)?;
+            machine.key("ret")?;
+            last = shown_when(machine, dir, &format!("5-ouverte-{round}-{n}"), |p| {
+                launcher_left(p, &launcher) && p != &last && in_the_shadow(&bare, p, shade)
+            })?;
+        }
+        for n in 0..together {
+            machine.key("meta_l-a")?;
+            last = shown_when(machine, dir, &format!("6-fermee-{round}-{n}"), |p| {
+                p != &last && in_the_shadow(&bare, p, shade)
+            })?;
+        }
+    }
+    shown_when(machine, dir, "7-toutes-fermees", alone)?;
+    let after = (said(machine, ENGINE_OPENED), said(machine, ENGINE_FORGOT));
+    check(after == sessions, || {
+        format!("séances et oublis : {sessions:?} avant les fenêtres, {after:?} après")
+    })?;
+    unharmed(machine)?;
+    clean(machine, rig, 0)
+}
+
+/// Le moteur tué en pleine séance (`rendud` d'essai) : le processeur reprend
+/// l'écran sans qu'on touche à rien, et le garde.
+fn engine_dies(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    desktop_shown(machine, rig)?;
+    let before = engine_setting(machine, dir, rig)?;
+    engine_on(machine, dir, rig, &before)?;
+    machine.wait_for(
+        "rendu: TEST BUILD: engine killed without a word",
+        boot_timeout(rig),
+    )?;
+    on_without_engine(machine, dir, rig, &before)
+}
+
+/// Un moteur menteur à la place d'Opale : il annonce une image qui n'existe
+/// pas, puis n'en finit jamais d'oublier. Rien de lui ne paraît ; il est
+/// condamné et tué.
+fn engine_lies(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    desktop_shown(machine, rig)?;
+    let before = engine_setting(machine, dir, rig)?;
+    machine.key("spc")?;
+    machine.wait_for(ENGINE_OPENED, boot_timeout(rig))?;
+    on_without_engine(machine, dir, rig, &before)?;
+    let log = machine.log();
+    check(
+        !log.contains(ENGINE_SHOWN) && !log.contains(ENGINE_FORGOT),
+        || "une image, ou un oubli, du moteur menteur a été cru".to_string(),
+    )
+}
+
 fn play(
     scenario: &Scenario,
     esp: &Path,
@@ -7078,15 +7690,21 @@ fn play(
 }
 
 /// Une sorte d'image : essai de relance, coupure, liste de révocation,
-/// fichiers Intel d'essai, bureau qui compte.
-type ImageKind<'a> = (bool, Option<&'a str>, build::TestCrl, bool, bool);
+/// fichiers Intel d'essai, programme d'essai.
+type ImageKind<'a> = (bool, Option<&'a str>, build::TestCrl, bool, build::Twist);
 
 /// Joue sur chaque machine de `rigs` les scénarios nommés (tous si
 /// `names` est vide), une machine neuve pour chacun ; s'arrête au premier
 /// échec. `esp` construit l'ESP ordinaire (`false`) ou celle du scénario
 /// de relance (`true`) ; chacune n'est construite qu'au besoin, une fois.
 pub fn run(
-    esp: &dyn Fn(bool, Option<build::Cut>, build::TestCrl, bool, bool) -> io::Result<PathBuf>,
+    esp: &dyn Fn(
+        bool,
+        Option<build::Cut>,
+        build::TestCrl,
+        bool,
+        build::Twist,
+    ) -> io::Result<PathBuf>,
     rigs: &[Rig],
     names: &[String],
 ) -> io::Result<()> {
@@ -7104,6 +7722,14 @@ pub fn run(
         for scenario in &SCENARIOS {
             let name = scenario.name;
             if !names.is_empty() && !names.iter().any(|n| n == name) {
+                continue;
+            }
+            if scenario.gpu == Gpu::Venus
+                && let Some(missing) = qemu::venus_missing()
+            {
+                if i == 0 {
+                    println!("{name} : SAUTÉ, il manque {missing}");
+                }
                 continue;
             }
             // Chaque scénario dit s'il veut un contrôleur PS/2 ; celui
@@ -7133,7 +7759,7 @@ pub fn run(
                 scenario.cut,
                 scenario.crl,
                 scenario.intel,
-                scenario.counted,
+                scenario.twist,
             );
             let esp = if let Some((_, dir)) = built.iter().find(|(k, _)| *k == kind) {
                 dir.clone()
@@ -7150,7 +7776,7 @@ pub fn run(
                     cut,
                     scenario.crl,
                     scenario.intel,
-                    scenario.counted,
+                    scenario.twist,
                 )?;
                 built.push((kind, dir.clone()));
                 dir
@@ -7210,8 +7836,9 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::{
-        ARDOISE_ALARMS, CLOCK_SLACK_SECS, Rig, UNBOUND_ACCOUNTS, announced_screen, ardoise_quiet,
-        clock_checked, failed, failures, launcher_steps, panicked, says_a_key,
+        ARDOISE_ALARMS, CLOCK_SLACK_SECS, DESKTOP_QUOTA_KIB, Rig, UNBOUND_ACCOUNTS,
+        announced_screen, ardoise_quiet, clock_checked, failed, failures, launcher_steps, panicked,
+        says_a_key,
     };
 
     use crate::picture::Picture;
@@ -7511,5 +8138,18 @@ mod tests {
     fn a_log_without_the_loader_line_gives_no_size() {
         assert_eq!(announced_screen("boot: gop: 2 handles, using #0\r\n"), None);
         assert_eq!(announced_screen("boot: screen: none\r\n"), None);
+    }
+
+    /// Le scénario `terminal-memoire` compare le compte du noyau à ce nombre :
+    /// il doit suivre le manifeste.
+    #[test]
+    fn the_desktop_quota_is_the_one_of_the_manifest() {
+        let quota = crate::image::BUREAU_MANIFEST
+            .split("\n[")
+            .find_map(|section| section.strip_prefix("bureau]"))
+            .and_then(|section| section.split("\nquota = ").nth(1))
+            .and_then(|rest| rest.split_once('M'))
+            .and_then(|(mib, _)| mib.parse::<u64>().ok());
+        assert_eq!(quota.map(|mib| mib * 1024), Some(DESKTOP_QUOTA_KIB));
     }
 }
