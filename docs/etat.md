@@ -70,7 +70,7 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
-Silex 0.50.0 adopte Jaspe 0.83.0. **Terminal défile** (barre, molette,
+Silex 0.50 (0.50.1) adopte Jaspe 0.83.0. **Terminal défile** (barre, molette,
 clavier) **et se règle** (taille du texte, couleurs, curseur, historique) ; la
 molette sert enfin dans toutes les fenêtres ; **trois niveaux de maîtrise** et
 une **aide « ? »** par application ; **Silex + L verrouille**, même pendant une

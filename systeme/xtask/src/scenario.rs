@@ -3730,6 +3730,8 @@ fn launcher_steps<'a>(keys: &'a [&'a str]) -> Vec<&'a [&'a str]> {
 /// chaque morceau attend que l'écran ait changé ([`KEYS_TIMEOUT`] au plus) :
 /// sans KVM, en grand écran, le lanceur peut rester immobile plus longtemps
 /// que ce que `settled` attend, avant que la touche suivante soit traitée.
+/// Validé par Entrée, le lanceur doit aussi être parti : un nom tapé à moitié
+/// change déjà l'écran.
 fn after_keys(machine: &mut Machine, dir: &Path, keys: &[&str], name: &str) -> io::Result<Picture> {
     let steps = launcher_steps(keys);
     let mut picture = if steps.len() > 1 {
@@ -3741,10 +3743,17 @@ fn after_keys(machine: &mut Machine, dir: &Path, keys: &[&str], name: &str) -> i
         for key in step {
             machine.key(key)?;
         }
+        let launched = picture.is_some() && step.last() == Some(&"ret");
         let deadline = std::time::Instant::now() + KEYS_TIMEOUT;
         picture = Some(loop {
             let next = machine.settled()?;
-            let moved_on = picture.as_ref().is_none_or(|before| *before != next);
+            let moved_on = picture.as_ref().is_none_or(|before| {
+                if launched {
+                    launcher_left(&next, before)
+                } else {
+                    *before != next
+                }
+            });
             if moved_on || std::time::Instant::now() >= deadline {
                 break next;
             }
@@ -4768,6 +4777,8 @@ fn shell_stopped(machine: &Machine, why: &str) -> io::Result<()> {
 
 /// Longueur de « silex$ echo », avec son espace, en cellules.
 const TYPED_AT: u32 = 12;
+/// Cellules de « silex$ » et son espace, avant ce que l'on tape.
+const PROMPT: u32 = 7;
 
 /// Attend que `line` soit `count` fois au journal.
 fn said_times(machine: &Machine, line: &str, count: usize) -> io::Result<()> {
@@ -4798,25 +4809,45 @@ impl Typed {
     /// Tape « echo 42 » (sans l'espace final) à l'invite.
     fn echo_42(machine: &mut Machine, dir: &Path, rig: &Rig, name: &str) -> io::Result<Self> {
         let cell = (TERMINAL_CELL.0 * scale(rig), TERMINAL_CELL.1 * scale(rig));
-        Self::echo_42_in(machine, dir, cell, name)
+        Self::echo_42_in(machine, dir, cell, None, name)
     }
 
-    /// De même, dans des cellules de `cell` points.
+    /// De même, dans des cellules de `cell` points. `idle` : l'écran avant la
+    /// frappe, l'invite prête ; chaque frappe est alors attendue en entier.
     fn echo_42_in(
         machine: &mut Machine,
         dir: &Path,
         cell: (u32, u32),
+        idle: Option<&Picture>,
         name: &str,
     ) -> io::Result<Self> {
         let (w, h) = cell;
         let echo = ["e", "c", "h", "o", "spc"];
-        let prompt = after_keys(machine, dir, &echo, &format!("{name}-echo"))?;
-        let picture = after_keys(
-            machine,
-            dir,
-            &["shift-4", "shift-2"],
-            &format!("{name}-tape"),
-        )?;
+        // De la première touche au curseur, sur une ligne.
+        let typed = |now: &Picture, before: &Picture, cells: u32| {
+            now.changed_box(before)
+                .is_some_and(|b| (b.2 - b.0, b.3 - b.1) == (cells * w, h))
+        };
+        let prompt = match idle {
+            None => after_keys(machine, dir, &echo, &format!("{name}-echo"))?,
+            Some(idle) => {
+                for key in echo {
+                    machine.key(key)?;
+                }
+                shown_when(machine, dir, &format!("{name}-echo"), |p| typed(p, idle, 6))?
+            }
+        };
+        let digits = ["shift-4", "shift-2"];
+        let picture = if idle.is_none() {
+            after_keys(machine, dir, &digits, &format!("{name}-tape"))?
+        } else {
+            for key in digits {
+                machine.key(key)?;
+            }
+            shown_when(machine, dir, &format!("{name}-tape"), |p| {
+                typed(p, &prompt, 3)
+            })?
+        };
         let at = picture
             .changed_box(&prompt)
             .ok_or_else(|| refuse(format!("{name} : rien ne s'affiche à la frappe")))?;
@@ -5138,6 +5169,65 @@ fn azerty(text: &str) -> io::Result<Vec<String>> {
         .collect()
 }
 
+/// Ce qu'une commande peut prendre avant de rendre l'invite. Une borne, pas une
+/// attente : sans KVM, une salve à 3840 × 2160 prend des dizaines de secondes.
+const PROMPT_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// Le premier écran rendu par `next` qui montre ce que `shows` cherche ; refusé
+/// quand `next` rend encore autre chose après `deadline`. Un écran immobile ne
+/// suffit pas : sans KVM, il peut l'être au milieu d'une sortie.
+fn wait_shown(
+    mut next: impl FnMut() -> io::Result<Picture>,
+    deadline: std::time::Instant,
+    what: &str,
+    shows: impl Fn(&Picture) -> bool,
+) -> io::Result<Picture> {
+    loop {
+        let picture = next()?;
+        if shows(&picture) {
+            return Ok(picture);
+        }
+        check(std::time::Instant::now() < deadline, || {
+            format!("{what} : pas à l'écran à l'échéance")
+        })?;
+    }
+}
+
+/// L'écran au repos qui montre ce que `shows` cherche, [`PROMPT_TIMEOUT`] au
+/// plus, gardé sous `name`.
+fn shown_when(
+    machine: &mut Machine,
+    dir: &Path,
+    name: &str,
+    shows: impl Fn(&Picture) -> bool,
+) -> io::Result<Picture> {
+    let deadline = std::time::Instant::now() + PROMPT_TIMEOUT;
+    let picture = wait_shown(|| machine.settled_until(deadline), deadline, name, shows)?;
+    save(dir, name, &picture)?;
+    Ok(picture)
+}
+
+/// Tape `text` à l'invite et attend qu'elle revienne : la commande est finie,
+/// tout ce qu'elle affiche est à l'écran. `prompt` : l'invite et son curseur,
+/// rien de tapé.
+fn finished_line(
+    machine: &mut Machine,
+    dir: &Path,
+    prompt: &Picture,
+    text: &str,
+    name: &str,
+) -> io::Result<Picture> {
+    let before = shown_when(machine, dir, &format!("{name}-invite"), |p| {
+        p.find(prompt).is_some()
+    })?;
+    for key in azerty(text)? {
+        machine.key(&key)?;
+    }
+    shown_when(machine, dir, name, |p| {
+        *p != before && p.find(prompt).is_some()
+    })
+}
+
 /// Tape `text` ([`azerty`]) et rend l'écran au repos, gardé sous `name`.
 fn after_line(machine: &mut Machine, dir: &Path, text: &str, name: &str) -> io::Result<Picture> {
     let keys = azerty(text)?;
@@ -5290,7 +5380,9 @@ fn terminals_in_memory(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Resu
     after_keys(machine, dir, &SCALE_ONE, "2-echelle-1")?;
     // Passé le délai de l'essai, l'échelle gardée est restée.
     std::thread::sleep(Duration::from_secs(11));
-    let small = after_keys(machine, dir, &["meta_l-a"], "3-gardee")?;
+    let before = machine.settled()?;
+    machine.key("meta_l-a")?;
+    let small = shown_when(machine, dir, "3-gardee", |p| *p != before)?;
     let mut filled = Vec::new();
     for n in 1..=2 {
         let open = after_keys(machine, dir, &OPEN_TERMINAL, &format!("4-terminal-{n}"))?;
@@ -5303,13 +5395,31 @@ fn terminals_in_memory(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Resu
                 format!("fenêtre {b:?} : l'échelle 1 n'a pas été gardée")
             })?;
         }
-        after_keys(machine, dir, &["meta_l-ret"], &format!("5-agrandi-{n}"))?;
+        let before = machine.settled()?;
+        machine.key("meta_l-ret")?;
+        shown_when(machine, dir, &format!("5-agrandi-{n}"), |p| {
+            enlarged(p, &before)
+        })?;
         filled.push(fill_terminal(machine, dir, n)?);
     }
-    after_keys(machine, dir, &OPEN_MONITOR, "10-moniteur")?;
+    // Moniteur se redessine chaque seconde : sans KVM, à cette taille, l'écran
+    // n'est jamais au repos tant qu'il est ouvert. Le journal dit ses mesures ;
+    // fermé, l'écran redevient celui d'avant.
+    let without = machine.settled()?;
+    let (open, name) = OPEN_MONITOR.split_at(1);
+    for key in open {
+        machine.key(key)?;
+    }
+    shown_when(machine, dir, "10-lanceur", |p| *p != without)?;
+    for key in name {
+        machine.key(key)?;
+    }
     machine.wait_for("bureau: monitor account bureau ", monitor_timeout(rig))?;
     machine.wait_for("bureau: monitor sample 3: ", monitor_timeout(rig))?;
     let log = machine.log();
+    save(dir, "10-moniteur", &machine.screenshot()?)?;
+    machine.key("meta_l-a")?;
+    shown_when(machine, dir, "10-ferme", |p| *p == without)?;
     let account = log
         .split("bureau: monitor account bureau ")
         .nth(1)
@@ -5496,24 +5606,15 @@ fn memory_full(picture: &Picture) -> io::Result<Option<(u32, u32, u32, u32)>> {
 /// change à l'écran : la fenêtre a gardé sa place et sa taille. Le message
 /// parti, l'écran est celui d'avant ; une fenêtre fermée rend sa place.
 fn window_refused(machine: &mut Machine, dir: &Path) -> io::Result<()> {
-    const MORE: [&[&str]; 4] = [&OPEN_MONITOR, &OPEN_SETTINGS, &OPEN_FILES, &OPEN_HARDWARE];
-    // Plus du quart de l'écran change quand une fenêtre s'agrandit.
-    let quarter = |p: &Picture| u64::from(p.width) * u64::from(p.height) / 4;
+    const MORE: [&[&str]; 3] = [&OPEN_SETTINGS, &OPEN_FILES, &OPEN_HARDWARE];
     for (n, open) in MORE.into_iter().enumerate() {
-        // Moniteur est déjà ouvert, et se redessine chaque seconde.
-        if n > 0 {
-            after_keys(machine, dir, open, &format!("11-de-plus-{n}"))?;
-        }
-        let before = machine.settled()?;
+        let before = after_keys(machine, dir, open, &format!("11-de-plus-{n}"))?;
         machine.key("meta_l-ret")?;
-        std::thread::sleep(Duration::from_secs(2));
-        let after = machine.settled()?;
-        save(dir, &format!("11-agrandie-{n}"), &after)?;
+        // Agrandie ou refusée : l'un des deux finit par se voir.
+        let after = shown_when(machine, dir, &format!("11-agrandie-{n}"), |p| {
+            enlarged(p, &before) || matches!(memory_full(p), Ok(Some(_)))
+        })?;
         let Some(text) = memory_full(&after)? else {
-            check(
-                after.changed(&before).unwrap_or(0) > quarter(&after),
-                || format!("fenêtre {} : ni agrandie, ni refusée", n + 3),
-            )?;
             continue;
         };
         println!("Mémoire pleine à la fenêtre {}", n + 3);
@@ -5521,24 +5622,36 @@ fn window_refused(machine: &mut Machine, dir: &Path) -> io::Result<()> {
         check(place == Some(text), || {
             format!("refus : l'écran change en {place:?}, pas au seul message {text:?}")
         })?;
-        std::thread::sleep(Duration::from_secs(10));
-        let later = still(machine, dir, "11-message-parti")?;
-        check(later == before, || {
-            "message parti, l'écran n'est pas celui d'avant".to_string()
-        })?;
+        // Message parti, l'écran est celui d'avant.
+        shown_when(machine, dir, "11-message-parti", |p| *p == before)?;
         // Cette fenêtre et celle d'avant fermées, une autre s'agrandit.
-        after_keys(machine, dir, &["meta_l-a"], "12-ferme-1")?;
-        after_keys(machine, dir, &["meta_l-a"], "12-ferme-2")?;
+        let mut last = before;
+        for n in 1..=2 {
+            machine.key("meta_l-a")?;
+            last = shown_when(machine, dir, &format!("12-ferme-{n}"), |p| *p != last)?;
+        }
         let before = after_keys(machine, dir, &OPEN_SETTINGS, "13-reglages")?;
-        let after = after_keys(machine, dir, &["meta_l-ret"], "13-agrandie")?;
-        return check(
-            after.changed(&before).unwrap_or(0) > quarter(&after),
-            || "deux fenêtres fermées n'ont pas rendu leur place".to_string(),
-        );
+        machine.key("meta_l-ret")?;
+        shown_when(machine, dir, "13-agrandie", |p| enlarged(p, &before))?;
+        return Ok(());
     }
     Err(refuse(
         "aucune fenêtre refusée : le tas n'est pas plein".into(),
     ))
+}
+
+/// Le lanceur, montré par `launcher`, est parti : il couvre tout l'écran d'une
+/// couleur à lui, et plus de la moitié des points ont changé. Taper un nom n'en
+/// change que la recherche et les icônes.
+fn launcher_left(now: &Picture, launcher: &Picture) -> bool {
+    let half = u64::from(now.width) * u64::from(now.height) / 2;
+    now.changed(launcher).unwrap_or(0) > half
+}
+
+/// Une fenêtre s'est agrandie : plus du quart de l'écran a changé.
+fn enlarged(now: &Picture, before: &Picture) -> bool {
+    let quarter = u64::from(now.width) * u64::from(now.height) / 4;
+    now.changed(before).unwrap_or(0) > quarter
 }
 
 /// Le Terminal se règle, et le reste au redémarrage : `help` liste les
@@ -5738,11 +5851,26 @@ fn terminal_set_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
 /// tenir pour cette fenêtre, au moins.
 fn fill_terminal(machine: &mut Machine, dir: &Path, n: usize) -> io::Result<Filled> {
     let cell = TERMINAL_CELL;
-    let first = Typed::echo_42_in(machine, dir, cell, &format!("6-debut-{n}"))?;
-    let shown = after_keys(machine, dir, &["ret"], &format!("6-pret-{n}"))?;
-    check(first.answered(&shown, 0), || {
-        format!("Terminal {n} : le shell ne répond pas")
+    let first = Typed::echo_42_in(machine, dir, cell, None, &format!("6-debut-{n}"))?;
+    // La réponse, puis l'invite : son curseur est la seule cellule pleine.
+    machine.key("ret")?;
+    let below = Grid {
+        left: first.left,
+        top: first.top,
+        cell,
+        rows: 0,
+    };
+    let shown = shown_when(machine, dir, &format!("6-pret-{n}"), |p| {
+        let (cursor, blank) = (below.cell(p, PROMPT, 2), below.cell(p, PROMPT + 1, 2));
+        first.answered(p, 0) && cursor[0] != blank[0] && cursor.iter().all(|c| *c == cursor[0])
     })?;
+    let line = first.top + 2 * cell.1;
+    let prompt = shown.crop((
+        first.left,
+        line,
+        first.left + (PROMPT + 2) * cell.0,
+        line + cell.1,
+    ));
     // Un `a` nu, un blanc, le `a` et ses huit accents : la ligne sous la
     // commande, la quatrième.
     let orders = (n - 1) * ORDERS;
@@ -5752,7 +5880,7 @@ fn fill_terminal(machine: &mut Machine, dir: &Path, n: usize) -> io::Result<Fill
         accented('z', orders),
         accented('x', orders)
     );
-    let sample = after_line(machine, dir, &line, &format!("6-modele-{n}"))?;
+    let sample = finished_line(machine, dir, &prompt, &line, &format!("6-modele-{n}"))?;
     let mut grid = Grid {
         left: first.left,
         top: first.top,
@@ -5772,7 +5900,7 @@ fn fill_terminal(machine: &mut Machine, dir: &Path, n: usize) -> io::Result<Fill
          f(){{ for i in {{1..{BURST_ROWS}}};do echo -n $r;done;echo;m=$m.;echo $m;}}\n",
         (WIDE_COLUMNS - 1) * 9
     );
-    after_line(machine, dir, &line, &format!("6-accents-{n}"))?;
+    finished_line(machine, dir, &prompt, &line, &format!("6-accents-{n}"))?;
     let full = |grid: &Grid, picture: &Picture, filled: &[u32], what: &str| -> io::Result<u32> {
         let runs: Vec<u32> = (0..grid.rows)
             .map(|row| grid.run(picture, row, 1, filled) + 1)
@@ -5791,8 +5919,8 @@ fn fill_terminal(machine: &mut Machine, dir: &Path, n: usize) -> io::Result<Fill
         Ok(columns)
     };
 
-    burst(machine, BURSTS)?;
-    let bottom = answered_at_the_bottom(machine, dir, &format!("7-fini-{n}"))?;
+    burst(machine, dir, &prompt, BURSTS)?;
+    let bottom = answered_at_the_bottom(machine, dir, &prompt, &format!("7-fini-{n}"))?;
     grid.rows = (bottom.top - first.top) / cell.1 + 1;
     check(grid.rows >= WIDE_ROWS && bottom.left == first.left, || {
         format!("Terminal {n} : {} lignes", grid.rows)
@@ -5829,9 +5957,9 @@ fn fill_terminal(machine: &mut Machine, dir: &Path, n: usize) -> io::Result<Fill
     // vides qui poussent hors de lui presque tout ce qui précédait, sans
     // qu'il en perde.
     let line = format!("{};w\n", accented('x', orders + 1));
-    after_line(machine, dir, &line, &format!("8-principal-{n}"))?;
-    burst(machine, BURSTS_MAIN)?;
-    answered_at_the_bottom(machine, dir, &format!("8-fini-{n}"))?;
+    finished_line(machine, dir, &prompt, &line, &format!("8-principal-{n}"))?;
+    burst(machine, dir, &prompt, BURSTS_MAIN)?;
+    answered_at_the_bottom(machine, dir, &prompt, &format!("8-fini-{n}"))?;
     // Chaque salve : sa commande, ses lignes, son numéro ; et cinq lignes de
     // commandes et de réponse.
     let written = BURSTS_MAIN * (BURST_ROWS + 2) + 5;
@@ -5839,12 +5967,12 @@ fn fill_terminal(machine: &mut Machine, dir: &Path, n: usize) -> io::Result<Fill
         .checked_sub(written)
         .ok_or_else(|| refuse(format!("{written} lignes pour {} à l'écran", grid.rows)))?;
     let line = format!("for i in {{1..{blank}}};do echo;done\n");
-    after_line(machine, dir, &line, &format!("8-pousse-{n}"))?;
+    finished_line(machine, dir, &prompt, &line, &format!("8-pousse-{n}"))?;
     let line = format!("{};w;echo $'\\u001b[?1049h'\n", accented('x', orders + 2));
-    after_line(machine, dir, &line, &format!("8-alternatif-{n}"))?;
-    burst(machine, BURSTS_AGAIN)?;
-    after_line(machine, dir, "echo $z\n", &format!("8-fin-{n}"))?;
-    answered_at_the_bottom(machine, dir, &format!("9-fini-{n}"))?;
+    finished_line(machine, dir, &prompt, &line, &format!("8-alternatif-{n}"))?;
+    burst(machine, dir, &prompt, BURSTS_AGAIN)?;
+    finished_line(machine, dir, &prompt, "echo $z\n", &format!("8-fin-{n}"))?;
+    answered_at_the_bottom(machine, dir, &prompt, &format!("9-fini-{n}"))?;
     let shown = still(machine, dir, &format!("9-bas-{n}"))?;
     // Un autre ordre d'accents se dessine autrement : la cellule est celle qui
     // remplit une ligne entière.
@@ -5897,26 +6025,32 @@ const LEFT_OVER: u32 = 2;
 /// Lance `f` `times` fois, chacune finie avant la suivante : `terminald` ne
 /// garde que 256 Kio que la fenêtre n'a pas lus, une seule longue sortie
 /// perdrait presque tout.
-fn burst(machine: &mut Machine, times: u32) -> io::Result<()> {
+///
+/// Finie : l'invite est revenue. L'écran immobile ne le dit pas (CI sans KVM du
+/// 2026-12-26 : la commande suivante était tapée au milieu de la salve).
+fn burst(machine: &mut Machine, dir: &Path, prompt: &Picture, times: u32) -> io::Result<()> {
     for _ in 0..times {
-        let before = machine.settled()?;
-        machine.key("f")?;
-        machine.key("ret")?;
-        changed_from(machine, &before)?;
+        finished_line(machine, dir, prompt, "f\n", "salve")?;
     }
     Ok(())
 }
 
 /// Tape « echo 42 » à l'invite de la dernière ligne et vérifie la réponse,
 /// montée d'une ligne par l'invite suivante : ce qui précédait est fini.
-fn answered_at_the_bottom(machine: &mut Machine, dir: &Path, name: &str) -> io::Result<Typed> {
-    // L'invite est là quand l'écran ne bouge plus.
-    still(machine, dir, &format!("{name}-invite"))?;
-    let typed = Typed::echo_42_in(machine, dir, TERMINAL_CELL, name)?;
-    let shown = after_keys(machine, dir, &["ret"], &format!("{name}-reponse"))?;
-    let digits = two_cells(&shown, typed.cell, typed.left, typed.top - typed.cell.1);
-    check(digits == typed.digits, || {
-        format!("{name} : le remplissage n'a pas fini, ou le shell ne répond plus")
+fn answered_at_the_bottom(
+    machine: &mut Machine,
+    dir: &Path,
+    prompt: &Picture,
+    name: &str,
+) -> io::Result<Typed> {
+    let idle = shown_when(machine, dir, &format!("{name}-invite"), |p| {
+        p.find(prompt).is_some()
+    })?;
+    let typed = Typed::echo_42_in(machine, dir, TERMINAL_CELL, Some(&idle), name)?;
+    machine.key("ret")?;
+    let answer = typed.top - typed.cell.1;
+    shown_when(machine, dir, &format!("{name}-reponse"), |p| {
+        p.find(prompt).is_some() && two_cells(p, typed.cell, typed.left, answer) == typed.digits
     })?;
     Ok(typed)
 }
@@ -7150,6 +7284,39 @@ mod tests {
         ] {
             assert!(!says_a_key(line), "{line}");
         }
+    }
+
+    /// Un nom tapé dans le lanceur change l'écran sans que le lanceur soit parti.
+    #[test]
+    fn a_name_typed_in_the_launcher_does_not_close_it() {
+        let screen = |back: u8, typed: usize| {
+            let mut ppm = b"P6\n10 10\n255\n".to_vec();
+            ppm.extend((0..300).map(|i| if i / 3 < typed { 200 } else { back }));
+            Picture::from_ppm(&ppm).unwrap()
+        };
+        let launcher = screen(40, 0);
+        assert!(!super::launcher_left(&screen(40, 9), &launcher));
+        assert!(super::launcher_left(&screen(20, 0), &launcher));
+    }
+
+    /// Un écran immobile au milieu d'une sortie n'est pas la fin de la commande :
+    /// seule l'invite revenue l'est, et son absence est dite à l'échéance.
+    #[test]
+    fn a_screen_at_rest_in_the_middle_of_an_output_is_not_its_end() {
+        let screen = |rows: usize| {
+            let mut ppm = b"P6\n4 4\n255\n".to_vec();
+            ppm.extend((0..4 * 4 * 3).map(|i| u8::from(i / 12 < rows) * 200));
+            Picture::from_ppm(&ppm).unwrap()
+        };
+        let (middle, end) = (screen(1), screen(3));
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let mut seen = [&middle, &middle, &middle, &end].into_iter().cloned();
+        let next = || Ok(seen.next().unwrap());
+        let found = super::wait_shown(next, later, "invite", |p| *p == end).unwrap();
+        assert!(found == end);
+        let now = std::time::Instant::now();
+        let refused = super::wait_shown(|| Ok(middle.clone()), now, "invite", |p| *p == end);
+        assert!(refused.is_err());
     }
 
     /// Une clé répartie sur plusieurs lignes, mêlées à celles d'autres

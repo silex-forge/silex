@@ -162,7 +162,7 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          le menu de Galet 0.8.1 qui dit le mode d'écran et pourquoi, ni la\n\
          lecture du disque de la clé 0.27, ni ce que cette clé apporte (des\n\
          fichiers gardés sur le disque) n'y ont tourné.\n\n\
-         ## Ce que la 0.50.0 change : Terminal défile et se règle\n\n\
+         ## Ce que la 0.50 change : Terminal défile et se règle\n\n\
          « Terminal » a une barre de défilement et suit la molette, trois lignes\n\
          par cran ; la molette sert aussi dans les autres fenêtres. « Réglages ›\n\
          Clavier et souris » règle vitesse, accélération, sens et lignes du\n\

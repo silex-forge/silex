@@ -1259,7 +1259,7 @@ dependencies = [
 
 [[package]]
 name = "silex-arret"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1269,7 +1269,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1289,7 +1289,7 @@ dependencies = [
 
 [[package]]
 name = "silex-materiel"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "silex-messages"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1310,7 +1310,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
@@ -1333,7 +1333,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pki-essai"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "ed25519-dalek",
  "onyx-crypto",
@@ -1343,7 +1343,7 @@ dependencies = [
 
 [[package]]
 name = "silex-racine"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1354,7 +1354,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reglages"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1366,7 +1366,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reseau"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1392,7 +1392,7 @@ dependencies = [
 
 [[package]]
 name = "silex-terminal"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "basalte-abi",
  "basalte-manifest",
@@ -1681,7 +1681,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "ardoise-core",
  "ardoise-disk",

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.50.1 — 2026-12-26 · « Attendre l'invite »
+
+Le système est celui de la 0.50.0, au numéro de version et à une ligne des notes
+de la clé près : seul le banc d'essai change.
+
+**La 0.50.0 n'a pas été étiquetée.** Poussée, elle a échoué en intégration
+continue, sans accélération matérielle, sur le scénario `terminal-memoire`. Son
+contenu est dans cette version ; son entrée reste plus bas.
+
+- Cause : le banc prenait un écran immobile pour une commande finie. Sur une
+  machine lente, l'écran s'arrête au milieu d'une longue sortie, et la commande
+  suivante était tapée trop tôt. Les captures le montrent : la frappe est au
+  milieu du texte, chaque cellule de la dernière salve est là, et le shell répond
+  ensuite. Terminal n'a rien perdu.
+- `terminal-memoire` attend maintenant que l'invite soit revenue, qu'une fenêtre
+  soit agrandie ou refusée, qu'un message soit parti : une condition vue à
+  l'écran, cinq minutes au plus, jamais une durée fixe.
+- Seconde attente fautive, que la première cachait : Moniteur se redessine chaque
+  seconde, et sans accélération l'écran n'est alors jamais au repos à
+  3840 × 2160. Ses mesures sont lues au journal, puis il est fermé avant la suite.
+- Troisième, dans tous les scénarios : un nom à moitié tapé dans le lanceur
+  passait pour une application ouverte. Le banc attend que le lanceur soit parti.
+
 ## 0.50.0 — 2026-12-26 · « Remonter le fil »
 
 Sujet sensible : contenu gardé en mémoire et effacé au verrouillage, issue des
