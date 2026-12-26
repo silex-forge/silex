@@ -42,8 +42,10 @@ const USAGE: &str = "usage : cargo xtask <build | essai | run | capture [fichier
 options de run, capture et test :
   --mode <L>x<H>   mode d'écran, le plus grand de sa mémoire vidéo (répétable pour test ; « tous » : 832x624, 1360x768, 1920x1080, 2560x1600)
   --tcg            sans KVM
-  --memoire <Mio>  mémoire de la machine (640 par défaut)
+  --memoire <Mio>  mémoire de la machine (768 par défaut)
   --sans-ps2       machine sans contrôleur i8042
+option de run et capture :
+  --carte          carte graphique qui sait dessiner (virtio-gpu avec Venus, 672 Mio au moins), pour l'ombre des fenêtres
 options de build, run, capture et cle (image livrée seulement ; refusées par essai, test et revisions) :
   --micrologiciel-realtek  micrologiciel Realtek (SILEX_WIFI_FW, sinon celui de linux-firmware installé) et sa licence
                            (SILEX_WIFI_LICENCE, sinon LICENCE.rtlwifi_firmware.txt installé), jointe à l'ESP et à la clé
@@ -73,6 +75,22 @@ struct Options {
 const KEY_WITHOUT_FIRMWARE: &str =
     "clé : aucune entrée iwl_ucode, iwl_pnvm ni rtw8851b_fw dans l'image";
 
+/// L'option qui donne à la machine la carte graphique des scénarios `opale`.
+const CARD_OPTION: &str = "--carte";
+/// Mémoire sous laquelle le service `rendu` ne démarre pas (mesuré).
+const CARD_MEMORY_MIB: u32 = 672;
+
+/// Refuse une machine dont la carte dessine si l'hôte n'a pas ce qu'il faut :
+/// `missing`, dit par [`qemu::venus_missing`].
+fn drawable(rig: &Rig, missing: Option<&str>) -> io::Result<()> {
+    match missing {
+        Some(missing) if rig.gpu == qemu::Gpu::Venus => Err(io::Error::other(format!(
+            "{CARD_OPTION} : il manque {missing} (Venus : QEMU avec virtio-gpu-gl et virglrenderer)"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 fn parse_mode(text: &str) -> Option<(u32, u32)> {
     let (w, h) = text.split_once('x')?;
     Some((w.parse().ok()?, h.parse().ok()?))
@@ -98,6 +116,7 @@ fn options(args: &[String]) -> io::Result<Options> {
             build::INTEL_OPTION => wanted.intel = true,
             build::REALTEK_OPTION => wanted.realtek = true,
             "--sans-ps2" => base.i8042 = false,
+            CARD_OPTION => base.gpu = qemu::Gpu::Venus,
             "--memoire" => {
                 base.memory_mib = args
                     .next()
@@ -111,6 +130,11 @@ fn options(args: &[String]) -> io::Result<Options> {
             }
             _ => rest.push(arg.clone()),
         }
+    }
+    if base.gpu == qemu::Gpu::Venus && base.memory_mib < CARD_MEMORY_MIB {
+        return Err(io::Error::other(format!(
+            "{CARD_OPTION} : {CARD_MEMORY_MIB} Mio de mémoire au moins, sans quoi le moteur de rendu ne démarre pas"
+        )));
     }
     if modes.is_empty() {
         modes.push((base.width, base.height));
@@ -303,6 +327,16 @@ fn run(args: &[String]) -> io::Result<()> {
             "{command} : {option} sans effet ici (image d'essai, jamais de micrologiciel) : refusée"
         )));
     }
+    let watched = matches!(command.as_str(), "run" | "capture");
+    if options.rigs[0].gpu == qemu::Gpu::Venus {
+        if !watched {
+            return Err(io::Error::other(format!(
+                "{command} : {CARD_OPTION} sans effet ici (run et capture seulement) : refusée"
+            )));
+        }
+        let window = || (command == "run").then(qemu::window_missing).flatten();
+        drawable(&options.rigs[0], qemu::venus_missing().or_else(window))?;
+    }
     match command.as_str() {
         "build" => esp(false, None, options.wanted).map(|_| ()),
         "essai" => esp(true, None, build::Wanted::default()).map(|_| ()),
@@ -417,6 +451,49 @@ mod tests {
             parsed(&["--sans-ps2"]).unwrap().rigs[0].label(),
             "1360x768-sans-ps2"
         );
+    }
+
+    /// `--carte` donne la carte Venus des scénarios, avec assez de mémoire pour
+    /// que le moteur de rendu démarre.
+    #[test]
+    fn the_drawing_card_comes_by_its_option_with_enough_memory() {
+        let o = parsed(&["--carte"]).unwrap();
+        assert_eq!(o.rigs[0].gpu, qemu::Gpu::Venus);
+        assert_eq!(o.rigs[0].label(), "1360x768-venus");
+        assert!(o.rigs[0].memory_mib >= CARD_MEMORY_MIB);
+        assert!(parsed(&["--carte", "--memoire", "672"]).is_ok());
+        for short in [
+            ["--carte", "--memoire", "671"],
+            ["--memoire", "671", "--carte"],
+        ] {
+            let error = parsed(&short).unwrap_err().to_string();
+            assert!(error.contains("672 Mio"), "{error}");
+        }
+    }
+
+    /// Ailleurs que pour une machine qu'on regarde, elle serait sans effet.
+    #[test]
+    fn the_drawing_card_is_refused_where_it_does_nothing() {
+        for command in ["build", "essai", "test", "cle", "revisions"] {
+            let args = [command.to_string(), "--carte".to_string()];
+            let error = run(&args).unwrap_err().to_string();
+            assert!(
+                error.starts_with(&format!("{command} : --carte sans effet ici")),
+                "{error}"
+            );
+        }
+    }
+
+    /// Ce qui manque à l'hôte est nommé, avant toute construction.
+    #[test]
+    fn a_host_without_the_drawing_card_is_told_what_it_lacks() {
+        let rig = parsed(&["--carte"]).unwrap().rigs[0];
+        let error = drawable(&rig, Some("virgl_render_server"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("--carte : il manque virgl_render_server"));
+        assert!(drawable(&rig, None).is_ok());
+        assert!(drawable(&Rig::DEFAULT, Some("virgl_render_server")).is_ok());
     }
 
     #[test]

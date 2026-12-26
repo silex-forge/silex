@@ -367,9 +367,9 @@ redit les révisions de son image.
 | Définition changée sans redémarrer (2560 × 1600 demandé par VNC, échelle 2) | oui (`carte-taille`) | **non** |
 | Pilote de la carte mort : bureau sur le micrologiciel, puis carte reprise après la relance | oui (`carte-mort`) | **non** |
 | Bureau dessiné par la carte (Opale, 0.51.0) : la même image que le processeur, à deux niveaux de couleur près sur 256, l'ombre en plus | oui (`opale`, avec Venus) | **non** (aucune carte gérée) |
-| Verrouiller pendant que la carte dessine : le moteur confirme l'oubli, l'écran verrouillé est du processeur ; vingt fois de suite en 3840 × 2160, toujours accéléré ensuite | oui (`opale-verrou`, `opale-verrous-4k`) | **non** |
+| Verrouiller pendant que la carte dessine : l'oubli est demandé avant de présenter l'écran verrouillé, dessiné par le processeur, et confirmé ensuite ; vingt fois de suite en 3840 × 2160, toujours accéléré ensuite | oui (`opale-verrou`, `opale-verrous-4k`) | **non** |
 | Vingt fenêtres ouvertes puis fermées, dans la même séance, sans aucun oubli ; une fenêtre fermée en plein remplissage : tout est oublié, le bureau vit, la carte dessine de nouveau | oui (`opale-fenetres`, `opale-fenetres-4k`, `opale-ferme-4k`) | **non** |
-| Moteur mort en pleine séance : le processeur reprend, rien ne reste figé ; moteur menteur : condamné, tué, jamais relancé | oui (`opale-mort`, `opale-menteur`) | **non** |
+| Moteur mort en pleine séance : le processeur reprend, rien ne reste figé ; moteur menteur, ou qui cesse de lire : condamné cinq secondes après la demande d'oubli, tué, jamais relancé | oui (`opale-mort`, `opale-menteur`, `opale-muet`) | **non** |
 | Sans carte graphique virtio, le pilote le dit, le bureau reste sur le micrologiciel | oui (`bureau` l'exige) | tout démarrage réel le montre (aucune carte gérée) |
 | Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient seize capacités depuis la 0.51.0) | — (même image) |
 | Verrouiller ferme les shells ouverts (0.49.0), une commande en cours comprise ; un shell neuf demandé à l'ouverture si le sien vivait encore, dans une fenêtre identique au point près à une neuve, sans historique (0.50.0) | oui (`verrouiller`, `defilement`) | pas essayé |
@@ -502,13 +502,17 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   réelle. L'ombre manque tant que de grandes surfaces sont recopiées : en
   1360 × 768, moins d'une seconde après le lanceur ; en 3840 × 2160, 4 à 6 s,
   plus s'il s'ouvre et se ferme sans cesse, et un instant à chaque ligne survolée ; une image y dépasse parfois son
-  délai de 200 ms (vu dans deux essais de `opale-ferme-4k` sur dix, qui échouent
-  alors) : le processeur la dessine, la carte est réessayée après une seconde ou
-  plus. Un appel au
-  moteur « borné à 5 ms » rend la main en 5 à 23 ms, car le noyau sert les
-  échéances à son battement de 10 ms : verrouiller attend le moteur 46 ms au
-  plus, un tour ordinaire du bureau 62, le pire 85, dessin du processeur en plus
-  (dette D-BATTEMENT).
+  délai de 200 ms, le pilote ayant mis plus longtemps à la montrer : le processeur
+  la dessine, la carte est réessayée après une seconde ou plus (dette D-4K-IMAGE).
+- Ce dessin allumé, verrouiller peut tarder à se voir : une commande que le moteur
+  laisse inachevée retient le pilote de la carte jusqu'à 10 s, l'image d'avant
+  restant à l'écran. Les fenêtres sont vidées et la fermeture du volume demandée
+  dès que le bureau lit Silex + L ; déjà retenu, il ne le lit qu'après, et la
+  touche peut être perdue (dettes D-VERROU-ECRAN et J-BOUCLE).
+- Un appel au moteur demande 5 ms et rend la main en 5 à 23 ms, car le noyau sert
+  les échéances à son battement de 10 ms (dette D-BATTEMENT). Estimations, jamais
+  des garanties, l'appel au pilote non compté : 46 ms pour un verrouillage, 62 pour
+  un tour ordinaire du bureau, 85 au pire.
 - Un moteur de rendu compromis peut imiter la demande de phrase et l'indicateur
   « Système » : Silex + L d'abord, dont l'écran est dessiné par le processeur.
 - Le tas du bureau est de 232 Mio : à 3840 × 2160, chaque fenêtre agrandie en

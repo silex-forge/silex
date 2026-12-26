@@ -7,13 +7,13 @@
 //! retour de cet appel, plus aucun cœur ne la lit par le moteur, vivant ou
 //! non. Le double envoyé n'a ni le droit d'écrire, ni celui de reprendre.
 
-use core::sync::atomic::{Ordering, compiler_fence};
+use core::sync::atomic::{AtomicBool, Ordering, compiler_fence};
 
 use basalte_sys::{
-    ACCESS_READ, ACCESS_WRITE, INIT_SELF, MAX_MAP_PAGES, Rights, handle_close, handle_duplicate,
-    memory_create, memory_derive, memory_map, memory_revoke,
+    ACCESS_READ, ACCESS_WRITE, INIT_SELF, MAX_MAP_PAGES, Rights, clock_now, handle_close,
+    handle_duplicate, memory_create, memory_derive, memory_map, memory_revoke,
 };
-use jaspe_gpu::engine::{self, Joined};
+use jaspe_gpu::engine::{self, Joined, OP_WIPE};
 use silex_messages::{Buffer, call_words};
 use silex_pilotes::rendu::{CALL_WAIT_NS, Host, LABEL, Missed, ROOM, Words};
 
@@ -26,6 +26,10 @@ const PAGES: u64 = (ROOM as u64 * 4) / PAGE;
 
 /// Ce que reçoit le moteur d'une mémoire du bureau.
 const LENT: Rights = Rights::READ.union(Rights::MAP).union(Rights::TRANSFER);
+
+/// L'oubli de tout vient d'être demandé au moteur : la prochaine image du
+/// processeur est datée au journal (`carte`).
+pub static WIPE_ASKED: AtomicBool = AtomicBool::new(false);
 
 /// Le côté noyau du bureau.
 pub struct Kernel {
@@ -127,6 +131,9 @@ impl Host for Kernel {
     }
 
     fn engine(&mut self, handle: u64, words: Words, joined: Joined) -> Result<Words, Missed> {
+        if words[0] == OP_WIPE {
+            WIPE_ASKED.store(true, Ordering::Relaxed);
+        }
         let given = match (joined, self.double(joined)) {
             (Joined::Nothing, _) => None,
             (_, Some(double)) => Some((double, LENT)),
@@ -189,6 +196,10 @@ impl Host for Kernel {
             unsafe { (TRANSFER_VA as *mut u64).add(at).write_volatile(0) };
         }
         compiler_fence(Ordering::SeqCst);
+    }
+
+    fn now(&self) -> u64 {
+        clock_now(0).map_or(0, |ns| ns / 1_000_000)
     }
 
     fn say(&mut self, line: &str) {

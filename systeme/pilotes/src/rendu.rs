@@ -11,6 +11,10 @@
 //! de [`CALL_WAIT_NS`] ; aucun mot du protocole de scène n'est jugé ici
 //! (Jaspe le fait), sauf deux : « en cours », et la fin d'une séance, après
 //! laquelle la mémoire de transfert est reprise.
+//!
+//! Jaspe n'apprend la mort du moteur que **constatée** : dite par `rendud`,
+//! ou emportée par la sienne, que dit le noyau. Un appel refusé n'en est pas
+//! une preuve : le moteur est d'abord tué.
 
 use alloc::format;
 
@@ -73,14 +77,18 @@ pub const ROOM: usize = 256 << 10;
 const OPENED: &str = "engine: drawing session opened";
 /// Un oubli confirmé, au journal.
 const FORGOTTEN: &str = "engine: everything shown forgotten";
+/// Il est mort, son gardien l'a tué, au journal.
+const KILLED: &str = "engine: killed and dead";
 
 /// Pourquoi un appel n'a pas de réponse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missed {
     /// Pas à temps ; l'autre vit peut-être.
     Late,
-    /// Plus personne au bout, ou un refus du noyau.
+    /// Le noyau dit que plus personne ne reçoit au bout.
     Gone,
+    /// Tout autre refus du noyau : il ne dit rien de la vie de l'autre.
+    Refused,
 }
 
 /// Ce que le noyau fait pour le bureau.
@@ -107,6 +115,8 @@ pub trait Host {
     /// Met toute la mémoire de transfert à zéro, sans que le compilateur
     /// puisse l'omettre.
     fn wipe(&mut self);
+    /// L'heure (ms).
+    fn now(&self) -> u64;
     /// Une ligne au journal.
     fn say(&mut self, line: &str);
 }
@@ -142,8 +152,11 @@ pub struct Remote<H> {
     taken: Option<u64>,
     /// Jaspe l'a condamné : plus aucun appel, jusqu'au prochain bureau.
     condemned: bool,
-    /// Condamné, pas encore su mort.
+    /// À tuer, pas encore su mort : condamné, ou un appel a échoué. D'ici là
+    /// rien ne part vers lui, et Jaspe ne reçoit pas de réponse.
     killing: bool,
+    /// L'oubli de tout est demandé, son issue n'est pas lue.
+    wiping: bool,
 }
 
 impl<H: Host> Remote<H> {
@@ -158,6 +171,7 @@ impl<H: Host> Remote<H> {
             taken: None,
             condemned: false,
             killing: false,
+            wiping: false,
         }
     }
 
@@ -181,7 +195,7 @@ impl<H: Host> Remote<H> {
                 self.host
                     .say("engine: the graphics card can draw the desktop");
             }
-            Ok(([CARD_UNKNOWN, ..], _)) | Err(Missed::Late) => {}
+            Ok(([CARD_UNKNOWN, ..], _)) | Err(Missed::Late | Missed::Refused) => {}
             Ok(_) | Err(Missed::Gone) => {
                 self.card = Some(false);
                 self.host.say("engine: none here, the processor draws");
@@ -203,8 +217,11 @@ impl<H: Host> Remote<H> {
         if let Some(live) = self.live
             && bits & ended_bit(live.generation) != 0
         {
-            self.lost(Death::Unseen);
-            self.host.say("engine: dead, told by its keeper");
+            self.dead(if self.killing {
+                KILLED
+            } else {
+                "engine: dead, told by its keeper"
+            });
         }
     }
 
@@ -214,44 +231,43 @@ impl<H: Host> Remote<H> {
             EngineNews::Failed(why) => self.host.say(&format!("engine: left, {why:?}")),
             EngineNews::GivenUp => self.host.say("engine: given up"),
             EngineNews::Condemned(why) => {
-                self.host.say(&format!("engine: condemned, {why:?}"));
+                let now = self.host.now();
+                self.host
+                    .say(&format!("engine: condemned at {now} ms, {why:?}"));
                 self.condemned = true;
                 self.killing = true;
+                // Un appel à `rendud` dans ce tour, pas deux.
+                self.next = now.saturating_add(AGAIN_MS);
                 self.end();
             }
         }
     }
 
-    /// Demande sa mort. Le transfert est repris sans attendre la réponse : même
-    /// si elle tarde, le moteur ne lit plus rien du bureau.
+    /// Demande sa mort. Le transfert est repris avant : même si la réponse
+    /// tarde, le moteur ne lit plus rien du bureau.
     fn end(&mut self) {
-        let answer = self.host.keeper([ASK_END, 0, 0, 0], false);
-        if self.live.is_some() {
-            self.lost(Death::Unseen);
-        }
         self.host.take_back();
-        match answer {
-            Ok(([END_DEAD, ..], _)) => {
-                self.killing = false;
-                self.host.say("engine: killed and dead");
-            }
+        match self.host.keeper([ASK_END, 0, 0, 0], false) {
+            Ok(([END_DEAD, ..], _)) => self.dead(KILLED),
             // Le noyau tue les enfants d'un service avec lui.
             Err(Missed::Gone) => {
-                self.killing = false;
-                self.host
-                    .say("engine: its keeper is gone, and the engine with it");
+                self.dead("engine: its keeper is gone, and the engine with it");
             }
-            Ok(_) | Err(Missed::Late) => {}
+            Ok(_) | Err(Missed::Late | Missed::Refused) => {}
         }
     }
 
-    fn lost(&mut self, death: Death) {
+    /// Sa mort est constatée, `line` le dit : Jaspe l'apprendra.
+    fn dead(&mut self, line: &str) {
+        self.killing = false;
+        self.wiping = false;
+        self.taken = None;
+        self.host.take_back();
         if let Some(live) = self.live.take() {
             self.host.close(live.handle);
+            self.death = Death::Unseen;
         }
-        self.host.take_back();
-        self.taken = None;
-        self.death = death;
+        self.host.say(line);
     }
 
     /// Demande un moteur ; l'appel qui l'obtient ne lui dit encore rien.
@@ -261,30 +277,32 @@ impl<H: Host> Remote<H> {
                 self.live = Some(Live { handle, generation });
                 Ok(())
             }
-            Ok(([ENGINE_LATER, ..], None)) | Err(Missed::Late) => Ok(()),
+            Ok(([ENGINE_LATER, ..], None)) | Err(Missed::Late | Missed::Refused) => Ok(()),
             Ok((_, stray)) => {
                 if let Some(stray) = stray {
                     self.host.close(stray);
                 }
                 Err(Unreachable)
             }
+            // Lui mort, le moteur l'est : le noyau tue ses enfants avec lui.
             Err(Missed::Gone) => Err(Unreachable),
         }
     }
 
-    fn call(
-        &mut self,
-        live: Live,
-        words: Words,
-        joined: Joined,
-    ) -> Result<Option<Words>, Unreachable> {
+    /// Un appel au moteur ; `None` : pas de réponse, ou plus de confiance en
+    /// lui, et il est à tuer.
+    fn call(&mut self, live: Live, words: Words, joined: Joined) -> Option<Words> {
         match self.host.engine(live.handle, words, joined) {
-            Ok(words) => Ok(Some(words)),
-            Err(Missed::Late) => Ok(None),
-            Err(Missed::Gone) => {
-                self.lost(Death::Seen);
-                self.host.say("engine: dead, a call failed");
-                Err(Unreachable)
+            Ok(words) => Some(words),
+            Err(Missed::Late) => None,
+            Err(Missed::Gone | Missed::Refused) => {
+                self.host.take_back();
+                self.taken = None;
+                self.killing = true;
+                // Demandé au prochain passage de `poll`, dans ce tour.
+                self.next = 0;
+                self.host.say("engine: a call failed, to be killed");
+                None
             }
         }
     }
@@ -294,10 +312,14 @@ impl<H: Host> Remote<H> {
     /// confirmé sont dits au journal.
     fn settled(&mut self, op: u64, words: Words) {
         self.taken = None;
+        self.wiping &= op != OP_WIPE;
         match (op, words[0]) {
             (OP_CLOSE, _) => self.host.take_back(),
             (OP_OPEN, STATUS_OK) => self.host.say(OPENED),
-            (OP_WIPE, STATUS_OK) => self.host.say(FORGOTTEN),
+            (OP_WIPE, STATUS_OK) => {
+                let now = self.host.now();
+                self.host.say(&format!("{FORGOTTEN} at {now} ms"));
+            }
             _ => {}
         }
     }
@@ -305,6 +327,9 @@ impl<H: Host> Remote<H> {
 
 impl<H: Host> Engine for Remote<H> {
     fn send(&mut self, words: Words, joined: Joined) -> Result<Option<Words>, Unreachable> {
+        if self.killing {
+            return Ok(None);
+        }
         if self.condemned {
             return Err(Unreachable);
         }
@@ -315,7 +340,13 @@ impl<H: Host> Engine for Remote<H> {
         let Some(live) = self.live else {
             return self.start().map(|()| None);
         };
-        let answer = self.call(live, words, joined)?;
+        if words[0] == OP_WIPE && !self.wiping {
+            self.wiping = true;
+            let now = self.host.now();
+            self.host
+                .say(&format!("engine: asked to forget everything at {now} ms"));
+        }
+        let answer = self.call(live, words, joined);
         match answer {
             Some([STATUS_PENDING, ..]) => self.taken = Some(words[0]),
             // Finie sans issue à lire. Occupé : rien n'a changé, elle reviendra.
@@ -328,12 +359,16 @@ impl<H: Host> Engine for Remote<H> {
     }
 
     fn outcome(&mut self) -> Result<Option<Words>, Unreachable> {
+        if self.killing {
+            return Ok(None);
+        }
         if self.condemned {
             return Err(Unreachable);
         }
         let live = self.live.ok_or(Unreachable)?;
-        let answer = self.call(live, [OP_RESULT, 0, 0, 0], Joined::Nothing)?;
-        let answer = answer.filter(|words| words[0] != STATUS_PENDING);
+        let answer = self
+            .call(live, [OP_RESULT, 0, 0, 0], Joined::Nothing)
+            .filter(|words| words[0] != STATUS_PENDING);
         if let (Some(op), Some(words)) = (self.taken, answer) {
             self.settled(op, words);
         }
@@ -376,6 +411,7 @@ mod tests {
         taken_back: usize,
         closed: Vec<u64>,
         said: Vec<String>,
+        now: u64,
     }
 
     impl Host for Fake {
@@ -395,6 +431,9 @@ mod tests {
         }
         fn write(&mut self, _: usize, _: &[u32]) {}
         fn wipe(&mut self) {}
+        fn now(&self) -> u64 {
+            self.now
+        }
         fn say(&mut self, line: &str) {
             self.said.push(line.to_string());
         }
@@ -488,7 +527,7 @@ mod tests {
         let mut remote = live();
         let said = |remote: &Remote<Fake>| {
             let lines = remote.host.said.iter();
-            lines.filter(|l| *l == FORGOTTEN).count()
+            lines.filter(|l| l.starts_with(FORGOTTEN)).count()
         };
         // Une issue qui n'a pas été attendue n'est pas une réponse du protocole.
         remote.host.engine = alloc::vec![Ok(OK), Ok(PENDING), Ok(PENDING), Ok(OK)];
@@ -522,21 +561,114 @@ mod tests {
         assert_eq!(remote.host.closed, [7]);
     }
 
+    /// Un appel refusé ne prouve pas une mort : le moteur est tué, et Jaspe
+    /// ne l'apprend mort qu'une fois sa fin constatée par son gardien.
     #[test]
-    fn a_failed_call_is_a_death_and_the_next_request_asks_for_another_engine() {
+    fn a_failed_call_has_the_engine_killed_and_only_its_end_is_a_death() {
+        for why in [Missed::Gone, Missed::Refused] {
+            let mut remote = live();
+            remote.host.engine.push(Err(why));
+            assert_eq!(remote.outcome(), Ok(None));
+            // Ce qui lui était prêté est repris tout de suite.
+            assert!(remote.host.taken_back > 0);
+            assert!(remote.is_alive());
+            remote.host.keeper = alloc::vec![
+                Err(Missed::Late),
+                Err(Missed::Refused),
+                Ok(([END_DYING, 0, 0, 0], None)),
+                Ok(([END_DEAD, 0, 0, 0], None)),
+            ];
+            for turn in 0..3 {
+                remote.poll(turn * AGAIN_MS);
+                assert!(remote.is_alive());
+                assert_eq!(remote.send(OPEN, Joined::Witness), Ok(None));
+                assert_eq!(remote.outcome(), Ok(None));
+            }
+            // Rien n'est parti vers lui depuis l'échec.
+            assert_eq!(remote.host.sent.len(), 1);
+            remote.poll(3 * AGAIN_MS);
+            assert!(!remote.is_alive());
+            assert_eq!(remote.host.closed, [40]);
+            assert_eq!(remote.outcome(), Err(Unreachable));
+            remote.host.keeper.push(ready(2, 41));
+            assert_eq!(remote.send(OPEN, Joined::Witness), Ok(None));
+            remote.poll(4 * AGAIN_MS);
+            assert!(remote.is_alive());
+        }
+    }
+
+    /// La notification du gardien vaut sa réponse : la mort est constatée.
+    #[test]
+    fn the_keeper_may_tell_the_end_before_it_is_asked() {
         let mut remote = live();
         remote.host.engine.push(Err(Missed::Gone));
-        assert_eq!(remote.outcome(), Err(Unreachable));
-        assert_eq!(
-            (remote.host.closed.clone(), remote.host.taken_back),
-            (alloc::vec![40], 1)
-        );
+        assert_eq!(remote.outcome(), Ok(None));
+        remote.woken(ended_bit(1));
         assert!(!remote.is_alive());
-        assert_eq!(remote.outcome(), Err(Unreachable));
-        remote.host.keeper.push(ready(2, 41));
-        assert_eq!(remote.send(OPEN, Joined::Witness), Ok(None));
+        // Plus rien à tuer : rien n'est demandé.
         remote.poll(0);
+        assert_eq!(remote.host.asked, [(ASK_ENGINE, true)]);
+    }
+
+    /// Le gardien n'est tenu pour mort, et le moteur avec lui, que si le noyau
+    /// dit que plus personne ne reçoit ; un autre refus se redemande.
+    #[test]
+    fn a_refused_call_to_the_keeper_is_asked_again() {
+        let mut remote = Remote::new(Fake::default());
+        remote.host.keeper = alloc::vec![
+            Err(Missed::Refused),
+            Ok(([CARD_YES, 0, 0, 0], None)),
+            Err(Missed::Refused),
+            ready(1, 40),
+        ];
+        remote.poll(0);
+        remote.poll(AGAIN_MS);
+        assert!(remote.offered().is_some());
+        for _ in 0..2 {
+            assert_eq!(remote.send(OPEN, Joined::Witness), Ok(None));
+        }
         assert!(remote.is_alive());
+        remote.host.keeper = alloc::vec![Err(Missed::Refused), Err(Missed::Gone)];
+        remote.news(EngineNews::Condemned(EngineFault::Late));
+        assert!(remote.is_alive());
+        remote.poll(3 * AGAIN_MS);
+        assert!(!remote.is_alive());
+    }
+
+    /// L'oubli et la condamnation sont datés, la demande avant l'envoi.
+    #[test]
+    fn a_wipe_is_dated_when_asked_and_when_done() {
+        const WIPE: Words = [OP_WIPE, 0, 0, 0];
+        let mut remote = live();
+        remote.host.engine = alloc::vec![Err(Missed::Late), Ok(PENDING), Ok(OK)];
+        remote.host.now = 70;
+        let _ = remote.send(WIPE, Joined::Nothing);
+        remote.host.now = 90;
+        let _ = remote.send(WIPE, Joined::Nothing);
+        let _ = remote.outcome();
+        remote.host.keeper.push(Ok(([END_DEAD, 0, 0, 0], None)));
+        remote.news(EngineNews::Condemned(EngineFault::Late));
+        let said: Vec<&str> = remote.host.said.iter().map(String::as_str).collect();
+        assert_eq!(
+            said,
+            [
+                "engine: asked to forget everything at 70 ms",
+                "engine: everything shown forgotten at 90 ms",
+                "engine: condemned at 90 ms, Late",
+                "engine: killed and dead",
+            ]
+        );
+    }
+
+    /// La mort d'un condamné n'est pas redemandée dans le même tour.
+    #[test]
+    fn a_condemnation_calls_the_keeper_once_in_its_turn() {
+        let mut remote = live();
+        remote.host.now = 1_000;
+        remote.host.keeper = alloc::vec![Err(Missed::Late)];
+        remote.news(EngineNews::Condemned(EngineFault::Late));
+        remote.poll(1_000);
+        assert_eq!(remote.host.asked, [(ASK_ENGINE, true), (ASK_END, false)]);
     }
 
     #[test]
@@ -567,6 +699,9 @@ mod tests {
         let mut remote = live();
         remote.host.engine.push(Err(Missed::Gone));
         let _ = remote.outcome();
+        remote.host.keeper.push(Ok(([END_DEAD, 0, 0, 0], None)));
+        remote.poll(0);
+        assert!(!remote.is_alive());
         remote.host.keeper.push(ready(2, 41));
         let _ = remote.send(OPEN, Joined::Witness);
         remote.woken(ended_bit(1));
@@ -611,14 +746,16 @@ mod tests {
             Ok(([END_DEAD, 0, 0, 0], None)),
         ];
         remote.news(EngineNews::Condemned(EngineFault::Late));
-        // Le transfert n'attend pas la réponse.
+        // Le transfert n'attend pas la réponse ; sa mort, si.
         assert!(remote.host.taken_back > 0);
-        assert_eq!(remote.host.closed, [40]);
+        assert!(remote.host.closed.is_empty());
+        assert!(remote.is_alive());
         remote.poll(AGAIN_MS);
         remote.poll(2 * AGAIN_MS);
         remote.poll(3 * AGAIN_MS);
         let ends = remote.host.asked.iter().filter(|(op, _)| *op == ASK_END);
         assert_eq!(ends.count(), 3);
+        assert_eq!(remote.host.closed, [40]);
         assert_eq!(remote.send(OPEN, Joined::Witness), Err(Unreachable));
         assert_eq!(remote.outcome(), Err(Unreachable));
         assert!(remote.host.sent.is_empty());

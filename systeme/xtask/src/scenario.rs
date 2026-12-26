@@ -81,7 +81,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 75] = [
+const SCENARIOS: [Scenario; 76] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -1578,6 +1578,26 @@ const SCENARIOS: [Scenario; 75] = [
         crl: build::TestCrl::Revoking,
         intel: false,
         twist: build::Twist::EngineLies,
+        play: engine_lies,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-muet",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::EngineMute,
         play: engine_lies,
         then: &[],
         verify: None,
@@ -7150,14 +7170,12 @@ fn card_size(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
 /// curseur. Le micrologiciel garde l'image composée pendant la mort ; la
 /// carte reprise, curseur posé, la montre au point près.
 fn card_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
-    let first = card_shown(machine, rig, 1)?;
-    save(dir, "1-carte", &first)?;
-    // Le lanceur s'ouvre : la deuxième présentation, où le pilote meurt.
-    machine.key("meta_l")?;
+    // Le pilote meurt à sa deuxième présentation : la première est l'écran
+    // effacé, la deuxième la première image du bureau (dette D-MORT-CARTE).
     machine.wait_for("gpu: FAILED killed by the scenario", boot_timeout(rig))?;
     machine.wait_for(CARD_LOST, boot_timeout(rig))?;
     wait_count(machine, "gpu: virtio-gpu at", 2, boot_timeout(rig))?;
-    let again = card_shown(machine, rig, 2)?;
+    let again = card_shown(machine, rig, 1)?;
     save(dir, "3-carte-reprise", &again)?;
     let log = machine.log();
     let retaken = format!("bureau: card {}x{} taken again", rig.width, rig.height);
@@ -7170,10 +7188,6 @@ fn card_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(colors >= 64, || {
         format!("pendant la mort du pilote, le micrologiciel n'a que {colors} couleurs")
     })?;
-    let changed = again.changed(&first).unwrap_or(0);
-    check(changed > 10_000, || {
-        format!("le lanceur n'a changé que {changed} points de la carte")
-    })?;
     let mut vnc = Vnc::connect(&vnc_socket(dir))?;
     let shape = hardware_cursor(&mut vnc)?;
     let shown = with_cursor(&again, &shape, cursor_place(machine)?);
@@ -7182,6 +7196,20 @@ fn card_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(differ == 0, || {
         format!("la carte reprise et le micrologiciel diffèrent en {differ} points")
     })?;
+    // La carte reprise sert : le lanceur s'y ouvre.
+    machine.key("meta_l")?;
+    let deadline = std::time::Instant::now() + boot_timeout(rig);
+    loop {
+        let open = machine.settled_of(Some(GPU_DEVICE))?;
+        let changed = open.changed(&again).unwrap_or(0);
+        if changed > 10_000 {
+            save(dir, "5-lanceur", &open)?;
+            break;
+        }
+        check(std::time::Instant::now() < deadline, || {
+            format!("le lanceur n'a changé que {changed} points de la carte")
+        })?;
+    }
     check(said(machine, "gpu: FAILED") == 1, || {
         "le pilote relancé a échoué".to_string()
     })?;
@@ -7192,12 +7220,27 @@ fn card_death(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
 const ENGINE_THERE: &str = "bureau: engine: the graphics card can draw the desktop";
 /// Un moteur lancé par son gardien.
 const ENGINE_STARTED: &str = "rendu: engine started\r";
+/// Une image en retard : le processeur l'a dessinée.
+const ENGINE_LATE: &str = "bureau: engine: left, Late";
 /// Une séance de dessin ouverte chez lui.
 const ENGINE_OPENED: &str = "bureau: engine: drawing session opened";
 /// La première image dessinée par la carte est à l'écran.
 const ENGINE_SHOWN: &str = "bureau: first frame drawn by the graphics card shown";
 /// Il a confirmé avoir tout oublié.
 const ENGINE_FORGOT: &str = "bureau: engine: everything shown forgotten";
+/// L'oubli de tout lui est demandé ; la ligne porte l'heure d'avant l'envoi.
+const WIPE_ASKED: &str = "bureau: engine: asked to forget everything";
+/// La première image du processeur depuis ; l'heure est celle d'avant l'appel
+/// au pilote.
+const PROCESSOR_BACK: &str = "bureau: screen given back to the processor";
+/// Ce que Jaspe attend un oubli avant de condamner (ms), compté du début du
+/// tour qui le demande : l'envoi, daté, part un peu après, dans ce tour.
+const WIPE_MS: u64 = 5_000;
+const WIPE_TURN_MS: u64 = 100;
+/// Le retard admis : quelques tours du bureau.
+const CONDEMN_SLACK_MS: u64 = 500;
+/// Le moteur a tout effacé chez lui.
+const ENGINE_WIPED: &str = "rendu: everything confided is forgotten";
 /// Le bureau ne lui confiera plus rien.
 const ENGINE_CONDEMNED: &str = "bureau: engine: condemned";
 /// Son gardien l'a vu mort.
@@ -7325,13 +7368,19 @@ fn engine_draws(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> 
 
 /// Aucun défaut du moteur au journal.
 fn unharmed(machine: &Machine) -> io::Result<()> {
+    unharmed_but(machine, 0)
+}
+
+/// Aucun défaut du moteur au journal, sinon `late` images en retard.
+fn unharmed_but(machine: &Machine, late: usize) -> io::Result<()> {
     let log = machine.log();
-    let faults = [
-        "bureau: engine: left",
-        "bureau: engine: given up",
-        ENGINE_CONDEMNED,
-        ENGINE_DEAD,
-    ];
+    let left = said(machine, "bureau: engine: left");
+    check(left == late && said(machine, ENGINE_LATE) == late, || {
+        format!(
+            "le bureau a quitté le moteur {left} fois, {late} images en retard admises :\n{log}"
+        )
+    })?;
+    let faults = ["bureau: engine: given up", ENGINE_CONDEMNED, ENGINE_DEAD];
     match faults.iter().find(|line| log.contains(**line)) {
         None => Ok(()),
         Some(line) => Err(refuse(format!("« {line} » au journal :\n{log}"))),
@@ -7387,13 +7436,34 @@ fn locked_from(
     }
     wait_nth(machine, ENGINE_FORGOT, n, keys_timeout(rig))?;
     let locked = machine.settled()?;
+    let log = machine.log();
+    let asked = date(&log, WIPE_ASKED)?;
+    let (forgot, back) = (date(&log, ENGINE_FORGOT)?, date(&log, PROCESSOR_BACK)?);
+    // Du côté du moteur : il ne le dit qu'une fois tout effacé chez lui.
+    let place = |line: &str| log.rfind(line).unwrap_or(usize::MAX);
+    let told = place(ENGINE_WIPED);
+    println!(
+        "verrouillage {n} : écran {} ms après la demande d'oubli, oubli confirmé {} ms après elle ; \
+         dit par le moteur {} l'écran",
+        back.saturating_sub(asked),
+        forgot.saturating_sub(asked),
+        if told < place(PROCESSOR_BACK) {
+            "avant"
+        } else {
+            "après"
+        }
+    );
+    check(
+        asked <= back && place(WIPE_ASKED) < told && told < place(ENGINE_FORGOT),
+        || format!("oubli demandé à {asked} ms, confirmé à {forgot}, écran à {back} : ordre faux"),
+    )?;
     save(dir, name, &locked)?;
     Ok(locked)
 }
 
-/// Verrouiller quand la carte dessine : tout est oublié avant que l'écran de
-/// verrouillage, le même que sans elle, ne paraisse ; aucune
-/// séance ne s'ouvre avant la phrase, une neuve après.
+/// Verrouiller quand la carte dessine : l'oubli de tout est demandé avant que
+/// l'écran de verrouillage, le même que sans elle, ne soit présenté, et il est
+/// confirmé ; aucune séance ne s'ouvre avant la phrase, une neuve après.
 fn engine_locked(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let (before, on) = engine_on_a_sealed_volume(machine, dir, rig)?;
     let locked = locked_from(machine, dir, rig, &on, (1, "5-verrouille"))?;
@@ -7509,36 +7579,96 @@ fn alone_by_the_card(bare: &Picture, now: &Picture) -> bool {
     drawn.is_some_and(|d| d.wrong == 0 && d.shaded > 1_000)
 }
 
-/// Attentes, après l'ouverture de la séance, avant de fermer Réglages : copié
-/// le dernier, il doit l'être en partie, sans que tout le soit. La durée du
-/// remplissage dépend de la machine.
-const CLOSE_AFTER_MS: [u64; 8] = [3_000, 2_600, 3_500, 2_200, 4_000, 1_800, 1_400, 1_000];
+/// Essais, au plus, pour fermer Réglages pendant que sa copie est en cours.
+const CLOSINGS: usize = 14;
+/// L'attente du premier, après l'ouverture de la séance, et le premier pas
+/// vers le suivant (ms).
+const CLOSE_AFTER_MS: u64 = 3_000;
+const CLOSE_STEP_MS: u64 = 800;
+
+/// L'attente suivante, d'après ce que montrait l'écran à la fermeture : déjà
+/// dessiné par la carte (`shown`), c'était trop tard ; sinon trop tôt. Le pas
+/// diminue de moitié quand le sens change, sans passer sous 100 ms : la durée
+/// d'un remplissage varie d'un essai à l'autre.
+fn aim((wait, step, was): (u64, u64, Option<bool>), shown: bool) -> (u64, u64, Option<bool>) {
+    let step = if was.is_some_and(|was| was != shown) {
+        (step / 2).max(100)
+    } else {
+        step
+    };
+    let wait = if shown {
+        wait.saturating_sub(step)
+    } else {
+        wait + step
+    };
+    (wait, step, Some(shown))
+}
+
+/// Images manquées de suite admises en 3840 × 2160 : une image isolée peut
+/// passer ses 200 ms, le pilote ayant mis plus de temps à la montrer (dette
+/// D-4K-IMAGE) ; le processeur la dessine et la carte est réessayée une
+/// seconde après. Une deuxième repousse à cinq secondes, une troisième à
+/// vingt et une : l'ombre serait perdue de vue, et Jaspe renonce à cinq.
+const MISSED_IN_A_ROW: usize = 2;
+/// Plus que le repos qui suit un premier retard.
+const AFTER_LATE: Duration = Duration::from_secs(2);
 
 /// Une fenêtre à moitié confiée se ferme pendant un remplissage : le moteur
-/// oublie tout, le bureau vit, et la carte dessine de nouveau.
+/// oublie tout, le bureau vit, et la carte dessine de nouveau, à
+/// [`MISSED_IN_A_ROW`] images manquées près.
 fn engine_starts_over(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let bare = desktop_shown(machine, rig)?;
     machine.wait_for(ENGINE_THERE, boot_timeout(rig))?;
-    for (n, wait) in CLOSE_AFTER_MS.into_iter().enumerate() {
+    let mut late = 0;
+    let mut next = (CLOSE_AFTER_MS, CLOSE_STEP_MS, None);
+    for n in 0..CLOSINGS {
+        let wait = next.0;
         after_keys(machine, dir, &OPEN_SETTINGS, &format!("2-reglages-{n}"))?;
-        after_keys(machine, dir, &FIND_ENGINE, &format!("3-interrupteur-{n}"))?;
+        let mut plain = after_keys(machine, dir, &FIND_ENGINE, &format!("3-interrupteur-{n}"))?;
         if n > 0 {
             // Allumé par l'essai d'avant : éteint, tout est oublié.
             let forgot = said(machine, ENGINE_FORGOT);
             machine.key("spc")?;
             wait_nth(machine, ENGINE_FORGOT, forgot + 1, keys_timeout(rig))?;
-            machine.settled()?;
+            plain = machine.settled()?;
         }
         let (opened, forgot) = (said(machine, ENGINE_OPENED), said(machine, ENGINE_FORGOT));
         machine.key("spc")?;
         wait_nth(machine, ENGINE_OPENED, opened + 1, keys_timeout(rig))?;
         std::thread::sleep(Duration::from_millis(wait));
+        let closing = machine.screenshot()?;
         // Silex + Q (clavier lu en AZERTY) : Réglages se ferme.
         machine.key("meta_l-a")?;
-        shown_when(machine, dir, &format!("4-la-carte-{n}"), |p| {
-            alone_by_the_card(&bare, p)
+        // L'ombre de deux fenêtres, bien plus que l'interrupteur.
+        let shaded = closing
+            .against(&plain, CARD_TOLERANCE, (0, 0, 0, 0))
+            .map_or(0, |d| d.shaded);
+        let shown = shaded > u64::from(plain.width) * u64::from(plain.height) / 500;
+        next = aim(next, shown);
+        let name = format!("4-la-carte-{n}");
+        let alone = |p: &Picture| alone_by_the_card(&bare, p);
+        shown_when(machine, dir, &name, alone)?;
+        let mut missed = said(machine, ENGINE_LATE);
+        // L'image montrée trop tard est encore de la carte : après un retard,
+        // c'est celle du nouvel essai qui compte, passé son repos.
+        while missed > late {
+            std::thread::sleep(AFTER_LATE);
+            shown_when(machine, dir, &name, alone)?;
+            let now = said(machine, ENGINE_LATE);
+            if now == missed {
+                break;
+            }
+            missed = now;
+        }
+        println!(
+            "essai {n}, {wait} ms : {} image(s) manquée(s), {shaded} points ombrés à la fermeture",
+            missed - late
+        );
+        check(missed - late <= MISSED_IN_A_ROW, || {
+            format!("{} images manquées sans une de la carte", missed - late)
         })?;
-        unharmed(machine)?;
+        late = missed;
+        unharmed_but(machine, late)?;
         // Tout confié ou rien encore de Réglages : le fermer n'oublie rien.
         if said(machine, ENGINE_FORGOT) > forgot {
             println!("remplissage arrêté : Réglages fermé {wait} ms après l'ouverture");
@@ -7566,6 +7696,7 @@ fn engine_keeps_up(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
     // En grand écran, vingt fenêtres à la fois ne tiennent pas en mémoire.
     let together = if scale(rig) == 1 { MANY_WINDOWS } else { 4 };
     let mut last = on;
+    let mut late = late_since(machine, rig, 0)?;
     for round in 0..MANY_WINDOWS / together {
         for n in 0..together {
             machine.key("meta_l")?;
@@ -7574,12 +7705,14 @@ fn engine_keeps_up(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
             last = shown_when(machine, dir, &format!("5-ouverte-{round}-{n}"), |p| {
                 launcher_left(p, &launcher) && p != &last && in_the_shadow(&bare, p, shade)
             })?;
+            late = late_since(machine, rig, late)?;
         }
         for n in 0..together {
             machine.key("meta_l-a")?;
             last = shown_when(machine, dir, &format!("6-fermee-{round}-{n}"), |p| {
                 p != &last && in_the_shadow(&bare, p, shade)
             })?;
+            late = late_since(machine, rig, late)?;
         }
     }
     shown_when(machine, dir, "7-toutes-fermees", alone)?;
@@ -7587,8 +7720,24 @@ fn engine_keeps_up(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
     check(after == sessions, || {
         format!("séances et oublis : {sessions:?} avant les fenêtres, {after:?} après")
     })?;
-    unharmed(machine)?;
+    late = late_since(machine, rig, late)?;
+    println!("{late} image(s) manquée(s)");
+    unharmed_but(machine, late)?;
     clean(machine, rig, 0)
+}
+
+/// Les images manquées jusqu'ici ; depuis `before`, la carte vient de dessiner
+/// de nouveau : [`MISSED_IN_A_ROW`] au plus en 3840 × 2160, aucune ailleurs.
+fn late_since(machine: &Machine, rig: &Rig, before: usize) -> io::Result<usize> {
+    let now = said(machine, ENGINE_LATE);
+    let allowed = if scale(rig) == 1 { 0 } else { MISSED_IN_A_ROW };
+    check(now - before <= allowed, || {
+        format!(
+            "{} images manquées de suite, {allowed} admises",
+            now - before
+        )
+    })?;
+    Ok(now)
 }
 
 /// Le moteur tué en pleine séance (`rendud` d'essai) : le processeur reprend
@@ -7605,8 +7754,9 @@ fn engine_dies(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
 }
 
 /// Un moteur menteur à la place d'Opale : il annonce une image qui n'existe
-/// pas, puis n'en finit jamais d'oublier. Rien de lui ne paraît ; il est
-/// condamné et tué.
+/// pas, puis n'en finit jamais d'oublier (`opale-menteur`) ou ne lit plus rien
+/// et tourne à vide (`opale-muet`). Rien de lui ne paraît ; cinq secondes
+/// après la demande d'oubli, il est condamné et tué.
 fn engine_lies(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     desktop_shown(machine, rig)?;
     let before = engine_setting(machine, dir, rig)?;
@@ -7617,7 +7767,23 @@ fn engine_lies(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(
         !log.contains(ENGINE_SHOWN) && !log.contains(ENGINE_FORGOT),
         || "une image, ou un oubli, du moteur menteur a été cru".to_string(),
+    )?;
+    let (asked, condemned) = (date(&log, WIPE_ASKED)?, date(&log, ENGINE_CONDEMNED)?);
+    let waited = condemned.saturating_sub(asked);
+    println!("oubli demandé, puis condamné {waited} ms après");
+    check(
+        (WIPE_MS - WIPE_TURN_MS..WIPE_MS + CONDEMN_SLACK_MS).contains(&waited),
+        || format!("condamné après {waited} ms, {WIPE_MS} attendues"),
     )
+}
+
+/// L'heure (ms, horloge du noyau) dite par la dernière ligne `line` du journal.
+fn date(log: &str, line: &str) -> io::Result<u64> {
+    log.rsplit_once(line)
+        .and_then(|(_, rest)| rest.strip_prefix(" at ").or(rest.strip_prefix(" from ")))
+        .and_then(|rest| rest.split_once(" ms"))
+        .and_then(|(ms, _)| ms.parse().ok())
+        .ok_or_else(|| refuse(format!("« {line} » sans son heure au journal")))
 }
 
 fn play(
@@ -7836,7 +8002,7 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::{
-        ARDOISE_ALARMS, CLOCK_SLACK_SECS, DESKTOP_QUOTA_KIB, Rig, UNBOUND_ACCOUNTS,
+        ARDOISE_ALARMS, CLOCK_SLACK_SECS, DESKTOP_QUOTA_KIB, Rig, UNBOUND_ACCOUNTS, aim,
         announced_screen, ardoise_quiet, clock_checked, failed, failures, launcher_steps, panicked,
         says_a_key,
     };
@@ -8151,5 +8317,17 @@ mod tests {
             .and_then(|rest| rest.split_once('M'))
             .and_then(|(mib, _)| mib.parse::<u64>().ok());
         assert_eq!(quota.map(|mib| mib * 1024), Some(DESKTOP_QUOTA_KIB));
+    }
+
+    /// Trop tard, l'attente raccourcit ; trop tôt, elle s'allonge ; à chaque
+    /// changement de sens le pas diminue, jamais jusqu'à zéro.
+    #[test]
+    fn the_closing_is_aimed_between_too_early_and_too_late() {
+        let late = aim((3_000, 800, None), true);
+        assert_eq!(late, (2_200, 800, Some(true)));
+        let early = aim(late, false);
+        assert_eq!(early, (2_600, 400, Some(false)));
+        assert_eq!(aim(early, false), (3_000, 400, Some(false)));
+        assert_eq!(aim((50, 100, Some(false)), true), (0, 100, Some(true)));
     }
 }

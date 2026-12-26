@@ -35,6 +35,8 @@ service = ["dep:basalte-abi", "dep:basalte-manifest", "dep:basalte-sys", "dep:ba
 essai-mort = ["service"]
 # Image d'essai seulement : le moteur menteur.
 essai-menteur = ["service", "dep:jaspe-gpu", "dep:jaspe-geom"]
+# Image d'essai seulement : le même, qui cesse de lire une fois son image dite.
+essai-muet = ["essai-menteur"]
 
 [dependencies]
 basalte-abi = { path = "../../freres/basalte/lib/abi", optional = true }

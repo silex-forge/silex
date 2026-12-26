@@ -425,11 +425,13 @@ pub fn reply_with_handle(
     reply(message_info(len as u64, 1, label, false), [0; 4]).is_ok()
 }
 
-/// Pourquoi un appel n'a pas de réponse : [`Error::TimedOut`] ou autre chose.
+/// Pourquoi un appel n'a pas de réponse. Seul [`Error::PeerClosed`] dit que
+/// plus personne ne reçoit.
 fn missed(error: Error) -> Missed {
     match error {
         Error::TimedOut => Missed::Late,
-        _ => Missed::Gone,
+        Error::PeerClosed => Missed::Gone,
+        _ => Missed::Refused,
     }
 }
 

@@ -13,11 +13,12 @@
 //! curseur montré et sa place, et la carte perdue.
 
 use alloc::format;
+use core::sync::atomic::Ordering;
 
 use basalte_abi::{BUFFER_ACCEPT, BUFFER_HANDLES};
 use basalte_sys::{
-    ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, MAX_MAP_PAGES, ObjectType, call, handle_close,
-    handle_info, memory_map, memory_unmap, message_info,
+    ACCESS_READ, ACCESS_WRITE, Error, INIT_SELF, MAX_MAP_PAGES, ObjectType, call, clock_now,
+    handle_close, handle_info, memory_map, memory_unmap, message_info,
 };
 use jaspe_geom::{Point, Rect, Size};
 use jaspe_gpu::engine::BlobFault;
@@ -25,8 +26,9 @@ use jaspe_gpu::{CURSOR_SIDE, Card, Fault, Offer};
 use quartz_fb::RawRect;
 use quartz_wire::Words;
 use quartz_wire::gpu::{self, Granted, Link};
+use silex_pilotes::ecran;
 
-use crate::say;
+use crate::{moteur, say};
 
 /// Où l'image de balayage est projetée.
 const GPU_VA: u64 = 352 << 30;
@@ -171,6 +173,8 @@ pub struct GpuCard {
     partial_said: bool,
     /// La première image du moteur de rendu montrée a été dite.
     blob_said: bool,
+    /// Un écran non effacé a été dit, et ne l'est pas encore.
+    unblanked_said: bool,
     /// Capacités dites au dernier `hello`.
     caps: u64,
     /// La place du curseur est à dire (sa forme vient d'être donnée).
@@ -186,6 +190,7 @@ impl GpuCard {
             taken: false,
             partial_said: false,
             blob_said: false,
+            unblanked_said: false,
             caps: 0,
             place_unsaid: false,
         }
@@ -201,28 +206,24 @@ impl GpuCard {
         fault
     }
 
-    /// Si l'image qui vient d'être projetée à [`GPU_VA`] porte encore quelque
-    /// chose, l'efface, montre l'écran noir et cache le curseur. Une image
-    /// neuve est déjà nulle : rien n'est présenté pour elle. Un refus du
-    /// pilote sera vu à la première présentation du bureau.
-    fn blank(&mut self, scanout: &gpu::Scanout) {
+    /// Efface l'écran d'un bureau précédent : l'image projetée à [`GPU_VA`] au
+    /// noir, montrée, et le curseur caché. Refusé, l'image est rendue : Jaspe la
+    /// redemande au battement suivant, et d'ici là n'a ni carte ni moteur.
+    fn blank(&mut self, scanout: &gpu::Scanout) -> Result<(), Fault> {
         let words = usize::try_from(scanout.bytes / 4).unwrap_or(0);
         // SAFETY: `scanout.bytes` octets sont projetés en lecture et écriture à
         // `GPU_VA` par `map` ; ce seul fil y touche tant que vit cette tranche.
         let image = unsafe { core::slice::from_raw_parts_mut(GPU_VA as *mut u32, words) };
-        if image.iter().all(|pixel| *pixel == 0) {
-            return;
+        let size = (scanout.width, scanout.height);
+        let cursor = self.caps & gpu::CAP_CURSOR != 0;
+        let done = ecran::blank(&mut self.link, image, size, cursor);
+        match &done {
+            Ok(()) => say(b"card screen erased, pointer hidden"),
+            Err(_) if self.unblanked_said => {}
+            Err(_) => say(b"FAILED: card screen not erased, card not used"),
         }
-        image.fill(0);
-        let all = RawRect {
-            x0: 0,
-            y0: 0,
-            x1: i32::try_from(scanout.width).unwrap_or(i32::MAX),
-            y1: i32::try_from(scanout.height).unwrap_or(i32::MAX),
-        };
-        let _ = gpu::present(&mut self.link, &[all]);
-        let _ = gpu::cursor_hide(&mut self.link);
-        say(b"card image of a former desktop erased");
+        self.unblanked_said = done.is_err();
+        done.map_err(|error| fault(&error))
     }
 
     fn offer(width: u32, height: u32, caps: u64, generation: u64) -> Offer {
@@ -279,7 +280,11 @@ impl Card for GpuCard {
         // image de celui d'avant, peut-être d'avant un verrouillage : elle est
         // effacée, l'écran avec elle, et le curseur caché, avant toute autre
         // chose.
-        self.blank(&scanout);
+        if let Err(fault) = self.blank(&scanout) {
+            unmap(GPU_VA, scanout.bytes);
+            let _ = handle_close(scanout.handle);
+            return Err(fault);
+        }
         // Les capacités sont celles du dernier `hello`, qui précède
         // toujours la prise de l'image.
         let offer = Self::offer(scanout.width, scanout.height, self.caps, scanout.generation);
@@ -323,7 +328,12 @@ impl Card for GpuCard {
 
     fn present(&mut self, rects: &[Rect]) -> Result<(), Fault> {
         let wire: alloc::vec::Vec<RawRect> = rects.iter().map(wire_rect).collect();
+        let asked = moteur::WIPE_ASKED.swap(false, Ordering::Relaxed);
+        let now = clock_now(0).map_or(0, |ns| ns / 1_000_000);
         let done = gpu::present(&mut self.link, &wire).map_err(|e| self.failed(&e))?;
+        if asked {
+            say(format!("screen given back to the processor from {now} ms").as_bytes());
+        }
         let Some(held) = self.held.as_mut() else {
             return Ok(());
         };

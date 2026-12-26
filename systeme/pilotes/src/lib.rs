@@ -41,6 +41,7 @@ extern crate alloc;
 
 pub mod arret;
 pub mod disk;
+pub mod ecran;
 pub mod files;
 pub mod input;
 pub mod inventory;

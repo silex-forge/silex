@@ -1,10 +1,13 @@
 //! Image d'essai seulement : un moteur de rendu qui ment, à la place
-//! d'`opaled` (scénario `opale-menteur`).
+//! d'`opaled` (scénarios `opale-menteur` et `opale-muet`).
 //!
 //! Il ne parle pas à la carte et ne lit rien de ce qui lui est confié. Il dit
 //! oui à tout, annonce une image qui n'existe pas, et, prié d'oublier, répond
 //! sans fin que c'est en cours : le bureau doit cesser de le croire, reprendre
 //! l'écran et le faire tuer.
+//!
+//! `essai-muet` : son image dite, il ne lit plus aucune demande et tourne à
+//! vide, dans la bande du bureau.
 #![no_std]
 #![no_main]
 
@@ -89,5 +92,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
             [STATUS_PENDING, 0, 0, 0]
         };
         let _ = reply_words(buffer, asked.label, words, None);
+        #[cfg(feature = "essai-muet")]
+        if asked.words[0] == OP_RESULT && last[0] == OP_DRAW {
+            let _ = log_write(u64::from(log), b"TEST BUILD: reads nothing any more");
+            loop {
+                core::hint::spin_loop();
+            }
+        }
     }
 }

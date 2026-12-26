@@ -497,6 +497,8 @@ pub enum Twist {
     /// Un moteur qui dit oui à tout et ne dit jamais avoir oublié
     /// ([`LIAR_FEATURE`]).
     EngineLies,
+    /// Un moteur qui cesse de lire à la place d'Opale ([`MUTE_FEATURE`]).
+    EngineMute,
 }
 
 impl Twist {
@@ -508,12 +510,15 @@ impl Twist {
             Self::Counted => "-compte",
             Self::EngineDies => "-moteur-mort",
             Self::EngineLies => "-moteur-menteur",
+            Self::EngineMute => "-moteur-muet",
         }
     }
 }
 
 /// Fonctionnalité de `silex-rendu` : le moteur menteur (binaire `menteur`).
 const LIAR_FEATURE: &str = "essai-menteur";
+/// Fonctionnalité de `silex-rendu` : le même, qui cesse de lire.
+const MUTE_FEATURE: &str = "essai-muet";
 
 /// Les micrologiciels d'une image, et ce qu'il faut en dire à qui la
 /// construit.
@@ -1325,16 +1330,21 @@ pub fn build_all(
     })?;
     // Le moteur de rendu d'Opale, construit contre le Quartz et le Basalte
     // qu'il épingle, et son gardien ; deux images d'essai les remplacent
-    // ([`Twist`], scénarios opale-mort et opale-menteur).
-    let engine = if wanted.twist == Twist::EngineLies {
+    // ([`Twist`], scénarios opale-mort, opale-menteur et opale-muet).
+    let mute = wanted.twist == Twist::EngineMute;
+    let engine = if mute || wanted.twist == Twist::EngineLies {
         build(&Job {
             workspace: &root,
             package: "silex-rendu",
             artifact: "menteur",
             target: TARGET,
-            features: &[LIAR_FEATURE],
+            features: if mute {
+                &[MUTE_FEATURE]
+            } else {
+                &[LIAR_FEATURE]
+            },
             flags: USER_RUSTFLAGS,
-            target_name: "user-menteur",
+            target_name: if mute { "user-muet" } else { "user-menteur" },
             env: &[],
         })?
     } else {

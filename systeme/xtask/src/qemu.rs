@@ -246,6 +246,19 @@ pub fn venus_missing() -> Option<&'static str> {
     (!known).then_some("virtio-gpu-gl-pci dans QEMU")
 }
 
+/// Ce qui manque à cet hôte pour la montrer dans une fenêtre ; `None` : rien.
+#[must_use]
+pub fn window_missing() -> Option<&'static str> {
+    let displays = Command::new("qemu-system-x86_64")
+        .args(["-display", "help"])
+        .output();
+    let known = displays.is_ok_and(|out| {
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        text.lines().any(|line| line.trim() == "sdl")
+    });
+    (!known).then_some("l'affichage SDL de QEMU")
+}
+
 /// La machine d'essai : écran, mémoire, accélération, contrôleur PS/2.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rig {
@@ -466,6 +479,12 @@ pub fn vnc_socket(dir: &Path) -> PathBuf {
 /// classe 02.80.00 mais de 1b36:0006.
 pub const DECOY_DEVICE: &str = "rocker,name=leurre";
 
+/// La fenêtre d'une machine dont la carte dessine : son image est dans la
+/// mémoire de la carte de l'hôte. SDL ouvre une fenêtre par carte ; GTK range
+/// la seconde dans un onglet caché, que Silex voit comme un écran éteint, et
+/// échoue à partager la carte de l'hôte (`eglMakeCurrent failed`).
+const WINDOW_WITH_CARD: &str = "sdl,gl=on";
+
 /// Nom de la carte graphique virtio-gpu pour le moniteur.
 pub const GPU_DEVICE: &str = "gpu0";
 
@@ -569,18 +588,32 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
         } else {
             "virtio-gpu-pci".to_string()
         };
-        args.extend([
+        let card = [
             "-device".to_string(),
             format!(
                 "{model},id={GPU_DEVICE},xres={},yres={}",
                 rig.width, rig.height
             ),
-            "-vnc".to_string(),
-            format!("unix:{},display={GPU_DEVICE}", vnc_socket(dir).display()),
-        ]);
+        ];
+        if mode == Mode::Window {
+            // Avant tout autre écran : SDL ne sait partager la carte de l'hôte
+            // qu'avec le premier.
+            args.splice(0..0, card);
+        } else {
+            args.extend(card);
+            args.extend([
+                "-vnc".to_string(),
+                format!("unix:{},display={GPU_DEVICE}", vnc_socket(dir).display()),
+            ]);
+        }
     }
     match mode {
-        Mode::Window => args.extend(["-serial", "stdio"].map(String::from)),
+        Mode::Window => {
+            if venus {
+                args.extend(["-display", WINDOW_WITH_CARD].map(String::from));
+            }
+            args.extend(["-serial", "stdio"].map(String::from));
+        }
         Mode::Driven => args.extend([
             "-display".to_string(),
             if venus { "egl-headless" } else { "none" }.to_string(),
@@ -930,6 +963,26 @@ mod tests {
             "{a}"
         );
         assert!(a.contains("-machine q35,kernel-irqchip=split "), "{a}");
+    }
+
+    /// La carte qui dessine, dans une fenêtre : la même que pour les scénarios,
+    /// sans la vue VNC, qui fermerait la fenêtre.
+    #[test]
+    fn a_window_can_have_the_drawing_card_of_the_scenarios() {
+        let rig = Rig {
+            gpu: Gpu::Venus,
+            ..Rig::DEFAULT
+        };
+        let (window, driven) = (joined(&rig, Mode::Window), joined(&rig, Mode::Driven));
+        let card =
+            "-device virtio-gpu-gl-pci,venus=on,blob=on,hostmem=256M,id=gpu0,xres=1360,yres=768";
+        assert!(window.contains(card) && driven.contains(card), "{window}");
+        assert!(window.contains("memory-backend-memfd,id=mem,size=768M"));
+        assert!(window.contains(&format!("-display {WINDOW_WITH_CARD} ")));
+        // SDL ne fait un contexte OpenGL que pour le premier écran.
+        assert!(window.find("virtio-gpu-gl-pci") < window.find("-device VGA"));
+        assert!(driven.find("virtio-gpu-gl-pci") > driven.find("-device VGA"));
+        assert!(!window.contains("-vnc") && !window.contains("egl-headless"));
     }
 
     /// Une machine sans `rdrand` (scénario « chiffre-sans-alea ») : le

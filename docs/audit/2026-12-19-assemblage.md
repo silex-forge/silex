@@ -1112,31 +1112,60 @@ mention.
   fenêtre protégée, un champ masqué, une surface du système ni l'écran verrouillé
   (Jaspe, `exit.rs`, porte unique et fermée par défaut). Le réglage est éteint au
   départ.
-- **Qui tient quoi.** `opaled` : son point de réception, son journal,
-  l'accélération. `rendud` : de quoi le lancer et le tuer ; il ne lui parle
-  jamais. Le bureau : `endpoint:rendu` et l'écran, pas l'accélération. Les essais
-  du manifeste refusent tout autre tenant.
+  Une fenêtre ordinaire sort telle quelle, avec le secret qu'on y aurait écrit
+  (Notes) ou affiché (Terminal).
+- **Qui tient quoi.** L'accélération de la carte a deux tenants, `opaled` et
+  `rendud` : celui-ci s'en sert une fois, avant tout moteur, pour savoir si la
+  carte sait dessiner, puis la garde pour la donner au moteur suivant. Le point
+  d'appel du moteur en a deux aussi, le bureau et `rendud`, qui ne s'en sert pas :
+  il le garde pour en redonner un double au bureau qui n'aurait pas reçu le
+  premier. `opaled` reçoit en plus son point de réception et son journal. Le
+  bureau a `endpoint:rendu` et l'écran, pas l'accélération. Les essais du
+  manifeste refusent tout autre tenant.
+- **Mort constatée.** Le bureau ne dit le moteur mort à Jaspe que si `rendud` l'a
+  vu mort et démonté, ou si le noyau dit que `rendud` n'est plus. Un appel au
+  moteur qui échoue autrement que par l'échéance n'en est pas une preuve : la
+  mémoire prêtée est reprise, plus rien ne part, le moteur est tué, et la réponse
+  n'est donnée qu'après.
 - **Retrait.** La mémoire de transfert est dérivée et reprise par le noyau à la
   mort, à la fermeture et à la condamnation. Oubli non confirmé, ou 5 s de
   silence : le moteur est tué, la mort redemandée toutes les 100 ms, et rien ne lui
   est plus confié avant le prochain démarrage.
-- **Écran d'un bureau précédent** : effacé à chaque prise de la carte, avant de
-  savoir si la session est verrouillée.
+- **Écran d'un bureau précédent** : à chaque prise de la carte, avant de savoir si
+  la session est verrouillée, du noir est montré et le pointeur caché, même si la
+  mémoire reçue est déjà noire. Refusé par le pilote, l'image est rendue et la
+  prise recommence au battement suivant ; sans carte tenue, aucun moteur.
 - **Limites acceptées et dites.** Un moteur compromis voit les fenêtres
   ordinaires et peut imiter la demande de phrase. L'hôte d'une machine virtuelle
   peut garder des copies après un oubli confirmé. La mort du moteur n'efface ni la
   carte ni l'anneau.
-- **Bornes réelles.** Un appel au moteur « borné à 5 ms » rend la main en 5 à
-  23 ms : le noyau sert les échéances à son battement de 10 ms (130 appels
-  mesurés, 57 au-delà de 5,5 ms). Un moteur muet peut donc retarder de 46 ms
-  l'arrêt au verrouillage (deux appels), de 69 si le bureau finit au même tour, un
-  tour ordinaire de 62, un tour où un doute est découvert de 85 ; composition et
-  présentation par le processeur en plus, non bornées. Calculé d'après la pire
-  attente mesurée, non prouvé. Dette D-BATTEMENT (Basalte 0.39.0).
-- **Images en retard en 3840 × 2160.** Deux essais de `opale-ferme-4k` sur dix ont
-  échoué sur une image au-delà de 200 ms, cause non établie (la charge de la
-  machine ne l'explique pas). Le processeur reprend l'écran ; rien n'est gardé ni
-  montré à tort. Le scénario reste strict.
+- **Verrouiller, réglage allumé.** Au tour où le bureau lit Silex + L, il vide les
+  fenêtres, demande la fermeture du volume à un autre fil, demande l'oubli au
+  moteur, puis présente l'écran verrouillé : ce qui est tapé ensuite va à la
+  demande de phrase. La fermeture du volume n'attend pas la carte ; l'écran, si.
+  L'appel du bureau au pilote n'a pas d'échéance, et le pilote attend jusqu'à
+  **10 s** (`HELD_NS`, Quartz) une commande que le moteur n'a pas finie :
+  pendant ce temps l'image d'avant reste affichée et le bureau ne lit plus rien.
+  Si la touche est tapée alors, le verrouillage lui-même attend, et la file des
+  entrées peut la perdre (J-BOUCLE). Lu dans le code, non joué. Moteur
+  sain, mesuré : écran verrouillé présenté 10 ms après la demande d'oubli, oubli
+  confirmé 86 ms après elle, donc **après** l'écran ; en 3840 × 2160, vingt fois,
+  38 à 69 ms et 186 à 621 ms. Dette D-VERROU-ECRAN ; le
+  réglage reste éteint au départ. L'éteindre après usage ferme la séance sans
+  arrêter `opaled`, qui reste lancé jusqu'au redémarrage.
+- **Durées mesurées et estimées, aucune garantie.** Un appel au moteur demande
+  5 ms et rend la main en 5 à 23 ms : le noyau sert les échéances à son battement
+  de 10 ms (130 appels mesurés, 57 au-delà de 5,5 ms ; dette D-BATTEMENT). On en
+  déduit 46 ms d'attente du moteur pour un verrouillage (deux appels), 69 si le
+  bureau finit au même tour, 62 pour un tour ordinaire, 85 si un doute y est
+  découvert. Ni l'appel au pilote, ni la composition n'y sont comptés.
+- **Images en retard en 3840 × 2160** (dette D-4K-IMAGE). Une image isolée passe
+  parfois ses 200 ms. Relevé : dessin fini à 20 ms, puis 321 ms dans l'appel au
+  pilote pour la montrer ; le processeur a l'écran à 389 ms, la carte est réessayée
+  une seconde après et montre la suivante en 56 ms. Rien n'est oublié ni condamné.
+  `opale-ferme-4k` et `opale-fenetres-4k` en admettent deux de suite, la carte
+  dessinant de nouveau après elles ; tout autre défaut reste un échec. Sur trois
+  passes de vingt fenêtres ouvertes puis fermées : 1, 0 et 3 images manquées.
 - **Mémoire.** Quotas réservés : 627 Mio. Mesuré le 2026-12-26 : bureau à partir
   de 496 Mio, shell de 624, `rendu` de 672. En dessous, il n'est pas lancé et le
   processeur dessine.

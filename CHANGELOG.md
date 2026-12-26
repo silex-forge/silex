@@ -14,13 +14,18 @@ gérée. Partout ailleurs, le processeur dessine, comme avant.
 - **Le bureau reste maître de l'écran.** Il ne confie au moteur que des copies,
   dans une mémoire qu'il peut reprendre à tout instant, et n'attend jamais une
   image : si elle tarde, le processeur dessine.
-- **Rien de secret n'est confié.** Verrou, phrase à l'écran ou fenêtre protégée :
-  le moteur doit oublier, l'écran repasse au processeur, la séance est fermée.
+- **Ce qui n'est jamais confié** : l'écran verrouillé, les demandes du système
+  (phrase, clé de secours, arrêt) et Réglages tant qu'un champ masqué s'y trouve.
+  Dès que l'un d'eux paraît, le moteur doit tout oublier et le processeur reprend
+  l'écran. **Tout le reste l'est** : un secret écrit dans Notes ou affiché par
+  Terminal sort avec sa fenêtre.
 - **Un moteur qui n'a pas prouvé avoir oublié est tué**, et ne ressert plus avant
   le prochain démarrage. Nouveau service `rendu` (`rendud`) : seul à pouvoir lancer
   et tuer `opaled`, il ne voit ni pixel ni phrase. Le bureau n'a aucun accès à la
   carte accélérée, le moteur n'en a aucun à l'écran, aux fichiers ni au réseau.
-- **L'écran d'un bureau précédent est effacé** dès que la carte est prise.
+- **L'écran d'un bureau précédent est effacé** à chaque prise de la carte : du noir
+  est toujours montré et le pointeur caché. Tant que le pilote ne l'a pas confirmé,
+  la carte ne sert pas, ni le moteur.
 - La carte virtio-gpu tient maintenant une définition de 3840 × 2160.
 - **Il faut plus de mémoire** : 496 Mio pour le bureau (480 avant), 624 avec un
   shell (592 avant), 672 pour que la carte puisse aussi dessiner. En dessous,
@@ -28,16 +33,25 @@ gérée. Partout ailleurs, le processeur dessine, comme avant.
 - **Limites.** L'ombre manque chaque fois que de grandes surfaces sont à recopier :
   moins d'une seconde après le lanceur en 1360 × 768, 4 à 6 s en 3840 × 2160, et
   plus si on l'ouvre et le ferme sans cesse. À cette taille, survoler une ligne
-  l'enlève aussi un instant, et une image dépasse parfois son délai de 200 ms : le
-  processeur la dessine, et la carte est réessayée une seconde après ou plus. Un
-  moteur malhonnête pourrait imiter la demande de
-  phrase : le manuel dit quoi faire (Silex + L d'abord).
-- **Ce que le moteur peut faire attendre au bureau.** Un appel est borné à 5 ms,
-  mais ce noyau sert les échéances à son battement de 10 ms : il rend la main en 5
-  à 23 ms (mesuré). D'après ce pire cas, verrouiller attend le moteur
-  jusqu'à 46 ms, un tour ordinaire du bureau 62, le pire 85, dessin du processeur
-  en plus. Des échéances
-  plus fines sont attendues de Basalte 0.39.0 (dette D-BATTEMENT).
+  l'enlève aussi un instant, et une image dépasse parfois son délai de 200 ms (dette
+  D-4K-IMAGE) : le processeur la dessine, et la carte est réessayée une seconde
+  après ou plus. Un moteur malhonnête pourrait imiter la demande de phrase : le
+  manuel dit quoi faire (Silex + L d'abord).
+- **Verrouiller peut tarder à se voir, réglage allumé.** Silex + L vide les
+  fenêtres et demande la fermeture du volume aussitôt lu. Mais une commande que le
+  moteur laisse inachevée retient le pilote de la carte **jusqu'à 10 s** : l'image
+  d'avant reste à l'écran, et le bureau ne lit plus le clavier ; un Silex + L tapé à
+  ce moment-là n'agit qu'après, et peut être perdu. Aucun moteur ne tourne tant que le
+  réglage n'a pas été allumé ; l'éteindre ensuite ferme la séance, mais le moteur
+  reste lancé jusqu'au redémarrage. Dette D-VERROU-ECRAN.
+- **Aucune borne n'est garantie** sur ce que le moteur fait attendre au bureau. Un
+  appel demande 5 ms et rend la main en 5 à 23 ms (mesuré), car le noyau sert les
+  échéances à son battement de 10 ms (dette D-BATTEMENT) ; on estime l'attente à
+  46 ms pour un verrouillage, 62 pour un tour ordinaire, 85 au pire, l'appel au
+  pilote de la carte non compté.
+- **Pour l'essayer** : `cargo xtask run --carte` ouvre Silex dans une fenêtre QEMU
+  avec une carte qui sait dessiner, ou dit ce qui manque à l'hôte.
+- Essais : la machine virtuelle a 768 Mio de mémoire par défaut (640 avant).
 - Adopte Opale 0.13.2, nouvelle brique, Quartz 0.41.0 et Jaspe 0.85.0.
 
 ## 0.50.1 — 2026-12-26 · « Attendre l'invite »
