@@ -24,8 +24,8 @@ gérée. Partout ailleurs, le processeur dessine, comme avant.
   et tuer `opaled`, il ne voit ni pixel ni phrase. Le bureau n'a aucun accès à la
   carte accélérée, le moteur n'en a aucun à l'écran, aux fichiers ni au réseau.
 - **L'écran d'un bureau précédent est effacé** à chaque prise de la carte : du noir
-  est toujours montré et le pointeur caché. Tant que le pilote ne l'a pas confirmé,
-  la carte ne sert pas, ni le moteur.
+  est toujours montré et le pointeur caché. Tant que le pilote n'a pas dit avoir
+  présenté l'écran entier, la carte ne sert pas, ni le moteur.
 - La carte virtio-gpu tient maintenant une définition de 3840 × 2160.
 - **Il faut plus de mémoire** : 496 Mio pour le bureau (480 avant), 624 avec un
   shell (592 avant), 672 pour que la carte puisse aussi dessiner. En dessous,
@@ -37,18 +37,24 @@ gérée. Partout ailleurs, le processeur dessine, comme avant.
   D-4K-IMAGE) : le processeur la dessine, et la carte est réessayée une seconde
   après ou plus. Un moteur malhonnête pourrait imiter la demande de phrase : le
   manuel dit quoi faire (Silex + L d'abord).
-- **Verrouiller peut tarder à se voir, réglage allumé.** Silex + L vide les
-  fenêtres et demande la fermeture du volume aussitôt lu. Mais une commande que le
-  moteur laisse inachevée retient le pilote de la carte **jusqu'à 10 s** : l'image
-  d'avant reste à l'écran, et le bureau ne lit plus le clavier ; un Silex + L tapé à
+- **Verrouiller peut tarder à se voir, réglage allumé.** Dès que le bureau lit
+  Silex + L, il demande la fermeture du volume, coupe les shells et vide les
+  fenêtres, avant tout appel à la carte. Le volume se ferme ensuite, à part ; s'il
+  ne le peut pas, un bandeau le dit et la fermeture est redemandée, mais seulement
+  une fois le bureau revenu si la carte le retient. L'écran, lui, peut attendre : une commande que
+  le moteur laisse inachevée retient le pilote de la carte **une dizaine de
+  secondes, plus sa relance s'il doit s'arrêter, sans borne garantie**. L'image
+  d'avant reste affichée, et le bureau ne lit plus le clavier ; un Silex + L tapé à
   ce moment-là n'agit qu'après, et peut être perdu. Aucun moteur ne tourne tant que le
   réglage n'a pas été allumé ; l'éteindre ensuite ferme la séance, mais le moteur
   reste lancé jusqu'au redémarrage. Dette D-VERROU-ECRAN.
 - **Aucune borne n'est garantie** sur ce que le moteur fait attendre au bureau. Un
   appel demande 5 ms et rend la main en 5 à 23 ms (mesuré), car le noyau sert les
   échéances à son battement de 10 ms (dette D-BATTEMENT) ; on estime l'attente à
-  46 ms pour un verrouillage, 62 pour un tour ordinaire, 85 au pire, l'appel au
-  pilote de la carte non compté.
+  46 ms pour un verrouillage, 62 pour un tour ordinaire, 85 si un doute y est
+  découvert, l'appel au pilote de la carte non compté.
+- **Les réglages lus sur le volume sont oubliés dès sa fermeture constatée**, sans
+  passer par le bureau, que la carte peut retenir.
 - **Pour l'essayer** : `cargo xtask run --carte` ouvre Silex dans une fenêtre QEMU
   avec une carte qui sait dessiner, ou dit ce qui manque à l'hôte.
 - Essais : la machine virtuelle a 768 Mio de mémoire par défaut (640 avant).

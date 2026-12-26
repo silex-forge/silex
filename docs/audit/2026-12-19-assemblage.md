@@ -523,7 +523,8 @@ Les clés gérées au bureau (Jaspe 0.72.0), la carte Wi-Fi Intel (Quartz
     (essais `a_volume_unlocked_makes_the_file_read_again_then_kept`,
     `a_file_read_again_with_a_refused_block_is_left_as_it_is`). C, l'avis
     de verrouillage à `reglagesd` était consommé avant l'emprunt ; il ne
-    l'est plus qu'après l'oubli, retenté dix tours sinon
+    l'est plus qu'après l'oubli, retenté dix tours sinon (par le fil des
+    clés depuis la 0.51.0)
     (`settings::LockNotice`, essai
     `the_lock_notice_is_kept_until_the_settings_are_forgotten`). D, voir
     m1 ci-dessous. E, le scénario `verrouiller` a une carte réseau
@@ -1133,26 +1134,42 @@ mention.
   est plus confié avant le prochain démarrage.
 - **Écran d'un bureau précédent** : à chaque prise de la carte, avant de savoir si
   la session est verrouillée, du noir est montré et le pointeur caché, même si la
-  mémoire reçue est déjà noire. Refusé par le pilote, l'image est rendue et la
+  mémoire reçue est déjà noire. Refusé par le pilote, ou présenté en partie
+  seulement d'après lui, rien n'est dit effacé : l'image est rendue et la
   prise recommence au battement suivant ; sans carte tenue, aucun moteur.
 - **Limites acceptées et dites.** Un moteur compromis voit les fenêtres
   ordinaires et peut imiter la demande de phrase. L'hôte d'une machine virtuelle
   peut garder des copies après un oubli confirmé. La mort du moteur n'efface ni la
   carte ni l'anneau.
-- **Verrouiller, réglage allumé.** Au tour où le bureau lit Silex + L, il vide les
-  fenêtres, demande la fermeture du volume à un autre fil, demande l'oubli au
-  moteur, puis présente l'écran verrouillé : ce qui est tapé ensuite va à la
-  demande de phrase. La fermeture du volume n'attend pas la carte ; l'écran, si.
-  L'appel du bureau au pilote n'a pas d'échéance, et le pilote attend jusqu'à
-  **10 s** (`HELD_NS`, Quartz) une commande que le moteur n'a pas finie :
-  pendant ce temps l'image d'avant reste affichée et le bureau ne lit plus rien.
-  Si la touche est tapée alors, le verrouillage lui-même attend, et la file des
-  entrées peut la perdre (J-BOUCLE). Lu dans le code, non joué. Moteur
-  sain, mesuré : écran verrouillé présenté 10 ms après la demande d'oubli, oubli
-  confirmé 86 ms après elle, donc **après** l'écran ; en 3840 × 2160, vingt fois,
-  38 à 69 ms et 186 à 621 ms. Dette D-VERROU-ECRAN ; le
-  réglage reste éteint au départ. L'éteindre après usage ferme la séance sans
-  arrêter `opaled`, qui reste lancé jusqu'au redémarrage.
+- **Verrouiller, réglage allumé.** Au tour où le bureau lit Silex + L, dans
+  l'ordre : (1) la fermeture du volume est demandée au fil des clés ; (2) les
+  shells sont coupés ; (3) les fenêtres sont vidées et la demande de phrase prend
+  la saisie ; (4) le battement de la carte, premier appel au pilote ; (5) l'oubli
+  est demandé au moteur ; (6) le processeur présente l'écran verrouillé. La
+  fermeture est donc demandée avant tout appel à la carte, mais elle est
+  asynchrone : elle se constate ensuite, peut attendre une opération de clés en
+  cours, et peut échouer. Le bandeau qui le dit et la nouvelle demande viennent du
+  bureau : retenu par la carte, il ne fait ni l'un ni l'autre avant son retour, et
+  le volume reste ouvert d'ici là.
+  Ce qui est garanti de l'oubli est sa **demande** avant l'écran ; sa confirmation
+  vient avant ou après.
+  Les appels (4) et (6) n'ont pas d'échéance. Le pilote attend une dizaine de
+  secondes (`HELD_NS`, Quartz, pour un lot) une commande que le moteur n'a pas
+  finie ; toujours inachevée, il sort, `init` le relance et le bureau attend ce
+  pilote neuf. Tout ce temps, **sans borne garantie tant que D-VERROU-ECRAN est
+  ouverte**, l'image d'avant reste affichée et le bureau ne lit plus rien ; retenu
+  en (4), il n'a pas encore demandé l'oubli. Si la touche est tapée alors, le
+  verrouillage lui-même attend, et la file des entrées peut la perdre (J-BOUCLE).
+  Lu dans le code, non joué. Moteur sain, mesuré : en 1360 × 768, oubli
+  demandé 5 ms après la touche lue, écran présenté à 19 ms, oubli confirmé à 78 ;
+  en 3840 × 2160, vingt fois, 7 à 19 ms, 45 à 62 ms et 224 à 516 ms. Le réglage reste éteint
+  au départ. L'éteindre après usage ferme la séance sans arrêter `opaled`, qui
+  reste lancé jusqu'au redémarrage.
+- **Réglages lus sur le volume.** Le fil des clés prie `reglagesd` de les oublier
+  dès qu'il constate la fermeture, sans passer par le bureau, que le pilote de la
+  carte peut retenir ; une phrase ou un verrouillage en attente passe d'abord, et
+  un `reglagesd` muet ne le retient que 50 ms par essai. La fermeture étant asynchrone, cela peut suivre l'écran
+  verrouillé. Ce ne sont pas des secrets.
 - **Durées mesurées et estimées, aucune garantie.** Un appel au moteur demande
   5 ms et rend la main en 5 à 23 ms : le noyau sert les échéances à son battement
   de 10 ms (130 appels mesurés, 57 au-delà de 5,5 ms ; dette D-BATTEMENT). On en
@@ -1163,9 +1180,13 @@ mention.
   parfois ses 200 ms. Relevé : dessin fini à 20 ms, puis 321 ms dans l'appel au
   pilote pour la montrer ; le processeur a l'écran à 389 ms, la carte est réessayée
   une seconde après et montre la suivante en 56 ms. Rien n'est oublié ni condamné.
-  `opale-ferme-4k` et `opale-fenetres-4k` en admettent deux de suite, la carte
-  dessinant de nouveau après elles ; tout autre défaut reste un échec. Sur trois
-  passes de vingt fenêtres ouvertes puis fermées : 1, 0 et 3 images manquées.
+  `opale-ferme-4k` et `opale-fenetres-4k` les comptent sans les juger : ils exigent
+  un bureau vivant, aucun oubli ni condamnation imprévus, la même séance (une
+  neuve après l'oubli pour le premier) et l'ombre à la fin. Sur les cinq dernières
+  passes de vingt fenêtres : 0, 0, 0, 0 et 2 images en retard ; avant elles, 1, 0
+  et 3. `opale-ferme-4k` joue une image d'essai où le bureau retient 1,5 s la
+  deuxième tranche de Réglages : la copie de cette fenêtre dure 0,1 s, moins que la
+  touche n'en met à la fermer.
 - **Mémoire.** Quotas réservés : 627 Mio. Mesuré le 2026-12-26 : bureau à partir
   de 496 Mio, shell de 624, `rendu` de 672. En dessous, il n'est pas lancé et le
   processeur dessine.

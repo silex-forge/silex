@@ -3,8 +3,8 @@
 //! Le pilote prête la même mémoire à qui prend l'écran. Une mémoire déjà
 //! noire ne dit rien de ce qui est **montré** : la carte affiche peut-être
 //! encore l'image du moteur de rendu, ou une copie d'avant. Le noir est donc
-//! toujours présenté, et le curseur caché ; tant que le pilote ne l'a pas
-//! confirmé, l'écran n'est pas tenu.
+//! toujours présenté, et le curseur caché ; tant que le pilote n'a pas dit
+//! avoir présenté l'écran entier, l'écran n'est pas tenu.
 
 use quartz_fb::RawRect;
 use quartz_wire::gpu::{self, Error, Link};
@@ -13,7 +13,8 @@ use quartz_wire::gpu::{self, Error, Link};
 /// et cache le curseur, si la carte en a un.
 ///
 /// # Errors
-/// Ce que le pilote a refusé : rien n'est alors tenu pour effacé.
+/// Ce que le pilote a refusé, ou [`Error::Malformed`] s'il dit avoir présenté
+/// moins que tout l'écran : rien n'est alors tenu pour effacé.
 pub fn blank<L: Link>(
     link: &mut L,
     image: &mut [u32],
@@ -28,7 +29,11 @@ pub fn blank<L: Link>(
         x1: side(size.0),
         y1: side(size.1),
     };
-    gpu::present(link, &[all])?;
+    let shown = gpu::present(link, &[all])?;
+    let whole = u64::from(size.0) * u64::from(size.1);
+    if shown.rects == 0 || shown.pixels < whole {
+        return Err(Error::Malformed);
+    }
     if cursor {
         gpu::cursor_hide(link)?;
     }
@@ -42,11 +47,22 @@ mod tests {
     use quartz_wire::Words;
     use quartz_wire::gpu::{Granted, OP_CURSOR_HIDE, OP_PRESENT, STATUS_STALE};
 
-    /// Un pilote qui répond oui, sauf à l'opération `refused`.
-    #[derive(Default)]
+    /// Un pilote qui répond comme `quartz-gpud`, sauf à l'opération `refused` ;
+    /// `shown` : ce qu'il dit avoir présenté (rectangles, points).
     struct Driver {
         refused: Option<u64>,
+        shown: (u64, u64),
         asked: Vec<u64>,
+    }
+
+    impl Default for Driver {
+        fn default() -> Self {
+            Self {
+                refused: None,
+                shown: (1, 4),
+                asked: Vec::new(),
+            }
+        }
     }
 
     impl Link for Driver {
@@ -58,12 +74,14 @@ mod tests {
         ) -> Result<(Words, Option<Granted>), ()> {
             let op = words[0] & 0xFF;
             self.asked.push(op);
-            let status = if self.refused == Some(op) {
-                STATUS_STALE
+            let words = if self.refused == Some(op) {
+                [STATUS_STALE, 0, 0, 0]
+            } else if op == OP_PRESENT {
+                [0, self.shown.0, self.shown.1, 0]
             } else {
-                0
+                [0; 4]
             };
-            Ok(([status, 0, 0, 0], None))
+            Ok((words, None))
         }
         fn discard(&mut self, _: u64) {}
     }
@@ -83,11 +101,27 @@ mod tests {
         for refused in [OP_PRESENT, OP_CURSOR_HIDE] {
             let mut driver = Driver {
                 refused: Some(refused),
-                asked: Vec::new(),
+                ..Driver::default()
             };
             let done = blank(&mut driver, &mut [7; 4], (2, 2), true);
             assert_eq!(done, Err(Error::Refused(STATUS_STALE)));
         }
+    }
+
+    /// Oui, mais rien ou pas tout : l'écran d'avant est peut-être encore là.
+    #[test]
+    fn a_present_that_shows_less_than_asked_is_never_an_erased_screen() {
+        for shown in [(0, 0), (0, 4), (1, 0), (1, 3)] {
+            let mut driver = Driver {
+                shown,
+                ..Driver::default()
+            };
+            let done = blank(&mut driver, &mut [7; 4], (2, 2), true);
+            assert_eq!(done, Err(Error::Malformed), "{shown:?}");
+        }
+        // Un écran sans aucun point : rien n'est envoyé, rien n'est effacé.
+        let done = blank(&mut Driver::default(), &mut [], (0, 0), true);
+        assert_eq!(done, Err(Error::Malformed));
     }
 
     #[test]

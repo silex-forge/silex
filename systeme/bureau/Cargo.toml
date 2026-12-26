@@ -28,6 +28,9 @@ essai-plein = []
 # première mesure de « Moniteur ». Il fait aussi une pause après chaque objet
 # qu'il copie, pour qu'un shell avance pendant une copie.
 essai-compte = []
+# Image d'essai seulement : le premier remplissage du moteur de rendu s'arrête
+# une seconde et demie, la fenêtre de Réglages à moitié copiée.
+essai-lent = []
 
 [dependencies]
 ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }

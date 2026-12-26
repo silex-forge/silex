@@ -18,7 +18,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::cell::RefCell;
 
-use jaspe_bureau::{Files, FilesError};
+use jaspe_bureau::{Files, FilesError, KeyState, KeysError};
 use jaspe_reglages::file::MAX_FILE;
 use jaspe_reglages::silex::{DESKTOP, SCHEMAS, SETTINGS_APP};
 use jaspe_reglages::{Access, Backend, BackendError, Keeping, Service, Store};
@@ -96,9 +96,8 @@ pub fn forget_when_closed(service: &mut Service, mut probe: Box<dyn Backend>) ->
 pub const FORGOTTEN_LINE: &[u8] =
     b"settings forgotten, the volume locked: schema values until it opens again";
 
-/// Tours du bureau pendant lesquels l'avis de verrouillage à `reglagesd`
-/// est retenté, s'il est occupé ou ne répond pas, avant d'être abandonné
-/// (environ 2 s à la cadence la plus lente du bureau, 200 ms par tour).
+/// Tours du fil des clés pendant lesquels l'avis de verrouillage à
+/// `reglagesd` est retenté, s'il ne répond pas, avant d'être abandonné.
 pub const LOCK_TELL_TRIES: u32 = 10;
 
 /// Ce qu'a donné la demande d'oubli à `reglagesd`.
@@ -106,8 +105,6 @@ pub const LOCK_TELL_TRIES: u32 = 10;
 pub enum Ask {
     /// Il a relu, donc oublié.
     Forgotten,
-    /// Son client est déjà emprunté.
-    Busy,
     /// Il n'a pas répondu.
     NoAnswer,
     /// Aucun service de réglages à prévenir.
@@ -125,28 +122,45 @@ pub enum LockTold {
     GaveUp,
 }
 
-/// L'avis de verrouillage que le bureau doit à `reglagesd` : `pending`
-/// (posé par `keys::Locks`) n'est remis à faux qu'une fois l'avis abouti,
-/// sans service à prévenir, ou abandonné.
+/// L'avis de verrouillage dû à `reglagesd`, d'après l'état que lit le fil des
+/// clés : c'est lui qui le donne, sans rien demander au bureau, que la carte
+/// graphique peut retenir.
 #[derive(Debug, Default)]
 pub struct LockNotice {
+    /// Le volume a pu être lu depuis le dernier avis.
+    open: bool,
+    owed: bool,
     tries: u32,
 }
 
 impl LockNotice {
-    /// Un tour du bureau : rien à dire tant que l'avis n'a pas abouti.
+    /// Un tour, l'état venant d'être lu : `ask` si un avis est dû et que rien
+    /// n'attend le fil (`waiting`), une phrase passe d'abord ; rien à dire tant
+    /// qu'il n'a pas abouti.
     pub fn turn(
         &mut self,
-        pending: &core::cell::Cell<bool>,
+        state: Result<KeyState, KeysError>,
+        waiting: bool,
         ask: impl FnOnce() -> Ask,
     ) -> Option<LockTold> {
-        if !pending.get() {
+        match state {
+            // Rouvert, les réglages sont relus : plus rien à oublier.
+            Ok(KeyState::Clear | KeyState::Unlocked) => {
+                *self = Self {
+                    open: true,
+                    ..Self::default()
+                };
+            }
+            Ok(KeyState::Locked) => self.owed |= core::mem::take(&mut self.open),
+            Err(_) => {}
+        }
+        if !self.owed || waiting {
             return None;
         }
         let told = match ask() {
             Ask::Forgotten => LockTold::Forgotten,
             Ask::NoService => LockTold::NoService,
-            Ask::Busy | Ask::NoAnswer => {
+            Ask::NoAnswer => {
                 self.tries = self.tries.saturating_add(1);
                 if self.tries < LOCK_TELL_TRIES {
                     return None;
@@ -154,8 +168,7 @@ impl LockNotice {
                 LockTold::GaveUp
             }
         };
-        self.tries = 0;
-        pending.set(false);
+        *self = Self::default();
         Some(told)
     }
 }
@@ -489,41 +502,61 @@ mod tests {
         assert_eq!(again.get(SCHEME), Ok(Value::Choice("onyx".into())));
     }
 
-    /// « Verrouiller maintenant » : l'avis à `reglagesd` n'est consommé
-    /// qu'une fois l'oubli fait, ou sans service à prévenir ; occupé ou
-    /// sans réponse, il est retenté aux tours suivants, puis abandonné et
-    /// dit après [`LOCK_TELL_TRIES`] tours.
+    /// L'avis à `reglagesd` suit l'état que lit le fil des clés : dû dès qu'un
+    /// volume lu ouvert est lu fermé, une fois ; gardé tant que l'oubli n'est
+    /// pas fait, abandonné et dit après [`LOCK_TELL_TRIES`] essais.
     #[test]
     fn the_lock_notice_is_kept_until_the_settings_are_forgotten() {
-        let pending = core::cell::Cell::new(false);
+        let (open, closed) = (Ok(KeyState::Unlocked), Ok(KeyState::Locked));
         let mut notice = LockNotice::default();
-        assert_eq!(notice.turn(&pending, || panic!("rien à dire")), None);
-        pending.set(true);
-        assert_eq!(notice.turn(&pending, || Ask::Busy), None);
-        assert!(pending.get(), "l'avis a été perdu");
-        assert_eq!(notice.turn(&pending, || Ask::NoAnswer), None);
-        assert!(pending.get());
+        let never = || panic!("rien à dire");
+        assert_eq!(notice.turn(closed, false, never), None, "jamais vu ouvert");
+        assert_eq!(notice.turn(open, false, never), None);
+        let down = Err(KeysError::Unavailable);
+        assert_eq!(notice.turn(down, false, never), None, "rien de constaté");
+        assert_eq!(notice.turn(closed, false, || Ask::NoAnswer), None);
         assert_eq!(
-            notice.turn(&pending, || Ask::Forgotten),
+            notice.turn(closed, false, || Ask::Forgotten),
             Some(LockTold::Forgotten)
         );
-        assert!(!pending.get());
-        pending.set(true);
+        assert_eq!(notice.turn(closed, false, never), None, "une seule fois");
+        assert_eq!(notice.turn(Ok(KeyState::Clear), false, never), None);
         assert_eq!(
-            notice.turn(&pending, || Ask::NoService),
+            notice.turn(closed, false, || Ask::NoService),
             Some(LockTold::NoService)
         );
-        assert!(!pending.get());
-        // Le compte des tours repart de zéro à chaque avis.
-        pending.set(true);
+        // Le compte repart de zéro à chaque avis.
+        assert_eq!(notice.turn(open, false, never), None);
         for _ in 1..LOCK_TELL_TRIES {
-            assert_eq!(notice.turn(&pending, || Ask::NoAnswer), None);
+            assert_eq!(notice.turn(closed, false, || Ask::NoAnswer), None);
         }
-        assert_eq!(notice.turn(&pending, || Ask::Busy), Some(LockTold::GaveUp));
-        assert!(!pending.get());
-        pending.set(true);
-        assert_eq!(notice.turn(&pending, || Ask::Busy), None);
-        assert!(pending.get());
+        assert_eq!(
+            notice.turn(closed, false, || Ask::NoAnswer),
+            Some(LockTold::GaveUp)
+        );
+        // Rouvert avant l'avis : les réglages sont relus, rien à oublier.
+        assert_eq!(notice.turn(open, false, never), None);
+        assert_eq!(notice.turn(closed, false, || Ask::NoAnswer), None);
+        assert_eq!(notice.turn(open, false, never), None);
+    }
+
+    /// Une phrase ou un verrouillage attend le fil des clés : `reglagesd` n'est
+    /// pas appelé d'abord. L'avis reste dû, sans compter pour un essai.
+    #[test]
+    fn the_lock_notice_never_goes_before_what_waits() {
+        let (open, closed) = (Ok(KeyState::Unlocked), Ok(KeyState::Locked));
+        let mut notice = LockNotice::default();
+        let never = || panic!("une demande attend");
+        assert_eq!(notice.turn(open, true, never), None);
+        for _ in 0..2 * LOCK_TELL_TRIES {
+            assert_eq!(notice.turn(closed, true, never), None);
+        }
+        assert_eq!(notice.turn(closed, false, || Ask::NoAnswer), None);
+        assert_eq!(notice.turn(closed, true, never), None);
+        assert_eq!(
+            notice.turn(closed, false, || Ask::Forgotten),
+            Some(LockTold::Forgotten)
+        );
     }
 
     /// Verrouillé à la demande : `reglagesd` oublie ce qu'il a lu du

@@ -505,14 +505,17 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   délai de 200 ms, le pilote ayant mis plus longtemps à la montrer : le processeur
   la dessine, la carte est réessayée après une seconde ou plus (dette D-4K-IMAGE).
 - Ce dessin allumé, verrouiller peut tarder à se voir : une commande que le moteur
-  laisse inachevée retient le pilote de la carte jusqu'à 10 s, l'image d'avant
-  restant à l'écran. Les fenêtres sont vidées et la fermeture du volume demandée
-  dès que le bureau lit Silex + L ; déjà retenu, il ne le lit qu'après, et la
-  touche peut être perdue (dettes D-VERROU-ECRAN et J-BOUCLE).
+  laisse inachevée retient le pilote de la carte une dizaine de secondes, plus sa
+  relance s'il doit s'arrêter, sans borne garantie, l'image d'avant restant à
+  l'écran. La fermeture du volume est demandée, les shells coupés et les fenêtres
+  vidées dès que le bureau lit Silex + L, avant tout appel à la carte ; elle se fait
+  à part et peut échouer : un bandeau le dit et elle est redemandée, mais seulement
+  une fois le bureau revenu si la carte le retient. Déjà retenu quand la touche est
+  tapée, il ne la lit qu'après, et elle peut être perdue (dettes D-VERROU-ECRAN et J-BOUCLE).
 - Un appel au moteur demande 5 ms et rend la main en 5 à 23 ms, car le noyau sert
   les échéances à son battement de 10 ms (dette D-BATTEMENT). Estimations, jamais
   des garanties, l'appel au pilote non compté : 46 ms pour un verrouillage, 62 pour
-  un tour ordinaire du bureau, 85 au pire.
+  un tour ordinaire du bureau, 85 si un doute y est découvert.
 - Un moteur de rendu compromis peut imiter la demande de phrase et l'indicateur
   « Système » : Silex + L d'abord, dont l'écran est dessiné par le processeur.
 - Le tas du bureau est de 232 Mio : à 3840 × 2160, chaque fenêtre agrandie en

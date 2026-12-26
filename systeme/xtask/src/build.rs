@@ -227,6 +227,10 @@ const FULL_FEATURE: &str = "essai-plein";
 /// dans l'image de la clé (marque `SILEX-TEST-BUILD`, que `cle` refuse).
 const COUNT_FEATURE: &str = "essai-compte";
 
+/// Fonctionnalité du bureau : le premier remplissage du moteur de rendu s'arrête,
+/// Réglages à moitié copié.
+const SLOW_FEATURE: &str = "essai-lent";
+
 /// Variable de construction d'`ardoised` qui porte sa table des clients :
 /// `rang:nom:espace[:fichier,…]`, entrées séparées par `;`.
 const ARDOISE_CLIENTS: &str = "ARDOISE_CLIENTS";
@@ -492,6 +496,9 @@ pub enum Twist {
     None,
     /// Le bureau dit ce que ses Terminal gardent ([`COUNT_FEATURE`]).
     Counted,
+    /// Le bureau arrête un moment le premier remplissage du moteur
+    /// ([`SLOW_FEATURE`]).
+    SlowFill,
     /// `rendud` tue le premier moteur en pleine séance.
     EngineDies,
     /// Un moteur qui dit oui à tout et ne dit jamais avoir oublié
@@ -508,6 +515,7 @@ impl Twist {
         match self {
             Self::None => "",
             Self::Counted => "-compte",
+            Self::SlowFill => "-lent",
             Self::EngineDies => "-moteur-mort",
             Self::EngineLies => "-moteur-menteur",
             Self::EngineMute => "-moteur-muet",
@@ -1222,16 +1230,18 @@ pub fn build_all(
         target: TARGET,
         // Image d'essai : un dossier « essai-plein » créé dans l'explorateur
         // remplit le volume du service de fichiers.
-        features: match (death, wanted.twist == Twist::Counted) {
+        features: match (death, wanted.twist) {
             (true, _) => &[FULL_FEATURE],
-            (false, true) => &[COUNT_FEATURE],
-            (false, false) => &[],
+            (false, Twist::Counted) => &[COUNT_FEATURE],
+            (false, Twist::SlowFill) => &[SLOW_FEATURE],
+            (false, _) => &[],
         },
         flags: USER_RUSTFLAGS,
-        target_name: match (death, wanted.twist == Twist::Counted) {
+        target_name: match (death, wanted.twist) {
             (true, _) => "user-plein",
-            (false, true) => "user-compte",
-            (false, false) => "user",
+            (false, Twist::Counted) => "user-compte",
+            (false, Twist::SlowFill) => "user-lent",
+            (false, _) => "user",
         },
         env: &[],
     })?;

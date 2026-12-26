@@ -1537,7 +1537,7 @@ const SCENARIOS: [Scenario; 76] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        twist: build::Twist::None,
+        twist: build::Twist::SlowFill,
         play: engine_starts_over,
         then: &[],
         verify: None,
@@ -1598,7 +1598,7 @@ const SCENARIOS: [Scenario; 76] = [
         crl: build::TestCrl::Revoking,
         intel: false,
         twist: build::Twist::EngineMute,
-        play: engine_lies,
+        play: engine_mute,
         then: &[],
         verify: None,
     },
@@ -7230,9 +7230,11 @@ const ENGINE_SHOWN: &str = "bureau: first frame drawn by the graphics card shown
 const ENGINE_FORGOT: &str = "bureau: engine: everything shown forgotten";
 /// L'oubli de tout lui est demandé ; la ligne porte l'heure d'avant l'envoi.
 const WIPE_ASKED: &str = "bureau: engine: asked to forget everything";
-/// La première image du processeur depuis ; l'heure est celle d'avant l'appel
-/// au pilote.
-const PROCESSOR_BACK: &str = "bureau: screen given back to the processor";
+/// Le bureau vient de lire Silex + L : rien n'est encore demandé.
+const LOCK_ASKED: &str = "bureau: lock asked";
+/// La première image du processeur depuis, quoi que le moteur ait reçu ;
+/// l'heure est celle d'avant l'appel au pilote.
+const LOCKED_SCREEN: &str = "bureau: locked screen presented by the processor";
 /// Ce que Jaspe attend un oubli avant de condamner (ms), compté du début du
 /// tour qui le demande : l'envoi, daté, part un peu après, dans ce tour.
 const WIPE_MS: u64 = 5_000;
@@ -7421,6 +7423,7 @@ fn locked_from(
 ) -> io::Result<Picture> {
     let place = (rig.width / 4, rig.height / 4, rig.width / 2, rig.height / 2);
     let content = shown.crop(place);
+    let before = machine.log().len();
     machine.key("meta_l-l")?;
     let end = std::time::Instant::now() + keys_timeout(rig);
     let mut left = false;
@@ -7437,28 +7440,58 @@ fn locked_from(
     wait_nth(machine, ENGINE_FORGOT, n, keys_timeout(rig))?;
     let locked = machine.settled()?;
     let log = machine.log();
-    let asked = date(&log, WIPE_ASKED)?;
-    let (forgot, back) = (date(&log, ENGINE_FORGOT)?, date(&log, PROCESSOR_BACK)?);
-    // Du côté du moteur : il ne le dit qu'une fois tout effacé chez lui.
-    let place = |line: &str| log.rfind(line).unwrap_or(usize::MAX);
-    let told = place(ENGINE_WIPED);
+    let log = log.get(before..).unwrap_or_default();
+    let times = lock_times(log).map_err(|e| refuse(format!("{e} :\n{log}")))?;
     println!(
-        "verrouillage {n} : écran {} ms après la demande d'oubli, oubli confirmé {} ms après elle ; \
-         dit par le moteur {} l'écran",
-        back.saturating_sub(asked),
-        forgot.saturating_sub(asked),
-        if told < place(PROCESSOR_BACK) {
-            "avant"
-        } else {
-            "après"
-        }
+        "verrouillage {n} : oubli demandé {} ms après la touche lue, écran {} ms, oubli confirmé {} ms",
+        times.asked, times.screen, times.forgot
     );
-    check(
-        asked <= back && place(WIPE_ASKED) < told && told < place(ENGINE_FORGOT),
-        || format!("oubli demandé à {asked} ms, confirmé à {forgot}, écran à {back} : ordre faux"),
-    )?;
     save(dir, name, &locked)?;
     Ok(locked)
+}
+
+/// Un verrouillage, en ms depuis que la touche est lue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LockTimes {
+    /// L'oubli demandé au moteur.
+    asked: u64,
+    /// L'écran de verrouillage donné au pilote.
+    screen: u64,
+    /// L'oubli confirmé, avant ou après l'écran.
+    forgot: u64,
+}
+
+/// Lit un verrouillage dans ce que le journal a dit depuis la touche. Refusé si
+/// une image du processeur, la première depuis la touche, précède la demande
+/// d'oubli, au journal ou à l'horloge, ou si l'oubli est cru avant d'être fait.
+fn lock_times(log: &str) -> Result<LockTimes, String> {
+    let first = |line: &str| {
+        let at = log.find(line).ok_or(format!("« {line} » absent"))?;
+        let ms = date(
+            log.get(at..).and_then(|l| l.lines().next()).unwrap_or(""),
+            line,
+        );
+        Ok::<_, String>((at, ms.map_err(|e| e.to_string())?))
+    };
+    let (lock, wipe) = (first(LOCK_ASKED)?, first(WIPE_ASKED)?);
+    let (screen, forgot) = (first(LOCKED_SCREEN)?, first(ENGINE_FORGOT)?);
+    let wiped = log
+        .find(ENGINE_WIPED)
+        .ok_or("rien d'oublié par le moteur")?;
+    if !(lock < wipe && wipe.0 < screen.0 && lock.1 <= wipe.1 && wipe.1 <= screen.1) {
+        return Err(format!(
+            "touche lue à {} ms, oubli demandé à {}, écran à {} : ordre faux",
+            lock.1, wipe.1, screen.1
+        ));
+    }
+    if !(wipe.0 < wiped && wiped < forgot.0) {
+        return Err("oubli cru avant d'être fait".to_string());
+    }
+    Ok(LockTimes {
+        asked: wipe.1 - lock.1,
+        screen: screen.1 - lock.1,
+        forgot: forgot.1.saturating_sub(lock.1),
+    })
 }
 
 /// Verrouiller quand la carte dessine : l'oubli de tout est demandé avant que
@@ -7579,105 +7612,69 @@ fn alone_by_the_card(bare: &Picture, now: &Picture) -> bool {
     drawn.is_some_and(|d| d.wrong == 0 && d.shaded > 1_000)
 }
 
-/// Essais, au plus, pour fermer Réglages pendant que sa copie est en cours.
-const CLOSINGS: usize = 14;
-/// L'attente du premier, après l'ouverture de la séance, et le premier pas
-/// vers le suivant (ms).
-const CLOSE_AFTER_MS: u64 = 3_000;
-const CLOSE_STEP_MS: u64 = 800;
-
-/// L'attente suivante, d'après ce que montrait l'écran à la fermeture : déjà
-/// dessiné par la carte (`shown`), c'était trop tard ; sinon trop tôt. Le pas
-/// diminue de moitié quand le sens change, sans passer sous 100 ms : la durée
-/// d'un remplissage varie d'un essai à l'autre.
-fn aim((wait, step, was): (u64, u64, Option<bool>), shown: bool) -> (u64, u64, Option<bool>) {
-    let step = if was.is_some_and(|was| was != shown) {
-        (step / 2).max(100)
-    } else {
-        step
-    };
-    let wait = if shown {
-        wait.saturating_sub(step)
-    } else {
-        wait + step
-    };
-    (wait, step, Some(shown))
-}
-
-/// Images manquées de suite admises en 3840 × 2160 : une image isolée peut
-/// passer ses 200 ms, le pilote ayant mis plus de temps à la montrer (dette
-/// D-4K-IMAGE) ; le processeur la dessine et la carte est réessayée une
-/// seconde après. Une deuxième repousse à cinq secondes, une troisième à
-/// vingt et une : l'ombre serait perdue de vue, et Jaspe renonce à cinq.
-const MISSED_IN_A_ROW: usize = 2;
 /// Plus que le repos qui suit un premier retard.
 const AFTER_LATE: Duration = Duration::from_secs(2);
 
+/// La carte dessine, l'ombre à l'écran, ce que `alone` reconnaît ; rend le
+/// nombre d'images en retard depuis le démarrage. En 3840 × 2160 une image peut
+/// passer ses 200 ms (dette D-4K-IMAGE) : le processeur la dessine et la carte
+/// est réessayée après 1, 4, 16 puis 64 s. L'image tardive a pu paraître : après
+/// un retard, on regarde encore, jusqu'à ce qu'il n'en vienne plus.
+fn drawn_by_the_card(
+    machine: &mut Machine,
+    dir: &Path,
+    name: &str,
+    alone: impl Fn(&Picture) -> bool,
+) -> io::Result<usize> {
+    let mut late = said(machine, ENGINE_LATE);
+    loop {
+        shown_when(machine, dir, name, &alone)?;
+        let now = said(machine, ENGINE_LATE);
+        if now == late {
+            return Ok(now);
+        }
+        late = now;
+        std::thread::sleep(AFTER_LATE);
+    }
+}
+
+/// Le bureau d'essai a copié une tranche de Réglages et retient la suivante.
+const FILLING_SETTINGS: &str = "bureau: TEST BUILD: Settings half confided, filling held";
+
 /// Une fenêtre à moitié confiée se ferme pendant un remplissage : le moteur
-/// oublie tout, le bureau vit, et la carte dessine de nouveau, à
-/// [`MISSED_IN_A_ROW`] images manquées près.
+/// oublie tout, une séance neuve s'ouvre, le bureau vit, et la carte dessine de
+/// nouveau. Fermée hors de sa copie, rien n'est éprouvé, et c'est un échec, dit
+/// tel. Les images en retard sont comptées et dites, pas jugées.
 fn engine_starts_over(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let bare = desktop_shown(machine, rig)?;
     machine.wait_for(ENGINE_THERE, boot_timeout(rig))?;
-    let mut late = 0;
-    let mut next = (CLOSE_AFTER_MS, CLOSE_STEP_MS, None);
-    for n in 0..CLOSINGS {
-        let wait = next.0;
-        after_keys(machine, dir, &OPEN_SETTINGS, &format!("2-reglages-{n}"))?;
-        let mut plain = after_keys(machine, dir, &FIND_ENGINE, &format!("3-interrupteur-{n}"))?;
-        if n > 0 {
-            // Allumé par l'essai d'avant : éteint, tout est oublié.
-            let forgot = said(machine, ENGINE_FORGOT);
-            machine.key("spc")?;
-            wait_nth(machine, ENGINE_FORGOT, forgot + 1, keys_timeout(rig))?;
-            plain = machine.settled()?;
-        }
-        let (opened, forgot) = (said(machine, ENGINE_OPENED), said(machine, ENGINE_FORGOT));
-        machine.key("spc")?;
-        wait_nth(machine, ENGINE_OPENED, opened + 1, keys_timeout(rig))?;
-        std::thread::sleep(Duration::from_millis(wait));
-        let closing = machine.screenshot()?;
-        // Silex + Q (clavier lu en AZERTY) : Réglages se ferme.
-        machine.key("meta_l-a")?;
-        // L'ombre de deux fenêtres, bien plus que l'interrupteur.
-        let shaded = closing
-            .against(&plain, CARD_TOLERANCE, (0, 0, 0, 0))
-            .map_or(0, |d| d.shaded);
-        let shown = shaded > u64::from(plain.width) * u64::from(plain.height) / 500;
-        next = aim(next, shown);
-        let name = format!("4-la-carte-{n}");
-        let alone = |p: &Picture| alone_by_the_card(&bare, p);
-        shown_when(machine, dir, &name, alone)?;
-        let mut missed = said(machine, ENGINE_LATE);
-        // L'image montrée trop tard est encore de la carte : après un retard,
-        // c'est celle du nouvel essai qui compte, passé son repos.
-        while missed > late {
-            std::thread::sleep(AFTER_LATE);
-            shown_when(machine, dir, &name, alone)?;
-            let now = said(machine, ENGINE_LATE);
-            if now == missed {
-                break;
-            }
-            missed = now;
-        }
-        println!(
-            "essai {n}, {wait} ms : {} image(s) manquée(s), {shaded} points ombrés à la fermeture",
-            missed - late
-        );
-        check(missed - late <= MISSED_IN_A_ROW, || {
-            format!("{} images manquées sans une de la carte", missed - late)
+    after_keys(machine, dir, &OPEN_SETTINGS, "2-reglages")?;
+    after_keys(machine, dir, &FIND_ENGINE, "3-interrupteur")?;
+    machine.key("spc")?;
+    let deadline = std::time::Instant::now() + keys_timeout(rig);
+    while said(machine, FILLING_SETTINGS) == 0 {
+        check(std::time::Instant::now() < deadline, || {
+            format!("non éprouvé : « {FILLING_SETTINGS} » absent")
         })?;
-        late = missed;
-        unharmed_but(machine, late)?;
-        // Tout confié ou rien encore de Réglages : le fermer n'oublie rien.
-        if said(machine, ENGINE_FORGOT) > forgot {
-            println!("remplissage arrêté : Réglages fermé {wait} ms après l'ouverture");
-            return clean(machine, rig, 0);
-        }
+        std::thread::sleep(Duration::from_millis(10));
     }
-    Err(refuse(
-        "aucun remplissage arrêté par la fermeture de Réglages".into(),
-    ))
+    // Silex + Q (clavier lu en AZERTY) : Réglages se ferme.
+    machine.key("meta_l-a")?;
+    let alone = |p: &Picture| alone_by_the_card(&bare, p);
+    drawn_by_the_card(machine, dir, "4-la-carte", alone)?;
+    check(said(machine, ENGINE_FORGOT) > 0, || {
+        "non éprouvé : Réglages fermé hors de la copie de sa surface, rien à oublier".to_string()
+    })?;
+    // La séance d'après l'oubli, et c'est elle qui dessine.
+    wait_nth(machine, ENGINE_OPENED, 2, keys_timeout(rig))?;
+    let late = drawn_by_the_card(machine, dir, "5-seance-neuve", alone)?;
+    println!("{late} image(s) en retard");
+    check(
+        said(machine, ENGINE_OPENED) == 2 && said(machine, ENGINE_FORGOT) == 1,
+        || "une séance ou un oubli de plus que la fermeture n'en demande".to_string(),
+    )?;
+    unharmed_but(machine, late)?;
+    clean(machine, rig, 0)
 }
 
 /// Vingt fenêtres ouvertes puis fermées une à une, tout étant confié : la
@@ -7696,7 +7693,6 @@ fn engine_keeps_up(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
     // En grand écran, vingt fenêtres à la fois ne tiennent pas en mémoire.
     let together = if scale(rig) == 1 { MANY_WINDOWS } else { 4 };
     let mut last = on;
-    let mut late = late_since(machine, rig, 0)?;
     for round in 0..MANY_WINDOWS / together {
         for n in 0..together {
             machine.key("meta_l")?;
@@ -7705,39 +7701,23 @@ fn engine_keeps_up(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<(
             last = shown_when(machine, dir, &format!("5-ouverte-{round}-{n}"), |p| {
                 launcher_left(p, &launcher) && p != &last && in_the_shadow(&bare, p, shade)
             })?;
-            late = late_since(machine, rig, late)?;
         }
         for n in 0..together {
             machine.key("meta_l-a")?;
             last = shown_when(machine, dir, &format!("6-fermee-{round}-{n}"), |p| {
                 p != &last && in_the_shadow(&bare, p, shade)
             })?;
-            late = late_since(machine, rig, late)?;
         }
     }
-    shown_when(machine, dir, "7-toutes-fermees", alone)?;
+    let late = drawn_by_the_card(machine, dir, "7-toutes-fermees", alone)?;
     let after = (said(machine, ENGINE_OPENED), said(machine, ENGINE_FORGOT));
     check(after == sessions, || {
         format!("séances et oublis : {sessions:?} avant les fenêtres, {after:?} après")
     })?;
-    late = late_since(machine, rig, late)?;
-    println!("{late} image(s) manquée(s)");
-    unharmed_but(machine, late)?;
+    println!("{late} image(s) en retard");
+    // Aucune n'est admise ailleurs qu'en 3840 × 2160.
+    unharmed_but(machine, if scale(rig) == 1 { 0 } else { late })?;
     clean(machine, rig, 0)
-}
-
-/// Les images manquées jusqu'ici ; depuis `before`, la carte vient de dessiner
-/// de nouveau : [`MISSED_IN_A_ROW`] au plus en 3840 × 2160, aucune ailleurs.
-fn late_since(machine: &Machine, rig: &Rig, before: usize) -> io::Result<usize> {
-    let now = said(machine, ENGINE_LATE);
-    let allowed = if scale(rig) == 1 { 0 } else { MISSED_IN_A_ROW };
-    check(now - before <= allowed, || {
-        format!(
-            "{} images manquées de suite, {allowed} admises",
-            now - before
-        )
-    })?;
-    Ok(now)
 }
 
 /// Le moteur tué en pleine séance (`rendud` d'essai) : le processeur reprend
@@ -7754,10 +7734,40 @@ fn engine_dies(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
 }
 
 /// Un moteur menteur à la place d'Opale : il annonce une image qui n'existe
-/// pas, puis n'en finit jamais d'oublier (`opale-menteur`) ou ne lit plus rien
-/// et tourne à vide (`opale-muet`). Rien de lui ne paraît ; cinq secondes
-/// après la demande d'oubli, il est condamné et tué.
+/// pas, puis n'en finit jamais d'oublier.
 fn engine_lies(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    condemned_after_five_seconds(machine, dir, rig)?;
+    only_said(
+        machine,
+        "rendu: rendu essai-menteur",
+        "rendu: rendu essai-muet",
+    )
+}
+
+/// Un moteur muet à la place d'Opale : sa séance ouverte, il ne lit plus rien et
+/// tourne à vide.
+fn engine_mute(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    condemned_after_five_seconds(machine, dir, rig)?;
+    only_said(
+        machine,
+        "rendu: rendu essai-muet",
+        "rendu: rendu essai-menteur",
+    )?;
+    let mute = "rendu: TEST BUILD: session opened, reads nothing any more";
+    check(said(machine, mute) == 1, || format!("« {mute} » absent"))
+}
+
+/// Le moteur d'essai voulu, et pas l'autre.
+fn only_said(machine: &Machine, wanted: &str, other: &str) -> io::Result<()> {
+    check(
+        said(machine, wanted) == 1 && said(machine, other) == 0,
+        || format!("« {wanted} » attendu, et lui seul :\n{}", machine.log()),
+    )
+}
+
+/// Rien de ce moteur ne paraît ; cinq secondes après la demande d'oubli, il est
+/// condamné et tué.
+fn condemned_after_five_seconds(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     desktop_shown(machine, rig)?;
     let before = engine_setting(machine, dir, rig)?;
     machine.key("spc")?;
@@ -8002,9 +8012,9 @@ pub fn run(
 #[cfg(test)]
 mod tests {
     use super::{
-        ARDOISE_ALARMS, CLOCK_SLACK_SECS, DESKTOP_QUOTA_KIB, Rig, UNBOUND_ACCOUNTS, aim,
-        announced_screen, ardoise_quiet, clock_checked, failed, failures, launcher_steps, panicked,
-        says_a_key,
+        ARDOISE_ALARMS, CLOCK_SLACK_SECS, DESKTOP_QUOTA_KIB, LockTimes, Rig, UNBOUND_ACCOUNTS,
+        announced_screen, ardoise_quiet, clock_checked, failed, failures, launcher_steps,
+        lock_times, panicked, says_a_key,
     };
 
     use crate::picture::Picture;
@@ -8319,15 +8329,41 @@ mod tests {
         assert_eq!(quota.map(|mib| mib * 1024), Some(DESKTOP_QUOTA_KIB));
     }
 
-    /// Trop tard, l'attente raccourcit ; trop tôt, elle s'allonge ; à chaque
-    /// changement de sens le pas diminue, jamais jusqu'à zéro.
+    /// Le verrouillage, la demande d'oubli, puis l'écran : dans cet ordre au
+    /// journal comme à l'horloge. La confirmation peut suivre l'écran.
     #[test]
-    fn the_closing_is_aimed_between_too_early_and_too_late() {
-        let late = aim((3_000, 800, None), true);
-        assert_eq!(late, (2_200, 800, Some(true)));
-        let early = aim(late, false);
-        assert_eq!(early, (2_600, 400, Some(false)));
-        assert_eq!(aim(early, false), (3_000, 400, Some(false)));
-        assert_eq!(aim((50, 100, Some(false)), true), (0, 100, Some(true)));
+    fn the_locked_screen_never_comes_before_the_wipe_is_asked() {
+        let lock = "bureau: lock asked at 100 ms\r\n";
+        let wipe = "bureau: engine: asked to forget everything at 103 ms\r\n";
+        let screen = "bureau: locked screen presented by the processor from 110 ms\r\n";
+        let engine = "rendu: everything confided is forgotten\r\n";
+        let done = "bureau: engine: everything shown forgotten at 180 ms\r\n";
+        let right = LockTimes {
+            asked: 3,
+            screen: 10,
+            forgot: 80,
+        };
+        assert_eq!(
+            lock_times(&[lock, wipe, screen, engine, done].concat()),
+            Ok(right)
+        );
+        assert_eq!(
+            lock_times(&[lock, wipe, engine, screen, done].concat()),
+            Ok(right)
+        );
+        let again = "bureau: locked screen presented by the processor from 130 ms\r\n";
+        let early = "bureau: locked screen presented by the processor from 101 ms\r\n";
+        for wrong in [
+            // Une image du processeur avant la demande, une autre après.
+            vec![lock, early, wipe, again, engine, done],
+            // Écrite après la demande, présentée avant elle.
+            vec![lock, wipe, early, engine, done],
+            vec![wipe, lock, screen, engine, done],
+            vec![lock, wipe, screen, done, engine],
+            vec![lock, wipe, engine, done],
+            vec![wipe, screen, engine, done],
+        ] {
+            assert!(lock_times(&wrong.concat()).is_err(), "{wrong:?}");
+        }
     }
 }

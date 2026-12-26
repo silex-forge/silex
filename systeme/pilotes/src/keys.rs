@@ -969,16 +969,13 @@ impl<K: Keys> Keys for Heard<K> {
 /// service : la preuve que Jaspe attend ne peut pas venir, et le volume ne se
 /// rouvre pas devant eux. **Rien ici n'attend** : l'avancement se lit.
 ///
-/// Un état lu fermé après avoir pu être ouvert est noté dans `locked` : le
-/// bureau fait alors oublier à `reglagesd` ce qu'il a lu du volume.
+/// Chaque verrouillage demandé est d'abord dit par `locking`.
 pub struct Locks<K> {
     keys: K,
-    locked: Rc<Cell<bool>>,
+    locking: fn(),
     shells: &'static Shells,
     /// Le dernier état lu était « ouvert ».
     open: bool,
-    /// Le volume a pu être lu depuis qu'il a été dit fermé.
-    read: bool,
 }
 
 impl<K> core::fmt::Debug for Locks<K> {
@@ -989,13 +986,12 @@ impl<K> core::fmt::Debug for Locks<K> {
 
 impl<K: Keys> Locks<K> {
     /// `keys`, dont les verrouillages font fermer `shells`.
-    pub const fn new(keys: K, locked: Rc<Cell<bool>>, shells: &'static Shells) -> Self {
+    pub const fn new(keys: K, locking: fn(), shells: &'static Shells) -> Self {
         Self {
             keys,
-            locked,
+            locking,
             shells,
             open: false,
-            read: false,
         }
     }
 
@@ -1015,12 +1011,8 @@ impl<K: Keys> Keys for Locks<K> {
         let state = self.keys.state();
         if matches!(state, Ok(KeyState::Clear | KeyState::Unlocked)) {
             self.open = true;
-            self.read = true;
         } else if core::mem::take(&mut self.open) {
             self.shells.cut();
-        }
-        if state == Ok(KeyState::Locked) && core::mem::take(&mut self.read) {
-            self.locked.set(true);
         }
         state
     }
@@ -1049,7 +1041,8 @@ impl<K: Keys> Keys for Locks<K> {
     }
 
     fn lock(&mut self) -> Result<(), KeysError> {
-        // La demande part d'abord ; elle n'attend rien.
+        (self.locking)();
+        // La demande part avant la coupure ; elle n'attend rien.
         let outcome = self.keys.lock();
         self.shells.cut();
         outcome
@@ -2039,45 +2032,41 @@ mod tests {
         );
     }
 
-    /// Un volume lu fermé après avoir été lu ouvert est noté, une fois : à la
-    /// demande, ou parce que le service a redémarré. Ni une panne, ni un
-    /// volume jamais vu ouvert ne le sont : `reglagesd` attendrait le même
-    /// service, ou n'a rien à oublier.
+    /// Chaque verrouillage est dit avant que la demande parte, aboutie ou non.
     #[test]
-    fn a_volume_read_closed_is_noted_once() {
-        let (server, _) = protected(29);
-        let (inner, down) = keys(&server, BUREAU);
-        let (mut other, _) = keys(&server, BUREAU);
-        assert_eq!(other.lock(), Ok(()));
-        let locked = Rc::new(Cell::new(false));
+    fn a_lock_is_told_before_it_is_asked() {
+        use core::sync::atomic::{AtomicU32, Ordering};
+        static TOLD: AtomicU32 = AtomicU32::new(0);
+        struct Watched;
+        impl Keys for Watched {
+            fn state(&mut self) -> Result<KeyState, KeysError> {
+                Ok(KeyState::Locked)
+            }
+            fn unlock(&mut self, _: &[u8]) -> Result<(), KeysError> {
+                Err(KeysError::Unavailable)
+            }
+            fn unlock_with_recovery(&mut self, _: &[u8]) -> Result<(), KeysError> {
+                Err(KeysError::Unavailable)
+            }
+            fn activate(&mut self, _: &[u8]) -> Result<Vec<u8>, KeysError> {
+                Err(KeysError::Unavailable)
+            }
+            fn lock(&mut self) -> Result<(), KeysError> {
+                assert_eq!(TOLD.load(Ordering::Relaxed), 1);
+                Err(KeysError::Unavailable)
+            }
+        }
         let mut k = Locks::new(
-            inner,
-            Rc::clone(&locked),
+            Watched,
+            || {
+                TOLD.fetch_add(1, Ordering::Relaxed);
+            },
             alloc::boxed::Box::leak(alloc::boxed::Box::default()),
         );
         assert_eq!(k.state(), Ok(KeyState::Locked));
-        assert!(!locked.get(), "jamais vu ouvert");
-        assert_eq!(k.unlock(PHRASE), Ok(()));
-        assert_eq!(k.state(), Ok(KeyState::Unlocked));
-        down.set(true);
-        assert_eq!(
-            k.lock(),
-            Err(KeysError::Unavailable),
-            "l'erreur telle quelle"
-        );
-        assert!(k.state().is_err());
-        assert!(!locked.get(), "rien de constaté");
-        down.set(false);
-        assert_eq!(k.lock(), Ok(()));
-        assert_eq!(k.state(), Ok(KeyState::Locked));
-        assert!(locked.replace(false));
-        assert_eq!(k.state(), Ok(KeyState::Locked));
-        assert!(!locked.get(), "une seule fois");
-        assert_eq!(k.unlock(PHRASE), Ok(()));
-        assert_eq!(k.state(), Ok(KeyState::Unlocked));
-        assert_eq!(other.lock(), Ok(()));
-        assert_eq!(k.state(), Ok(KeyState::Locked));
-        assert!(locked.get(), "passage à fermé");
+        assert_eq!(TOLD.load(Ordering::Relaxed), 0);
+        assert_eq!(k.lock(), Err(KeysError::Unavailable));
+        assert_eq!(TOLD.load(Ordering::Relaxed), 1);
     }
 
     /// Le bureau d'essai rend l'état illisible pour `left` lectures, puis le

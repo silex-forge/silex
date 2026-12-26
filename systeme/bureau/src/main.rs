@@ -53,6 +53,8 @@ mod cles;
 mod compte;
 mod coquilles;
 mod fils;
+#[cfg(feature = "essai-lent")]
+mod lent;
 mod moteur;
 
 use alloc::boxed::Box;
@@ -104,7 +106,7 @@ use silex_pilotes::relay;
 use silex_pilotes::rendu::Remote;
 use silex_pilotes::reseau::{Band, Downgrades, STATE_LABEL, State, Watch};
 use silex_pilotes::screen::{Area, Scanout, fill, geometry, present_band, present_in};
-use silex_pilotes::settings::{Ask, LockNotice, LockTold, about_lines};
+use silex_pilotes::settings::about_lines;
 use silex_pilotes::shell::{self, Fallback, Session, Stuck};
 
 /// Borne du tas : le tas de processus de Basalte grandit à la demande
@@ -652,48 +654,9 @@ struct Desk {
     network_next: u64,
     /// Le point d'appel de `reseau`.
     reseau: BytesWire,
-    /// Le volume a été lu fermé depuis le dernier avis à `reglagesd`
-    /// (`silex_pilotes::keys::Locks`).
-    locked_now: Rc<Cell<bool>>,
-    /// L'avis de verrouillage à `reglagesd`, retenté tant qu'il n'a pas
-    /// abouti.
-    lock_notice: LockNotice,
-    /// Le magasin des réglages, partagé avec Jaspe.
-    settings: Option<Rc<RefCell<dyn Settings>>>,
 }
 
 impl Desk {
-    /// Après « Verrouiller maintenant » : `reglagesd` est prié de relire,
-    /// ce qui, le volume fermé, lui fait oublier ce qu'il en a lu
-    /// (`silex_pilotes::settings::forget_when_closed`) jusqu'à la relecture
-    /// qui suit le déverrouillage.
-    fn forget_on_lock(&mut self) {
-        let settings = self.settings.as_ref();
-        let told = self.lock_notice.turn(&self.locked_now, || match settings {
-            None => Ask::NoService,
-            Some(s) => match s.try_borrow_mut() {
-                Err(_) => Ask::Busy,
-                Ok(mut s) => {
-                    if s.reload().is_ok() {
-                        Ask::Forgotten
-                    } else {
-                        Ask::NoAnswer
-                    }
-                }
-            },
-        });
-        let Some(told) = told else {
-            return;
-        };
-        say(match told {
-            LockTold::Forgotten => {
-                b"keys: lock noted, reglagesd asked to forget the volume".as_slice()
-            }
-            LockTold::GaveUp => b"keys: lock noted, reglagesd did not answer",
-            LockTold::NoService => b"keys: lock noted, no settings service to tell",
-        });
-    }
-
     /// Retire le bandeau « état des clés illisible » dès qu'une lecture de
     /// l'état réussit (le bureau la refait quatre fois par seconde) : la part de
     /// l'écran revient au bureau, que Jaspe redessine en entier.
@@ -932,7 +895,6 @@ impl Platform for Desk {
         self.lift_unread_band();
         self.follow_network();
         self.tell_bands();
-        self.forget_on_lock();
         #[cfg(feature = "essai-compte")]
         if compte::asked() {
             return false;
@@ -1256,9 +1218,6 @@ extern "C" fn basalte_main(word: u64) -> ! {
             buffer,
             endpoint: handles.reseau,
         },
-        locked_now: Rc::new(Cell::new(false)),
-        lock_notice: LockNotice::default(),
-        settings: None,
     };
     // Premier échange avec les pilotes : abonnement, puis un délai borné
     // pour qu'un clavier ou une souris se présente.
@@ -1325,7 +1284,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
     };
     #[cfg(not(feature = "essai-plein"))]
     let failing = 0;
-    if cles::spawn(handles.files, failing).is_err() {
+    if cles::spawn(handles.files, handles.reglages, failing).is_err() {
         fail(b"keys thread", FAILED_KEYS);
     }
     if coquilles::spawn(handles.terminal).is_err() {
@@ -1338,7 +1297,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             }),
             Rc::clone(&desk.keys_read),
         ),
-        Rc::clone(&desk.locked_now),
+        moteur::locking,
         &SHELLS,
     )));
     // Un volume fermé ouvre encore sa racine : l'état des clés tranche.
@@ -1455,7 +1414,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         }
     });
     let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));
-    desk.settings = settings(buffer, handles.reglages);
+    let settings = settings(buffer, handles.reglages);
     // Le pilote USB sert aussi l'inventaire de ses périphériques.
     let [_, (_, usb, _)] = handles.inputs;
     let clock = HardwareClock(Rc::new(Cell::new(0)));
@@ -1486,7 +1445,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         })),
         files_note: Some(files_note),
         keys,
-        settings: desk.settings.clone(),
+        settings,
         about: about_lines(
             include_str!("../../../dependances.toml"),
             env!("CARGO_PKG_VERSION"),

@@ -162,7 +162,7 @@ impl Rig {
             state: Rc::clone(&state),
             lost: Rc::clone(&lost),
         };
-        let locks = Locks::new(service, Rc::default(), shells);
+        let locks = Locks::new(service, || {}, shells);
         let keys: Rc<RefCell<dyn Keys>> = Rc::new(RefCell::new(locks));
         Self {
             keys,

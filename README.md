@@ -201,15 +201,18 @@ la carte graphique » allumé (Apparence, éteint au départ), Opale compose le
 bureau et les fenêtres ont une ombre. Le service `rendu` garde le moteur
 (`opaled`) : il le lance, prévient le bureau de sa mort, le tue sur sa demande.
 Le bureau n'a que `endpoint:rendu` ; il prête des copies de ses couches dans une
-mémoire qu'il peut reprendre, et n'attend jamais une image. Au verrouillage, le
-moteur doit oublier ; à défaut de preuve il est tué et ne ressert plus.
+mémoire qu'il peut reprendre, et n'attend jamais une image. Au verrouillage, l'oubli
+est demandé au moteur avant que l'écran verrouillé soit présenté, et confirmé
+avant ou après ; à défaut de preuve il est tué et ne ressert plus.
 *Mesuré sous QEMU* : première image 0,4 à 0,9 s après la première copie en
 1360 × 768, 4 à 5 s en 3840 × 2160 ; ensuite 25 à 60 ms par image. *Limites* : aucune carte réelle ;
 pendant que de grandes surfaces sont recopiées, le processeur dessine et l'ombre
 manque (moins d'une seconde après le lanceur en 1360 × 768, 4 à 6 s en
 3840 × 2160, plus s'il s'ouvre et se ferme sans cesse) ; une
-commande que le moteur laisse inachevée peut retarder l'écran de verrouillage de
-10 s, l'image d'avant restant affichée (dette D-VERROU-ECRAN) ; un moteur compromis
+commande que le moteur laisse inachevée peut retarder l'écran de verrouillage
+d'une dizaine de secondes, plus la relance du pilote, sans borne garantie (dette
+D-VERROU-ECRAN) ; l'image d'avant reste alors affichée, la fermeture du volume
+étant demandée avant tout appel à la carte ; un moteur compromis
 peut imiter la demande de phrase (faire Silex + L d'abord). Scénarios `opale`, `opale-verrou`, `opale-verrous-4k`,
 `opale-fenetres`, `opale-fenetres-4k`, `opale-ferme-4k`, `opale-mort`, `opale-menteur` et `opale-muet`, sautés et annoncés comme tels là où
 `virgl_render_server` manque, intégration continue comprise.

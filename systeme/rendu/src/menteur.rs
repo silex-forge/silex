@@ -6,7 +6,7 @@
 //! sans fin que c'est en cours : le bureau doit cesser de le croire, reprendre
 //! l'écran et le faire tuer.
 //!
-//! `essai-muet` : son image dite, il ne lit plus aucune demande et tourne à
+//! `essai-muet` : sa séance ouverte, il ne lit plus aucune demande et tourne à
 //! vide, dans la bande du bureau.
 #![no_std]
 #![no_main]
@@ -29,7 +29,12 @@ static HEAP: ProcessHeap<{ heap_words(2 << 20) }> = ProcessHeap::new();
 
 /// Marque d'une image d'essai : jamais dans l'image d'une clé.
 #[used]
+#[cfg(not(feature = "essai-muet"))]
 static TEST_BUILD: [u8; 37] = *b"SILEX-TEST-BUILD: rendu essai-menteur";
+/// Celle du moteur muet.
+#[used]
+#[cfg(feature = "essai-muet")]
+static TEST_BUILD: [u8; 34] = *b"SILEX-TEST-BUILD: rendu essai-muet";
 
 /// L'image que rien ne porte, et sa génération.
 const NOTHING: u64 = 999 | 1 << 32;
@@ -93,8 +98,11 @@ extern "C" fn basalte_main(word: u64) -> ! {
         };
         let _ = reply_words(buffer, asked.label, words, None);
         #[cfg(feature = "essai-muet")]
-        if asked.words[0] == OP_RESULT && last[0] == OP_DRAW {
-            let _ = log_write(u64::from(log), b"TEST BUILD: reads nothing any more");
+        if asked.words[0] == OP_RESULT && last[0] == OP_OPEN {
+            let _ = log_write(
+                u64::from(log),
+                b"TEST BUILD: session opened, reads nothing any more",
+            );
             loop {
                 core::hint::spin_loop();
             }

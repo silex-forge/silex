@@ -328,11 +328,12 @@ impl Card for GpuCard {
 
     fn present(&mut self, rects: &[Rect]) -> Result<(), Fault> {
         let wire: alloc::vec::Vec<RawRect> = rects.iter().map(wire_rect).collect();
-        let asked = moteur::WIPE_ASKED.swap(false, Ordering::Relaxed);
+        let locking = moteur::LOCKING.load(Ordering::Relaxed);
         let now = clock_now(0).map_or(0, |ns| ns / 1_000_000);
         let done = gpu::present(&mut self.link, &wire).map_err(|e| self.failed(&e))?;
-        if asked {
-            say(format!("screen given back to the processor from {now} ms").as_bytes());
+        if locking {
+            moteur::LOCKING.store(false, Ordering::Relaxed);
+            say(format!("locked screen presented by the processor from {now} ms").as_bytes());
         }
         let Some(held) = self.held.as_mut() else {
             return Ok(());
