@@ -1300,3 +1300,26 @@ Sujet sensible : un noyau neuf (ordonnanceur, minuterie) sous tout le système.
   | | carte, sans | 23 | 32, 32 |
   | Lanceur ouvert, ms | carte, avec relecture | 55 | 60, 60 |
   | | carte, sans | 39 | 41, 41 |
+
+## 0.54.0 : images d'essai de la carte graphique Intel
+
+Ce qui change pour la sécurité, dans ces images seulement :
+
+- **Un second détenteur de `power` et de `log-read`** : `retour`, qui n'a en plus que
+  son dossier privé chez Ardoise et son journal. Il n'a pas de point de réception :
+  personne ne lui demande rien. Dans l'image livrée, `arret` et le bureau restent
+  seuls à les tenir.
+- **Le droit `registry:0x02030000`**, tenu par `igd` seul : le gestionnaire ne lui prête
+  que les registres de la carte allumée, sans droit d'écriture. Quartz le prouve sous
+  QEMU, sur une carte simulée.
+- **Le journal du noyau va sur le disque**, en clair, dans la partition d'essai : il
+  décrit la machine. Un volume fermé par une phrase ne le reçoit pas.
+- **Ni micrologiciel, ni réseau enregistré, ni droit sur une carte Wi-Fi** ; la
+  variable qui désigne un réseau enregistré y est ignorée.
+- **La clé ne peut pas les porter** : la marque d'essai de `retourd`, les noms des deux
+  programmes et le droit de puce la font refuser, chacun à lui seul. L'image livrée est
+  jugée de même à chaque construction.
+
+Limites : l'ordre « écran pris, puis examen » n'est pas garanti sur plusieurs cœurs
+(D-ESSAI-CONSOLE) ; un noyau figé demande le bouton (D-ESSAI-RETOUR) ; rien n'a été
+lancé sur une vraie carte.

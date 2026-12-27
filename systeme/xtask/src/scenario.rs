@@ -83,7 +83,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 86] = [
+const SCENARIOS: [Scenario; 88] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -1083,6 +1083,46 @@ const SCENARIOS: [Scenario; 86] = [
         play: chip_rights,
         then: &[],
         verify: None,
+    },
+    Scenario {
+        name: "igd-sans",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: Gpu::None,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::IntelWithout,
+        play: trial_without_card,
+        then: &[],
+        verify: Some(one_journal),
+    },
+    Scenario {
+        name: "igd-avec",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: Gpu::None,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::IntelWith,
+        play: trial_with_card,
+        then: &[trial_with_card],
+        verify: Some(two_journals),
     },
     Scenario {
         name: "wifi-intel-absente",
@@ -6815,6 +6855,93 @@ fn chip_rights(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         !log.contains("chip table refused") && !log.contains("no chip table"),
         || format!("table des droits par puce absente ou refusée :\n{log}"),
     )
+}
+
+/// Le service qui garde le journal des images d'essai de la carte Intel.
+const TRIAL_STARTED: &str = "retour: trial image: the machine restarts by itself in 120 s";
+const TRIAL_KEPT: &str = "retour: journal kept in prive/retour/journal-";
+/// Du départ du service au redémarrage, au plus.
+const TRIAL_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// L'image d'essai va jusqu'à son redémarrage sans clavier ni souris
+/// (l'émulateur s'arrête à la remise à zéro).
+fn trial_ends(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<String> {
+    let shown = desktop_shown(machine, rig)?;
+    save(dir, "bureau", &shown)?;
+    machine.wait_for(TRIAL_KEPT, Duration::from_secs(30))?;
+    machine.wait_exit(TRIAL_TIMEOUT)?;
+    all_said(
+        machine,
+        rig,
+        &[
+            TRIAL_STARTED.to_string(),
+            // Les deux cartes d'affichage, et aucune carte Wi-Fi.
+            "devmgr: chip table read, 1 chip rights".to_string(),
+            "retour: trial over, restarting the machine".to_string(),
+            "power: reboot requested".to_string(),
+        ],
+    )?;
+    Ok(machine.log())
+}
+
+/// L'image A de l'essai de la carte Intel : le journal gardé, le
+/// redémarrage, et rien de l'examen de la carte.
+fn trial_without_card(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let log = trial_ends(machine, dir, rig)?;
+    check(!log.contains("igd"), || {
+        format!("l'image A parle de l'examen de la carte :\n{log}")
+    })
+}
+
+/// L'image B sans carte Intel : `quartz-igdd` le dit et finit, code 0, sans
+/// être relancé, et le bureau continue jusqu'au redémarrage. Ses lignes
+/// viennent après que le bureau a pris l'écran : le noyau n'y peint plus.
+fn trial_with_card(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    let log = trial_ends(machine, dir, rig)?;
+    let at = |needle: &str| {
+        log.find(needle)
+            .ok_or_else(|| refuse(format!("« {needle} » absent du journal :\n{log}")))
+    };
+    let taken = at("screen: handed to a service")?;
+    let first = at("\nigd:")?;
+    at("igd: no supported card")?;
+    at("init: igd ended")?;
+    check(taken < first, || {
+        format!("une ligne de l'examen est venue avant que l'écran soit pris :\n{log}")
+    })?;
+    check(log.matches("\nigd:").count() == 1, || {
+        format!("l'examen, sans carte, a dit autre chose :\n{log}")
+    })
+}
+
+/// Les journaux que la partition d'essai porte, relus comme `cargo xtask
+/// journal` les relit : `count`, chacun jusqu'à la fin de l'essai.
+fn journals_kept(after: &[u8], count: usize, card: bool) -> io::Result<()> {
+    let path = build::work_dir().join("journal-relu.img");
+    fs::write(&path, disque::spare(after))?;
+    let found = crate::intel::journals(&path);
+    fs::remove_file(&path)?;
+    let found = found?;
+    check(found.len() == count, || {
+        format!("{} journaux gardés, {count} attendus", found.len())
+    })?;
+    for (n, content) in found {
+        let text = String::from_utf8_lossy(&content);
+        let whole = text.contains("retour: trial over, restarting the machine")
+            && text.contains("screen: handed to a service")
+            && text.contains("init: igd ended") == card;
+        check(whole, || format!("le journal {n} est incomplet :\n{text}"))?;
+    }
+    Ok(())
+}
+
+fn one_journal(_: &[u8], after: &[u8]) -> io::Result<()> {
+    journals_kept(after, 1, false)
+}
+
+/// Un démarrage ne remplace pas le journal du précédent.
+fn two_journals(_: &[u8], after: &[u8]) -> io::Result<()> {
+    journals_kept(after, 2, true)
 }
 
 /// `reglagesd` devant un volume fermé : en mémoire, le fichier attend.

@@ -97,6 +97,122 @@ pub fn manifest(test: bool, firmware: Firmware) -> String {
     text
 }
 
+/// Ce que les images d'essai de la carte graphique Intel (`cargo xtask
+/// intel`) ajoutent au manifeste livré, après toutes ses sections : les rangs
+/// des autres services, leurs identités, ne bougent pas.
+///
+/// `retour` garde le journal sur la partition d'essai et redémarre la
+/// machine. Avec lui l'arrêt et la relecture du journal ont un second
+/// détenteur, dans ces images seulement.
+const TRIAL_RETURN: &str = "
+[retour]
+source = boot:retourd
+after = [fs]
+caps = [endpoint:fs, power, log-read, log]
+quota = 4M
+priority = service
+restart = 5/30s
+";
+
+/// L'examen de la carte Intel (Quartz 0.43.0), en lecture seule, la seule
+/// section que l'image B a et que l'image A n'a pas.
+///
+/// Le noyau peint le journal à l'écran jusqu'à ce que le bureau, dont c'est
+/// le premier geste, prenne le tampon : les lignes de l'examen doivent venir
+/// après. Il part donc après lui, et dans la bande la moins prioritaire, qui
+/// n'a de tour sur un cœur que quand le bureau attend. Avec plusieurs cœurs
+/// ce n'est qu'une avance, pas une garantie : l'essai juge l'ordre au
+/// journal.
+const TRIAL_CARD: &str = "
+[igd]
+source = boot:quartz-igdd
+after = [devmgr, bureau]
+caps = [registry:0x02030000, log]
+quota = 1M
+priority = app
+restart = never
+";
+
+/// La table des droits par puce de ces images, la même dans les deux : les
+/// deux cartes d'affichage Intel examinées, et elles seules. Les cartes
+/// Wi-Fi n'y sont pas : aucune n'est confiée à son pilote.
+pub const TRIAL_CHIP_RIGHTS: &str = "0x02030000 = 8086:7d51, 8086:7d55\n";
+
+/// Les programmes que seules ces images portent.
+pub const TRIAL_PROGRAMS: [&str; 2] = ["retourd", "quartz-igdd"];
+
+/// Le client de fichiers de plus de ces images : huit journaux de 128 Kio et
+/// le brouillon du dernier.
+const TRIAL_CLIENT: (&str, &str, &str, &[&str]) = ("retour", "prive", "2M/16", &[]);
+
+/// Le manifeste d'une image d'essai de la carte Intel, tiré de celui de
+/// l'image livrée `text` : l'image A, ou B avec `card`.
+pub fn trial_manifest(text: &str, card: bool) -> String {
+    const RESERVE: &str = "reserve = 627M\n";
+    assert_eq!(text.matches(RESERVE).count(), 1);
+    // La même réserve dans les deux : elles ne diffèrent que par `[igd]`.
+    let mut text = text.replacen(RESERVE, "reserve = 632M\n", 1);
+    text.push_str(TRIAL_RETURN);
+    if card {
+        text.push_str(TRIAL_CARD);
+    }
+    text
+}
+
+/// Le droit de puce des cartes d'affichage Intel, tel que la table l'écrit.
+const TRIAL_RIGHT: &[u8] = b"0x02030000";
+
+/// Refuse une image qui porte quelque chose de l'essai de la carte Intel : un
+/// de ses programmes, ou le droit qui ouvre la carte. Jugée ainsi : chaque
+/// image livrée ou d'un autre essai à sa construction, et la clé.
+pub fn trial_traces(image: &[u8]) -> Result<(), String> {
+    let parsed = basalte_bootimg::Image::parse(image)
+        .map_err(|e| format!("image de démarrage illisible : {e:?}"))?;
+    if let Some(name) = TRIAL_PROGRAMS.iter().find(|n| parsed.find(n).is_some()) {
+        return Err(format!("l'image de démarrage porte {name}"));
+    }
+    let opens = parsed
+        .find(crate::build::CHIP_RIGHTS_ENTRY)
+        .is_some_and(|e| {
+            parsed
+                .bytes(&e)
+                .windows(TRIAL_RIGHT.len())
+                .any(|w| w == TRIAL_RIGHT)
+        });
+    if opens {
+        return Err("l'image de démarrage ouvre la carte d'affichage Intel".to_string());
+    }
+    Ok(())
+}
+
+/// Les images A et B ne diffèrent que par `quartz-igdd` et la table du
+/// manifeste ; sinon, l'entrée en cause.
+pub fn differ_by_the_card_alone(a: &[u8], b: &[u8]) -> Result<(), String> {
+    let read = |image| {
+        basalte_bootimg::Image::parse(image)
+            .map_err(|e| format!("image de démarrage illisible : {e:?}"))
+    };
+    let (a, b) = (read(a)?, read(b)?);
+    if a.find("quartz-igdd").is_some() || b.find("quartz-igdd").is_none() {
+        return Err("quartz-igdd doit être dans l'image B seulement".to_string());
+    }
+    let others = |image: &basalte_bootimg::Image<'_>| {
+        (0..image.len())
+            .filter_map(|i| image.entry(i))
+            .filter(|e| !["quartz-igdd", basalte_image::MANIFEST_ENTRY].contains(&e.name))
+            .map(|e| (e.name.to_string(), image.bytes(&e).to_vec()))
+            .collect::<Vec<_>>()
+    };
+    let (a, b) = (others(&a), others(&b));
+    if a.len() != b.len() {
+        return Err("les images A et B n'ont pas les mêmes entrées".to_string());
+    }
+    match a.iter().zip(&b).find(|(a, b)| a != b) {
+        Some((a, _)) => Err(format!("les images A et B diffèrent par {}", a.0)),
+        None => Ok(()),
+    }
+}
+
 /// Les clients des services de fichiers d'Ardoise (0.17.0), par leur nom
 /// au manifeste : espace (`partage` : `home`, et un dossier privé par
 /// poignée ; `prive` : son dossier `prive/<nom>` seulement), quota (Ardoise
@@ -130,7 +246,11 @@ pub fn ardoise_clients(text: &str) -> Result<String, String> {
     let manifest = basalte_manifest::text::parse(text).map_err(|e| format!("manifeste : {e:?}"))?;
     let services = manifest.services();
     let mut entries = Vec::new();
-    for (name, space, quota, files) in FILES_CLIENTS {
+    let trial = services.iter().any(|s| s.name() == TRIAL_CLIENT.0);
+    for (name, space, quota, files) in FILES_CLIENTS
+        .into_iter()
+        .chain(trial.then_some(TRIAL_CLIENT))
+    {
         let rank = services
             .iter()
             .position(|s| s.name() == name)
@@ -973,6 +1093,111 @@ mod tests {
             let parsed = text::parse(&text).unwrap();
             assert_eq!(holders(parsed.services()), expected, "{what}");
         }
+    }
+
+    /// Les images d'essai de la carte Intel ajoutent leurs sections et rien
+    /// d'autre : chaque service livré garde son rang et ses droits, le pilote
+    /// a exactement les siens, et B ne diffère d'A que par lui.
+    #[test]
+    fn the_intel_trial_images_only_add_their_sections() {
+        let shipped = text::parse(BUREAU_MANIFEST).unwrap();
+        let [a, b] = [false, true].map(|card| trial_manifest(BUREAU_MANIFEST, card));
+        let parsed_a = text::parse(&a).unwrap();
+        let parsed_b = text::parse(&b).unwrap();
+        let (a_services, b_services) = (parsed_a.services(), parsed_b.services());
+        let count = shipped.services().len();
+        assert_eq!(a_services.len(), count + 1);
+        assert_eq!(b_services.len(), count + 2);
+        assert_eq!(&a_services[..count], shipped.services());
+        assert_eq!(&b_services[..count + 1], a_services);
+        assert_eq!(parsed_a.reserve, parsed_b.reserve);
+        let index = by_name(b_services);
+        let back = &b_services[count];
+        assert_eq!((back.name(), back.source()), ("retour", "retourd"));
+        let mut held = back.caps().to_vec();
+        held.sort_by_key(|c| format!("{c:?}"));
+        assert_eq!(held, caps_read_by("retour", b_services));
+        let card = &b_services[count + 1];
+        assert_eq!((card.name(), card.source()), ("igd", "quartz-igdd"));
+        assert_eq!(
+            card.caps(),
+            [Cap::Registry(index("devmgr"), 0x0203_0000), Cap::Log]
+        );
+        assert_eq!(card.after, 1 << index("devmgr") | 1 << index("bureau"));
+        assert_eq!(card.restart, basalte_manifest::Restart::Never);
+        assert_eq!(card.band, Band::App);
+        assert_eq!(b_services[usize::from(index("bureau"))].band, Band::Session);
+        // Personne ne l'appelle : le bureau ne le connaît pas.
+        for s in b_services {
+            assert!(!s.caps().contains(&Cap::Endpoint(index("igd"))));
+        }
+    }
+
+    /// Ardoise ne connaît `retour` que dans ces images, dans son dossier
+    /// privé ; les autres clients y sont inchangés.
+    #[test]
+    fn the_trial_journal_has_its_own_private_folder() {
+        let shipped = ardoise_clients(BUREAU_MANIFEST).unwrap();
+        assert!(!shipped.contains("retour"));
+        let trial = trial_manifest(BUREAU_MANIFEST, false);
+        let table = ardoise_clients(&trial).unwrap();
+        assert_eq!(table, format!("{shipped};22:retour:prive:2M/16"));
+        assert_eq!(
+            table,
+            ardoise_clients(&trial_manifest(BUREAU_MANIFEST, true)).unwrap()
+        );
+        ardoise_serve::parse_table(table.as_bytes()).unwrap();
+        assert_eq!(silex_pilotes::retour::FOLDER, "prive/retour");
+    }
+
+    /// L'image livrée n'a ni section, ni programme, ni droit de puce des
+    /// images d'essai ; une image qui en porte un seul est reconnue.
+    #[test]
+    fn the_shipped_image_carries_nothing_of_the_intel_trial() {
+        for (test, firmware) in every_manifest() {
+            let text = manifest(test, firmware);
+            for word in ["igd", "retour]", "0x02030000"] {
+                assert!(!text.contains(word), "{word}");
+            }
+        }
+        assert!(!CHIP_RIGHTS.contains("0x02030000"));
+        assert!(!CHIP_RIGHTS.contains("7d55"));
+        let image = |entries: &[(&str, &[u8])]| basalte_image::pack(entries).unwrap();
+        let rights = (CHIP_RIGHTS_ENTRY, CHIP_RIGHTS.as_bytes());
+        assert!(trial_traces(&image(&[("init", b"i"), rights])).is_ok());
+        for name in TRIAL_PROGRAMS {
+            let error = trial_traces(&image(&[("init", b"i"), rights, (name, b"x")])).unwrap_err();
+            assert!(error.ends_with(name), "{error}");
+        }
+        let other = (CHIP_RIGHTS_ENTRY, TRIAL_CHIP_RIGHTS.as_bytes());
+        assert!(trial_traces(&image(&[("init", b"i"), other])).is_err());
+    }
+
+    #[test]
+    fn the_two_trial_images_are_compared_entry_by_entry() {
+        let image = |entries: &[(&str, &[u8])]| basalte_image::pack(entries).unwrap();
+        let card = ("quartz-igdd", b"c".as_slice());
+        let a = image(&[("init", b"i"), ("bureau", b"b")]);
+        let b = image(&[("init", b"i"), ("bureau", b"b"), card]);
+        assert!(differ_by_the_card_alone(&a, &b).is_ok());
+        assert!(differ_by_the_card_alone(&a, &a).is_err());
+        assert!(differ_by_the_card_alone(&b, &b).is_err());
+        let other = image(&[("init", b"i"), ("bureau", b"autre"), card]);
+        let error = differ_by_the_card_alone(&a, &other).unwrap_err();
+        assert!(error.ends_with("bureau"), "{error}");
+        let more = image(&[("init", b"i"), ("bureau", b"b"), ("x", b"x"), card]);
+        assert!(differ_by_the_card_alone(&a, &more).is_err());
+    }
+
+    /// La table des droits de ces images se lit comme Quartz la lit : un
+    /// droit, les deux puces, aucune carte Wi-Fi.
+    #[test]
+    fn the_trial_chip_rights_open_the_two_intel_cards_only() {
+        assert_eq!(
+            TRIAL_CHIP_RIGHTS.trim(),
+            "0x02030000 = 8086:7d51, 8086:7d55"
+        );
+        assert!(TRIAL_CHIP_RIGHTS.is_ascii());
     }
 
     /// Chaque service n'a que ce qu'il utilise. Un processus de Silex :

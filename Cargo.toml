@@ -16,9 +16,10 @@ members = [
     "systeme/materiel",
     "systeme/terminal",
     "systeme/rendu",
+    "systeme/retour",
     "systeme/pki-essai",
 ]
-# `bureau`, `racine`, `arret`, `messages`, `reglages` et `materiel` ne se
+# `bureau`, `racine`, `arret`, `messages`, `reglages`, `materiel` et `retour` ne se
 # construisent que pour la cible nue (par `cargo xtask`).
 default-members = [
     "systeme/xtask",
@@ -32,7 +33,7 @@ default-members = [
 exclude = ["freres"]
 
 [workspace.package]
-version = "0.53.0"
+version = "0.54.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/silex-forge/silex"

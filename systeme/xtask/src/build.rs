@@ -423,6 +423,9 @@ pub fn fit_for_key(image: &[u8], files: &[(String, Vec<u8>)], realtek: bool) -> 
     if carries_cut(image) {
         return refused("l'image de démarrage porte l'ardoised coupé de l'activation".into());
     }
+    if let Err(why) = image::trial_traces(image) {
+        return refused(why);
+    }
     shell_licensed(image, files)?;
     let parsed = basalte_bootimg::Image::parse(image)
         .map_err(|e| io::Error::other(format!("image de démarrage illisible : {e:?}")))?;
@@ -510,9 +513,20 @@ pub enum Twist {
     EngineLies,
     /// Un moteur qui cesse de lire à la place d'Opale ([`MUTE_FEATURE`]).
     EngineMute,
+    /// L'image A de l'essai de la carte Intel : l'image livrée et `retourd`,
+    /// qui garde le journal et redémarre la machine.
+    IntelWithout,
+    /// L'image B : la même, avec l'examen de la carte (`quartz-igdd`).
+    IntelWith,
 }
 
 impl Twist {
+    /// Une des deux images de l'essai de la carte Intel.
+    #[must_use]
+    pub const fn intel(self) -> bool {
+        matches!(self, Self::IntelWithout | Self::IntelWith)
+    }
+
     /// Ce qui distingue le dossier de cette image.
     #[must_use]
     pub const fn suffix(self) -> &'static str {
@@ -524,6 +538,8 @@ impl Twist {
             Self::EngineDies => "-moteur-mort",
             Self::EngineLies => "-moteur-menteur",
             Self::EngineMute => "-moteur-muet",
+            Self::IntelWithout => "-intel-a",
+            Self::IntelWith => "-intel-b",
         }
     }
 }
@@ -1006,7 +1022,12 @@ fn test_crl(crl: TestCrl) -> io::Result<Option<Vec<u8>>> {
 type ImageData = (Vec<(&'static str, Vec<u8>)>, Vec<(String, Vec<u8>)>);
 
 fn image_data(death: bool, crl: TestCrl, intel: bool, wanted: Wanted) -> io::Result<ImageData> {
-    let mut data = vec![(CHIP_RIGHTS_ENTRY, image::CHIP_RIGHTS.as_bytes().to_vec())];
+    let rights = if wanted.twist.intel() {
+        image::TRIAL_CHIP_RIGHTS
+    } else {
+        image::CHIP_RIGHTS
+    };
+    let mut data = vec![(CHIP_RIGHTS_ENTRY, rights.as_bytes().to_vec())];
     if death {
         let authority = test_authority()?;
         data.push((TEST_ROOT_ENTRY, authority.root().as_ref().to_vec()));
@@ -1035,7 +1056,9 @@ fn image_data(death: bool, crl: TestCrl, intel: bool, wanted: Wanted) -> io::Res
         )?;
         files.push((SHELL_LICENCES_FILE.to_string(), licences));
     }
-    let saved = match std::env::var_os(SAVED_VAR) {
+    // Les images de l'essai Intel ne portent aucun secret : la variable y est
+    // ignorée.
+    let saved = match std::env::var_os(SAVED_VAR).filter(|_| !wanted.twist.intel()) {
         Some(path) => fs::read(path)?,
         None => NO_SAVED_NETWORK.to_vec(),
     };
@@ -1196,7 +1219,14 @@ pub fn build_all(
     })?;
     // La table des clients d'`ardoised` (Ardoise 0.17.0), tirée des rangs
     // du manifeste : les deux constructions la reçoivent.
-    let table = image::ardoise_clients(image::BUREAU_MANIFEST).map_err(io::Error::other)?;
+    // Les images de l'essai Intel ont un client de plus, qui a son dossier.
+    let trial = wanted.twist.intel();
+    let table = if trial {
+        image::ardoise_clients(&image::trial_manifest(image::BUREAU_MANIFEST, false))
+    } else {
+        image::ardoise_clients(image::BUREAU_MANIFEST)
+    }
+    .map_err(io::Error::other)?;
     let clients = [(ARDOISE_CLIENTS, table.as_str())];
     let cut_env = cut.map(|c| [(ARDOISE_CLIENTS, table.as_str()), c.step]);
     // Le service de fichiers sur la partition d'essai, et le même en
@@ -1211,7 +1241,9 @@ pub fn build_all(
         target: TARGET,
         features: cut.map_or(&[PARTITION_FEATURE], |c| c.features),
         flags: ARDOISE_RUSTFLAGS,
-        target_name: cut.map_or("ardoise", |c| c.target),
+        target_name: cut.map_or(if trial { "ardoise-intel" } else { "ardoise" }, |c| {
+            c.target
+        }),
         env: cut_env.as_ref().map_or(&clients[..], |e| &e[..]),
     })?;
     let memory = build(&Job {
@@ -1223,6 +1255,8 @@ pub fn build_all(
         flags: ARDOISE_RUSTFLAGS,
         target_name: if death {
             "ardoise-mort"
+        } else if trial {
+            "ardoise-memoire-intel"
         } else {
             "ardoise-memoire"
         },
@@ -1391,7 +1425,7 @@ pub fn build_all(
         target_name: if dies { "user-moteur-mort" } else { "user" },
         env: &[],
     })?;
-    let programs = [
+    let mut programs = vec![
         ("init", init),
         ("quartz-ps2d", ps2),
         ("quartz-devmgr", devmgr),
@@ -1417,6 +1451,34 @@ pub fn build_all(
         ("rendud", keeper),
         (ENGINE_ENTRY, engine),
     ];
+    if trial {
+        let back = build(&Job {
+            workspace: &root,
+            package: "silex-retour",
+            artifact: "retourd",
+            target: TARGET,
+            features: &[],
+            flags: USER_RUSTFLAGS,
+            target_name: "user",
+            env: &[],
+        })?;
+        programs.push(("retourd", back));
+    }
+    if wanted.twist == Twist::IntelWith {
+        // Sans fonctionnalité d'essai : ni écriture tentée, ni base physique
+        // au journal.
+        let card = build(&Job {
+            workspace: &services,
+            package: "quartz-igdd",
+            artifact: "quartz-igdd",
+            target: TARGET,
+            features: &[],
+            flags: USER_RUSTFLAGS,
+            target_name: "quartz",
+            env: &[],
+        })?;
+        programs.push(("quartz-igdd", card));
+    }
     let (data, files) = image_data(death, crl, intel, wanted)?;
     let carries = |entry: &str| data.iter().any(|(name, _)| *name == entry);
     let firmware = image::Firmware {
@@ -1425,9 +1487,15 @@ pub fn build_all(
         iwl_pnvm: carries(IWL_PNVM_ENTRY),
         shell: carries(SHELL_ENTRY),
     };
+    let mut manifest = image::manifest(death, firmware);
+    if trial {
+        manifest = image::trial_manifest(&manifest, wanted.twist == Twist::IntelWith);
+    }
     let boot_image =
-        image::boot_image_with_data(&programs, &data, &image::manifest(death, firmware))
-            .map_err(io::Error::other)?;
+        image::boot_image_with_data(&programs, &data, &manifest).map_err(io::Error::other)?;
+    if !trial {
+        image::trial_traces(&boot_image).map_err(io::Error::other)?;
+    }
     Ok(Parts {
         loader,
         kernel,
@@ -1883,6 +1951,32 @@ mod tests {
             error.starts_with("SILEX_IWL_UCODE (/absent/f.ucode) : "),
             "{error}"
         );
+    }
+
+    /// La clé refuse chaque trace de l'essai de la carte Intel, et l'image
+    /// livrée ne reprend ni son dossier ni ses données.
+    #[test]
+    fn the_key_refuses_the_intel_trial() {
+        for name in image::TRIAL_PROGRAMS {
+            let image = basalte_image::pack(&[("init", b"x"), (name, b"y")]).unwrap();
+            let error = fit_for_key(&image, &[], false).unwrap_err().to_string();
+            assert!(error.contains(name), "{error}");
+        }
+        let rights = image::TRIAL_CHIP_RIGHTS.as_bytes();
+        let image = basalte_image::pack(&[("init", b"x"), (CHIP_RIGHTS_ENTRY, rights)]).unwrap();
+        let error = fit_for_key(&image, &[], false).unwrap_err().to_string();
+        assert!(error.contains("carte d'affichage Intel"), "{error}");
+        for twist in [Twist::IntelWithout, Twist::IntelWith] {
+            let wanted = Wanted {
+                twist,
+                ..Wanted::default()
+            };
+            let (data, _) = image_data(false, TestCrl::Revoking, false, wanted).unwrap();
+            let entry = |name| &data.iter().find(|(n, _)| *n == name).unwrap().1[..];
+            assert_eq!(entry(CHIP_RIGHTS_ENTRY), rights);
+            assert_eq!(entry(SAVED_ENTRY), NO_SAVED_NETWORK);
+            assert!(data.iter().all(|(n, _)| *n != FIRMWARE_ENTRY));
+        }
     }
 
     /// La clé publiée est contrôlée : toute entrée de micrologiciel, Intel

@@ -135,7 +135,7 @@ pub fn sha256_hex(data: &[u8]) -> String {
 }
 
 /// Le fichier des sommes de `files` (chemin relatif, contenu).
-fn sums(files: &[(String, &[u8])]) -> String {
+pub fn sums(files: &[(String, &[u8])]) -> String {
     files
         .iter()
         .map(|(path, content)| format!("{}  {path}\n", sha256_hex(content)))

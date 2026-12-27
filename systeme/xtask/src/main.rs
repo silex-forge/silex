@@ -9,6 +9,10 @@
 //!   d'essai (fichiers de l'ESP, sommes SHA-256, mode d'emploi), préparée
 //!   à part puis posée en gardant la version d'avant ; `reprendre` finit
 //!   une mise à jour interrompue.
+//! - `cargo xtask intel --out <dossier>` : les deux images d'essai de la carte
+//!   graphique Intel (voir [`intel`]), jamais livrées ;
+//! - `cargo xtask journal <volume> [n]` : relit le journal que ces images ont
+//!   gardé sur la partition d'essai, sans rien y écrire ;
 //! - `cargo xtask revisions` : la table des révisions du README, tirée de
 //!   `dependances.toml`.
 //!
@@ -21,6 +25,7 @@ mod disque;
 mod echo;
 mod https;
 mod image;
+mod intel;
 mod picture;
 mod pins;
 mod qemu;
@@ -38,8 +43,10 @@ use std::process::ExitCode;
 
 use qemu::Rig;
 
-const USAGE: &str = "usage : cargo xtask <build | essai | run | capture [fichier.png] | test [scénario…] | cle --out <dossier> [reprendre] | revisions>
+const USAGE: &str = "usage : cargo xtask <build | essai | run | capture [fichier.png] | test [scénario…] | cle --out <dossier> [reprendre] | intel --out <dossier> | journal <volume> [n] | revisions>
   essai            ESP de l'image d'essai (sondes, pilote Wi-Fi qui s'éteint au bout de 40 s), sans la lancer
+  intel            deux images d'ESSAI de la carte graphique Intel, dans <dossier>/a et <dossier>/b ; jamais sur une clé
+  journal          journal gardé par ces images : <volume> est la partition d'essai (ou sa copie), ouverte en lecture seule
 options de run, capture et test :
   --mode <L>x<H>   mode d'écran, le plus grand de sa mémoire vidéo (répétable pour test ; « tous » : 832x624, 1360x768, 1920x1080, 2560x1600)
   --tcg            sans KVM
@@ -48,7 +55,7 @@ options de run, capture et test :
   --sans-ps2       machine sans contrôleur i8042
 option de run et capture :
   --carte          carte graphique qui sait dessiner (virtio-gpu avec Venus, 672 Mio au moins), pour l'ombre des fenêtres
-options de build, run, capture et cle (image livrée seulement ; refusées par essai, test et revisions) :
+options de build, run, capture et cle (image livrée seulement ; refusées par essai, test, intel, journal et revisions) :
   --micrologiciel-realtek  micrologiciel Realtek (SILEX_WIFI_FW, sinon celui de linux-firmware installé) et sa licence
                            (SILEX_WIFI_LICENCE, sinon LICENCE.rtlwifi_firmware.txt installé), jointe à l'ESP et à la clé
   --micrologiciel-intel    micrologiciel et PNVM d'Intel (SILEX_IWL_UCODE et SILEX_IWL_PNVM) ; refusée par cle";
@@ -323,8 +330,10 @@ fn run(args: &[String]) -> io::Result<()> {
     let options = options(rest)?;
     // Là où l'image est celle d'essai (ou sans image), une option de
     // micrologiciel serait sans effet : refusée, pas ignorée en silence.
-    if matches!(command.as_str(), "essai" | "test" | "revisions")
-        && options.wanted != build::Wanted::default()
+    if matches!(
+        command.as_str(),
+        "essai" | "test" | "intel" | "journal" | "revisions"
+    ) && options.wanted != build::Wanted::default()
     {
         let option = if options.wanted.intel {
             build::INTEL_OPTION
@@ -356,6 +365,19 @@ fn run(args: &[String]) -> io::Result<()> {
         "capture" => capture(&options),
         "test" => scenario::run(&esp_with, &options.rigs, &options.rest, options.skips),
         "cle" => key(&options),
+        "intel" => {
+            let out = options.out.as_ref().ok_or_else(|| {
+                io::Error::other(format!("intel : --out <dossier> attendu\n{USAGE}"))
+            })?;
+            intel::write(out, &|twist| {
+                let wanted = build::Wanted {
+                    twist,
+                    ..build::Wanted::default()
+                };
+                parts(false, None, build::TestCrl::Revoking, false, wanted)
+            })
+        }
+        "journal" => intel::journal(&options.rest),
         // La table des révisions du README, tirée de l'épinglage.
         "revisions" => {
             print!("{}", pins::table(pins::PINS).map_err(io::Error::other)?);
@@ -415,7 +437,7 @@ mod tests {
     /// avant toute construction.
     #[test]
     fn firmware_options_are_refused_where_they_do_nothing() {
-        for command in ["essai", "test", "revisions"] {
+        for command in ["essai", "test", "intel", "journal", "revisions"] {
             for option in [build::INTEL_OPTION, build::REALTEK_OPTION] {
                 let args = [command.to_string(), option.to_string()];
                 let error = run(&args).unwrap_err().to_string();

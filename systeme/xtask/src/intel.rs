@@ -1,0 +1,188 @@
+//! L'essai de la carte graphique Intel sur une vraie machine : ses deux
+//! images, et la relecture du journal qu'elles gardent.
+//!
+//! L'image A est l'image livrée avec `retourd` (`systeme/retour`), qui garde
+//! le journal sur la partition d'essai et redémarre la machine ; l'image B
+//! est la même avec l'examen de la carte, `quartz-igdd`, en lecture seule.
+//! Ni micrologiciel, ni réseau enregistré, ni droit sur une carte Wi-Fi.
+//! `cle` et `build` refusent l'une et l'autre.
+
+use std::fs::{self, File};
+use std::io::{self, Seek as _, SeekFrom, Write as _};
+use std::os::unix::fs::FileExt as _;
+use std::path::Path;
+
+use ardoise_core::{BlockDevice, Budget, Error, Filesystem, IoError};
+use ardoise_format::{BLOCK_SIZE_U64, Block};
+use silex_pilotes::retour::{FILES_MAX, FOLDER, file_name};
+
+use crate::build::{self, Parts, Twist};
+use crate::{cle, image};
+
+/// Les deux images et leur dossier.
+const IMAGES: [(&str, Twist); 2] = [("a", Twist::IntelWithout), ("b", Twist::IntelWith)];
+
+/// Construit les deux images par `parts` et pose leurs fichiers dans
+/// `<out>/a` et `<out>/b`, avec leurs sommes. Refuse deux images qui
+/// différeraient par autre chose que l'examen de la carte.
+pub fn write(out: &Path, parts: &dyn Fn(Twist) -> io::Result<Parts>) -> io::Result<()> {
+    let [a, b] = IMAGES.map(|(_, twist)| parts(twist));
+    let built = [a?, b?];
+    if built[0].kernel != built[1].kernel || built[0].loader != built[1].loader {
+        return Err(io::Error::other(
+            "les images A et B n'ont pas le même noyau ou chargeur",
+        ));
+    }
+    image::differ_by_the_card_alone(&built[0].boot_image, &built[1].boot_image)
+        .map_err(io::Error::other)?;
+    for ((name, _), parts) in IMAGES.iter().zip(&built) {
+        if image::trial_traces(&parts.boot_image).is_ok() {
+            return Err(io::Error::other(format!(
+                "l'image {name} n'est pas marquée"
+            )));
+        }
+        let dir = out.join(name);
+        build::write_esp(&dir, parts)?;
+        fs::write(dir.join(cle::SUMS), cle::sums(&build::esp_files(parts)))?;
+        println!("image d'essai {name} : {}", dir.display());
+    }
+    Ok(())
+}
+
+/// Un volume lu sur l'hôte : un fichier, ou une partition. Ouvert en lecture
+/// seule.
+struct Volume {
+    file: File,
+    blocks: u64,
+}
+
+impl Volume {
+    fn open(path: &Path) -> io::Result<Self> {
+        let mut file = File::open(path)?;
+        // Une partition n'a pas de taille dans ses métadonnées : sa fin la dit.
+        let blocks = file.seek(SeekFrom::End(0))? / BLOCK_SIZE_U64;
+        Ok(Self { file, blocks })
+    }
+}
+
+impl BlockDevice for Volume {
+    fn block_count(&self) -> u64 {
+        self.blocks
+    }
+
+    fn read_block(&self, index: u64, buf: &mut Block) -> Result<(), IoError> {
+        if index >= self.blocks {
+            return Err(IoError);
+        }
+        self.file
+            .read_exact_at(buf, index.saturating_mul(BLOCK_SIZE_U64))
+            .map_err(|_| IoError)
+    }
+}
+
+/// Les journaux gardés sur le volume `path` : (numéro, contenu), du plus
+/// ancien au dernier.
+pub fn journals(path: &Path) -> io::Result<Vec<(u32, Vec<u8>)>> {
+    let fail = |what: &str, e: Error| match e {
+        Error::Locked => io::Error::other(
+            "volume verrouillé : le journal n'a pas pu y être gardé, le lire par la garde",
+        ),
+        e => io::Error::other(format!("{what} : {e:?}")),
+    };
+    let fs = Filesystem::mount(Volume::open(path)?).map_err(|e| fail("volume illisible", e))?;
+    let mut found = Vec::new();
+    for n in 1..=FILES_MAX {
+        let name = format!("{FOLDER}/{}", file_name(n));
+        let mut budget = Budget::new(1 << 16);
+        let id = match fs.resolve(name.as_bytes(), &mut budget) {
+            Ok((id, _)) => id,
+            Err(Error::NotFound) => continue,
+            Err(e) => return Err(fail(&name, e)),
+        };
+        let size = fs.stat(id, &mut budget).map_err(|e| fail(&name, e))?.size;
+        let size = usize::try_from(size)
+            .ok()
+            .filter(|s| *s <= silex_pilotes::retour::KEPT_MAX)
+            .ok_or_else(|| io::Error::other(format!("{name} : trop grand")))?;
+        let mut content = vec![0; size];
+        let read = fs
+            .read_at(id, 0, &mut content, &mut budget)
+            .map_err(|e| fail(&name, e))?;
+        content.truncate(read);
+        found.push((n, content));
+    }
+    Ok(found)
+}
+
+/// Le texte d'un journal, ses caractères de contrôle remplacés : rien n'y
+/// commande le terminal qui le montre.
+fn plain(content: &[u8]) -> String {
+    String::from_utf8_lossy(content)
+        .chars()
+        .filter(|c| *c != '\r')
+        .map(|c| if c.is_control() && c != '\n' { '.' } else { c })
+        .collect()
+}
+
+/// `journal <volume> [n]` : écrit le journal `n`, ou le dernier, sur la
+/// sortie ; la liste de ceux qui sont là, sur la sortie d'erreur.
+pub fn journal(args: &[String]) -> io::Result<()> {
+    let (path, wanted) = match args {
+        [path] => (path, None),
+        [path, n] => {
+            let n: u32 = n
+                .parse()
+                .map_err(|_| io::Error::other(format!("journal : numéro refusé : {n}")))?;
+            (path, Some(n))
+        }
+        _ => return Err(io::Error::other("journal : <volume> [n] attendu")),
+    };
+    let found = journals(Path::new(path))?;
+    for (n, content) in &found {
+        eprintln!("journal {n} : {} octets", content.len());
+    }
+    let chosen = match wanted {
+        Some(n) => found.iter().find(|(m, _)| *m == n),
+        None => found.last(),
+    };
+    let (n, content) =
+        chosen.ok_or_else(|| io::Error::other("aucun journal gardé sur ce volume"))?;
+    eprintln!("écrit : le {n}");
+    io::stdout().lock().write_all(plain(content).as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_journal_shown_does_not_drive_the_terminal() {
+        assert_eq!(plain(b"a\r\n\x1b[2Jb\tc\n"), "a\n.[2Jb.c\n");
+    }
+
+    #[test]
+    fn the_command_wants_a_volume_and_maybe_a_number() {
+        let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
+        assert!(journal(&args(&[])).is_err());
+        let error = journal(&args(&["v", "deux"])).unwrap_err().to_string();
+        assert!(error.contains("numéro refusé"), "{error}");
+    }
+
+    /// Un volume sans rien de `retourd` : aucun journal, sans erreur de
+    /// lecture ; un fichier quelconque est refusé.
+    #[test]
+    fn a_volume_without_journal_says_so() {
+        let dir = build::work_dir().join("test-journal");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("rien");
+        fs::write(&path, vec![0u8; 1 << 20]).unwrap();
+        assert!(journals(&path).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_two_images_are_the_two_twists() {
+        assert!(IMAGES.iter().all(|(_, twist)| twist.intel()));
+        assert_ne!(IMAGES[0].1.suffix(), IMAGES[1].1.suffix());
+    }
+}

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.54.0 — 2026-12-27 · « Deux images pour un essai »
+
+Sujet sensible (arrêt, journal du noyau, carte graphique). **Rien ne change pour qui
+utilise la clé** : ce qui suit prépare un essai, sur des images qui ne sont jamais
+livrées.
+
+- **Préparé : l'examen de la carte graphique Intel intégrée, en lecture seule.** `cargo
+  xtask intel --out <dossier>` construit deux images d'essai. L'image A est l'image
+  livrée, qui garde son journal et redémarre seule ; l'image B y ajoute `quartz-igdd`,
+  qui lit l'état de la carte, l'écrit au journal et s'arrête. Il n'a pas encore été
+  lancé sur une vraie carte.
+- **Une image d'essai qui rentre seule** : `retourd` garde le journal du noyau dans son
+  dossier de la partition d'essai, un fichier par démarrage, huit au plus, puis
+  redémarre la machine au bout de deux minutes, sans écran ni clavier. Il ne peut rien
+  si le noyau se fige : il reste le bouton.
+- `cargo xtask journal <volume>` relit ces journaux, sans rien écrire.
+- **Jamais sur la clé** : la construction de l'image livrée et celle de la clé refusent
+  une image qui porte un de ces programmes ou le droit d'ouvrir cette carte.
+- Les images d'essai ne portent ni micrologiciel, ni réseau enregistré, ni droit sur une
+  carte Wi-Fi.
+- Brique : Quartz 0.43.0.
+
 ## 0.53.0 — 2026-12-27 · « Rien ne reste affiché »
 
 Sujet sensible (phrase secrète, clavier, verrouillage). **À prendre sans attendre si

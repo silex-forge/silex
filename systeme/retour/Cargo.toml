@@ -1,0 +1,24 @@
+[package]
+name = "silex-retour"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "retourd"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+basalte-manifest = { path = "../../freres/basalte/lib/manifest" }
+basalte-sys = { path = "../../freres/basalte/user/sys", features = ["alloc"] }
+jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
+silex-messages = { path = "../messages" }
+silex-pilotes = { path = "../pilotes" }

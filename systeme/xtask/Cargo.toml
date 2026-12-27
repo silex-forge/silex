@@ -27,6 +27,7 @@ quartz-rtw89 = { path = "../../freres/quartz/crates/quartz-rtw89" }
 # types de partition d'Ardoise ; le volume d'Ardoise relu après coup sur
 # l'hôte, par `ardoise-core`.
 ardoise-core = { path = "../../freres/ardoise/crates/ardoise-core" }
+ardoise-format = { path = "../../freres/ardoise/crates/ardoise-format" }
 # La clé de secours de l'image chiffrée d'essai, mise en texte comme le
 # bureau la montre.
 ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }
