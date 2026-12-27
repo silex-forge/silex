@@ -13,16 +13,24 @@
 //! « en cours », et la fin d'une séance, après laquelle la mémoire de transfert
 //! est reprise.
 //!
+//! **Une fenêtre partagée** est peinte par le bureau dans une mémoire que le
+//! moteur lui prête : une poignée, jointe à la première lecture de l'issue
+//! d'`OP_SHARE` et acceptée d'elle seule. Prise ou refusée, elle ne survit ni à
+//! la demande suivante, ni au moteur. Ce qui est projeté est au bureau
+//! ([`Host::take`]) : Jaspe le fait retirer avant l'écran de verrouillage, et le
+//! journal dit quand il n'en reste rien.
+//!
 //! Jaspe n'apprend la mort du moteur que **constatée** : dite par `rendud`,
 //! ou emportée par la sienne, que dit le noyau. Un appel refusé n'en est pas
 //! une preuve : le moteur est d'abord tué.
 
 use alloc::format;
+use alloc::vec::Vec;
 
-use jaspe_desktop::EngineNews;
+use jaspe_desktop::{EngineFault, EngineNews};
 use jaspe_gpu::engine::{
-    Engine, Joined, OP_CLOSE, OP_OPEN, OP_RESULT, OP_WIPE, STATUS_BUSY, STATUS_OK, STATUS_PENDING,
-    Unreachable,
+    Engine, Joined, Mapping, OP_CLOSE, OP_OPEN, OP_RESULT, OP_SHARE, OP_WIPE, STATUS_BUSY,
+    STATUS_OK, STATUS_PENDING, Unreachable,
 };
 
 /// Quatre mots d'un message.
@@ -85,6 +93,11 @@ const FORGOTTEN: &str = "engine: everything shown forgotten";
 /// Il est mort, son gardien l'a tué, au journal.
 const KILLED: &str = "engine: killed and dead";
 
+/// Le bureau peint une première fenêtre chez le moteur, au journal.
+const LENT: &str = "engine: windows painted in its memory";
+/// Il n'a plus aucune mémoire du moteur, au journal.
+const RETURNED: &str = "engine: no lent memory left in the desktop";
+
 /// Pourquoi un appel n'a pas de réponse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missed {
@@ -104,15 +117,35 @@ pub trait Host {
     /// # Errors
     /// [`Missed`].
     fn keeper(&mut self, words: Words, note: bool) -> Result<(Words, Option<u64>), Missed>;
-    /// Un appel au moteur par la poignée `engine`, borné de même.
+    /// Un appel au moteur par la poignée `engine`, borné de même ; les mots, et
+    /// la poignée reçue, qui n'est acceptée que si `accept`.
     ///
     /// # Errors
     /// [`Missed`].
-    fn engine(&mut self, engine: u64, words: Words, joined: Joined) -> Result<Words, Missed>;
+    fn engine(
+        &mut self,
+        engine: u64,
+        words: Words,
+        joined: Joined,
+        accept: bool,
+    ) -> Result<(Words, Option<u64>), Missed>;
+    /// Le bureau demande-t-il au moteur des mémoires où peindre ? Une image
+    /// d'essai peut n'en vouloir aucune.
+    fn shares(&self) -> bool {
+        true
+    }
+    /// Projette `bytes` octets de la mémoire `handle` pour la surface `number`.
+    /// Quoi qu'il arrive, `handle` n'est plus à l'appelant.
+    fn take(&mut self, number: u32, handle: u64, bytes: u64) -> Mapping;
+    /// Peint dans la mémoire de la surface `number` ([`Engine::paint`]).
+    fn paint(&mut self, number: u32, at: u64, stride: u32, width: usize, pixels: &[u32]) -> bool;
+    /// Retire la projection de la surface `number`, ou toutes ; faux si le noyau
+    /// ne l'a pas confirmé.
+    fn unmap(&mut self, number: Option<u32>) -> bool;
     /// Reprend au moteur la mémoire de transfert prêtée, s'il en a une : au
     /// retour, il ne la lit plus. Le prochain prêt est neuf.
     fn take_back(&mut self);
-    /// Ferme la poignée d'un moteur.
+    /// Ferme la poignée d'un moteur, ou une mémoire qu'il a jointe.
     fn close(&mut self, engine: u64);
     /// Écrit dans la mémoire de transfert à partir du mot `at` ; ce qui n'y
     /// tient pas est ignoré.
@@ -162,6 +195,10 @@ pub struct Remote<H> {
     killing: bool,
     /// L'oubli de tout est demandé, son issue n'est pas lue.
     wiping: bool,
+    /// La mémoire venue avec l'issue d'un partage, pas encore prise.
+    offer: Option<u64>,
+    /// Les surfaces dont le bureau tient la mémoire.
+    lent: Vec<u32>,
 }
 
 impl<H: Host> Remote<H> {
@@ -177,6 +214,8 @@ impl<H: Host> Remote<H> {
             condemned: false,
             killing: false,
             wiping: false,
+            offer: None,
+            lent: Vec::new(),
         }
     }
 
@@ -233,18 +272,38 @@ impl<H: Host> Remote<H> {
     /// Ce que Jaspe apprend du moteur ; condamné, il est tué.
     pub fn news(&mut self, news: EngineNews) {
         match news {
-            EngineNews::Failed(why) => self.host.say(&format!("engine: left, {why:?}")),
+            EngineNews::Failed(why) => {
+                self.host.say(&format!("engine: left, {why:?}"));
+                self.held(why);
+            }
             EngineNews::GivenUp => self.host.say("engine: given up"),
+            EngineNews::Unshared => self.host.say("engine: sharing stopped, windows are copied"),
             EngineNews::Condemned(why) => {
                 let now = self.host.now();
                 self.host
                     .say(&format!("engine: condemned at {now} ms, {why:?}"));
+                self.held(why);
                 self.condemned = true;
                 self.killing = true;
                 // Un appel à `rendud` dans ce tour, pas deux.
                 self.next = now.saturating_add(AGAIN_MS);
                 self.end();
             }
+        }
+    }
+
+    /// Dit en clair le seul défaut qui est au bureau.
+    fn held(&mut self, why: EngineFault) {
+        if why == EngineFault::Held {
+            self.host
+                .say("FAILED: lent memory still in the desktop, the kernel did not confirm");
+        }
+    }
+
+    /// Une mémoire venue et pas prise n'est pas gardée.
+    fn decline(&mut self) {
+        if let Some(memory) = self.offer.take() {
+            self.host.close(memory);
         }
     }
 
@@ -267,6 +326,7 @@ impl<H: Host> Remote<H> {
         self.killing = false;
         self.wiping = false;
         self.taken = None;
+        self.decline();
         self.host.take_back();
         if let Some(live) = self.live.take() {
             self.host.close(live.handle);
@@ -296,11 +356,23 @@ impl<H: Host> Remote<H> {
 
     /// Un appel au moteur ; `None` : pas de réponse, ou plus de confiance en
     /// lui, et il est à tuer.
+    ///
+    /// Seule l'issue d'un partage accepte une poignée, et seule la bonne la
+    /// garde.
     fn call(&mut self, live: Live, words: Words, joined: Joined) -> Option<Words> {
-        match self.host.engine(live.handle, words, joined) {
-            Ok(words) => Some(words),
+        let accept = words[0] == OP_RESULT && self.taken == Some(OP_SHARE);
+        match self.host.engine(live.handle, words, joined, accept) {
+            Ok((words, memory)) => {
+                self.decline();
+                self.offer = memory;
+                if !accept || words[0] != STATUS_OK {
+                    self.decline();
+                }
+                Some(words)
+            }
             Err(Missed::Late) => None,
             Err(Missed::Gone | Missed::Refused) => {
+                self.decline();
                 self.host.take_back();
                 self.taken = None;
                 self.killing = true;
@@ -332,6 +404,7 @@ impl<H: Host> Remote<H> {
 
 impl<H: Host> Engine for Remote<H> {
     fn send(&mut self, words: Words, joined: Joined) -> Result<Option<Words>, Unreachable> {
+        self.decline();
         if self.killing {
             return Ok(None);
         }
@@ -398,6 +471,45 @@ impl<H: Host> Engine for Remote<H> {
         }
         self.death == Death::None
     }
+
+    fn shares(&self) -> bool {
+        self.host.shares()
+    }
+
+    fn map(&mut self, number: u32, bytes: u64) -> Mapping {
+        let Some(memory) = self.offer.take() else {
+            return Mapping::Refused;
+        };
+        let mapping = self.host.take(number, memory, bytes);
+        if mapping == Mapping::Done {
+            if self.lent.is_empty() {
+                self.host.say(LENT);
+            }
+            self.lent.push(number);
+        }
+        mapping
+    }
+
+    fn paint(&mut self, number: u32, at: u64, stride: u32, width: usize, pixels: &[u32]) -> bool {
+        self.host.paint(number, at, stride, width, pixels)
+    }
+
+    fn unmap(&mut self, number: Option<u32>) -> bool {
+        if number.is_none() {
+            self.decline();
+        }
+        let gone = self.host.unmap(number);
+        let some = !self.lent.is_empty();
+        if gone {
+            self.lent
+                .retain(|held| number.is_some_and(|wanted| wanted != *held));
+        }
+        if some && self.lent.is_empty() {
+            let now = self.host.now();
+            self.host.say(&format!("{RETURNED} at {now} ms"));
+        }
+        gone
+    }
 }
 
 #[cfg(test)]
@@ -411,6 +523,13 @@ mod tests {
     struct Fake {
         keeper: Vec<Result<(Words, Option<u64>), Missed>>,
         engine: Vec<Result<Words, Missed>>,
+        /// Les poignées jointes aux prochaines réponses, dans l'ordre.
+        joined: Vec<Option<u64>>,
+        accepted: Vec<bool>,
+        mapped: Vec<(u32, u64, u64)>,
+        mapping: Option<Mapping>,
+        unmapped: Vec<Option<u32>>,
+        stuck: bool,
         asked: Vec<(u64, bool)>,
         sent: Vec<(u64, u64, Joined)>,
         taken_back: usize,
@@ -424,9 +543,32 @@ mod tests {
             self.asked.push((words[0], note));
             self.keeper.remove(0)
         }
-        fn engine(&mut self, engine: u64, words: Words, joined: Joined) -> Result<Words, Missed> {
+        fn engine(
+            &mut self,
+            engine: u64,
+            words: Words,
+            joined: Joined,
+            accept: bool,
+        ) -> Result<(Words, Option<u64>), Missed> {
             self.sent.push((engine, words[0], joined));
-            self.engine.remove(0)
+            self.accepted.push(accept);
+            let memory = if self.joined.is_empty() {
+                None
+            } else {
+                self.joined.remove(0)
+            };
+            self.engine.remove(0).map(|words| (words, memory))
+        }
+        fn take(&mut self, number: u32, handle: u64, bytes: u64) -> Mapping {
+            self.mapped.push((number, handle, bytes));
+            self.mapping.unwrap_or(Mapping::Done)
+        }
+        fn paint(&mut self, number: u32, _: u64, _: u32, _: usize, _: &[u32]) -> bool {
+            self.mapped.iter().any(|(held, ..)| *held == number)
+        }
+        fn unmap(&mut self, number: Option<u32>) -> bool {
+            self.unmapped.push(number);
+            !self.stuck
         }
         fn take_back(&mut self) {
             self.taken_back += 1;
@@ -768,13 +910,143 @@ mod tests {
         assert!(remote.offered().is_some());
     }
 
+    const SHARE: Words = [OP_SHARE, 5, 0, 0];
+    const SHARED: Words = [STATUS_OK, 8192, 0, 4096];
+
+    /// Un partage demandé, pris, et son issue lue avec la mémoire `memory`.
+    fn offered(memory: Option<u64>) -> Remote<Fake> {
+        let mut remote = live();
+        remote.host.engine = alloc::vec![Ok(PENDING), Ok(PENDING), Ok(SHARED)];
+        remote.host.joined = alloc::vec![None, None, memory];
+        assert_eq!(remote.send(SHARE, Joined::Nothing), Ok(Some(PENDING)));
+        assert_eq!(remote.outcome(), Ok(None));
+        assert_eq!(remote.outcome(), Ok(Some(SHARED)));
+        remote
+    }
+
+    /// Une poignée n'est acceptée qu'avec l'issue d'un partage, et passe à la
+    /// projection.
+    #[test]
+    fn only_the_outcome_of_a_share_brings_a_memory() {
+        let mut remote = offered(Some(90));
+        assert_eq!(remote.host.accepted, [false, true, true]);
+        assert!(remote.host.closed.is_empty());
+        assert!(remote.shares());
+        assert!(!remote.paint(5, 0, 64, 1, &[0]));
+        assert_eq!(remote.map(5, 8192), Mapping::Done);
+        assert_eq!(remote.host.mapped, [(5, 90, 8192)]);
+        assert!(remote.paint(5, 0, 64, 1, &[0]));
+        // Prise une fois : elle n'est plus là, et n'est pas fermée ici.
+        assert_eq!(remote.map(6, 8192), Mapping::Refused);
+        remote.host.engine = alloc::vec![Ok(PENDING), Ok(OK)];
+        let _ = remote.send([12, 0, 0, 0], Joined::Nothing);
+        let _ = remote.outcome();
+        assert_eq!(remote.host.accepted[3..], [false, false]);
+        assert!(remote.host.closed.is_empty());
+        assert_eq!(offered(None).map(5, 8192), Mapping::Refused);
+    }
+
+    /// Venue et pas prise, elle est fermée : à la demande suivante, au retrait
+    /// de tout, à la mort du moteur, à un appel refusé, ou avec un refus.
+    #[test]
+    fn a_memory_not_taken_is_closed() {
+        let mut remote = offered(Some(90));
+        remote.host.engine = alloc::vec![Ok(PENDING)];
+        let _ = remote.send(SHARE, Joined::Nothing);
+        assert_eq!(remote.host.closed, [90]);
+
+        let mut remote = offered(Some(90));
+        assert!(remote.unmap(Some(5)));
+        assert!(remote.host.closed.is_empty());
+        assert!(remote.unmap(None));
+        assert_eq!(remote.host.closed, [90]);
+        assert_eq!(remote.map(5, 8192), Mapping::Refused);
+
+        let mut remote = offered(Some(90));
+        remote.woken(ended_bit(1));
+        assert_eq!(remote.host.closed, [90, 40]);
+
+        let mut remote = offered(Some(90));
+        remote.host.engine = alloc::vec![Err(Missed::Refused)];
+        assert_eq!(remote.outcome(), Ok(None));
+        assert_eq!(remote.host.closed, [90]);
+
+        for refusal in [[STATUS_BUSY, 0, 0, 0], PENDING] {
+            let mut remote = live();
+            remote.host.engine = alloc::vec![Ok(PENDING), Ok(refusal)];
+            remote.host.joined = alloc::vec![None, Some(91)];
+            let _ = remote.send(SHARE, Joined::Nothing);
+            let _ = remote.outcome();
+            assert_eq!(remote.host.closed, [91], "{refusal:?}");
+        }
+    }
+
+    /// Le journal dit la première mémoire tenue, et quand il n'en reste aucune :
+    /// jamais avant que le noyau l'ait confirmé.
+    #[test]
+    fn the_last_memory_given_back_is_dated_once_confirmed() {
+        let mut remote = live();
+        remote.host.now = 70;
+        for (number, memory) in [(5, 90), (6, 91)] {
+            remote.host.engine = alloc::vec![Ok(PENDING), Ok(SHARED)];
+            remote.host.joined = alloc::vec![None, Some(memory)];
+            let _ = remote.send(SHARE, Joined::Nothing);
+            let _ = remote.outcome();
+            assert_eq!(remote.map(number, 8192), Mapping::Done);
+        }
+        assert!(remote.unmap(Some(5)));
+        assert_eq!(remote.host.said, [LENT]);
+        remote.host.stuck = true;
+        assert!(!remote.unmap(None));
+        assert_eq!(remote.host.said, [LENT]);
+        remote.host.stuck = false;
+        assert!(remote.unmap(None));
+        assert!(remote.unmap(None));
+        let left = "engine: no lent memory left in the desktop at 70 ms";
+        assert_eq!(remote.host.said, [LENT, left]);
+        for mapping in [Mapping::Refused, Mapping::Left] {
+            let mut remote = offered(Some(90));
+            remote.host.mapping = Some(mapping);
+            assert_eq!(remote.map(5, 8192), mapping);
+            assert!(remote.host.said.is_empty());
+        }
+    }
+
+    /// Morte ou condamnée, la carte ne retire rien à la place du bureau : Jaspe
+    /// peut encore faire retirer ses projections.
+    #[test]
+    fn mappings_outlive_the_engine_until_jaspe_has_them_removed() {
+        let mut remote = offered(Some(90));
+        assert_eq!(remote.map(5, 8192), Mapping::Done);
+        remote.host.keeper.push(Ok(([END_DEAD, 0, 0, 0], None)));
+        remote.news(EngineNews::Condemned(EngineFault::Held));
+        assert!(remote.host.unmapped.is_empty());
+        assert!(remote.offered().is_some_and(|engine| engine.unmap(None)));
+        assert_eq!(remote.host.unmapped, [None]);
+        assert!(
+            remote
+                .host
+                .said
+                .iter()
+                .any(|l| l.starts_with("FAILED: lent"))
+        );
+    }
+
     #[test]
     fn a_fault_that_is_not_a_condemnation_kills_nothing() {
         let mut remote = live();
         remote.news(EngineNews::Failed(EngineFault::Late));
         remote.news(EngineNews::GivenUp);
+        remote.news(EngineNews::Unshared);
         assert_eq!(remote.host.asked, [(ASK_ENGINE, true)]);
         assert!(remote.host.closed.is_empty());
-        assert_eq!(remote.host.said, ["engine: left, Late", "engine: given up"]);
+        assert_eq!(
+            remote.host.said,
+            [
+                "engine: left, Late",
+                "engine: given up",
+                "engine: sharing stopped, windows are copied"
+            ]
+        );
     }
 }

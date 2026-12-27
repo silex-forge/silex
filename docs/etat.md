@@ -70,6 +70,13 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
+Silex 0.55.0 adopte Jaspe 0.88.0 : quand la carte graphique dessine (QEMU seulement,
+réglage éteint au départ), **les plus grandes fenêtres sont écrites dans la mémoire du
+moteur de rendu** au lieu d'y être copiées. Le bureau n'en est pas plus rapide : même
+cadence en 1360 × 768 ; en 3840 × 2160, sans la relecture de l'écran par QEMU, une longue
+liste passe de 58 à 62 images par seconde, mais un Terminal agrandi de 16 à 12, et de 11 à
+9 ou 10 avec elle (dette J-PLACE). Sans carte, le rendu est celui d'avant.
+
 Silex 0.54.0 adopte Quartz 0.43.0 et prépare **l'examen en lecture seule de la carte
 graphique Intel intégrée** : deux images d'essai (`cargo xtask intel`), avec et sans
 l'examen, qui gardent leur journal sur la partition d'essai et redémarrent seules.
@@ -234,7 +241,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 |---|---|---|---|---|
 | Basalte (noyau, `init`) | 0.39.0 | `9aedd65` | **0.39.0** (`v0.39.0`) | échéances à leur heure, repli cœur par cœur sur le battement de 10 ms ; Quartz, Opale et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.39.0 |
 | Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; vu sur une machine réelle |
-| Jaspe (bureau, applications) | 0.87.0 | `20effe7` | **0.87.0** (`v0.87.0`) | phrase affichée masquée au premier changement de clavier, touches tenues sans réponse, bureau confié à la carte graphique à la demande, copie qui n'écrase jamais, Terminal réglable, niveaux de maîtrise, aide « ? », un seul verrou |
+| Jaspe (bureau, applications) | 0.88.0 | `3c4017a` | **0.88.0** (`v0.88.0`) | fenêtres écrites dans la mémoire prêtée par le moteur de rendu, phrase affichée masquée au premier changement de clavier, touches tenues sans réponse, bureau confié à la carte graphique à la demande, copie qui n'écrase jamais, Terminal réglable, niveaux de maîtrise, aide « ? », un seul verrou |
 | Opale (rendu par carte graphique) | 0.14.0 | `c08ea17` | **0.14.0** (`v0.14.0`) | `opaled` construit contre le Quartz qu'Opale épingle ; sous QEMU avec Venus seulement |
 | Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.43.0 | `49a76b9` | **0.43.0** (`v0.43.0`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
 | Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
@@ -393,6 +400,8 @@ redit les révisions de son image.
 | Bureau dessiné par la carte (Opale, 0.51.0) : la même image que le processeur, à deux niveaux de couleur près sur 256, l'ombre en plus | oui (`opale`, avec Venus) | **non** (aucune carte gérée) |
 | Verrouiller pendant que la carte dessine : l'oubli est demandé avant de présenter l'écran verrouillé, dessiné par le processeur, et confirmé ensuite ; vingt fois de suite en 3840 × 2160, toujours accéléré ensuite | oui (`opale-verrou`, `opale-verrous-4k`) | **non** |
 | Vingt fenêtres ouvertes puis fermées, dans la même séance, sans aucun oubli ; une fenêtre fermée en plein remplissage : tout est oublié, le bureau vit, la carte dessine de nouveau | oui (`opale-fenetres`, `opale-fenetres-4k`, `opale-ferme-4k`) | **non** |
+| Fenêtre écrite dans la mémoire prêtée par le moteur : au verrouillage, tout est rendu avant l'écran verrouillé ; phrase demandée ou clé de secours montrée : rien n'est prêté | oui (`opale-partage`, `opale-partage-4k`, `opale-secret`) | **non** |
+| Moteur tué pendant qu'une fenêtre partagée défile, ou mémoire reprise pendant que le bureau y écrit : le bureau vit et continue sans elle | oui (`opale-mort-partage`, `opale-reprise`) | **non** |
 | Moteur mort en pleine séance : le processeur reprend, rien ne reste figé ; moteur menteur, ou qui cesse de lire : condamné cinq secondes après la demande d'oubli, tué, jamais relancé | oui (`opale-mort`, `opale-menteur`, `opale-muet`) | **non** |
 | Sans carte graphique virtio, le pilote le dit, le bureau reste sur le micrologiciel | oui (`bureau` l'exige) | tout démarrage réel le montre (aucune carte gérée) |
 | Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient seize capacités depuis la 0.51.0) | — (même image) |

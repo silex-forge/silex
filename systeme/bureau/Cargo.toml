@@ -29,8 +29,12 @@ essai-plein = []
 # qu'il copie, pour qu'un shell avance pendant une copie.
 essai-compte = []
 # Image d'essai seulement : le premier remplissage du moteur de rendu s'arrête
-# une seconde et demie, la fenêtre de Réglages à moitié copiée.
+# une seconde et demie, la fenêtre de Réglages à moitié copiée. Aucune mémoire
+# n'y est demandée au moteur : c'est la copie qui est éprouvée.
 essai-lent = []
+# Image d'essai seulement : la mémoire d'une fenêtre partagée est reprise sous
+# le bureau qui la peint.
+essai-repris = []
 # Image d'essai seulement : chaque entrée reçue et chaque image présentée sont
 # datées, F9 écrit le relevé au journal ; trois cents fichiers à la racine.
 essai-fluidite = []
@@ -44,6 +48,7 @@ jaspe-bureau = { path = "../../freres/jaspe/crates/jaspe-bureau" }
 jaspe-desktop = { path = "../../freres/jaspe/crates/jaspe-desktop" }
 jaspe-geom = { path = "../../freres/jaspe/crates/jaspe-geom" }
 jaspe-gpu = { path = "../../freres/jaspe/crates/jaspe-gpu" }
+jaspe-lent = { path = "../../freres/jaspe/crates/jaspe-lent" }
 jaspe-raster = { path = "../../freres/jaspe/crates/jaspe-raster" }
 jaspe-reglages = { path = "../../freres/jaspe/crates/jaspe-reglages" }
 jaspe-reseau = { path = "../../freres/jaspe/crates/jaspe-reseau" }

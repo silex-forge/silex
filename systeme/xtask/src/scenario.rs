@@ -83,7 +83,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 88] = [
+const SCENARIOS: [Scenario; 93] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -1801,6 +1801,106 @@ const SCENARIOS: [Scenario; 88] = [
         intel: false,
         twist: build::Twist::EngineDies,
         play: engine_dies,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-partage",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: engine_shares,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-partage-4k",
+        i8042: true,
+        mode: Some(LARGE_SCREEN),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: engine_shares,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-secret",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: engine_shares_no_secret,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-mort-partage",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::EngineDies,
+        play: engine_dies_shared,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "opale-reprise",
+        i8042: true,
+        mode: Some((Rig::DEFAULT.width, Rig::DEFAULT.height)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::MemoryTaken,
+        play: engine_takes_back,
         then: &[],
         verify: None,
     },
@@ -7583,6 +7683,10 @@ const WIPE_MS: u64 = 5_000;
 const WIPE_TURN_MS: u64 = 100;
 /// Le retard admis : quelques tours du bureau.
 const CONDEMN_SLACK_MS: u64 = 500;
+/// Le bureau peint des fenêtres dans la mémoire du moteur.
+const WINDOWS_LENT: &str = "bureau: engine: windows painted in its memory";
+/// Il n'en tient plus aucune, le noyau l'a confirmé ; la ligne porte l'heure.
+const NONE_LENT: &str = "bureau: engine: no lent memory left in the desktop";
 /// Le moteur a tout effacé chez lui.
 const ENGINE_WIPED: &str = "rendu: everything confided is forgotten";
 /// Le bureau ne lui confiera plus rien.
@@ -7754,6 +7858,44 @@ fn engine_on_a_sealed_volume(
     Ok((before, on))
 }
 
+/// Le bureau tient-il une mémoire du moteur, à la fin de ce journal ?
+fn holds_lent(log: &str) -> bool {
+    log.rfind(WINDOWS_LENT) > log.rfind(NONE_LENT)
+}
+
+/// Attend que le bureau tienne une mémoire du moteur, ou n'en tienne plus.
+fn wait_lent(machine: &mut Machine, rig: &Rig, wanted: bool) -> io::Result<()> {
+    let end = std::time::Instant::now() + keys_timeout(rig);
+    while holds_lent(&machine.log()) != wanted {
+        check(std::time::Instant::now() < end, || {
+            format!("mémoire du moteur au bureau : {wanted} attendu")
+        })?;
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}
+
+/// Dans ce que le journal a dit depuis la touche, une mémoire tenue avant elle
+/// est rendue avant l'écran de verrouillage, à l'horloge aussi, et aucune autre
+/// n'est prise. Rend l'heure du retrait, en ms depuis la touche.
+fn given_back_first(log: &str) -> Result<u64, String> {
+    let place = |line: &str| log.find(line).ok_or(format!("« {line} » absent"));
+    let when = |line: &str| {
+        let rest = log.get(place(line)?..).unwrap_or_default();
+        let line_of = rest.lines().next().unwrap_or_default();
+        date(line_of, line).map_err(|e| e.to_string())
+    };
+    let (none, screen) = (place(NONE_LENT)?, place(LOCKED_SCREEN)?);
+    let (asked, gone, shown) = (when(LOCK_ASKED)?, when(NONE_LENT)?, when(LOCKED_SCREEN)?);
+    if none > screen || gone > shown {
+        return Err(format!("mémoire rendue à {gone} ms, écran à {shown}"));
+    }
+    if log.get(none..).unwrap_or_default().contains(WINDOWS_LENT) {
+        return Err("une mémoire du moteur reprise, bureau verrouillé".to_string());
+    }
+    Ok(gone.saturating_sub(asked))
+}
+
 /// Silex + L : le moteur confirme l'oubli, le volume se ferme. L'écran quitte
 /// l'image de la carte et n'y revient jamais.
 fn locked_from(
@@ -7765,7 +7907,8 @@ fn locked_from(
 ) -> io::Result<Picture> {
     let place = (rig.width / 4, rig.height / 4, rig.width / 2, rig.height / 2);
     let content = shown.crop(place);
-    let before = machine.log().len();
+    let before = machine.log();
+    let (lent, before) = (holds_lent(&before), before.len());
     machine.key("meta_l-l")?;
     let end = std::time::Instant::now() + keys_timeout(rig);
     let mut left = false;
@@ -7788,6 +7931,10 @@ fn locked_from(
         "verrouillage {n} : oubli demandé {} ms après la touche lue, écran {} ms, oubli confirmé {} ms",
         times.asked, times.screen, times.forgot
     );
+    if lent {
+        let gone = given_back_first(log).map_err(|e| refuse(format!("{e} :\n{log}")))?;
+        println!("verrouillage {n} : mémoires du moteur rendues {gone} ms après la touche lue");
+    }
     save(dir, name, &locked)?;
     Ok(locked)
 }
@@ -7875,6 +8022,182 @@ fn engine_locked(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
     })?;
     unharmed(machine)?;
     secret_not_said(machine, &phrase)?;
+    clean(machine, rig, 0)
+}
+
+/// Un Terminal agrandi, de quoi le faire défiler, le pointeur dessus.
+fn full_terminal(machine: &mut Machine, dir: &Path) -> io::Result<()> {
+    after_keys(machine, dir, &OPEN_TERMINAL, "6-terminal")?;
+    said_times(machine, TERMINAL_SHELL, 1)?;
+    std::thread::sleep(Duration::from_secs(1));
+    let before = machine.settled()?;
+    machine.key("meta_l-ret")?;
+    shown_when(machine, dir, "7-agrandi", |p| enlarged(p, &before))?;
+    let count = azerty("for i in {1..500};do echo $i;done\n")?;
+    let count: Vec<&str> = count.iter().map(String::as_str).collect();
+    after_keys(machine, dir, &count, "8-cinq-cents")?;
+    machine.mouse_move(-CORNER.0, -CORNER.1)?;
+    machine.mouse_move(FLUID_LIST.0, FLUID_LIST.1)?;
+    Ok(())
+}
+
+/// Une fenêtre peinte dans la mémoire du moteur : elle défile et revient, au
+/// point près ; Silex + L la rend au moteur avant l'écran de verrouillage, et
+/// rien n'est repris avant la phrase ; rouvert, la même image revient, partagée
+/// de nouveau.
+fn engine_shares(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    engine_on_a_sealed_volume(machine, dir, rig)?;
+    full_terminal(machine, dir)?;
+    wait_lent(machine, rig, true)?;
+    let bottom = still(machine, dir, "9-en-bas")?;
+    fluid_wheel(machine, 1)?;
+    let up = still(machine, dir, "10-en-haut")?;
+    check(up.changed(&bottom).unwrap_or(0) > 1_000, || {
+        "la fenêtre partagée n'a pas défilé".to_string()
+    })?;
+    check(holds_lent(&machine.log()), || {
+        "le défilement a mis fin au partage".to_string()
+    })?;
+    locked_from(machine, dir, rig, &up, (1, "11-verrouille"))?;
+    type_text(machine, &test_phrase()?)?;
+    std::thread::sleep(Duration::from_secs(2));
+    check(!holds_lent(&machine.log()), || {
+        "une mémoire du moteur au bureau, verrouillé".to_string()
+    })?;
+    machine.key("ret")?;
+    wait_nth(machine, KEYS_UNLOCKED, 2, keys_timeout(rig))?;
+    wait_nth(machine, ENGINE_OPENED, 2, keys_timeout(rig))?;
+    wait_lent(machine, rig, true)?;
+    // Aucune image en retard n'est admise ailleurs qu'en 3840 × 2160 (dette
+    // D-4K-IMAGE).
+    let late = said(machine, ENGINE_LATE);
+    println!("{late} image(s) en retard");
+    unharmed_but(machine, if scale(rig) == 1 { 0 } else { late })?;
+    secret_not_said(machine, &test_phrase()?)?;
+    clean(machine, rig, 0)
+}
+
+/// Une phrase demandée, puis une clé de secours montrée : dès que leur fenêtre
+/// est là, le bureau ne tient plus aucune mémoire du moteur, et n'en reprend
+/// pas.
+fn engine_shares_no_secret(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    engine_on_a_sealed_volume(machine, dir, rig)?;
+    wait_lent(machine, rig, true)?;
+    let phrase = test_phrase()?;
+    // La recherche vidée, retour à la liste des pages.
+    machine.key("ctrl-f")?;
+    for _ in 0..5 {
+        machine.key("backspace")?;
+    }
+    machine.key("tab")?;
+    after_keys(machine, dir, &OPEN_SECURITY, "5-securite")?;
+    check(holds_lent(&machine.log()), || {
+        "plus rien de partagé avant la phrase : rien n'est éprouvé".to_string()
+    })?;
+    let asked = after_keys(machine, dir, &NEW_KEY, "6-phrase-demandee")?;
+    wait_lent(machine, rig, false)?;
+    let times = said(machine, WINDOWS_LENT);
+    type_text(machine, &phrase)?;
+    key_may_show();
+    machine.key("ret")?;
+    machine.wait_for(KEY_RENEWED, keys_timeout(rig))?;
+    changed_from(machine, &asked)?;
+    let shown = machine.settled()?;
+    let key = ShownKey::new(&shown)?;
+    std::thread::sleep(Duration::from_secs(2));
+    key.there(&machine.settled()?, "clé montrée")?;
+    check(said(machine, WINDOWS_LENT) == times, || {
+        "une fenêtre partagée devant une phrase ou une clé de secours".to_string()
+    })?;
+    unharmed(machine)?;
+    secret_not_said(machine, &phrase)
+}
+
+/// Le moteur tué pendant qu'une fenêtre partagée défile : le bureau survit à la
+/// mémoire reprise sous lui, rend ses projections et repasse au processeur.
+fn engine_dies_shared(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    const KILLED: &str = "rendu: TEST BUILD: engine killed without a word";
+    desktop_shown(machine, rig)?;
+    full_terminal(machine, dir)?;
+    engine_setting(machine, dir, rig)?;
+    machine.key("spc")?;
+    machine.wait_for(ENGINE_SHOWN, boot_timeout(rig))?;
+    machine.key("meta_l-a")?;
+    wait_lent(machine, rig, true)?;
+    let end = std::time::Instant::now() + boot_timeout(rig);
+    let mut notch = 1;
+    while said(machine, KILLED) == 0 {
+        check(std::time::Instant::now() < end, || {
+            "le moteur n'a pas été tué".to_string()
+        })?;
+        fluid_wheel(machine, notch)?;
+        notch = -notch;
+    }
+    fluid_wheel(machine, notch)?;
+    machine.wait_for(ENGINE_DEAD, keys_timeout(rig))?;
+    wait_lent(machine, rig, false)?;
+    let log = machine.log();
+    println!(
+        "peintures dans une mémoire reprise : {}",
+        log.matches("engine: window not painted in its memory, Reclaimed")
+            .count()
+    );
+    check(!log.contains("FAILED: lent memory"), || {
+        "une projection est restée au bureau".to_string()
+    })?;
+    // Le Terminal défile encore, dessiné par le processeur.
+    let here = still(machine, dir, "9-sans-moteur")?;
+    fluid_wheel(machine, 1)?;
+    fluid_wheel(machine, 1)?;
+    let up = still(machine, dir, "10-en-haut")?;
+    fluid_wheel(machine, -1)?;
+    let down = still(machine, dir, "11-plus-bas")?;
+    check(up != here || down != up, || {
+        "le Terminal ne défile plus".to_string()
+    })?;
+    clean(machine, rig, 0)
+}
+
+/// La mémoire d'une fenêtre reprise sous le bureau qui la peint : l'écriture
+/// est refusée, la projection part, le partage s'arrête et la copie prend la
+/// suite, avec le même moteur.
+fn engine_takes_back(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    const TAKEN: &str = "bureau: TEST BUILD: lent memory taken back under a painting";
+    const REFUSED: &str = "bureau: engine: window not painted in its memory, Reclaimed";
+    desktop_shown(machine, rig)?;
+    full_terminal(machine, dir)?;
+    engine_setting(machine, dir, rig)?;
+    machine.key("spc")?;
+    machine.wait_for(ENGINE_SHOWN, boot_timeout(rig))?;
+    machine.key("meta_l-a")?;
+    let end = std::time::Instant::now() + boot_timeout(rig);
+    let mut notch = 1;
+    while said(machine, TAKEN) == 0 {
+        check(std::time::Instant::now() < end, || {
+            "aucune mémoire reprise : rien n'est éprouvé".to_string()
+        })?;
+        fluid_wheel(machine, notch)?;
+        notch = -notch;
+    }
+    machine.wait_for(REFUSED, keys_timeout(rig))?;
+    machine.wait_for(
+        "bureau: engine: sharing stopped, windows are copied",
+        keys_timeout(rig),
+    )?;
+    wait_lent(machine, rig, false)?;
+    let here = still(machine, dir, "9-copie")?;
+    fluid_wheel(machine, notch)?;
+    let there = still(machine, dir, "10-defile")?;
+    check(there.changed(&here).unwrap_or(0) > 1_000, || {
+        "le Terminal ne défile plus".to_string()
+    })?;
+    check(said(machine, REFUSED) == 1, || {
+        "peint plus d'une fois dans une mémoire reprise".to_string()
+    })?;
+    check(said(machine, ENGINE_OPENED) == 1, || {
+        "la séance n'a pas survécu à la reprise".to_string()
+    })?;
+    unharmed(machine)?;
     clean(machine, rig, 0)
 }
 
@@ -8280,6 +8603,11 @@ fn fluid_rounds(machine: &mut Machine, dir: &Path, rig: &Rig, shift: i32) -> io:
         let notch = if round % 2 == 0 { 1 } else { -1 };
         fluid(machine, "terminal", |m| fluid_wheel(m, notch))?;
     }
+    fluid_keys(machine, dir, rig, &["meta_l-ret"], "18-agrandi")?;
+    for round in 0..FLUID_ROUNDS {
+        let notch = if round % 2 == 0 { 1 } else { -1 };
+        fluid(machine, "terminal agrandi", |m| fluid_wheel(m, notch))?;
+    }
     Ok(())
 }
 
@@ -8675,6 +9003,27 @@ mod tests {
         let error = skipped_verdict(&["opale", "opale-mort"], false).unwrap_err();
         assert!(error.to_string().starts_with("2 scénarios SAUTÉS"));
         assert!(skipped_verdict(&["opale"], true).is_ok());
+    }
+
+    /// Une mémoire du moteur se rend avant l'écran de verrouillage, au journal
+    /// et à l'horloge, et aucune ne se reprend ensuite.
+    #[test]
+    fn lent_memory_is_given_back_before_the_locked_screen() {
+        use super::{given_back_first, holds_lent};
+        let lock = "bureau: lock asked at 100 ms\r\n";
+        let none = "bureau: engine: no lent memory left in the desktop at 112 ms\r\n";
+        let screen = "bureau: locked screen presented by the processor at 130 ms\r\n";
+        let lent = "bureau: engine: windows painted in its memory\r\n";
+        let judged = |parts: &[&str]| given_back_first(&parts.concat());
+        assert_eq!(judged(&[lock, none, screen]), Ok(12));
+        assert!(judged(&[lock, screen, none]).is_err());
+        assert!(judged(&[lock, screen]).is_err());
+        assert!(judged(&[lock, none, screen, lent]).is_err());
+        assert!(judged(&[lock, &none.replace("112", "131"), screen]).is_err());
+        assert!(!holds_lent(""));
+        assert!(holds_lent(lent));
+        assert!(!holds_lent(&[lent, none].concat()));
+        assert!(holds_lent(&[lent, none, lent].concat()));
     }
 
     /// Un relevé amputé d'une ligne n'est pas un relevé.

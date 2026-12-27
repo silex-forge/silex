@@ -41,9 +41,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "jaspe"
 url = "https://github.com/silex-forge/jaspe"
-sha = "20effe7b5377ec4f1e4bcc7e1e8d1552e85a806c"
-version = "0.87.0"
-# publication : étiquette `v0.87.0`
+sha = "3c4017acf4c28d9c3aee5612c3804c7206f2baf1"
+version = "0.88.0"
+# publication : étiquette `v0.88.0`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]

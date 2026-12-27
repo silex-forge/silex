@@ -230,6 +230,9 @@ const COUNT_FEATURE: &str = "essai-compte";
 /// Fonctionnalité du bureau : le premier remplissage du moteur de rendu s'arrête,
 /// Réglages à moitié copié.
 const SLOW_FEATURE: &str = "essai-lent";
+/// Fonctionnalité de `silex-bureau` : la mémoire d'une fenêtre partagée reprise
+/// sous la peinture.
+const TAKEN_FEATURE: &str = "essai-repris";
 /// Fonctionnalité du bureau : entrées et images datées (scénarios `fluidite*`).
 const TIMED_FEATURE: &str = "essai-fluidite";
 
@@ -504,6 +507,9 @@ pub enum Twist {
     /// Le bureau arrête un moment le premier remplissage du moteur
     /// ([`SLOW_FEATURE`]).
     SlowFill,
+    /// Une mémoire prêtée au bureau est reprise pendant qu'il y peint
+    /// ([`TAKEN_FEATURE`]).
+    MemoryTaken,
     /// Le bureau date ses entrées et ses images ([`TIMED_FEATURE`]).
     Timed,
     /// `rendud` tue le premier moteur en pleine séance.
@@ -534,6 +540,7 @@ impl Twist {
             Self::None => "",
             Self::Counted => "-compte",
             Self::SlowFill => "-lent",
+            Self::MemoryTaken => "-repris",
             Self::Timed => "-fluidite",
             Self::EngineDies => "-moteur-mort",
             Self::EngineLies => "-moteur-menteur",
@@ -1273,6 +1280,7 @@ pub fn build_all(
             (true, _) => &[FULL_FEATURE],
             (false, Twist::Counted) => &[COUNT_FEATURE],
             (false, Twist::SlowFill) => &[SLOW_FEATURE],
+            (false, Twist::MemoryTaken) => &[TAKEN_FEATURE],
             (false, Twist::Timed) => &[TIMED_FEATURE],
             (false, _) => &[],
         },
@@ -1281,6 +1289,7 @@ pub fn build_all(
             (true, _) => "user-plein",
             (false, Twist::Counted) => "user-compte",
             (false, Twist::SlowFill) => "user-lent",
+            (false, Twist::MemoryTaken) => "user-repris",
             (false, Twist::Timed) => "user-fluidite",
             (false, _) => "user",
         },

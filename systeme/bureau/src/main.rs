@@ -58,6 +58,8 @@ mod lent;
 #[cfg(feature = "essai-fluidite")]
 mod mesure;
 mod moteur;
+#[cfg(feature = "essai-repris")]
+mod repris;
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -1236,7 +1238,8 @@ extern "C" fn basalte_main(word: u64) -> ! {
         notification,
         keeper: None,
         gpu: GpuCard::new(handles.gpu, messages),
-        engine: Remote::new(moteur::Kernel::new(buffer, handles.rendu, notification)),
+        // SAFETY: appelé une fois, au départ du processus, qui n'a qu'un bureau.
+        engine: Remote::new(unsafe { moteur::Kernel::new(buffer, handles.rendu, notification) }),
         arret: handles.arret,
         messages,
         unread_band: false,

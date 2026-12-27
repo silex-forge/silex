@@ -109,6 +109,7 @@ jobs:
         run: |
           cargo clippy --locked --offline -p silex-bureau --features essai-plein --target x86_64-unknown-none -- -D warnings
           cargo clippy --locked --offline -p silex-bureau --features essai-lent --target x86_64-unknown-none -- -D warnings
+          cargo clippy --locked --offline -p silex-bureau --features essai-repris --target x86_64-unknown-none -- -D warnings
           cargo clippy --locked --offline -p silex-bureau --features essai-fluidite --target x86_64-unknown-none -- -D warnings
       - name: clippy (cible nue, moteurs de rendu d'essai)
         run: |

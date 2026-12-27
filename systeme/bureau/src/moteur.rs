@@ -6,15 +6,23 @@
 //! **dérivée**, en lecture, qu'il peut reprendre (`memory_revoke`) : au
 //! retour de cet appel, plus aucun cœur ne la lit par le moteur, vivant ou
 //! non. Le double envoyé n'a ni le droit d'écrire, ni celui de reprendre.
+//!
+//! À l'inverse, le moteur prête au bureau la mémoire des fenêtres partagées, que
+//! le pilote de la carte peut reprendre à tout instant. Elle n'est projetée et
+//! peinte que par l'étagère de Jaspe (`jaspe_lent::Shelf`), qui survit à la
+//! reprise ; ici, seulement ses appels au noyau ([`Lender`]).
 
+use alloc::boxed::Box;
 use alloc::format;
 use core::sync::atomic::{AtomicBool, Ordering, compiler_fence};
 
 use basalte_sys::{
-    ACCESS_READ, ACCESS_WRITE, INIT_SELF, MAX_MAP_PAGES, Rights, clock_now, handle_close,
-    handle_duplicate, memory_create, memory_derive, memory_map, memory_revoke,
+    ACCESS_READ, ACCESS_REVOCABLE, ACCESS_WRITE, INIT_SELF, MAX_MAP_PAGES, ObjectType, Rights,
+    clock_now, handle_close, handle_duplicate, handle_info, memory_create, memory_derive,
+    memory_map, memory_revoke, memory_unmap, thread_set_fault_handler,
 };
-use jaspe_gpu::engine::{self, Joined};
+use jaspe_gpu::engine::{self, Joined, Mapping};
+use jaspe_lent::{Fault, Shelf, Stack};
 use silex_messages::{Buffer, call_words};
 use silex_pilotes::rendu::{CALL_WAIT_NS, Host, LABEL, Missed, ROOM, Words};
 
@@ -24,6 +32,13 @@ use crate::say;
 const TRANSFER_VA: u64 = 354 << 30;
 const PAGE: u64 = 4096;
 const PAGES: u64 = (ROOM as u64 * 4) / PAGE;
+
+/// Où sont projetées les mémoires que prête le moteur : [`jaspe_lent::SLOTS`]
+/// places de [`SHELF_SPAN`] octets, soit de 368 à 372 Gio. Rien d'autre n'y est :
+/// les autres projections du bureau sont sous 362 Gio, son tas à 512.
+const SHELF_VA: u64 = 368 << 30;
+/// Plus que deux tampons du plus grand écran.
+const SHELF_SPAN: u64 = 256 << 20;
 
 /// Ce que reçoit le moteur d'une mémoire du bureau.
 const LENT: Rights = Rights::READ.union(Rights::MAP).union(Rights::TRANSFER);
@@ -37,6 +52,45 @@ pub fn locking() {
     if !LOCKING.swap(true, Ordering::Relaxed) {
         let now = clock_now(0).map_or(0, |ns| ns / 1_000_000);
         say(format!("lock asked at {now} ms").as_bytes());
+    }
+}
+
+/// Les appels au noyau de l'étagère des mémoires prêtées.
+struct Lender;
+
+// SAFETY: chaque méthode ne fait que l'appel du noyau qui porte son nom, sur ce
+// processus, et rend son vrai résultat. `memory_map` projette ces pages à cette
+// adresse, avec ces accès, ou rien ; `memory_unmap` rend le compte des pages
+// qu'il vient de retirer ; `thread_set_fault_handler` fait reprendre ce fil à
+// `entry` sur `stack`, l'adresse fautive dans `rdi`, l'instruction dans `rsi`.
+// Le bureau n'a pas d'autre relais de faute, et rien d'autre ne projette ni ne
+// retire dans la plage de l'étagère.
+unsafe impl jaspe_lent::Kernel for Lender {
+    fn bytes(&mut self, handle: u64) -> Option<u64> {
+        let info = handle_info(handle, 0).ok()?;
+        (info.word & 0xFF == ObjectType::Memory as u64).then_some(info.bytes)
+    }
+
+    fn map(&mut self, handle: u64, va: u64, first: u64, count: u64) -> bool {
+        let access = ACCESS_READ | ACCESS_WRITE | ACCESS_REVOCABLE;
+        memory_map(u64::from(INIT_SELF), handle, va, first, count, access).is_ok()
+    }
+
+    fn unmap(&mut self, va: u64, count: u64) -> Option<u64> {
+        memory_unmap(u64::from(INIT_SELF), va, count).ok()
+    }
+
+    fn close(&mut self, handle: u64) {
+        // Reprise par son auteur, elle est déjà morte.
+        let _ = handle_close(handle);
+    }
+
+    fn relay(&mut self, entry: u64, stack: u64) -> bool {
+        thread_set_fault_handler(entry, stack).is_ok()
+    }
+
+    fn most(&self) -> u64 {
+        MAX_MAP_PAGES
     }
 }
 
@@ -55,12 +109,19 @@ pub struct Kernel {
     /// Une page que le bureau paie et que personne ne peut reprendre : tant
     /// qu'elle vit, il vit.
     witness: Option<u64>,
+    /// Les mémoires que prête le moteur.
+    shelf: Shelf,
     #[cfg(feature = "essai-lent")]
     pause: crate::lent::Pause,
+    #[cfg(feature = "essai-repris")]
+    trap: crate::repris::Trap,
 }
 
 impl Kernel {
-    pub const fn new(buffer: Buffer, keeper: u64, notification: u64) -> Self {
+    /// # Safety
+    /// Une seule fois par processus : l'étagère tient seule sa plage.
+    pub unsafe fn new(buffer: Buffer, keeper: u64, notification: u64) -> Self {
+        let stack = Box::leak(Box::new(Stack::new()));
         Self {
             buffer,
             keeper,
@@ -68,8 +129,14 @@ impl Kernel {
             transfer: None,
             lent: None,
             witness: None,
+            // SAFETY: la plage est multiple d'une page et rien d'autre du
+            // bureau n'y est ([`SHELF_VA`]) ; cette étagère est la seule, par
+            // le contrat de cette fonction.
+            shelf: unsafe { Shelf::new(SHELF_VA, SHELF_SPAN, stack) },
             #[cfg(feature = "essai-lent")]
             pause: crate::lent::Pause::new(),
+            #[cfg(feature = "essai-repris")]
+            trap: crate::repris::Trap::new(),
         }
     }
 
@@ -148,7 +215,13 @@ impl Host for Kernel {
         answer
     }
 
-    fn engine(&mut self, handle: u64, words: Words, joined: Joined) -> Result<Words, Missed> {
+    fn engine(
+        &mut self,
+        handle: u64,
+        words: Words,
+        joined: Joined,
+        accept: bool,
+    ) -> Result<(Words, Option<u64>), Missed> {
         #[cfg(feature = "essai-lent")]
         if self.pause.holds(&words) {
             return Err(Missed::Late);
@@ -167,12 +240,46 @@ impl Host for Kernel {
             engine::LABEL,
             words,
             given,
-            false,
+            accept,
             CALL_WAIT_NS,
         );
         #[cfg(feature = "essai-fluidite")]
         crate::mesure::called(start, "engine", words[0], (&answer).into());
-        answer.map(|(words, _)| words)
+        answer
+    }
+
+    /// L'image d'essai éprouve la copie, qui reste le repli.
+    #[cfg(feature = "essai-lent")]
+    fn shares(&self) -> bool {
+        false
+    }
+
+    fn take(&mut self, number: u32, handle: u64, bytes: u64) -> Mapping {
+        #[cfg(feature = "essai-repris")]
+        let handle = self.trap.swap(number, handle, bytes);
+        match self.shelf.take(&mut Lender, number, handle, bytes) {
+            Ok(()) => Mapping::Done,
+            Err(Fault::Left) => Mapping::Left,
+            Err(_) => Mapping::Refused,
+        }
+    }
+
+    fn paint(&mut self, number: u32, at: u64, stride: u32, width: usize, pixels: &[u32]) -> bool {
+        #[cfg(feature = "essai-repris")]
+        self.trap.painting(number);
+        let place = (at, stride.into());
+        let painted = self.shelf.paint(&mut Lender, number, place, width, pixels);
+        if let Err(why) = painted {
+            say(format!("engine: window not painted in its memory, {why:?}").as_bytes());
+        }
+        painted.is_ok()
+    }
+
+    fn unmap(&mut self, number: Option<u32>) -> bool {
+        match number {
+            Some(number) => self.shelf.drop(&mut Lender, number),
+            None => self.shelf.clear(&mut Lender),
+        }
     }
 
     fn take_back(&mut self) {

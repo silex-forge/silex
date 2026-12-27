@@ -1338,3 +1338,57 @@ tous traités.
 - **Images** : les listes de services embarquées de A et B sont comparées, chaque dossier
   dit qu'il ne se publie pas, et un dossier d'un autre n'est jamais effacé.
 - **Relevés privés** : leur dossier de travail est ignoré par le `.gitignore` versionné.
+
+## 0.55.0 : des fenêtres dans la mémoire du moteur
+
+Sujet sensible : mémoire partagée entre le bureau et le moteur de rendu, verrouillage.
+
+- **Ce que le bureau reçoit** : une poignée de mémoire par fenêtre partagée (lire, écrire,
+  projeter ; pas transmettre), acceptée seulement avec la première issue qui suit sa
+  demande, et fermée si Jaspe ne la prend pas. Toute autre poignée du moteur est fermée
+  à l'arrivée.
+- **Ce que le moteur gagne** : aucun droit. Il lit les pixels d'une fenêtre pendant
+  qu'elle est peinte, et non plus après ; ce sont les fenêtres dont il recevait déjà la
+  copie. Il peut écrire dans cette mémoire : le bureau n'y relit rien.
+- **Qui n'est jamais partagé** : `Desktop::may_share`, dans Jaspe, est le seul juge.
+  Scénario `opale-secret` : phrase demandée puis clé de secours montrée, aucune mémoire
+  prêtée ; la fenêtre partagée avant est rendue avant la clé.
+- **Verrouillage** : les projections sont retirées, le noyau l'ayant confirmé, avant
+  l'écran verrouillé. Vingt fois de suite en 3840 × 2160, après la touche lue : rendues
+  en 12 à 24 ms, oubli demandé en 14 à 27, écran en 40 à 57, oubli confirmé en 136 à 164.
+  Terminal agrandi, un premier passage : 39 ms, écran à 69, oubli confirmé à 177.
+- **Mémoire reprise pendant une écriture** : la faute de page est rendue en erreur par
+  `jaspe-lent`, la projection part, Jaspe repasse à la copie, la séance continue
+  (`opale-reprise`). Le moteur tué pendant un défilement (`opale-mort-partage`) n'a pas
+  passé par cette faute : le bureau s'aperçoit de la mort avant d'écrire. D'où une image
+  d'essai où le bureau prête et reprend la mémoire lui-même, par les appels qu'emploie le
+  pilote.
+- **Retrait non confirmé** : journal `FAILED: lent memory still in the desktop`, moteur
+  condamné jusqu'au prochain démarrage. Essayé sur l'hôte seulement.
+- **Images en retard en 3840 × 2160** : une en un passage de `opale-partage-4k` ;
+  comptées et dites, pas jugées, comme dans les autres scénarios 4K (D-4K-IMAGE).
+
+**Fluidité**, avant (0.54.0) et après, passages alternés, deux chacun, trois tours par
+passage ; images par seconde, médiane des tours de chaque passage. Hôte KVM, cœurs 6 à
+13, rien d'autre de lourd. « Nue » : sans la relecture de l'écran par QEMU. Le dernier
+scénario est la 0.55.0 avec `shares` rendu faux, un passage.
+
+| Geste | 1360 × 768 | 1360 × 768 nue | 3840 × 2160 | 3840 × 2160 nue | sans partage, 3840 × 2160 / nue |
+|---|---|---|---|---|---|
+| fenêtre déplacée | 123, 123 → 123, 123 | 124, 123 → 123, 123 | 39, 38 → 40, 38 | 62, 62 → 62, 61 | 37 / 61 |
+| liste de Fichiers | 62, 62 → 62, 62 | 62, 62 → 62, 62 | 28, 27 → 30, 28 | 58, 59 → 62, 62 | 28 / 58 |
+| Terminal | 82, 71 → 62, 62 | 120, 118 → 62, 62 | 20, 19 → 20, 19 | 33, 32 → 30, 29 | 18 / 34 |
+| Terminal agrandi | 60, 59 → 62, 62 | 62, 61 → 62, 62 | 11, 11 → 9, 10 | 16, 16 → 12, 12 | 10 / 17 |
+
+- La molette donne 62 crans par seconde. Terminal en 1360 × 768 : avant, 71 à 78 images
+  pour 40 crans, sans relecture ; après, 40. Chaque cran est montré une fois au lieu de
+  presque deux : ni gain, ni cran perdu.
+- Terminal agrandi, pire écart entre deux images en 1360 × 768 : 36 et 30 ms avant, 22 et
+  25 après.
+- **Pourquoi la perte en 3840 × 2160** : un relevé daté (instrumentation retirée ensuite)
+  montre 45 à 58 ms par image dans Jaspe, qui peint la fenêtre dans son tampon arrière, la
+  relit, la copie (5 ms) et recompose l'écran à cet endroit. Dette J-PLACE.
+- **Sans carte**, un passage avant et un après : mêmes cadences (Terminal agrandi, 62 et 62
+  en 1360 × 768, 31 et 31 en 3840 × 2160 ; tout le reste, 123 ou 62) ; captures du bureau
+  identiques au pixel, hors des numéros de version de « À propos ».
+- Relevés gardés hors du dépôt : `pav`, `pap`, `av1`, `av2`, `ap1`, `ap2`, `sans1`, suivis du scénario.

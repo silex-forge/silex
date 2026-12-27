@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.55.0 — 2026-12-27 · « Écrites sur place »
+
+Sujet sensible (mémoire du moteur de rendu, verrouillage, phrase secrète). **Rien ne
+change pour qui n'a pas de carte graphique virtuelle, ni pour qui laisse éteint « Dessin
+par la carte graphique »**, son réglage de départ.
+
+- **Les plus grandes fenêtres, quatre au plus, sont écrites dans la mémoire du moteur de
+  rendu**, au lieu d'être préparées par le bureau puis copiées.
+- **Ce n'est pas une accélération.** Mesuré sous QEMU, en images par seconde, avant puis
+  après : un Terminal agrandi qui défile, 60 et 62 en 1360 × 768 ; en 3840 × 2160, **16 et
+  12** sans la relecture de l'écran par QEMU, 11 et 9 à 10 avec elle. Une longue liste de
+  Fichiers en 3840 × 2160, 58 et 62 sans relecture, inchangée avec. Une fenêtre déplacée :
+  inchangée. En 3840 × 2160, le bureau reste plus vif sans la carte.
+- **Jamais partagées** : la demande de phrase, la clé de secours, l'écran verrouillé.
+  Dès qu'une fenêtre protégée s'ouvre ou que vous verrouillez, tout ce qui était prêté
+  est rendu, et l'écran verrouillé ne paraît qu'après.
+- **Si le moteur meurt ou reprend sa mémoire pendant que le bureau y écrit**, le bureau
+  continue sans elle. Si le noyau ne confirme pas un retrait, la carte ne dessine plus
+  jusqu'au prochain démarrage.
+- **Aucun droit de plus pour le moteur**, et le manifeste ne change pas : c'est le bureau
+  qui reçoit une mémoire, sans pouvoir la transmettre.
+- Brique : Jaspe 0.88.0.
+
 ## 0.54.0 — 2026-12-27 · « Deux images pour un essai »
 
 Sujet sensible (arrêt, journal du noyau, carte graphique). **Rien ne change pour qui
