@@ -156,12 +156,12 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          l'écran y prend sa résolution native (essai du 25 décembre 2026).\n\
          Pas essayés sur matériel réel : le redémarrage, le bureau au clavier seul,\n\
          le mode sûr, un périphérique USB branché après le démarrage. Aucune autre\n\
-         machine n'a été essayée. Aucune clé postérieure à la 0.22.0 n'a de\n\
-         résultat rapporté sur matériel réel : ni le rapport d'écran, ni le choix\n\
-         du mode dans le menu, ni l'enregistrement d'un fichier depuis Notes, ni\n\
-         le menu de Galet 0.8.1 qui dit le mode d'écran et pourquoi, ni la\n\
-         lecture du disque de la clé 0.27, ni ce que cette clé apporte (des\n\
-         fichiers gardés sur le disque) n'y ont tourné.\n\n\
+         machine n'a été essayée. Le 24 décembre 2026, une clé 0.48.0 aux briques\n\
+         les plus récentes y a donné le bureau, le clavier et la souris, le Wi-Fi\n\
+         jusqu'à l'adresse, le Moniteur et un réseau gardé sur la partition\n\
+         d'essai. Sans résultat rapporté : le rapport d'écran, le choix du mode\n\
+         dans le menu, le chiffrement des fichiers, et tout ce qu'apportent les\n\
+         clés 0.50 et suivantes, celle-ci comprise.\n\n\
          ## Ce que la 0.52.0 change : le noyau tient l'heure, à vérifier d'abord\n\n\
          Le noyau rend la main aux programmes à l'heure qu'ils demandent, et non\n\
          plus à son battement de 10 ms. **Ce mode n'a jamais tourné hors de QEMU.**\n\
@@ -178,7 +178,11 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          \x20 du cœur `<i>` ne répond plus. **À rapporter.**\n\n\
          Photographier cette ligne, même si tout va bien. Si l'écran se fige, si\n\
          l'horloge saute ou si le bureau avance par à-coups : éteindre par le\n\
-         bouton d'alimentation, et revenir à la clé 0.51.0.\n\n\
+         bouton d'alimentation, et le rapporter. **Ne revenez pas à une clé\n\
+         de la 0.45.1 à la 0.52.0 si vos fichiers ont une phrase secrète** : montrée\n\
+         par « Afficher », elle y reste à l'écran quand on passe ailleurs, et\n\
+         devant la fenêtre de déverrouillage Silex + L ne la masque pas (depuis\n\
+         la 0.50.1).\n\n\
          ## Ce que la 0.51.0 change : la carte graphique peut dessiner\n\n\
          « Réglages › Apparence › Dessin par la carte graphique » donne une ombre\n\
          aux fenêtres, sous QEMU avec une carte virtio-gpu qui parle Venus. Sur\n\
@@ -411,8 +415,10 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          - Q : la fermer ;\n\
          - Maj + Q : éteindre la machine, après confirmation, comme le bouton du panneau.\n\n\
          Les lettres sont celles d'un clavier AZERTY, que le bureau suppose. Une\n\
-         touche tenue se répète (après une demi-seconde) mais ne valide ni ne\n\
-         supprime rien. Relâcher la touche Silex\n\
+         touche tenue se répète (après une demi-seconde) mais n'active aucun\n\
+         bouton et ne supprime rien dans une liste ; Suppr tenue efface\n\
+         plusieurs caractères dans un champ, et Terminal reçoit toute répétition.\n\
+         Relâcher la touche Silex\n\
          après un de ces accords n'ouvre pas le lanceur. Les touches mortes « ^ »\n\
          et « ¨ » composent leur lettre dans Notes.\n\n\
          ## Si un bandeau ambre reste en bas de l'écran\n\n\
@@ -502,8 +508,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          d'avance, Tab puis Entrée, ou un clic sur « Éteindre », éteint la machine.\n\
          Si Notes porte un texte modifié, elle pose ensuite sa question, et l'arrêt\n\
          se redemande après la réponse. Le bouton\n\
-         a éteint le seul portable essayé ; l'accord au clavier n'a été vu que\n\
-         dans une machine virtuelle. Si un bandeau ambre répond « Cette\n\
+         a éteint le seul portable essayé, avec la clé 0.22.0 ; la confirmation et\n\
+         l'accord au clavier n'ont été vus que dans une machine virtuelle. Si un bandeau ambre répond « Cette\n\
          machine ne s'éteint pas à la demande », ou si rien ne se passe :\n\
          maintenir le bouton\n\
          d'alimentation jusqu'à l'extinction, et noter ce qui s'est passé. Retirer la clé pour retrouver le système\n\

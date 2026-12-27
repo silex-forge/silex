@@ -22,20 +22,35 @@ use crate::qmp::{Keyboard, Typematic};
 
 /// Temps d'une touche tenue : de quoi répéter une dizaine de fois.
 const HELD: Duration = Duration::from_millis(1500);
-/// Lettres qu'une touche tenue [`HELD`] écrit, au plus : le bureau en répète
-/// vingt-six (une toutes les 40 ms après 500), quelques-unes de plus si l'hôte
-/// relâche tard. Avec celles que répète un PS/2 (toutes les 92 ms), trente-huit.
-const MOST: u32 = 34;
+/// Une touche tenue : combien de temps, relâchement compris, et combien de fois
+/// un clavier PS/2 l'a répétée (ou l'aurait fait, en USB).
+struct Held {
+    lasted: Duration,
+    repeats: u32,
+}
 
-/// Et au moins : plus que les treize du PS/2 seul, qui ne doit pas répéter à la
-/// place du bureau. Sans KVM, le bureau en saute (quinze vues) : elles ne se
-/// distinguent plus, et huit disent seulement que la touche se répète.
-fn fewest(rig: &Rig) -> u32 {
-    if rig.accelerated() { 16 } else { 8 }
+impl Held {
+    /// Lettres écrites, au moins et au plus. Le bureau en répète une toutes les
+    /// 40 ms après 500, comptées ici sur la durée vraie : un hôte lent à relâcher
+    /// n'en fait pas trop. Celles du PS/2 en plus dépasseraient le plus ; celles
+    /// du PS/2 seul n'atteindraient pas le moins. Sans KVM, le bureau en saute
+    /// et le moins (huit) dit seulement que la touche se répète.
+    fn letters(&self, rig: &Rig) -> std::ops::RangeInclusive<u32> {
+        let ms = self.lasted.as_millis().saturating_sub(500);
+        let most = 4 + u32::try_from(ms / 40).unwrap_or(u32::MAX - 4);
+        let fewest = if rig.accelerated() {
+            self.repeats + 4
+        } else {
+            8
+        };
+        fewest..=most
+    }
 }
 
 /// Écrans à voir au moins pendant qu'une touche est tenue.
 const WATCHED: usize = 5;
+/// Répétitions d'un PS/2 à envoyer au moins pendant ce temps (onze attendues).
+const FEWEST_REPEATS: u32 = 5;
 
 /// Le fichier qui reste, « reste ».
 const KEPT: [&str; 5] = ["r", "e", "s", "t", "e"];
@@ -60,58 +75,109 @@ fn question_shown(picture: &Picture, what: &str) -> io::Result<()> {
 }
 
 /// Tient `key`, déjà appuyée, encore [`HELD`], comme le clavier de la machine
-/// le fait (un PS/2 répète l'appui) ; les écrans vus pendant ce temps.
+/// le fait (un PS/2 répète l'appui). `look` regarde l'écran entre-temps, s'il le
+/// faut : une capture retarde ce que l'on envoie.
 fn keep(
-    machine: &mut Machine,
     rig: &Rig,
     keyboard: &mut Keyboard,
     key: &str,
-) -> io::Result<Vec<Picture>> {
+    mut look: impl FnMut() -> io::Result<()>,
+) -> io::Result<u32> {
     let mut typematic = Typematic::new();
-    let mut seen = Vec::new();
+    let mut repeats = 0;
     let start = Instant::now();
     while start.elapsed() < HELD {
-        if !rig.usb && typematic.due(start.elapsed()) {
-            keyboard.down(key)?;
+        if typematic.due(start.elapsed()) {
+            repeats += 1;
+            if !rig.usb {
+                keyboard.down(key)?;
+            }
         }
-        seen.push(machine.screenshot()?);
+        look()?;
     }
-    Ok(seen)
+    check(repeats >= FEWEST_REPEATS, || {
+        format!("{key} tenue : {repeats} répétitions, trop peu pour juger")
+    })?;
+    Ok(repeats)
 }
 
-/// Presse `key`, la tient et la relâche : les écrans vus pendant ce temps, puis
-/// l'écran au repos, changé depuis l'appui.
+/// Presse `key`, la tient et la relâche ; puis l'écran au repos, changé depuis
+/// l'appui. Avec `watch`, chaque écran vu pendant ce temps est jugé.
 fn hold(
     machine: &mut Machine,
     dir: &Path,
     rig: &Rig,
     key: &str,
     name: &str,
-) -> io::Result<(Vec<Picture>, Picture)> {
+    watch: Option<&mut Watch<'_>>,
+) -> io::Result<(Held, Picture)> {
     let before = machine.settled()?;
     let mut keyboard = machine.keyboard()?;
+    let start = Instant::now();
     keyboard.down(key)?;
-    let seen = keep(machine, rig, &mut keyboard, key)?;
+    let repeats = match watch {
+        Some(watch) => keep(rig, &mut keyboard, key, || {
+            watch.look(machine.screenshot()?);
+            Ok(())
+        })?,
+        None => keep(rig, &mut keyboard, key, || {
+            sleep(Duration::from_millis(5));
+            Ok(())
+        })?,
+    };
     keyboard.up(key)?;
+    let lasted = start.elapsed();
     let picture = changed_from(machine, &before)?;
     save(dir, name, &picture)?;
-    Ok((seen, picture))
+    Ok((Held { lasted, repeats }, picture))
 }
 
-/// Une fois `expected` à l'écran, il n'en a plus bougé tant que la touche était
-/// tenue : juger le dernier écran seul laisserait passer une question ouverte et
-/// fermée un nombre pair de fois.
-fn unmoved(seen: &[Picture], expected: &Picture, why: &str) -> io::Result<()> {
-    let first = seen.iter().position(|p| p == expected);
-    let first = first.ok_or_else(|| refuse(format!("{why} : l'écran attendu n'est pas paru")))?;
-    let after = &seen[first..];
-    check(after.len() >= WATCHED, || {
-        format!("{why} : {} écrans vus, trop peu pour juger", after.len())
-    })?;
-    let moved = after.iter().filter(|p| *p != expected).count();
-    check(moved == 0, || {
-        format!("{why} : {moved} écrans sur {} ont changé", after.len())
-    })
+/// Les écrans vus pendant qu'une touche est tenue, jugés au fil de l'eau : une
+/// fois `expected` paru, aucun ne doit en différer. Juger le dernier seul
+/// laisserait passer une question ouverte et fermée un nombre pair de fois.
+struct Watch<'a> {
+    expected: &'a Picture,
+    /// Vus depuis que `expected` a paru, lui compris.
+    seen: usize,
+    moved: usize,
+    /// Le premier qui en diffère, pour comprendre.
+    odd: Option<Picture>,
+}
+
+impl<'a> Watch<'a> {
+    const fn new(expected: &'a Picture) -> Self {
+        Self {
+            expected,
+            seen: 0,
+            moved: 0,
+            odd: None,
+        }
+    }
+
+    fn look(&mut self, picture: Picture) {
+        let same = picture == *self.expected;
+        if self.seen == 0 && !same {
+            return;
+        }
+        self.seen += 1;
+        if !same {
+            self.moved += 1;
+            self.odd.get_or_insert(picture);
+        }
+    }
+
+    fn judge(&self, dir: &Path, why: &str) -> io::Result<()> {
+        if let Some(odd) = &self.odd {
+            save(dir, "ecran-qui-a-change", odd)?;
+        }
+        let Self { seen, moved, .. } = self;
+        check(*seen >= WATCHED, || {
+            format!("{why} : {seen} écrans vus depuis celui attendu, trop peu pour juger")
+        })?;
+        check(*moved == 0, || {
+            format!("{why} : {moved} écrans sur {seen} ont changé")
+        })
+    }
 }
 
 fn same(a: &Picture, b: &Picture, why: &str) -> io::Result<()> {
@@ -125,7 +191,7 @@ fn repeats_in_terminal(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Resu
     after_keys(machine, dir, &OPEN_TERMINAL, "1-terminal")?;
     said_times(machine, TERMINAL_SHELL, 1)?;
     let prompt = after_keys(machine, dir, &["x"], "1-une-lettre")?;
-    hold(machine, dir, rig, "x", "1-lettre-tenue")?;
+    let (held, _) = hold(machine, dir, rig, "x", "1-lettre-tenue", None)?;
     // Sans KVM, l'écho des dernières lettres arrive après le relâchement. Une
     // touche qui se répéterait encore en écrirait trop pendant ce repos, et
     // changerait l'écran pendant le suivant.
@@ -139,8 +205,12 @@ fn repeats_in_terminal(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Resu
     let (wide, high) = (area.2 - area.0, area.3 - area.1);
     // Les lettres, et le curseur après elles.
     let letters = (wide / w).saturating_sub(1);
-    check(high <= h && (fewest(rig)..=MOST).contains(&letters), || {
-        format!("tenue {HELD:?}, la touche a écrit {letters} lettres sur {high} points de haut")
+    let expected = held.letters(rig);
+    check(high <= h && expected.contains(&letters), || {
+        format!(
+            "tenue {:?}, la touche a écrit {letters} lettres ({expected:?} attendues) sur {high} points de haut",
+            held.lasted
+        )
     })?;
     sleep(HELD);
     same(
@@ -158,7 +228,10 @@ fn stays_out_of_the_launcher(machine: &mut Machine, dir: &Path, rig: &Rig) -> io
     keyboard.down("x")?;
     keyboard.down("meta_l")?;
     keyboard.up("meta_l")?;
-    keep(machine, rig, &mut keyboard, "x")?;
+    keep(rig, &mut keyboard, "x", || {
+        sleep(Duration::from_millis(5));
+        Ok(())
+    })?;
     let opened = changed_from(machine, &before)?;
     save(dir, "2-lanceur-lettre-tenue", &opened)?;
     keyboard.up("x")?;
@@ -193,8 +266,12 @@ fn steps_once(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     keyboard.down("tab")?;
     let first = changed_from(machine, &back)?;
     save(dir, "3-selecteur", &first)?;
-    let seen = keep(machine, rig, &mut keyboard, "tab")?;
-    unmoved(&seen, &first, "Tab tenu dans le sélecteur")?;
+    let mut watch = Watch::new(&first);
+    keep(rig, &mut keyboard, "tab", || {
+        watch.look(machine.screenshot()?);
+        Ok(())
+    })?;
+    watch.judge(dir, "Tab tenu dans le sélecteur")?;
     keyboard.up("tab")?;
     keyboard.up("alt")?;
     let held = changed_from(machine, &back)?;
@@ -223,8 +300,16 @@ fn held_delete_only_asks(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Re
     )?;
     // « Annuler » a le clavier.
     after_keys(machine, dir, &["ret"], "4-annule")?;
-    let (seen, held) = hold(machine, dir, rig, "delete", "4-suppr-tenu")?;
-    unmoved(&seen, &asked, "Suppr tenu devant sa question")?;
+    let mut watch = Watch::new(&asked);
+    let (_, held) = hold(
+        machine,
+        dir,
+        rig,
+        "delete",
+        "4-suppr-tenu",
+        Some(&mut watch),
+    )?;
+    watch.judge(dir, "Suppr tenu devant sa question")?;
     same(
         &held,
         &asked,
@@ -256,8 +341,9 @@ fn held_enter_only_asks(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Res
         "Échap a laissé la question du remplacement".to_string()
     })?;
     after_keys(machine, dir, &name, "5-nom-encore")?;
-    let (seen, held) = hold(machine, dir, rig, "ret", "5-entree-tenue")?;
-    unmoved(&seen, &asked, "Entrée tenue devant « Remplacer »")?;
+    let mut watch = Watch::new(&asked);
+    let (_, held) = hold(machine, dir, rig, "ret", "5-entree-tenue", Some(&mut watch))?;
+    watch.judge(dir, "Entrée tenue devant « Remplacer »")?;
     same(
         &held,
         &asked,
@@ -277,7 +363,7 @@ fn held_delete_takes_one_line(machine: &mut Machine, dir: &Path, rig: &Rig) -> i
         machine.key("ret")?;
     }
     after_keys(machine, dir, &["shift-tab"], "6-liste")?;
-    hold(machine, dir, rig, "delete", "6-suppr-tenu")?;
+    hold(machine, dir, rig, "delete", "6-suppr-tenu", None)?;
     after_keys(machine, dir, &["ctrl-s"], "6-enregistre")?;
     Ok(())
 }
@@ -448,3 +534,47 @@ fn dialog_box(with: &Picture, without: &Picture, rig: &Rig) -> io::Result<(u32, 
 /// Largeur du panneau, et bord d'une fenêtre, en unités de l'interface.
 const PANEL: u32 = 56;
 const EDGE: u32 = 8;
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, Held, Rig, Watch};
+    use crate::picture::Picture;
+
+    /// Le compte sépare le bureau seul du PS/2 seul et des deux, que l'hôte
+    /// relâche à l'heure ou tard.
+    #[test]
+    fn letters_tell_who_repeats() {
+        let rig = Rig {
+            kvm: false,
+            ..Rig::DEFAULT
+        };
+        for ms in [1500, 1850, 2500] {
+            let held = Held {
+                lasted: Duration::from_millis(ms),
+                repeats: u32::try_from((ms - 500) / 92 + 1).unwrap(),
+            };
+            let desktop = u32::try_from((ms - 500) / 40 + 2).unwrap();
+            let expected = held.letters(&rig);
+            assert!(expected.contains(&desktop), "{ms} ms");
+            assert!(!expected.contains(&(desktop + held.repeats)), "{ms} ms");
+            assert!(desktop > held.repeats + 4, "{ms} ms");
+        }
+    }
+
+    /// Seuls comptent les écrans vus depuis celui qu'on attend.
+    #[test]
+    fn a_screen_that_moves_is_told() {
+        let plain = |v: u8| Picture {
+            width: 1,
+            height: 1,
+            rgb: vec![v; 3],
+        };
+        let expected = plain(1);
+        let mut watch = Watch::new(&expected);
+        for v in [0, 1, 1, 2, 1] {
+            watch.look(plain(v));
+        }
+        assert_eq!((watch.seen, watch.moved), (4, 1));
+        assert_eq!(watch.odd, Some(plain(2)));
+    }
+}

@@ -8,17 +8,22 @@ vous avez une version de la 0.45.1 à la 0.52.0.**
 - **Corrigé : la phrase secrète de vos fichiers, montrée par « Afficher », restait à
   l'écran**, lisible de qui passait. **Toutes les versions publiées de la 0.45.1 à la
   0.52.0 sont touchées** : la phrase restait montrée quand son champ perdait le
-  clavier, et rien ne la masquait au verrouillage, ni par « Verrouiller maintenant »
-  (depuis la 0.46.0), ni par Silex + L (depuis la 0.50.1). Seule une phrase que vous
+  clavier et, depuis la 0.50.1, Silex + L devant la fenêtre de déverrouillage ne la
+  masquait pas. Seule une phrase que vous
   aviez vous-même affichée est concernée ; elle n'était ni écrite ni envoyée. Elle se
   masque maintenant dès que son champ perd le clavier, au verrouillage et à la
   fermeture ; « Afficher » ne montre plus qu'un champ à la fois. La clé de secours se
   tape masquée, comme la phrase.
-- **Une touche tenue ne répond à rien.** Suppr tenue pouvait effacer plusieurs fichiers
-  à la suite, Entrée tenue confirmer un remplacement. Il faut relâcher puis presser de
-  nouveau. Une lettre tenue n'entre plus dans la recherche du lanceur ; dans
-  Terminal et dans les champs, elle se répète comme avant, en PS/2 comme en USB, même
-  avec les deux claviers à la fois.
+- **Une touche tenue ne presse aucun bouton et ne répond à aucune question du bureau.**
+  Suppr tenue pouvait effacer plusieurs fichiers à la suite, Entrée tenue confirmer un
+  remplacement. Il faut relâcher puis presser de nouveau. Une lettre tenue n'entre plus
+  dans la recherche du lanceur. Dans un champ de texte, une lettre ou Suppr
+  tenue se répète ; Terminal reçoit toute répétition, Entrée comprise.
+- **La répétition est la même en PS/2 et en USB** : après une demi-seconde, 25 fois par
+  seconde ; la vitesse propre d'un clavier PS/2 n'est plus suivie. Avec deux claviers, la
+  dernière touche pressée se répète, d'où qu'elle vienne ; la même touche tenue sur les
+  deux n'en fait qu'une, jusqu'au dernier relâchement, et n'arrête plus la répétition
+  (essai de l'hôte, sans deux vrais claviers).
 - **Toute question qui efface ou qui éteint s'ouvre sur « Annuler »** : supprimer,
   remplacer un fichier, oublier un réseau, fermer sans enregistrer, éteindre. Tab puis
   Entrée, ou un clic, pour confirmer. **Dans Fichiers, un second Suppr ne confirme
@@ -29,17 +34,18 @@ vous avez une version de la 0.45.1 à la 0.52.0.**
 - **Écrans revus** (Jaspe 0.87.0) : Réglages, Réseau, Fichiers, Matériel et lanceur plus
   lisibles ; l'indicateur de confiance du panneau tient en une ligne, le nom de qui a
   le clavier.
-- **Terminal défile mieux** : 62 images par seconde au lieu de 45 en 3840 × 2160 au
+- **Terminal défile mieux** (mesures de la candidate, révision `e487c2a`, sous QEMU ; pas
+  refaites depuis) : 62 images par seconde au lieu de 45 en 3840 × 2160 au
   processeur (17 à 18 au lieu de 16 avec la carte, 32 au lieu de 23 sans la relecture
-  de l'écran par QEMU). Mesuré sous QEMU.
+  de l'écran par QEMU).
 - **Recul : avec la carte, le lanceur s'ouvre moins vite en 3840 × 2160**, 60 ms au lieu
-  de 55 (41 au lieu de 39 sans la relecture). Cause non cherchée ; en 1360 × 768, il ne
+  de 55 (41 au lieu de 39 sans la relecture), mêmes mesures. Cause non cherchée ; en 1360 × 768, il ne
   recule pas.
 - **Dessin par la carte graphique** : Quartz 0.42.0 et Opale 0.14.0 adoptés. Les
   surfaces que le bureau pourra peindre lui-même ne servent pas encore. *Limite* : en
   3840 × 2160 sous QEMU avec relecture, 9 appels au moteur de plus de 20 ms en 2
   passages (295 ms au pire sans réponse, 348 avec) et une image montrée en 699 ms ;
-  cause toujours non établie (dettes D-APPEL-LENT et D-4K-IMAGE).
+  mêmes mesures, cause toujours non établie (dettes D-APPEL-LENT et D-4K-IMAGE).
 - **Pour qui écrit une application** : le protocole d'affichage passe à la version 2,
   sans négociation. À reconstruire avec Jaspe 0.87.0, sinon le bureau la refuse.
 - Briques : Jaspe 0.87.0, Quartz 0.42.0, Opale 0.14.0.

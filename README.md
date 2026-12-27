@@ -20,9 +20,9 @@ https://github.com/silex-forge).
 
 ## Les projets, et le terminal
 
-| Projet | Rôle | Dépôt | État (versions publiées au 2026-12-24 ; révisions assemblées dans [`dependances.toml`](dependances.toml) et la [table des révisions](#révisions-assemblées)) |
+| Projet | Rôle | Dépôt | État (versions publiées au 2026-12-27 ; révisions assemblées dans [`dependances.toml`](dependances.toml) et la [table des révisions](#révisions-assemblées)) |
 |---|---|---|---|
-| **Silex** (Système) | L'assemblage : conception d'ensemble, feuille de route, intégration (`systeme/` : processus du bureau, jonctions, manifeste, banc, clé d'essai), manuel du système | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | Dernière version publiée : **0.52.0** (`v0.52.0`, « À l'heure ») ; version documentaire en tête de ce README ; 0.48.1 et 0.48.2 poussées sans étiquette ; bureau démarrable, 79 scénarios sous QEMU, clé d'essai jointe à chaque version publiée. Voir [`docs/etat.md`](docs/etat.md). |
+| **Silex** (Système) | L'assemblage : conception d'ensemble, feuille de route, intégration (`systeme/` : processus du bureau, jonctions, manifeste, banc, clé d'essai), manuel du système | [`silex-forge/silex`](https://github.com/silex-forge/silex) (ce dépôt) | Dernière version publiée : **0.52.0** (`v0.52.0`, « À l'heure ») ; version documentaire en tête de ce README ; 0.48.1 et 0.48.2 poussées sans étiquette ; bureau démarrable, 76 scénarios sous QEMU en 0.52.0, 79 en 0.53.0, clé d'essai jointe à chaque version publiée. Voir [`docs/etat.md`](docs/etat.md). |
 | **Basalte** (Kernel) | Le noyau (étape 1) : mémoire, ordonnancement, messages, capacités ; `init` ; protocole de démarrage ; banc de test QEMU | [`silex-forge/basalte`](https://github.com/silex-forge/basalte) | Publiée et épinglée en **0.39.0** (`v0.39.0`, `9aedd65` : échéances servies à leur heure, et non plus au battement de 10 ms, là où le processeur le permet) : noyau livré sans appel de développement, `init` qui lance et relance les services d'un manifeste, capacités par service, journal de service, statistiques et lecture du journal (pour le seul bureau), IOMMU Intel ; un seul cœur ordonnancé. Jalons : voir son README. |
 | **Galet** (Amorceur) | Le chargeur de démarrage UEFI : menu, chaînage vers les autres systèmes, chargement de Basalte | [`silex-forge/galet`](https://github.com/silex-forge/galet) | Publiée et épinglée en **0.11.2** (`v0.11.2`, `d6d8fb8`, « Le mode du menu va jusqu'au noyau » : plus d'appel à la console du micrologiciel après le menu graphique, mode relu et reposé ; résolution native vue sur une machine réelle le 25 décembre 2026) : menu graphique dessiné par Jaspe, repli en texte, mode natif de la dalle, rapport d'écran, mode sûr par Échap, journal préservé dans `\silex\dmesg.log`, quatre lots de l'audit clos. |
 | **Jaspe** (Interface) | La boîte à outils graphique, rendue sur le processeur, le bureau et ses applications intégrées, et le système de design (charte, jetons, polices, icônes, logos) | [`silex-forge/jaspe`](https://github.com/silex-forge/jaspe) | Publiée et épinglée en **0.87.0** (`v0.87.0`, `20effe7` : une phrase montrée se masque, une touche tenue ne répond à rien) : bureau (panneau, lanceur, Alt-Tab, fenêtres au clavier seul, échelle entière), applications Notes, À propos, Fichiers, Matériel, Réglages, Terminal et Moniteur derrière des traits étroits ; crates pures (`no_std` + `alloc`, sans `unsafe` hors `jaspe-wipe`). Affiché sur Silex par le processus `bureau`. |
@@ -85,7 +85,7 @@ flèches la redimensionnent, Entrée l'agrandit, R la réduit, Q la ferme ;
 une touche tenue se répète. **Le bouton d'arrêt du panneau et Silex + Maj + Q
 éteignent la machine**, après une confirmation « Éteindre » où « Annuler »
 a le focus (Jaspe 0.71.0) (capacité `power` de Basalte 0.7.14, arrêt ACPI) ; si
-elle ne s'éteint pas, un bandeau le dit. Dix-neuf scénarios (`cargo xtask test`) le vérifient sur des captures
+elle ne s'éteint pas, un bandeau le dit. Des scénarios (`cargo xtask test`) le vérifient sur des captures
 d'écran. **Résolution native** (Galet 0.5.0) : le chargeur prend avant son
 menu le mode natif de la dalle (EDID), sinon le plus grand mode offert,
 3840 × 2400 au plus depuis Galet 0.8.0 (2880 × 1800 avant), et jamais un mode
@@ -244,8 +244,9 @@ la 0.20.0 (Quartz 0.15.0) les pilotes font de même : leurs lignes
 du diagnostic) — ce sont elles qu'il faut lire sur une machine où
 clavier ou souris ne répondent pas.
 
-**Sur matériel réel** : une seule machine, un portable du commerce, démarré
-sur la clé d'essai, deux fois. Aucune autre machine n'a été essayée.
+**Sur matériel réel** : une seule machine, un portable du commerce, avec
+quatre clés d'essai (0.14.3, 0.22.0, puis les 24 et 25 décembre 2026). Aucune
+autre machine n'a été essayée ; ni la 0.52.0 ni la 0.53.0 ne l'ont été.
 
 *Clé 0.14.3 (noyau de débogage), le 2026-12-13.* Vu : le menu de Galet, la
 main passée au noyau, le noyau démarré en entier (x2APIC, seize processeurs,
@@ -265,8 +266,13 @@ pas connue**. Depuis la clé 0.23.0 (Galet 0.6.0) l'image porte de quoi la
 trouver : rapport d'écran à photographier et choix manuel du mode ; la clé
 0.26.0 (Galet 0.8.1) y ajoute les parades aux causes possibles (plafond
 relevé, mode du micrologiciel jamais réduit, second essai après un refus) et
-la ligne « Écran : … » du menu. Aucune
-clé postérieure à la 0.22.0 n'a de résultat rapporté sur cette machine.
+la ligne « Écran : … » du menu.
+
+*Clé 0.48.0 aux briques les plus récentes, le 2026-12-24.* **Vu** : bureau (encore
+en 800 × 600), clavier et souris, Wi-Fi jusqu'à l'adresse, réseau gardé sur la
+partition d'essai, Moniteur.
+
+*Galet 0.11.2, le 2026-12-25.* **Vu** : l'écran dans sa résolution native.
 
 **Pas essayé sur matériel réel** : le redémarrage ; le bureau au clavier seul,
 sans souris ; le mode sûr (Échap dans le menu) ; un périphérique USB branché
@@ -351,8 +357,7 @@ est **identique à l'octet**. Rien de cela n'a tourné sur matériel réel.
 (pas encore un processus par application) ; les fichiers ne survivent à
 l'arrêt que sur la partition d'essai, sous QEMU seulement (une coupure n'y
 est imitée qu'en tuant QEMU, qui ne montre pas ce que le cache d'un vrai
-disque perd) ; la partition Linux ne se voit qu'au journal du noyau ; l'arrêt part sans
-confirmation, sauf devant un texte modifié de Notes, et le bureau ne sait
+disque perd) ; la partition Linux ne se voit qu'au journal du noyau ; le bureau ne sait
 pas demander un redémarrage ; l'heure n'est pas affichée ; le clavier est lu
 en AZERTY seulement ; l'USB se limite aux claviers et souris branchés sur
 les ports du contrôleur (pas de concentrateur, de pavé tactile ni de
@@ -619,9 +624,8 @@ pont des refus d'Ardoise 0.21.0 vers Jaspe nomme chaque cas (volume
 verrouillé ou à l'intégrité rompue : « indisponible » tant que Jaspe n'a
 pas de cas « verrouillé ») ; l'explorateur trie lui-même ses listes, dont
 l'ordre n'est plus celui des noms. **Limites** : pas de téléchargement des
-listes de révocation publiques ; volume **non chiffré** (Ardoise 0.21.1
-épinglée, 0.21.2 publiée, sait chiffrer, et le dialogue de déverrouillage
-existe dans Jaspe 0.71.0, publiée mais non encore assemblée) ; rien de tout cela n'est essayé sur matériel réel.
+listes de révocation publiques ; volume non chiffré à cette version (il se
+chiffre à la demande depuis la 0.45.1) ; rien de tout cela n'est essayé sur matériel réel.
 
 **Ce qui casse, repris ou dit** (0.44.0 ; Ardoise 0.21.1 et Galet 0.11.0, autres frères inchangés ; manifeste `dependances.toml` de Grès 0.5.0). *Réseau* : quand
 le pilote de la carte meurt et qu'`init` le relance, `reseau` rouvre le
@@ -940,7 +944,7 @@ cargo xtask run --carte           # la même, avec une carte graphique qui sait 
                                   # et les fenêtres prennent une ombre ; ce qui manque à l'hôte est dit.
                                   # Deux fenêtres QEMU (SDL) : le bureau, et l'écran du démarrage
 cargo xtask capture [fichier.png] # démarre sans fenêtre, capture le bureau
-cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, touches-tenues, touches-tenues-usb, phrase-montree, fichiers, disque, notes, notes-question, notes-plein, copie-quota, materiel, materiel-complet, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort, fichiers-gardes, coupure, partition-etrangere, reseau, reseau-repos, reglages, prive, carte, carte-curseur, carte-taille, carte-mort, terminal-journal, moniteur, revocation, revocation-tronquee, revocation-absente, revocation-grande, revocation-trop-grande, revocation-etrangere, puces, wifi-intel-absente, wifi-intel-essai, cles-illisibles, chiffre, chiffre-ancien-clair, chiffre-sans-alea, chiffre-coupure-alea, chiffre-coupure-superblocs, chiffre-coupure-blocs, chiffre-coupure-construit, chiffre-coupure-active, chiffre-ferme-sans-alea, chiffre-coupe-sans-alea, chiffre-secours, verrouiller, wifi-journal, chiffre-non-lie
+cargo xtask test [scénario…]      # scénarios bureau, clavier, clavier-seul, souris, arret, sans-ps2, usb, usb-clavier, touches-tenues, touches-tenues-usb, phrase-montree, fichiers, disque, notes, notes-question, notes-plein, copie-quota, materiel, materiel-complet, fichiers-mort, grand-ecran, mode-sur, diagnostic, mode-choisi, mort, fichiers-gardes, coupure, partition-etrangere, reseau, reseau-repos, reglages, prive, carte, carte-curseur, carte-taille, carte-mort, shell, copie-concurrente, defilement, terminal-memoire, terminal-reglages, terminal-journal, moniteur, revocation, revocation-tronquee, revocation-absente, revocation-grande, revocation-trop-grande, revocation-etrangere, puces, wifi-intel-absente, wifi-intel-essai, cles-illisibles, chiffre, chiffre-ancien-clair, chiffre-sans-alea, chiffre-coupure-alea, chiffre-coupure-superblocs, chiffre-coupure-blocs, chiffre-coupure-construit, chiffre-coupure-active, chiffre-ferme-sans-alea, chiffre-coupe-sans-alea, chiffre-secours, chiffre-non-lie, verrouiller, cle-montree, cle-premiere, cle-arret, wifi-journal, opale, opale-verrou, opale-verrous-4k, opale-fenetres, opale-fenetres-4k, opale-ferme-4k, opale-mort, opale-menteur, opale-muet
                                   # et, seulement par leur nom, les mesures de fluidité : fluidite, fluidite-4k, fluidite-opale, fluidite-opale-4k, fluidite-opale-nue, fluidite-opale-nue-4k, fluidite-fenetres-4k
 cargo xtask cle --out <dossier>   # clé d'essai : ESP, SHA256SUMS, LISEZMOI.md
 outils/cle-arbre-propre.sh               # clé depuis un arbre git neuf, comme un utilisateur

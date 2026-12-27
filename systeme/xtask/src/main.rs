@@ -43,6 +43,7 @@ const USAGE: &str = "usage : cargo xtask <build | essai | run | capture [fichier
 options de run, capture et test :
   --mode <L>x<H>   mode d'écran, le plus grand de sa mémoire vidéo (répétable pour test ; « tous » : 832x624, 1360x768, 1920x1080, 2560x1600)
   --tcg            sans KVM
+  --sauts-admis    test : un scénario que l'hôte ne peut pas jouer est dit, sans faire échouer le tout
   --memoire <Mio>  mémoire de la machine (768 par défaut)
   --sans-ps2       machine sans contrôleur i8042
 option de run et capture :
@@ -69,6 +70,9 @@ struct Options {
     /// Micrologiciels demandés (`--micrologiciel-intel`,
     /// `--micrologiciel-realtek`).
     wanted: build::Wanted,
+    /// Un scénario que l'hôte ne peut pas jouer n'est pas un échec
+    /// (`--sauts-admis`).
+    skips: bool,
 }
 
 /// Ce que `cargo xtask cle` écrit après avoir vérifié qu'aucun
@@ -103,6 +107,7 @@ fn options(args: &[String]) -> io::Result<Options> {
     let mut rest = Vec::new();
     let mut out = None;
     let mut wanted = build::Wanted::default();
+    let mut skips = false;
     let mut args = args.iter();
     let missing = |what: &str| io::Error::other(format!("{what} : valeur absente ou refusée"));
     while let Some(arg) = args.next() {
@@ -114,6 +119,7 @@ fn options(args: &[String]) -> io::Result<Options> {
             },
             "--out" => out = Some(PathBuf::from(args.next().ok_or_else(|| missing("--out"))?)),
             "--tcg" => base.kvm = false,
+            "--sauts-admis" => skips = true,
             build::INTEL_OPTION => wanted.intel = true,
             build::REALTEK_OPTION => wanted.realtek = true,
             "--sans-ps2" => base.i8042 = false,
@@ -153,6 +159,7 @@ fn options(args: &[String]) -> io::Result<Options> {
         rest,
         out,
         wanted,
+        skips,
     })
 }
 
@@ -347,7 +354,7 @@ fn run(args: &[String]) -> io::Result<()> {
             &options.rigs[0],
         ),
         "capture" => capture(&options),
-        "test" => scenario::run(&esp_with, &options.rigs, &options.rest),
+        "test" => scenario::run(&esp_with, &options.rigs, &options.rest, options.skips),
         "cle" => key(&options),
         // La table des révisions du README, tirée de l'épinglage.
         "revisions" => {

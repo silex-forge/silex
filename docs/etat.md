@@ -72,10 +72,12 @@ réelle.
 
 Silex 0.53.0 adopte Jaspe 0.87.0, Quartz 0.42.0 et Opale 0.14.0 : **une phrase
 affichée ne le reste plus**. De la 0.45.1 à la 0.52.0, toutes versions publiées,
-« Afficher » la laissait à l'écran quand son champ perdait le clavier, et le
-verrouillage ne la masquait pas (Silex + L compris, depuis la 0.50.1). Elle se masque
-maintenant dans les deux cas. Une touche
-tenue n'efface ni ne confirme plus rien, et toute question qui détruit s'ouvre sur
+« Afficher » la laissait à l'écran quand son champ perdait le clavier et, depuis la
+0.50.1, Silex + L devant la fenêtre de déverrouillage ne la masquait pas. Elle se masque
+maintenant dans les deux cas. Une touche tenue ne presse plus aucun bouton du bureau et
+ne supprime plus rien dans ses listes (dans un champ, une lettre ou Suppr se répète ; Terminal
+reçoit tout) ;
+la même touche tenue sur deux claviers n'en fait qu'une ; toute question qui détruit s'ouvre sur
 « Annuler ».
 
 Silex 0.52.0 adopte Basalte 0.39.0, Quartz 0.41.1 et Opale 0.13.3 : **la carte
@@ -537,7 +539,7 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   été plus lents, jusqu'à 268 ms sans réponse et 295 avec : 3 arrêts observés depuis
   l'hôte (QEMU calcule, l'invité ne tourne pas) ; les 24 autres appels lents
   ressemblent mais n'ont pas été observés ; cause non établie (dette D-APPEL-LENT).
-  En 0.53.0, sur 2 passages, 9 appels de plus de 20 ms : 295 ms au pire sans réponse,
+  Sur la candidate 0.53.0 (`e487c2a`), 2 passages, 9 appels de plus de 20 ms : 295 ms au pire sans réponse,
   348 avec.
   Estimations hors de ces appels lents, jamais des garanties,
   l'appel au pilote non compté : 27 ms pour un verrouillage, 42 pour un tour
@@ -594,7 +596,8 @@ cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # les s
 cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # ceux d'Ardoise,
 cargo fetch --locked                                          # et l'assemblage (Grès, smoltcp, rustls, Onyx)
 cargo xtask run                                               # construit tout, lance QEMU dans une fenêtre
-cargo xtask test                                              # les scénarios (ajouter --tcg sans KVM)
+cargo xtask test                                              # les scénarios (--tcg sans KVM ; --sauts-admis
+                                              # si l'hôte ne peut pas jouer ceux de la carte)
 cargo xtask cle --out <dossier>                               # la clé d'essai et son LISEZMOI.md
 ```
 

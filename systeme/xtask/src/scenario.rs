@@ -8362,6 +8362,7 @@ pub fn run(
     ) -> io::Result<PathBuf>,
     rigs: &[Rig],
     names: &[String],
+    skips: bool,
 ) -> io::Result<()> {
     for name in names {
         check(SCENARIOS.iter().any(|s| s.name == name), || {
@@ -8384,7 +8385,6 @@ pub fn run(
             if names.is_empty() && scenario.twist == build::Twist::Timed {
                 if i == 0 {
                     println!("{name} : SAUTÉ, une mesure se demande par son nom");
-                    skipped.push(name);
                 }
                 continue;
             }
@@ -8509,13 +8509,24 @@ pub fn run(
             }
         }
     }
-    if !skipped.is_empty() {
-        println!(
-            "{} scénarios SAUTÉS, rien n'est prouvé pour eux : {}",
-            skipped.len(),
-            skipped.join(", ")
-        );
+    skipped_verdict(&skipped, skips)
+}
+
+/// Des scénarios que l'hôte n'a pas pu jouer : un échec, sauf demande expresse
+/// (`--sauts-admis`), et dits dans les deux cas.
+fn skipped_verdict(skipped: &[&str], admitted: bool) -> io::Result<()> {
+    if skipped.is_empty() {
+        return Ok(());
     }
+    let told = format!(
+        "{} scénarios SAUTÉS, rien n'est prouvé pour eux : {}",
+        skipped.len(),
+        skipped.join(", ")
+    );
+    check(admitted, || {
+        format!("{told} (--sauts-admis pour l'admettre)")
+    })?;
+    println!("{told}");
     Ok(())
 }
 
@@ -8528,6 +8539,16 @@ mod tests {
     };
 
     use crate::picture::Picture;
+
+    /// Un scénario sauté n'est un succès que si on l'a admis.
+    #[test]
+    fn a_skipped_scenario_fails_unless_admitted() {
+        use super::skipped_verdict;
+        assert!(skipped_verdict(&[], false).is_ok());
+        let error = skipped_verdict(&["opale", "opale-mort"], false).unwrap_err();
+        assert!(error.to_string().starts_with("2 scénarios SAUTÉS"));
+        assert!(skipped_verdict(&["opale"], true).is_ok());
+    }
 
     /// Un relevé amputé d'une ligne n'est pas un relevé.
     #[test]

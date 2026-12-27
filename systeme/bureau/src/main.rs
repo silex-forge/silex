@@ -96,7 +96,7 @@ use quartz_wire::input::{Client, Event, Link, Presence};
 use silex_messages::{Buffer, BytesWire, BytesWireWithin, FilesWire, FilesWireWithin};
 use silex_pilotes::arret;
 use silex_pilotes::files::{ArdoiseFiles, Probe, VolumeCase, patience};
-use silex_pilotes::input::{Found, Translator};
+use silex_pilotes::input::{Found, Keyboards, Translator};
 use silex_pilotes::inventory::{Inputs, MachineInventory, ScreenFacts, Shown};
 use silex_pilotes::journal::{self, Chunk, KernelJournal, LogRead};
 use silex_pilotes::keys::{Doubt, Heard, Locks, Paced, STATE_WAIT_NS, refine};
@@ -627,6 +627,8 @@ struct Desk {
     display: Display,
     /// Les pilotes d'entrées, dans l'ordre des capacités du manifeste.
     sources: [Source; SOURCES],
+    /// Leurs claviers, réunis.
+    keyboards: Keyboards,
     /// Ce qu'ils disent avoir trouvé, combiné.
     found: Found<SOURCES>,
     /// Ce que chacun dit, pour l'inventaire de « Matériel ».
@@ -769,13 +771,15 @@ impl Desk {
             match source.client.next(&mut source.wire) {
                 Ok(Some(event)) => {
                     source.answer();
-                    let events = &mut self.events;
+                    let (events, keyboards) = (&mut self.events, &mut self.keyboards);
                     source.translator.translate(event, &mut |e| {
-                        #[cfg(feature = "essai-fluidite")]
-                        if !mesure::seen(&e) {
-                            return;
-                        }
-                        events.push_back(e);
+                        keyboards.merge(rank, e, &mut |e| {
+                            #[cfg(feature = "essai-fluidite")]
+                            if !mesure::seen(&e) {
+                                return;
+                            }
+                            events.push_back(e);
+                        });
                     });
                     if let Event::Present(found) = event {
                         say_parts(&[source.name, b" driver: ", presence_text(found)]);
@@ -789,8 +793,10 @@ impl Desk {
                     if source.answering {
                         source.answering = false;
                         say_parts(&[source.name, b" driver silent"]);
-                        let events = &mut self.events;
-                        source.translator.lost(&mut |e| events.push_back(e));
+                        let (events, keyboards) = (&mut self.events, &mut self.keyboards);
+                        source.translator.lost(&mut |e| {
+                            keyboards.merge(rank, e, &mut |e| events.push_back(e));
+                        });
                     }
                     return self.said(rank, None);
                 }
@@ -1221,6 +1227,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
         sources: handles
             .inputs
             .map(|(name, endpoint, bit)| Source::new(name, endpoint, bit, notification, messages)),
+        keyboards: Keyboards::new(),
         found: Found::new(),
         inputs: Rc::clone(&inputs),
         events: VecDeque::new(),

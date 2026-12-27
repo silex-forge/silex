@@ -92,7 +92,8 @@ impl Typematic {
     pub fn due(&mut self, held: Duration) -> bool {
         let due = held >= self.next;
         if due {
-            self.next += TYPEMATIC_PERIOD;
+            // Compté d'ici : après un retard, pas de rafale.
+            self.next = held + TYPEMATIC_PERIOD;
         }
         due
     }
@@ -110,6 +111,10 @@ mod tests {
             .filter(|ms| keys.due(Duration::from_millis(*ms)))
             .collect();
         assert_eq!(pressed, [500, 592, 684]);
+        // Un retard de l'hôte n'en rapproche pas deux.
+        assert!(keys.due(Duration::from_millis(1000)));
+        assert!(!keys.due(Duration::from_millis(1091)));
+        assert!(keys.due(Duration::from_millis(1092)));
     }
 
     #[test]

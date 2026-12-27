@@ -95,29 +95,27 @@ impl Translator {
 
     /// Donne à `sink` les événements du bureau que forme `event`.
     ///
-    /// Ce qu'un clavier répète de lui-même (PS/2) n'est pas transmis : le bureau
-    /// lit tous les claviers ensemble et répète la touche tenue de chacun ; un
-    /// seul qui le ferait à sa place l'en empêcherait pour les autres.
-    ///
-    /// Un paquet du pointeur donne, dans l'ordre : le déplacement s'il n'est pas nul (le
-    /// sens vertical du protocole est retourné : l'écran compte vers le
-    /// bas), un événement par bouton qui a changé, puis la molette. Les
+    /// Une touche passe telle quelle, marquée si le clavier la répète :
+    /// [`Keyboards`] réunit ensuite les claviers. Un paquet du pointeur donne,
+    /// dans l'ordre : le déplacement s'il n'est pas nul (le sens vertical du
+    /// protocole est retourné : l'écran compte vers le bas), un événement par
+    /// bouton qui a changé, puis la molette. Les
     /// boutons 4 et 5 ne sont pas transmis. « Perdu » relâche tout
     /// ([`Translator::lost`]). Ce que le pilote a trouvé ne passe pas par
     /// ici : [`Found`] le combine entre pilotes.
     pub fn translate(&mut self, event: Event, sink: &mut impl FnMut(DeviceEvent)) {
         match event {
-            Event::Key { usage, transition } => match transition {
-                Transition::Pressed => sink(DeviceEvent::Key {
+            Event::Key { usage, transition } => sink(match transition {
+                Transition::Pressed => DeviceEvent::Key {
                     usage,
                     pressed: true,
-                }),
-                Transition::Released => sink(DeviceEvent::Key {
+                },
+                Transition::Released => DeviceEvent::Key {
                     usage,
                     pressed: false,
-                }),
-                Transition::Repeated => {}
-            },
+                },
+                Transition::Repeated => DeviceEvent::Repeat { usage },
+            }),
             Event::Lost => self.lost(sink),
             // Ce que le pilote a trouvé se combine entre pilotes : [`Found`].
             Event::Present(_) => {}
@@ -164,6 +162,84 @@ impl Translator {
                     pressed: false,
                 });
             }
+        }
+    }
+}
+
+/// Les claviers de tous les pilotes, réunis en un seul pour le bureau, qui les
+/// lit ensemble et prend un second appui sans relâchement pour un clavier qui
+/// répète lui-même : il cesserait alors de répéter, pour tous.
+///
+/// Le premier appui d'une touche est dit, puis son dernier relâchement ; entre
+/// les deux, rien. Ce qu'un clavier répète n'est pas dit non plus : le bureau
+/// répète la dernière touche pressée, d'où qu'elle vienne.
+///
+/// Un relâchement que le pilote n'a jamais dit ne colle pas la touche : si un
+/// autre clavier l'a relâchée depuis, son appui suivant l'emporte (« relâchée »
+/// puis « enfoncée »). Seul un clavier qui la répète encore la tient sûrement.
+#[derive(Debug, Clone)]
+pub struct Keyboards {
+    /// Par touche, un bit par clavier qui la tient.
+    held: [u8; 256],
+    /// Ceux dont on doute : un autre l'a relâchée depuis.
+    doubted: [u8; 256],
+}
+
+impl Default for Keyboards {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Keyboards {
+    /// Aucune touche tenue.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            held: [0; 256],
+            doubted: [0; 256],
+        }
+    }
+
+    /// Donne à `sink` ce que le bureau doit voir de `event`, venu du clavier
+    /// `source` (8 au plus). Ce qui n'est pas une touche passe tel quel ; un
+    /// état perdu relâche tout, de tous les claviers, comme dans le bureau.
+    pub fn merge(&mut self, source: usize, event: DeviceEvent, sink: &mut impl FnMut(DeviceEvent)) {
+        let bit = 1u8 << (source % 8);
+        match event {
+            DeviceEvent::Key { usage, pressed } => {
+                let key = usize::from(usage);
+                let (held, doubted) = (&mut self.held[key], &mut self.doubted[key]);
+                if pressed {
+                    let down = *held != 0;
+                    // Lui-même ne l'aurait pas pressée sans l'avoir relâchée.
+                    let others = *held & !*doubted & !bit;
+                    *held = others | bit;
+                    *doubted = 0;
+                    if others != 0 {
+                        return;
+                    }
+                    if down {
+                        sink(DeviceEvent::Key {
+                            usage,
+                            pressed: false,
+                        });
+                    }
+                    sink(event);
+                } else if *held & bit != 0 {
+                    *held &= !bit;
+                    *doubted = *held;
+                    if *held == 0 {
+                        sink(event);
+                    }
+                }
+            }
+            DeviceEvent::Repeat { usage } => self.doubted[usize::from(usage)] &= !bit,
+            DeviceEvent::KeyboardLost => {
+                *self = Self::new();
+                sink(event);
+            }
+            _ => sink(event),
         }
     }
 }
@@ -256,49 +332,175 @@ mod tests {
     }
 
     #[test]
-    fn a_key_keeps_its_usage_and_a_repeat_is_left_to_the_desktop() {
+    fn a_key_keeps_its_usage_and_a_repeat_is_told_as_one() {
         let mut t = Translator::new();
-        let told = |pressed| DeviceEvent::Key {
-            usage: 0x28,
-            pressed,
-        };
-        assert_eq!(all(&mut t, key(0x28, Transition::Pressed)), [told(true)]);
-        assert_eq!(all(&mut t, key(0x28, Transition::Repeated)), []);
-        assert_eq!(all(&mut t, key(0x28, Transition::Released)), [told(false)]);
+        assert_eq!(
+            all(&mut t, key(0x28, Transition::Pressed)),
+            [told(0x28, true)]
+        );
+        assert_eq!(
+            all(&mut t, key(0x28, Transition::Repeated)),
+            [DeviceEvent::Repeat { usage: 0x28 }]
+        );
+        assert_eq!(
+            all(&mut t, key(0x28, Transition::Released)),
+            [told(0x28, false)]
+        );
+    }
+
+    const fn told(usage: u8, pressed: bool) -> DeviceEvent {
+        DeviceEvent::Key { usage, pressed }
+    }
+
+    const PS2: usize = 0;
+    const USB: usize = 1;
+    const X: u8 = 0x1B;
+    const Y: u8 = 0x1C;
+
+    /// Deux claviers, un seul bureau : celui de Jaspe, et son temps.
+    struct Pair {
+        sources: [Translator; 2],
+        keyboards: Keyboards,
+        devices: jaspe_desktop::Devices,
+        now: u64,
+    }
+
+    impl Pair {
+        fn new() -> Self {
+            use jaspe_desktop::{Devices, Layout};
+            let mut devices = Devices::new(jaspe_geom::Size::new(1360, 768), Layout::Fr);
+            devices.set_releases(true);
+            Self {
+                sources: [Translator::new(), Translator::new()],
+                keyboards: Keyboards::new(),
+                devices,
+                now: 0,
+            }
+        }
+
+        /// Les événements que le bureau reçoit de `event`.
+        fn says(&mut self, source: usize, event: Event) -> Vec<DeviceEvent> {
+            let mut out = Vec::new();
+            let keyboards = &mut self.keyboards;
+            self.sources[source].translate(event, &mut |e| {
+                keyboards.merge(source, e, &mut |e| out.push(e));
+            });
+            for e in &out {
+                let _ = self.devices.feed(*e);
+            }
+            out
+        }
+
+        fn press(&mut self, source: usize, usage: u8) -> Vec<DeviceEvent> {
+            self.says(source, key(usage, Transition::Pressed))
+        }
+
+        fn release(&mut self, source: usize, usage: u8) -> Vec<DeviceEvent> {
+            self.says(source, key(usage, Transition::Released))
+        }
+
+        /// Bien après l'appui : quelque chose se répète-t-il ?
+        fn repeats(&mut self) -> bool {
+            let _ = self.devices.tick(self.now);
+            self.now += 10_000;
+            self.devices.tick(self.now).count() > 0
+        }
     }
 
     /// Une touche tenue sur un clavier PS/2, qui répète lui-même, n'ôte rien au
-    /// clavier USB branché à côté, qui ne répète pas : le bureau, qui les lit
-    /// ensemble, répète pour l'un comme pour l'autre.
+    /// clavier USB branché à côté, qui ne répète pas.
     #[test]
     fn a_key_held_on_one_keyboard_leaves_the_other_repeating() {
-        use jaspe_desktop::{Devices, Layout};
-        let mut devices = Devices::new(jaspe_geom::Size::new(1360, 768), Layout::Fr);
-        devices.set_releases(true);
-        let (mut ps2, mut usb) = (Translator::new(), Translator::new());
-        let mut now = 0;
-        let mut held = |t: &mut Translator, usage, repeats| {
-            let mut send = |transition| {
-                t.translate(key(usage, transition), &mut |e| {
-                    let _ = devices.feed(e);
-                });
-            };
-            send(Transition::Pressed);
-            for _ in 0..repeats {
-                send(Transition::Repeated);
+        let mut pair = Pair::new();
+        for source in [PS2, USB, PS2] {
+            pair.press(source, X);
+            if source == PS2 {
+                assert_eq!(pair.says(PS2, key(X, Transition::Repeated)), []);
             }
-            // Daté, puis passé le délai : la touche se répète.
-            let _ = devices.tick(now);
-            now += 10_000;
-            let again = devices.tick(now).count();
-            t.translate(key(usage, Transition::Released), &mut |e| {
-                let _ = devices.feed(e);
-            });
-            again
-        };
-        assert!(held(&mut ps2, 0x1B, 12) > 0, "PS/2");
-        assert!(held(&mut usb, 0x1B, 0) > 0, "USB, après le PS/2");
-        assert!(held(&mut ps2, 0x1B, 12) > 0, "PS/2 de nouveau");
+            assert!(pair.repeats(), "clavier {source}");
+            pair.release(source, X);
+            assert!(!pair.repeats(), "clavier {source}, relâché");
+        }
+    }
+
+    /// La même touche enfoncée sur les deux claviers à la fois : une seule pour
+    /// le bureau, du premier appui au dernier relâchement ; et ce qui se tape
+    /// ensuite se répète toujours.
+    #[test]
+    fn the_same_key_down_on_both_keyboards_is_one_key() {
+        for (first, second) in [(PS2, USB), (USB, PS2)] {
+            for (leaves, stays) in [(first, second), (second, first)] {
+                let mut pair = Pair::new();
+                assert_eq!(pair.press(first, X), [told(X, true)]);
+                assert_eq!(pair.press(second, X), []);
+                assert!(pair.repeats(), "tenue sur les deux");
+                assert_eq!(pair.release(leaves, X), []);
+                assert!(pair.repeats(), "encore tenue sur un");
+                assert_eq!(pair.release(stays, X), [told(X, false)]);
+                assert!(!pair.repeats(), "relâchée");
+                for source in [PS2, USB] {
+                    pair.press(source, Y);
+                    assert!(pair.repeats(), "une autre touche, clavier {source}");
+                    pair.release(source, Y);
+                }
+            }
+        }
+    }
+
+    /// Maj tenue sur les deux claviers le reste tant que l'un la tient.
+    #[test]
+    fn a_modifier_held_on_both_keyboards_lasts_until_both_let_go() {
+        let mut pair = Pair::new();
+        assert_eq!(pair.press(PS2, 0xE1), [told(0xE1, true)]);
+        assert_eq!(pair.press(USB, 0xE1), []);
+        assert_eq!(pair.release(PS2, 0xE1), []);
+        assert_eq!(pair.release(USB, 0xE1), [told(0xE1, false)]);
+    }
+
+    /// Un relâchement que le PS/2 n'a jamais dit : la touche ne reste pas
+    /// collée. L'autre clavier la relâche au second essai au plus tard, et le
+    /// bureau ne voit jamais deux appuis sans relâchement.
+    #[test]
+    fn a_release_never_told_is_doubted_at_the_second_press() {
+        let mut pair = Pair::new();
+        pair.press(PS2, X);
+        assert_eq!(pair.press(USB, X), []);
+        assert_eq!(pair.release(USB, X), []);
+        assert_eq!(pair.press(USB, X), [told(X, false), told(X, true)]);
+        assert_eq!(pair.release(USB, X), [told(X, false)]);
+        assert!(!pair.repeats());
+        // Un relâchement enfin dit ne relâche plus rien.
+        assert_eq!(pair.release(PS2, X), []);
+        // Le même clavier la presse de nouveau.
+        pair.press(USB, X);
+        assert_eq!(pair.press(USB, X), [told(X, false), told(X, true)]);
+        assert_eq!(pair.release(USB, X), [told(X, false)]);
+    }
+
+    /// Un clavier qui répète encore la touche la tient vraiment.
+    #[test]
+    fn a_key_still_repeated_is_not_doubted() {
+        let mut pair = Pair::new();
+        pair.press(PS2, X);
+        pair.press(USB, X);
+        pair.release(USB, X);
+        assert_eq!(pair.says(PS2, key(X, Transition::Repeated)), []);
+        assert_eq!(pair.press(USB, X), []);
+        assert_eq!(pair.release(USB, X), []);
+        assert_eq!(pair.release(PS2, X), [told(X, false)]);
+    }
+
+    /// Un état perdu relâche tout, des deux côtés, comme dans le bureau : ce
+    /// qu'un clavier tenait encore ne dit plus rien avant un nouvel appui.
+    #[test]
+    fn a_lost_state_forgets_what_every_keyboard_held() {
+        let mut pair = Pair::new();
+        pair.press(PS2, X);
+        pair.press(USB, X);
+        assert_eq!(pair.says(PS2, Event::Lost), [DeviceEvent::KeyboardLost]);
+        assert_eq!(pair.press(PS2, X), [told(X, true)]);
+        assert_eq!(pair.release(USB, X), []);
+        assert_eq!(pair.release(PS2, X), [told(X, false)]);
     }
 
     #[test]

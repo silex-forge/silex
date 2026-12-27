@@ -1240,9 +1240,10 @@ Sujet sensible : un noyau neuf (ordonnanceur, minuterie) sous tout le système.
   0.52.0** : la phrase du volume, montrée par « Afficher », restait à l'écran, lisible
   de qui passait. Bornes lues dans le code que chaque étiquette épingle (Jaspe 0.70.0 à
   0.85.0), sans rejouer ces versions : à la perte du clavier, le champ se redessinait
-  sans se masquer ; au verrouillage, rien ne le masquait, ni « Verrouiller maintenant »
-  (0.46.0 et suivantes), ni Silex + L (0.50.1, 0.51.0, 0.52.0). La 0.44.1 n'a pas ce
-  bouton. Ni écriture, ni envoi : l'exposition est celle de l'écran.
+  sans se masquer ; Silex + L (0.50.1, 0.51.0, 0.52.0) devant la fenêtre de
+  déverrouillage ne le masquait pas. « Verrouiller maintenant » n'est pas en cause :
+  dès la 0.46.0, « Changer la phrase » et « Nouvelle clé » se ferment avec le volume. La
+  0.44.1 n'a pas « Afficher ». Ni écriture, ni envoi : l'exposition est celle de l'écran.
   Corrigé par Jaspe 0.87.0 : montrée, une phrase ne l'est que tant que son champ a le
   clavier, et le verrouillage masque toute la fenêtre.
 - **Joué** avec une phrase fausse et publique (aucune image d'essai ne porte de vraie
@@ -1253,9 +1254,17 @@ Sujet sensible : un noyau neuf (ordonnanceur, minuterie) sous tout le système.
   même champ et même fenêtre, n'est pas jouée phrase montrée.
 - **Relâchements déclarés** (`Platform::sends_releases`) : les deux pilotes de clavier
   branchés, PS/2 et USB, les envoient, et `KeyboardLost` couvre un état perdu. Sans
-  cette ligne, l'essai USB échoue (une seule lettre écrite). Les appuis que le PS/2
-  répète ne sont pas transmis : ils arrêtaient la répétition de tous les claviers.
-- **Actions destructrices** : ni Suppr tenue, ni un second Suppr, ni Entrée tenue ne
+  cette ligne, l'essai USB échoue (une seule lettre écrite).
+- **Deux claviers** : le bureau n'en voit qu'un (`silex_pilotes::input::Keyboards`), du
+  premier appui physique d'une touche à son dernier relâchement ; ni les répétitions du
+  PS/2, ni la même touche tenue des deux côtés n'arrêtent plus sa répétition. Essai de
+  l'hôte, avec le vrai `Devices` de Jaspe et des appuis chevauchants ; pas joué avec deux
+  claviers dans QEMU. Un relâchement perdu et signalé relâche tout. Perdu sans que le
+  pilote le sache, il laisse la lettre se répéter jusqu'à la touche suivante : elle ne
+  presse aucun bouton, mais écrit dans un champ, et dans Terminal, Entrée comprise. La même
+  touche sur l'autre clavier peut alors rester muette une fois ; la seconde l'emporte.
+- **Actions destructrices** (applications du bureau, pas les programmes de Terminal, qui
+  reçoivent toute répétition) : ni Suppr tenue, ni un second Suppr, ni Entrée tenue ne
   répondent à une question ; Tab puis Entrée y répond. Chaque écran vu pendant que la
   touche est tenue est jugé, puis le disque est relu. La règle « touche tenue » retirée
   de Jaspe, les scénarios échouent : pour Entrée devant « Remplacer », pour Suppr dans la
@@ -1273,12 +1282,21 @@ Sujet sensible : un noyau neuf (ordonnanceur, minuterie) sous tout le système.
   demandé en 8 à 19 ms, écran en 33 à 51, oubli confirmé en 107 à 153 (relevé
   `v53-opale-verrous-4k.log`). D-VERROU-ECRAN reste
   ouverte : rien n'y change quand le moteur laisse une commande inachevée.
-- **Appels lents** : en 0.53.0, sur 2 passages en
+- **Appels lents** : sur 2 passages en
   3840 × 2160 avec relecture, 9 appels de plus de 20 ms : 295 ms au pire sans réponse, 348 avec ;
   une présentation de 699 ms (relevés `v53-1-fluidite-opale-4k` et
   `v53-2-fluidite-opale-4k`, `.log` et `.serial`). D-APPEL-LENT et D-4K-IMAGE restent ouvertes, cause
   toujours non établie.
 - **Relevés** : les chiffres de la 0.53.0 viennent de ces fichiers et des autres
-  `v53-*`, gardés hors du dépôt avec ceux de la 0.52.0 et leur tableau. Pris avant la
-  correction de la répétition du clavier, qui ne touche ni le dessin ni les appels au
-  moteur.
+  `v53-*`, gardés hors du dépôt avec ceux de la 0.52.0. Tous pris sur la révision
+  `e487c2a`, la première candidate, et pas refaits sur la version publiée : les
+  corrections d'après changent la réunion des claviers et l'arrêt d'une présentation
+  vide, ni le dessin ni les appels au moteur. Hôte KVM, 3 tours par passage, médianes :
+
+  | Geste | Machine | 0.52.0, 1 passage | `e487c2a`, 2 passages |
+  |---|---|---|---|
+  | Terminal défile, images/s | 3840 × 2160, processeur | 45 | 62, 62 |
+  | | carte, avec relecture | 16 | 18, 17 |
+  | | carte, sans | 23 | 32, 32 |
+  | Lanceur ouvert, ms | carte, avec relecture | 55 | 60, 60 |
+  | | carte, sans | 39 | 41, 41 |

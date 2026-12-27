@@ -143,9 +143,11 @@ jobs:
           if grep -rqaF 'ssid=' target/silex/cle-sans-essai; then exit 1; fi
 
       # Sans KVM : chaque attente du banc a son délai d'émulation pure
-      # (300 s) ; le travail entier est borné par `timeout-minutes`.
+      # (300 s). Les scénarios de la carte qui dessine manquent à cet hôte :
+      # `--sauts-admis`, et le journal les nomme. Le travail entier est borné
+      # par `timeout-minutes`.
       - name: scénarios sans KVM
-        run: cargo xtask test --tcg </dev/null
+        run: cargo xtask test --tcg --sauts-admis </dev/null
 
       - name: Journaux et captures des scénarios, en cas d'échec
         if: failure()
