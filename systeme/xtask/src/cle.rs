@@ -390,7 +390,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          fenêtre par sa barre de titre et la ferme par sa croix.\n\n\
          **Fichiers** : flèches et Entrée pour ouvrir un dossier ou lire un fichier,\n\
          Retour arrière pour remonter, Ctrl + Maj + N puis un nom et Entrée pour créer\n\
-         un dossier, Ctrl + N pour un fichier, Suppr deux fois pour supprimer. Le\n\
+         un dossier, Ctrl + N pour un fichier, Suppr, puis Tab et Entrée, pour\n\
+         supprimer (la question s'ouvre sur « Annuler »). Le\n\
          dossier personnel vit sur la partition d'essai quand elle est prise, et\n\
          ce qu'on y crée survit à l'arrêt ; sinon en mémoire, et rien n'en\n\
          survit : la ligne du bas le dit. Fichiers ne montre pas la partition\n\
@@ -410,7 +411,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          - Q : la fermer ;\n\
          - Maj + Q : éteindre la machine, comme le bouton du panneau.\n\n\
          Les lettres sont celles d'un clavier AZERTY, que le bureau suppose. Une\n\
-         touche tenue se répète (après une demi-seconde). Relâcher la touche Silex\n\
+         touche tenue se répète (après une demi-seconde) mais ne valide ni ne\n\
+         supprime rien. Relâcher la touche Silex\n\
          après un de ces accords n'ouvre pas le lanceur. Les touches mortes « ^ »\n\
          et « ¨ » composent leur lettre dans Notes.\n\n\
          ## Si un bandeau ambre reste en bas de l'écran\n\n\

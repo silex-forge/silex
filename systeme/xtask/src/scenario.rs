@@ -2,6 +2,8 @@
 //! le journal du noyau et sur des captures d'écran. Chaque scénario laisse
 //! ses captures dans `target/silex/scenarios/<nom>/`.
 
+mod tenues;
+
 use std::cell::RefCell;
 use std::fs;
 use std::io;
@@ -81,7 +83,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 83] = [
+const SCENARIOS: [Scenario; 86] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -239,6 +241,66 @@ const SCENARIOS: [Scenario; 83] = [
         intel: false,
         twist: build::Twist::None,
         play: usb_keyboard,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "touches-tenues",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: Gpu::None,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: tenues::held_keys,
+        then: &[],
+        verify: Some(tenues::held_on_disk),
+    },
+    Scenario {
+        name: "touches-tenues-usb",
+        i8042: false,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: true,
+        disk: Some(Spare::Wiped),
+        net: false,
+        gpu: Gpu::None,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: tenues::held_keys,
+        then: &[],
+        verify: Some(tenues::held_on_disk),
+    },
+    Scenario {
+        name: "phrase-montree",
+        i8042: true,
+        mode: None,
+        death: false,
+        safe: false,
+        usb: false,
+        disk: Some(Spare::Encrypted),
+        net: false,
+        gpu: Gpu::None,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::None,
+        play: tenues::shown_phrase,
         then: &[],
         verify: None,
     },
@@ -3491,7 +3553,8 @@ fn new_key_waits(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()>
         machine.mouse_move(0, -20)?;
     }
     machine.mouse_left(false)?;
-    machine.mouse_move(120, 142)?;
+    // Le bord gauche du bouton, que cette fenêtre laisse à découvert.
+    machine.mouse_move(-40, 189)?;
     still(machine, dir, "3-remonte")?;
     let (key, first) = rotated(machine, dir, rig, &phrase)?;
 
@@ -4181,9 +4244,7 @@ fn notes(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         "3-ligne-ecrite",
     )?;
     // Le nom du document (« Sans titre (modifié) ») et la ligne ajoutée.
-    let area = written
-        .changed_box(&empty)
-        .ok_or_else(|| refuse("écrire une ligne n'a rien changé".into()))?;
+    let area = document_box(&written, &empty)?;
     let inside = |a: &Picture, b: &Picture| a.changed_in(b, area).unwrap_or(u64::MAX);
     // Ctrl + S, « essai.txt », Entrée.
     machine.key("ctrl-s")?;
@@ -4215,6 +4276,16 @@ fn notes(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     check(failures(&log, rig) == 0 && !log.contains("panic"), || {
         format!("échec annoncé dans le journal :\n{log}")
     })
+}
+
+/// Le nom du document et la ligne ajoutée, de Notes vide (`empty`) à `written` :
+/// la moitié haute de l'écran. Le message du bas de la fenêtre n'en est pas : il
+/// dit la dernière action (« Enregistré… », « … ouvert »).
+fn document_box(written: &Picture, empty: &Picture) -> io::Result<(u32, u32, u32, u32)> {
+    let top = |p: &Picture| p.crop((0, 0, p.width, p.height / 2));
+    top(written)
+        .changed_box(&top(empty))
+        .ok_or_else(|| refuse("écrire une ligne n'a rien changé".into()))
 }
 
 /// « essai.txt » sur un clavier lu en AZERTY (la touche Q donne « a », Maj +
@@ -4295,9 +4366,7 @@ fn notes_full(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         &["b", "o", "n", "j", "o", "u", "r", "ret"],
         "3-ligne-ecrite",
     )?;
-    let area = written
-        .changed_box(&empty)
-        .ok_or_else(|| refuse("écrire une ligne n'a rien changé".into()))?;
+    let area = document_box(&written, &empty)?;
     let inside = |a: &Picture, b: &Picture| a.changed_in(b, area).unwrap_or(u64::MAX);
     machine.key("ctrl-s")?;
     let saved = after_keys(machine, dir, &ESSAI_TXT, "4-enregistre")?;
@@ -4501,8 +4570,14 @@ fn copy_quota(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
         format!("le dossier d'essai n'a changé que {n} points de la liste")
     })?;
     // Le premier dossier choisi (Documents) : copier, coller. La copie crée
-    // « Documents (copie) » ; le service dit que la part est épuisée.
-    let first = after_keys(machine, dir, &["home"], "5-premier")?;
+    // « Documents (copie) » ; le service dit que la part est épuisée. Un
+    // aller-retour d'abord, comme à la relecture : « précédent » n'est plus grisé.
+    let first = after_keys(
+        machine,
+        dir,
+        &["home", "ret", "backspace", "home"],
+        "5-premier",
+    )?;
     machine.key("ctrl-c")?;
     let pasted = after_keys(machine, dir, &["ctrl-v"], "6-refus")?;
     let n = changed(&pasted, &first);

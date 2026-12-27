@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.53.0 — 2026-12-27 · « Rien ne reste affiché »
+
+Sujet sensible (phrase secrète, clavier, verrouillage). **À prendre sans attendre si
+vous avez la 0.51.0 ou la 0.52.0.**
+
+- **Corrigé : une phrase montrée par « Afficher » restait à l'écran**, même après
+  Silex + L, en 0.51.0 et 0.52.0. Elle se masque maintenant dès que son champ perd le
+  clavier, au verrouillage et à la fermeture ; « Afficher » ne montre plus qu'un
+  champ à la fois. La clé de secours se tape masquée, comme la phrase.
+- **Une touche tenue ne répond à rien.** Suppr tenue pouvait effacer plusieurs fichiers
+  à la suite, Entrée tenue confirmer un remplacement. Il faut relâcher puis presser de
+  nouveau. Une lettre tenue n'entre plus dans la recherche du lanceur ; dans
+  Terminal et dans les champs, elle se répète comme avant, en PS/2 comme en USB.
+- **Toute question qui efface ou qui éteint s'ouvre sur « Annuler »** : supprimer,
+  remplacer un fichier, oublier un réseau, fermer sans enregistrer, éteindre. Tab puis
+  Entrée, ou un clic, pour confirmer. **Dans Fichiers, un second Suppr ne confirme
+  plus.**
+- **« Enregistrer sous » demande avant de remplacer** un fichier qui existe.
+- **Alt + Tab** : Tab se presse à chaque pas, Alt restant tenu ; le tenir ne fait plus
+  défiler les fenêtres. Une fenêtre qui demande un secret n'y montre que son icône.
+- **Écrans revus** (Jaspe 0.87.0) : Réglages, Réseau, Fichiers, Matériel et lanceur plus
+  lisibles ; l'indicateur de confiance du panneau tient en une ligne, le nom de qui a
+  le clavier.
+- **Terminal défile mieux** : 62 images par seconde au lieu de 45 en 3840 × 2160 au
+  processeur (17 à 18 au lieu de 16 avec la carte, 32 au lieu de 23 sans la relecture
+  de l'écran par QEMU). Le reste ne bouge guère : avec la carte, le lanceur s'ouvre en
+  60 ms au lieu de 55 en 3840 × 2160. Mesuré sous QEMU.
+- **Dessin par la carte graphique** : Quartz 0.42.0 et Opale 0.14.0 adoptés. Les
+  surfaces que le bureau pourra peindre lui-même ne servent pas encore. *Limite* : en
+  3840 × 2160 sous QEMU avec relecture, 9 appels au moteur de plus de 20 ms en 2
+  passages (295 ms au pire sans réponse, 348 avec) et une image montrée en 699 ms ;
+  cause toujours non établie (dettes D-APPEL-LENT et D-4K-IMAGE).
+- **Pour qui écrit une application** : le protocole d'affichage passe à la version 2,
+  sans négociation. À reconstruire avec Jaspe 0.87.0, sinon le bureau la refuse.
+- Briques : Jaspe 0.87.0, Quartz 0.42.0, Opale 0.14.0.
+
 ## 0.52.0 — 2026-12-27 · « À l'heure »
 
 Sujet sensible : un noyau neuf (ordonnanceur, minuterie) sous tout le système.

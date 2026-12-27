@@ -104,9 +104,16 @@ impl Translator {
     /// ici : [`Found`] le combine entre pilotes.
     pub fn translate(&mut self, event: Event, sink: &mut impl FnMut(DeviceEvent)) {
         match event {
-            Event::Key { usage, transition } => sink(DeviceEvent::Key {
-                usage,
-                pressed: transition != Transition::Released,
+            Event::Key { usage, transition } => sink(match transition {
+                Transition::Pressed => DeviceEvent::Key {
+                    usage,
+                    pressed: true,
+                },
+                Transition::Released => DeviceEvent::Key {
+                    usage,
+                    pressed: false,
+                },
+                Transition::Repeated => DeviceEvent::Repeat { usage },
             }),
             Event::Lost => self.lost(sink),
             // Ce que le pilote a trouvé se combine entre pilotes : [`Found`].
@@ -246,20 +253,26 @@ mod tests {
     }
 
     #[test]
-    fn a_key_keeps_its_usage_and_a_repeat_is_a_press() {
+    fn a_key_keeps_its_usage_and_a_repeat_is_told_as_one() {
         let mut t = Translator::new();
-        for (transition, pressed) in [
-            (Transition::Pressed, true),
-            (Transition::Repeated, true),
-            (Transition::Released, false),
+        for (transition, event) in [
+            (
+                Transition::Pressed,
+                DeviceEvent::Key {
+                    usage: 0x28,
+                    pressed: true,
+                },
+            ),
+            (Transition::Repeated, DeviceEvent::Repeat { usage: 0x28 }),
+            (
+                Transition::Released,
+                DeviceEvent::Key {
+                    usage: 0x28,
+                    pressed: false,
+                },
+            ),
         ] {
-            assert_eq!(
-                all(&mut t, key(0xE3, transition)),
-                [DeviceEvent::Key {
-                    usage: 0xE3,
-                    pressed
-                }]
-            );
+            assert_eq!(all(&mut t, key(0x28, transition)), [event]);
         }
     }
 

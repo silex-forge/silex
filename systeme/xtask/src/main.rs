@@ -24,6 +24,7 @@ mod image;
 mod picture;
 mod pins;
 mod qemu;
+mod qmp;
 mod relais;
 mod scenario;
 mod secrets;

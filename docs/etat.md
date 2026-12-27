@@ -1,4 +1,4 @@
-# État de la version 0.52.x
+# État de la version 0.53.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -69,6 +69,12 @@ Wi-Fi ne lit plus que l'entrée de son micrologiciel**
 quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
+
+Silex 0.53.0 adopte Jaspe 0.87.0, Quartz 0.42.0 et Opale 0.14.0 : **une phrase
+affichée ne le reste plus**. En 0.51.0 et 0.52.0, « Afficher » la laissait à l'écran,
+même après Silex + L. Elle se masque dès que son champ perd le clavier. Une touche
+tenue n'efface ni ne confirme plus rien, et toute question qui détruit s'ouvre sur
+« Annuler ».
 
 Silex 0.52.0 adopte Basalte 0.39.0, Quartz 0.41.1 et Opale 0.13.3 : **la carte
 graphique dessine plus vite**. Sous QEMU en 1360 × 768, une fenêtre déplacée passe
@@ -218,9 +224,9 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 |---|---|---|---|---|
 | Basalte (noyau, `init`) | 0.39.0 | `9aedd65` | **0.39.0** (`v0.39.0`) | échéances à leur heure, repli cœur par cœur sur le battement de 10 ms ; Quartz, Opale et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.39.0 |
 | Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; vu sur une machine réelle |
-| Jaspe (bureau, applications) | 0.85.0 | `abf6c14` | **0.85.0** (`v0.85.0`) | bureau confié à la carte graphique à la demande, copie qui n'écrase jamais, Terminal réglable, niveaux de maîtrise, aide « ? », un seul verrou |
-| Opale (rendu par carte graphique) | 0.13.3 | `e15e144` | **0.13.3** (`v0.13.3`) | `opaled` construit contre le Quartz qu'Opale épingle ; sous QEMU avec Venus seulement |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.41.1 | `5aad8f1` | **0.41.1** (`v0.41.1`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
+| Jaspe (bureau, applications) | 0.87.0 | `20effe7` | **0.87.0** (`v0.87.0`) | phrase affichée masquée au premier changement de clavier, touches tenues sans réponse, bureau confié à la carte graphique à la demande, copie qui n'écrase jamais, Terminal réglable, niveaux de maîtrise, aide « ? », un seul verrou |
+| Opale (rendu par carte graphique) | 0.14.0 | `c08ea17` | **0.14.0** (`v0.14.0`) | `opaled` construit contre le Quartz qu'Opale épingle ; sous QEMU avec Venus seulement |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.42.0 | `19abac9` | **0.42.0** (`v0.42.0`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
 | Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.14.0 | `8d418e1` | **0.14.0** (`v0.14.0`) | délais et abandon partout, déclassement Wi-Fi refusé, filtre du trafic entrant ; client HTTP, politique et prises réseau non branchés |
 | Onyx (cryptographie) | 0.18.0 | `d86354a` | **0.18.0** (`v0.18.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
@@ -303,7 +309,7 @@ redit les révisions de son image.
   bouton du panneau ou Silex + Maj + Q.
 - **Applications**, intégrées au bureau : Notes (écrire, corriger une ligne,
   ouvrir, enregistrer, question avant de perdre un texte), Fichiers
-  (parcourir, créer un dossier ou un fichier, ouvrir un `.txt` dans Notes ; renommer et supprimer existent mais ne sont pas joués par les scénarios),
+  (parcourir, créer un dossier ou un fichier, ouvrir un `.txt` dans Notes ; renommer existe mais n'est pas joué par les scénarios ; supprimer l'est par `touches-tenues`),
   Matériel (processeur, écran, disques, clavier et pointeur, PCI nommé, USB,
   micrologiciel, ACPI),
   Réglages (0.35.0), À propos.
@@ -353,7 +359,7 @@ redit les révisions de son image.
 | Ligne « Écran : … » du menu, mode du micrologiciel jamais réduit, plafond de 3840 × 2400 (Galet 0.8) | en partie : la ligne et le plafond par les captures et `grand-ecran` ; le mode gardé parce que plus grand n'est prouvé que par les essais de Galet sur l'hôte | pas essayé |
 | Rapport d'écran, choix manuel du mode | oui (`diagnostic`, `mode-choisi`) | pas de résultat rapporté |
 | Mode sûr (Échap) | oui (`mode-sur`) | pas essayé |
-| Bureau au clavier seul | oui (`clavier-seul`, `usb-clavier`) | pas essayé |
+| Bureau au clavier seul | oui (`clavier-seul`, `usb-clavier`, `touches-tenues`, `touches-tenues-usb`) | pas essayé |
 | Notes enregistre, ancien texte gardé, question avant de perdre | oui (`notes`, `notes-plein`, `notes-question`) | pas essayé |
 | Pilote ou service de fichiers mort, relancé | oui (`mort`, `fichiers-mort`) | pas essayé |
 | Disque NVMe lu en lecture seule : contrôleur, taille, GPT, partition ext4 montée, racine listée | oui (`disque`) | **non** : pas de résultat rapporté (clés 0.27) |
@@ -529,6 +535,8 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   été plus lents, jusqu'à 268 ms sans réponse et 295 avec : 3 arrêts observés depuis
   l'hôte (QEMU calcule, l'invité ne tourne pas) ; les 24 autres appels lents
   ressemblent mais n'ont pas été observés ; cause non établie (dette D-APPEL-LENT).
+  En 0.53.0, sur 2 passages, 9 appels de plus de 20 ms : 295 ms au pire sans réponse,
+  348 avec.
   Estimations hors de ces appels lents, jamais des garanties,
   l'appel au pilote non compté : 27 ms pour un verrouillage, 42 pour un tour
   ordinaire du bureau, 55 si un doute y est découvert.

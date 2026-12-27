@@ -554,12 +554,15 @@ impl Screen for Display {
         Size::new(self.area.width, self.area.height)
     }
 
-    fn present(&mut self, frame: &Pixels<'_>, rect: Rect) {
+    /// L'image finie, toutes ses zones à la suite : rien ne se lit entre deux.
+    fn present(&mut self, frame: &Pixels<'_>, rects: &[Rect]) {
         let geometry = self.geometry;
         let area = self.area;
         #[cfg(feature = "essai-fluidite")]
         let start = mesure::now();
-        present_in(frame, rect, &geometry, &area, self);
+        for rect in rects {
+            present_in(frame, *rect, &geometry, &area, self);
+        }
         #[cfg(feature = "essai-fluidite")]
         mesure::presented(start, false);
         if !self.shown {
@@ -885,6 +888,13 @@ impl Platform for Desk {
             now: clock_now(0).map_or(0, |ns| ns / NS_PER_MS),
             day: None,
         }
+    }
+
+    /// PS/2, USB et virtio envoient chaque relâchement ; un état perdu passe
+    /// par `KeyboardLost`. Sans ce mot, Jaspe ne répète aucune touche et ne
+    /// reconnaît une touche tenue qu'à sa marque.
+    fn sends_releases(&self) -> bool {
+        true
     }
 
     /// Attend le réveil du pilote, au plus tard jusqu'à `deadline`

@@ -11,6 +11,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use crate::picture::Picture;
+use crate::qmp::Keyboard;
 use crate::vnc::Vnc;
 
 /// Micrologiciels essayés : (code, variables).
@@ -485,11 +486,19 @@ pub const DISK_IMAGE: &str = "disque.img";
 /// machine.
 const VNC_SOCKET: &str = "vnc.sock";
 
-/// La prise VNC de la machine du dossier `dir`, relative au dossier
-/// courant quand elle peut l'être : le chemin d'une prise Unix tient en
-/// 108 octets, et celui des dossiers de scénarios est plus long.
+/// Nom de la prise QMP, dans le dossier de la machine.
+const QMP_SOCKET: &str = "qmp.sock";
+
+/// La prise VNC de la machine du dossier `dir`.
 pub fn vnc_socket(dir: &Path) -> PathBuf {
-    let path = dir.join(VNC_SOCKET);
+    socket(dir, VNC_SOCKET)
+}
+
+/// La prise `name` du dossier `dir`, relative au dossier courant quand elle
+/// peut l'être : le chemin d'une prise Unix tient en 108 octets, et celui des
+/// dossiers de scénarios est plus long.
+pub fn socket(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
     env::current_dir()
         .ok()
         .and_then(|here| path.strip_prefix(here).ok().map(Path::to_path_buf))
@@ -651,6 +660,11 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
             "stdio".to_string(),
             "-serial".to_string(),
             format!("file:{}", dir.join("serial.log").display()),
+            "-qmp".to_string(),
+            format!(
+                "unix:{},server=on,wait=off",
+                socket(dir, QMP_SOCKET).display()
+            ),
         ]),
     }
     args
@@ -813,6 +827,11 @@ impl Machine {
         // `sendkey` tient la touche 100 ms : la suivante part après.
         sleep(Duration::from_millis(200));
         Ok(())
+    }
+
+    /// Le clavier, événement par événement (voir [`Keyboard`]).
+    pub fn keyboard(&self) -> io::Result<Keyboard> {
+        Keyboard::connect(&socket(&self.dir, QMP_SOCKET))
     }
 
     /// Déplace la souris de `(dx, dy)` points (vers la droite, vers le bas).
@@ -990,6 +1009,7 @@ mod tests {
             "-display none",
             "-monitor stdio",
             "-serial file:/d/serial.log",
+            "-qmp unix:/d/qmp.sock,server=on,wait=off",
             "-nic none",
             "-no-reboot",
         ] {

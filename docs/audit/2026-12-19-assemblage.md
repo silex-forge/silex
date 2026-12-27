@@ -1233,3 +1233,33 @@ Sujet sensible : un noyau neuf (ordonnanceur, minuterie) sous tout le système.
   fluidité est refusée.
 - *Non joué* : une machine réelle. Le repli cœur par cœur est essayé par Basalte, pas
   ici ; les notes de la clé disent comment lire le mode pris.
+
+## 0.53.0 : phrase montrée, touches tenues
+
+- **Défaut corrigé, présent en 0.51.0 et 0.52.0** : une phrase montrée par « Afficher »
+  restait à l'écran, y compris après Silex + L, donc devant qui passait. Corrigé par
+  Jaspe 0.87.0 : montrée, elle ne l'est que tant que son champ a le clavier, et le
+  verrouillage masque toute la fenêtre. Joué dans la fenêtre de déverrouillage, sous
+  la question d'arrêt puis par Silex + L, avec une phrase fausse et publique : aucune
+  image d'essai ne porte de vraie phrase. Cette fenêtre est une surface du système,
+  qu'Alt + Tab ne quitte pas. « Changer la phrase » et « Nouvelle clé » n'ont pas
+  été jouées ici.
+- **Relâchements déclarés** (`Platform::sends_releases`) : PS/2, USB et virtio les
+  envoient, et `KeyboardLost` couvre un état perdu. Sans cette ligne, l'essai USB
+  échoue (une seule lettre écrite). L'essai PS/2 répète l'appui comme un vrai clavier.
+- **Actions destructrices** : Suppr tenue et Entrée tenue posent la question et n'y
+  répondent pas ; Tab puis Entrée y répond. Jugé à l'écran, puis sur le disque relu.
+- **Protocole d'affichage, version 2** : aucun programme de l'assemblage ne dessine
+  encore par `jaspe-wire` ; un programme resté en version 1 serait refusé.
+- **Présentation par lot** : l'image part vers la carte par messages de trois zones,
+  montrée au dernier seulement ; l'écran de verrouillage ne paraît pas par morceaux.
+  Sur le tampon du micrologiciel, les zones sont copiées à la suite, comme avant.
+- **Mémoire partagée d'Opale 0.14.0** : disponible, pas demandée ; le bureau n'a reçu
+  aucun droit de plus.
+- **Verrouillage avec la carte**, moteur sain, vingt fois en 3840 × 2160 : oubli
+  demandé en 8 à 19 ms, écran en 33 à 51, oubli confirmé en 107 à 153. D-VERROU-ECRAN reste
+  ouverte : rien n'y change quand le moteur laisse une commande inachevée.
+- **Appels lents** : en 0.53.0, sur 2 passages en
+  3840 × 2160 avec relecture, 9 appels de plus de 20 ms : 295 ms au pire sans réponse, 348 avec ;
+  une présentation de 699 ms. D-APPEL-LENT et D-4K-IMAGE restent ouvertes, cause
+  toujours non établie.
