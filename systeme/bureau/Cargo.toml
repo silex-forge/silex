@@ -31,6 +31,9 @@ essai-compte = []
 # Image d'essai seulement : le premier remplissage du moteur de rendu s'arrête
 # une seconde et demie, la fenêtre de Réglages à moitié copiée.
 essai-lent = []
+# Image d'essai seulement : chaque entrée reçue et chaque image présentée sont
+# datées, F9 écrit le relevé au journal ; trois cents fichiers à la racine.
+essai-fluidite = []
 
 [dependencies]
 ardoise-proto = { path = "../../freres/ardoise/crates/ardoise-proto" }

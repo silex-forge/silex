@@ -55,6 +55,8 @@ mod coquilles;
 mod fils;
 #[cfg(feature = "essai-lent")]
 mod lent;
+#[cfg(feature = "essai-fluidite")]
+mod mesure;
 mod moteur;
 
 use alloc::boxed::Box;
@@ -555,7 +557,11 @@ impl Screen for Display {
     fn present(&mut self, frame: &Pixels<'_>, rect: Rect) {
         let geometry = self.geometry;
         let area = self.area;
+        #[cfg(feature = "essai-fluidite")]
+        let start = mesure::now();
         present_in(frame, rect, &geometry, &area, self);
+        #[cfg(feature = "essai-fluidite")]
+        mesure::presented(start, false);
         if !self.shown {
             self.shown = true;
             say(b"first frame");
@@ -758,9 +764,13 @@ impl Desk {
                 Ok(Some(event)) => {
                     source.answer();
                     let events = &mut self.events;
-                    source
-                        .translator
-                        .translate(event, &mut |e| events.push_back(e));
+                    source.translator.translate(event, &mut |e| {
+                        #[cfg(feature = "essai-fluidite")]
+                        if !mesure::seen(&e) {
+                            return;
+                        }
+                        events.push_back(e);
+                    });
                     if let Event::Present(found) = event {
                         say_parts(&[source.name, b" driver: ", presence_text(found)]);
                         self.said(rank, Some(found));
@@ -881,6 +891,8 @@ impl Platform for Desk {
     /// (millisecondes de [`Platform::time`]) et jamais plus de
     /// [`POLL_NS`], puis lit le pilote.
     fn wait(&mut self, deadline: Option<u64>) -> bool {
+        #[cfg(feature = "essai-fluidite")]
+        mesure::turned();
         if self.events.is_empty() {
             let poll = clock_now(0).map_or(0, |now| now.saturating_add(POLL_NS));
             let until = deadline.map_or(poll, |ms| ms.saturating_mul(NS_PER_MS).min(poll));
@@ -1413,6 +1425,12 @@ extern "C" fn basalte_main(word: u64) -> ! {
             let _ = handle_close(pause);
         }
     });
+    #[cfg(feature = "essai-fluidite")]
+    let files = {
+        let mut files = files;
+        mesure::fill(&mut files);
+        files
+    };
     let files: Rc<RefCell<dyn Files>> = Rc::new(RefCell::new(files));
     let settings = settings(buffer, handles.reglages);
     // Le pilote USB sert aussi l'inventaire de ses périphériques.

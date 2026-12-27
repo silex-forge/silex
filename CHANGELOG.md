@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.52.0 — 2026-12-27 · « À l'heure »
+
+Sujet sensible : un noyau neuf (ordonnanceur, minuterie) sous tout le système.
+Avec la carte graphique, le bureau suit mieux la main. **Sous QEMU seulement**,
+comme en 0.51.0 ; sans elle, rien ne change à l'œil.
+
+- **Avec la carte, le bureau est plus fluide.** Images par seconde, 0.51.0 →
+  0.52.0, médiane de trois tours sous QEMU : des ordres de grandeur, pas des
+  promesses.
+
+  | | Processeur 1360 × 768 | Processeur 3840 × 2160 | Carte 1360 × 768 | Carte 3840 × 2160 |
+  |---|---|---|---|---|
+  | Déplacer une fenêtre | 123 → 122 | 120 → 119 | 50 → 120 (50 → 120) | 33 → 38 (50 → 62) |
+  | Longue liste de Fichiers | 62 → 62 | 62 → 62 | 19 → 62 (19 → 62) | 18 → 22 (29 → 54) |
+  | Historique de Terminal | 62 → 62 | 48 → 45 | 44 → 69 (46 → 111) | 13 → 16 (18 → 23) |
+  | De la touche à l'image, dans Notes | 0,4 → 0,5 ms | 1,2 → 1,2 ms | 36 → 8 ms (35 → 5,5) | 82 → 20 ms (70 → 7) |
+
+  Carte : avec la relecture de l'écran que QEMU fait à chaque image pour le banc ;
+  entre parenthèses, sans elle, ce que coûte le système. La souris d'essai fait
+  125 pas par seconde et la molette 62 crans, d'où ces plafonds. En 1360 × 768, la
+  carte donne 97 à 100 images pour 100 pas de souris, 39 ou 40 pour 40 crans ; en
+  3840 × 2160, 30 à 35 et 15 à 19 (50 à 53, et 33 à 37, sans la relecture).
+- **En 3840 × 2160, la carte reste plus lente que le processeur** : si la vitesse
+  compte plus que l'ombre, laissez le réglage éteint. Ouvrir le lanceur et passer
+  d'une fenêtre à l'autre ne gagnent rien : le processeur les peint.
+- **L'ombre revient plus vite** après le lanceur : moins de 0,1 s en 1360 × 768,
+  moins de 0,4 s en 3840 × 2160 (4 à 6 s avant).
+- **Le noyau rend la main à l'heure demandée**, et non plus à son battement de 10 ms
+  (Basalte 0.39.0). Un cœur qui n'a pas ce qu'il faut garde le battement. **Ce mode
+  n'a jamais tourné hors de QEMU** : le mode d'emploi de la clé dit quelle ligne lire
+  au démarrage.
+- **Un appel au moteur de rendu qui reste sans réponse** rend la main en 5 ms le plus
+  souvent. **Pire de toute la campagne : 268 ms, et 295 pour un appel qui a eu sa
+  réponse** (12 passages avec la carte, 2 000 appels sans réponse) ; 13,1 si l'on
+  écarte les 27 appels de plus de 20 ms, tous en 3840 × 2160 avec la relecture.
+  3 arrêts observés depuis l'hôte (QEMU calcule, l'invité ne tourne pas) ; les 24
+  autres appels lents ressemblent mais n'ont pas été observés ; cause non établie
+  (dette D-APPEL-LENT). On estime l'attente du moteur à 27 ms pour un verrouillage,
+  **hors de ces appels lents** et sans garantie, l'appel au pilote de la carte non
+  compté. D-BATTEMENT est fermée pour le mécanisme seulement ; le partage du cœur
+  reste la dette D-BANDE.
+- *Limite* : en 3840 × 2160, une image isolée dépasse encore parfois son délai, le
+  pilote de la carte mettant jusqu'à 0,3 s à la montrer ; le processeur la dessine
+  (dette D-4K-IMAGE).
+- Le service réseau demande un tour toutes les 10 ms, ce qu'il obtenait en fait. Sur
+  un cœur resté au battement, un tour peut en prendre près de 20.
+- `cargo xtask` donne à QEMU l'horloge invariante quand l'hôte l'a, dit après chaque
+  scénario comment le noyau a servi les échéances à chaque démarrage, refuse un
+  scénario de la carte demandé par son nom quand l'hôte ne peut le jouer, et mesure la fluidité à la demande
+  (`fluidite`, `fluidite-opale`, `fluidite-opale-nue` et leurs variantes `-4k`).
+- `cargo xtask cle` refuse aussi une image de mesure d'Opale ou du bureau.
+- Reportées : D-HOME, D-MAT, J-BOUCLE, J-BOITE, J-TAS, A-NOMS, A-ANNULE et
+  D-VERROU-ECRAN.
+- Adopte Basalte 0.39.0, Quartz 0.41.1 et Opale 0.13.3.
+
 ## 0.51.0 — 2026-12-26 · « L'ombre des fenêtres »
 
 Sujet sensible : des copies de ce que montre le bureau sortent de son processus.

@@ -1192,3 +1192,44 @@ mention.
   processeur dessine.
 - *Non joué* : une carte réelle ; ces scénarios en intégration continue, où Venus
   manque.
+
+## 0.52.0 : le noyau tient l'heure
+
+Sujet sensible : un noyau neuf (ordonnanceur, minuterie) sous tout le système.
+
+- **Droits et manifeste inchangés.** Aucune capacité, aucun service, aucun quota de
+  plus. Jaspe est le même.
+- **Attentes revues.** Une échéance courte est maintenant servie à son heure. Le tour
+  de `reseau` demandait 5 ms et en durait 10 : il demande 10, pour ne pas réveiller
+  un cœur deux fois plus souvent. La relecture des clés au démarrage (5 ms) est
+  bornée à 4 s. L'avis à `reglagesd` (50 ms), la lecture de l'état des clés
+  (250 ms) et la question à `reseau` (5 ms, reposée une seconde après) gardent leurs
+  valeurs, tenues de plus près.
+- **Appels au moteur**, 12 passages avec la carte, gestes et préparation : 2 000 sans
+  réponse, 5,0 ms le plus souvent, 268 au pire. Hors appels de plus de 20 ms, 13,1
+  au pire (5 à 23 avant, gestes seulement). On en déduit 27 ms d'attente du moteur
+  pour un verrouillage, 40 si le bureau finit au même tour, 42 pour un tour
+  ordinaire, 55 si un doute y est découvert ; ni l'appel au pilote ni la composition
+  n'y sont comptés. D-BATTEMENT est fermée pour le mécanisme ; le partage du cœur est
+  D-BANDE.
+- **Appels lents** (dette D-APPEL-LENT), les mêmes 12 passages : 27 appels de plus de
+  20 ms, tous dans les 8 passages en 3840 × 2160 avec relecture, aucun dans les 2
+  sans relecture ni dans les 2 en 1360 × 768 ; 268 ms au pire sans réponse, 295 pour
+  un appel qui l'a eue. 3 arrêts observés depuis l'hôte (QEMU calcule, l'invité ne
+  tourne pas) ; les 24 autres appels lents ressemblent mais n'ont pas été observés ;
+  cause non établie. Rejoués ensuite une fois : 4 appels lents en 3840 × 2160 avec
+  relecture (282 ms au pire, répondu), aucun en 1360 × 768 ; aucun appel refusé dans
+  les deux. Un verrouillage tapé pendant un tel appel l'attend : les
+  estimations ci-dessus ne valent pas alors.
+- **Images en retard en 3840 × 2160** : trois en 14 passages de `opale-fenetres-4k`,
+  aucune en 11 de `opale-ferme-4k`. L'une a été datée : 305 ms dans l'appel au
+  pilote (`show_blob`), l'hôte n'étant pas observé. Un autre `show_blob`, de 163 ms,
+  l'a été : QEMU calculait, l'invité ne tournait pas. Cause non établie, D-4K-IMAGE
+  reste ouverte.
+- **Verrouillage** : moteur sain, en 1360 × 768, oubli demandé 7 ms après la touche lue,
+  écran présenté à 20 ms, oubli confirmé à 57 ; en 3840 × 2160, quinze fois, 7 à
+  23 ms, 37 à 70 ms et 113 à 161 ms (224 à 516 avant).
+- **Clé** : une image qui porte la marque `OPALE-TEST-BUILD` ou celle de la mesure de
+  fluidité est refusée.
+- *Non joué* : une machine réelle. Le repli cœur par cœur est essayé par Basalte, pas
+  ici ; les notes de la clé disent comment lire le mode pris.

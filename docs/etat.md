@@ -1,4 +1,4 @@
-# État de la version 0.51.x
+# État de la version 0.52.x
 
 Page courte, tenue à jour à chaque version : ce qui marche, où c'est
 prouvé, ce qui manque. Le détail est dans le [README](../README.md), le
@@ -69,6 +69,14 @@ Wi-Fi ne lit plus que l'entrée de son micrologiciel**
 quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
+
+Silex 0.52.0 adopte Basalte 0.39.0, Quartz 0.41.1 et Opale 0.13.3 : **la carte
+graphique dessine plus vite**. Sous QEMU en 1360 × 768, une fenêtre déplacée passe
+de 50 à 120 images par seconde, une longue liste de 19 à 62 ; en 3840 × 2160, de 33
+à 38 et de 18 à 22 (relecture de l'écran par QEMU comprise ; sans elle, de 50 à 62
+et de 29 à 54), où le processeur seul reste devant. Le noyau rend la main à
+l'heure demandée et non plus à son battement de 10 ms ; ce mode n'a jamais tourné
+hors de QEMU.
 
 Silex 0.51.0 adopte Opale 0.13.2 et Quartz 0.41.0 : **la carte graphique
 peut dessiner le bureau**, ombre des fenêtres comprise, sous QEMU avec Venus
@@ -208,11 +216,11 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version épinglée | Révision épinglée | Dernière version publiée | Notes |
 |---|---|---|---|---|
-| Basalte (noyau, `init`) | 0.38.1 | `3fbda4b` | **0.38.1** (`v0.38.1`) | mémoire prêtée reprise à tout instant par son propriétaire (`memory_revoke`) ; Quartz, Opale et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.38.1 |
+| Basalte (noyau, `init`) | 0.39.0 | `9aedd65` | **0.39.0** (`v0.39.0`) | échéances à leur heure, repli cœur par cœur sur le battement de 10 ms ; Quartz, Opale et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.39.0 |
 | Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; vu sur une machine réelle |
 | Jaspe (bureau, applications) | 0.85.0 | `abf6c14` | **0.85.0** (`v0.85.0`) | bureau confié à la carte graphique à la demande, copie qui n'écrase jamais, Terminal réglable, niveaux de maîtrise, aide « ? », un seul verrou |
-| Opale (rendu par carte graphique) | 0.13.2 | `e8cdb89` | **0.13.2** (`v0.13.2`) | `opaled` construit contre le Quartz qu'Opale épingle ; sous QEMU avec Venus seulement |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.41.0 | `6500d7a` | **0.41.0** (`v0.41.0`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
+| Opale (rendu par carte graphique) | 0.13.3 | `e15e144` | **0.13.3** (`v0.13.3`) | `opaled` construit contre le Quartz qu'Opale épingle ; sous QEMU avec Venus seulement |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.41.1 | `5aad8f1` | **0.41.1** (`v0.41.1`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
 | Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.14.0 | `8d418e1` | **0.14.0** (`v0.14.0`) | délais et abandon partout, déclassement Wi-Fi refusé, filtre du trafic entrant ; client HTTP, politique et prises réseau non branchés |
 | Onyx (cryptographie) | 0.18.0 | `d86354a` | **0.18.0** (`v0.18.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
@@ -500,10 +508,13 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   672 pour que la carte graphique puisse dessiner.
 - Dessin par la carte graphique : sous QEMU avec Venus seulement, aucune carte
   réelle. L'ombre manque tant que de grandes surfaces sont recopiées : en
-  1360 × 768, moins d'une seconde après le lanceur ; en 3840 × 2160, 4 à 6 s,
-  plus s'il s'ouvre et se ferme sans cesse, et un instant à chaque ligne survolée ; une image y dépasse parfois son
-  délai de 200 ms, le pilote ayant mis plus longtemps à la montrer : le processeur
-  la dessine, la carte est réessayée après une seconde ou plus (dette D-4K-IMAGE).
+  1360 × 768, moins de 0,1 s après le lanceur ; en 3840 × 2160, moins de 0,4 s,
+  plus s'il s'ouvre et se ferme sans cesse. En 3840 × 2160, la carte est plus lente
+  que le processeur. Une image isolée y dépasse encore parfois son délai de
+  200 ms, le pilote mettant 0,3 s à la montrer : le processeur la dessine, la carte
+  est réessayée après une seconde ou plus (dette D-4K-IMAGE).
+- Échéances fines du noyau : jamais essayées hors de QEMU. Le journal de démarrage
+  dit si les cœurs les ont prises (`timer: fine deadlines: …`).
 - Ce dessin allumé, verrouiller peut tarder à se voir : une commande que le moteur
   laisse inachevée retient le pilote de la carte une dizaine de secondes, plus sa
   relance s'il doit s'arrêter, sans borne garantie, l'image d'avant restant à
@@ -512,10 +523,15 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   à part et peut échouer : un bandeau le dit et elle est redemandée, mais seulement
   une fois le bureau revenu si la carte le retient. Déjà retenu quand la touche est
   tapée, il ne la lit qu'après, et elle peut être perdue (dettes D-VERROU-ECRAN et J-BOUCLE).
-- Un appel au moteur demande 5 ms et rend la main en 5 à 23 ms, car le noyau sert
-  les échéances à son battement de 10 ms (dette D-BATTEMENT). Estimations, jamais
-  des garanties, l'appel au pilote non compté : 46 ms pour un verrouillage, 62 pour
-  un tour ordinaire du bureau, 85 si un doute y est découvert.
+- Un appel au moteur demande 5 ms ; sans réponse, il rend la main en 5 ms le plus
+  souvent, 13,1 au pire hors appels de plus de 20 ms (dette D-BANDE), 5 à 23 sur un
+  cœur sans échéances fines. En 3840 × 2160 sous QEMU avec relecture, 27 appels ont
+  été plus lents, jusqu'à 268 ms sans réponse et 295 avec : 3 arrêts observés depuis
+  l'hôte (QEMU calcule, l'invité ne tourne pas) ; les 24 autres appels lents
+  ressemblent mais n'ont pas été observés ; cause non établie (dette D-APPEL-LENT).
+  Estimations hors de ces appels lents, jamais des garanties,
+  l'appel au pilote non compté : 27 ms pour un verrouillage, 42 pour un tour
+  ordinaire du bureau, 55 si un doute y est découvert.
 - Un moteur de rendu compromis peut imiter la demande de phrase et l'indicateur
   « Système » : Silex + L d'abord, dont l'écran est dessiné par le processeur.
 - Le tas du bureau est de 232 Mio : à 3840 × 2160, chaque fenêtre agrandie en

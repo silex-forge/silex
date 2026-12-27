@@ -330,7 +330,11 @@ impl Card for GpuCard {
         let wire: alloc::vec::Vec<RawRect> = rects.iter().map(wire_rect).collect();
         let locking = moteur::LOCKING.load(Ordering::Relaxed);
         let now = clock_now(0).map_or(0, |ns| ns / 1_000_000);
+        #[cfg(feature = "essai-fluidite")]
+        let start = crate::mesure::now();
         let done = gpu::present(&mut self.link, &wire).map_err(|e| self.failed(&e))?;
+        #[cfg(feature = "essai-fluidite")]
+        crate::mesure::presented(start, false);
         if locking {
             moteur::LOCKING.store(false, Ordering::Relaxed);
             say(format!("locked screen presented by the processor from {now} ms").as_bytes());
@@ -359,10 +363,17 @@ impl Card for GpuCard {
 
     fn show_blob(&mut self, resource: u32, rects: &[Rect]) -> Result<(), BlobFault> {
         let wire: alloc::vec::Vec<RawRect> = rects.iter().map(wire_rect).collect();
+        #[cfg(feature = "essai-fluidite")]
+        let start = crate::mesure::now();
         gpu::show_blob(&mut self.link, resource, &wire).map_err(|error| {
             let _ = self.failed(&error);
             blob_fault(&error)
         })?;
+        // Le battement de Jaspe remontre un point : pas une image.
+        #[cfg(feature = "essai-fluidite")]
+        if rects != [Rect::from_ltrb(0, 0, 1, 1)] {
+            crate::mesure::presented(start, true);
+        }
         if !self.blob_said {
             self.blob_said = true;
             say(b"first frame drawn by the graphics card shown");

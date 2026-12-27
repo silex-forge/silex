@@ -209,7 +209,21 @@ pub enum Gpu {
     Plain,
     /// Elle sait dessiner : Venus, par la carte de l'hôte ([`venus_missing`]).
     Venus,
+    /// La même, sans personne pour la regarder : QEMU ne relit pas l'écran à
+    /// chaque image, ce que fait `egl-headless`. Aucune capture possible.
+    Unseen,
 }
+
+impl Gpu {
+    /// Elle sait dessiner.
+    #[must_use]
+    pub const fn draws(self) -> bool {
+        matches!(self, Self::Venus | Self::Unseen)
+    }
+}
+
+/// L'affichage d'une carte [`Gpu::Unseen`].
+const UNSEEN_DISPLAY: &str = "dbus,p2p=yes,gl=on";
 
 /// Mémoire que la carte de l'hôte partage avec Silex, en Mio.
 const VENUS_WINDOW_MIB: u32 = 256;
@@ -269,6 +283,10 @@ pub struct Rig {
     pub memory_mib: u32,
     /// KVM demandé (pris seulement si l'hôte l'offre) ; sinon TCG.
     pub kvm: bool,
+    /// Horloge du processeur annoncée invariante, sans quoi le noyau ne sert
+    /// pas d'échéance entre deux battements ; prise seulement si l'hôte
+    /// l'offre ([`invariant_clock`]) et sous KVM.
+    pub invariant: bool,
     /// Contrôleur i8042 présent.
     pub i8042: bool,
     /// Machine du mode sûr : la carte offre des modes plus grands que
@@ -310,6 +328,7 @@ impl Rig {
         height: 768,
         memory_mib: 768,
         kvm: true,
+        invariant: true,
         i8042: true,
         safe: false,
         usb: false,
@@ -354,6 +373,7 @@ impl Rig {
             Gpu::None => {}
             Gpu::Plain => label.push_str("-carte"),
             Gpu::Venus => label.push_str("-venus"),
+            Gpu::Unseen => label.push_str("-venus-sans-relecture"),
         }
         if self.decoy {
             label.push_str("-leurre");
@@ -498,7 +518,7 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
     if rig.kvm {
         machine.push_str(KVM_IRQCHIP);
     }
-    let venus = rig.gpu == Gpu::Venus;
+    let venus = rig.gpu.draws();
     if venus {
         machine.push_str(",memory-backend=mem");
     }
@@ -508,6 +528,9 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
     } else {
         "max,la57=off"
     });
+    if rig.kvm && rig.invariant {
+        cpu.push_str(",+invtsc");
+    }
     if !rig.rdrand {
         cpu.push_str(",-rdrand");
     }
@@ -601,10 +624,12 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
             args.splice(0..0, card);
         } else {
             args.extend(card);
-            args.extend([
-                "-vnc".to_string(),
-                format!("unix:{},display={GPU_DEVICE}", vnc_socket(dir).display()),
-            ]);
+            if rig.gpu != Gpu::Unseen {
+                args.extend([
+                    "-vnc".to_string(),
+                    format!("unix:{},display={GPU_DEVICE}", vnc_socket(dir).display()),
+                ]);
+            }
         }
     }
     match mode {
@@ -616,7 +641,12 @@ fn args(code: &Path, vars: &Path, esp: &Path, rig: &Rig, mode: Mode, dir: &Path)
         }
         Mode::Driven => args.extend([
             "-display".to_string(),
-            if venus { "egl-headless" } else { "none" }.to_string(),
+            match rig.gpu {
+                Gpu::Venus => "egl-headless",
+                Gpu::Unseen => UNSEEN_DISPLAY,
+                Gpu::None | Gpu::Plain => "none",
+            }
+            .to_string(),
             "-monitor".to_string(),
             "stdio".to_string(),
             "-serial".to_string(),
@@ -631,6 +661,21 @@ fn kvm_offered() -> bool {
     env::var_os("SILEX_NO_KVM").is_none() && Path::new("/dev/kvm").exists()
 }
 
+/// L'hôte dit-il, dans son `/proc/cpuinfo`, que l'horloge de ses processeurs
+/// ne change ni de cadence ni ne s'arrête ?
+fn invariant_clock(cpuinfo: &str) -> bool {
+    let mut flags = cpuinfo
+        .lines()
+        .filter(|line| line.starts_with("flags"))
+        .peekable();
+    // Un seul qui ne le dit pas suffit : QEMU peut courir sur lui.
+    flags.peek().is_some()
+        && flags.all(|line| {
+            let has = |flag| line.split_whitespace().any(|f| f == flag);
+            has("constant_tsc") && has("nonstop_tsc")
+        })
+}
+
 /// Prépare la commande : copie fraîche des variables d'OVMF dans `dir`.
 fn command(esp: &Path, dir: &Path, rig: &Rig, mode: Mode) -> io::Result<Command> {
     let (code, vars) = locate_ovmf()?;
@@ -639,6 +684,8 @@ fn command(esp: &Path, dir: &Path, rig: &Rig, mode: Mode) -> io::Result<Command>
     fs::copy(&vars, &vars_copy)?;
     let rig = Rig {
         kvm: rig.kvm && kvm_offered(),
+        invariant: rig.invariant
+            && fs::read_to_string("/proc/cpuinfo").is_ok_and(|text| invariant_clock(&text)),
         ..*rig
     };
     let mut cmd = Command::new("qemu-system-x86_64");
@@ -959,10 +1006,40 @@ mod tests {
             "{a}"
         );
         assert!(
-            a.contains("-cpu host,la57=off") && a.contains("-accel kvm"),
+            a.contains("-cpu host,la57=off,+invtsc ") && a.contains("-accel kvm"),
             "{a}"
         );
         assert!(a.contains("-machine q35,kernel-irqchip=split "), "{a}");
+    }
+
+    /// L'horloge invariante n'est annoncée que là où l'hôte l'a, et sous KVM.
+    #[test]
+    fn the_invariant_clock_is_the_host_s() {
+        let host = "processor : 0\nflags\t\t: fpu tsc constant_tsc nonstop_tsc arat\n";
+        assert!(invariant_clock(host));
+        assert!(!invariant_clock(&host.replace("nonstop_tsc", "")));
+        assert!(!invariant_clock(""));
+        assert!(invariant_clock(&format!("{host}{host}")));
+        let odd = host.replace("constant_tsc", "");
+        assert!(!invariant_clock(&format!("{host}{odd}")));
+        let rig = Rig {
+            invariant: false,
+            ..Rig::DEFAULT
+        };
+        assert!(joined(&rig, Mode::Driven).contains("-cpu host,la57=off "));
+        assert!(joined(&TCG, Mode::Driven).contains("-cpu max,la57=off "));
+    }
+
+    /// La carte que personne ne regarde : ni VNC, ni relecture de l'écran.
+    #[test]
+    fn an_unseen_card_draws_without_being_read_back() {
+        let rig = Rig {
+            gpu: Gpu::Unseen,
+            ..Rig::DEFAULT
+        };
+        let a = joined(&rig, Mode::Driven);
+        assert!(a.contains("venus=on") && a.contains("-display dbus,p2p=yes,gl=on "));
+        assert!(!a.contains("-vnc") && !a.contains("egl-headless"));
     }
 
     /// La carte qui dessine, dans une fenêtre : la même que pour les scénarios,
@@ -997,7 +1074,7 @@ mod tests {
             };
             let a = joined(&rig, Mode::Driven);
             let cpu = if kvm {
-                "-cpu host,la57=off,-rdrand "
+                "-cpu host,la57=off,+invtsc,-rdrand "
             } else {
                 "-cpu max,la57=off,-rdrand "
             };
@@ -1060,6 +1137,7 @@ mod tests {
             height: 1600,
             memory_mib: 256,
             kvm: false,
+            invariant: true,
             i8042: false,
             safe: false,
             usb: true,

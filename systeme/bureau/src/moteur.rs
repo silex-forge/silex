@@ -132,7 +132,9 @@ impl Host for Kernel {
         } else {
             None
         };
-        call_words(
+        #[cfg(feature = "essai-fluidite")]
+        let start = crate::mesure::now();
+        let answer = call_words(
             self.buffer,
             self.keeper,
             LABEL,
@@ -140,7 +142,10 @@ impl Host for Kernel {
             given,
             note,
             CALL_WAIT_NS,
-        )
+        );
+        #[cfg(feature = "essai-fluidite")]
+        crate::mesure::called(start, "keeper", words[0], (&answer).into());
+        answer
     }
 
     fn engine(&mut self, handle: u64, words: Words, joined: Joined) -> Result<Words, Missed> {
@@ -154,7 +159,9 @@ impl Host for Kernel {
             // Mémoire épuisée : rien n'est parti, Jaspe renonce à l'échéance.
             (_, None) => return Err(Missed::Late),
         };
-        call_words(
+        #[cfg(feature = "essai-fluidite")]
+        let start = crate::mesure::now();
+        let answer = call_words(
             self.buffer,
             handle,
             engine::LABEL,
@@ -162,8 +169,10 @@ impl Host for Kernel {
             given,
             false,
             CALL_WAIT_NS,
-        )
-        .map(|(words, _)| words)
+        );
+        #[cfg(feature = "essai-fluidite")]
+        crate::mesure::called(start, "engine", words[0], (&answer).into());
+        answer.map(|(words, _)| words)
     }
 
     fn take_back(&mut self) {

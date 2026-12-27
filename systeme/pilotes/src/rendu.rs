@@ -8,10 +8,10 @@
 //! peut jamais atteindre un moteur neuf en croyant parler à l'ancien.
 //!
 //! Le moteur est moins fiable que le bureau. Chaque appel part avec une
-//! échéance de [`CALL_WAIT_NS`], que le noyau sert à son battement : il peut
-//! rendre la main plus tard (dette D-BATTEMENT). Aucun mot du protocole de
-//! scène n'est jugé ici (Jaspe le fait), sauf deux : « en cours », et la fin d'une séance, après
-//! laquelle la mémoire de transfert est reprise.
+//! échéance de [`CALL_WAIT_NS`] ; il peut rendre la main plus tard, voir là-bas.
+//! Aucun mot du protocole de scène n'est jugé ici (Jaspe le fait), sauf deux :
+//! « en cours », et la fin d'une séance, après laquelle la mémoire de transfert
+//! est reprise.
 //!
 //! Jaspe n'apprend la mort du moteur que **constatée** : dite par `rendud`,
 //! ou emportée par la sienne, que dit le noyau. Un appel refusé n'en est pas
@@ -66,8 +66,11 @@ pub const fn ended_bit(generation: u64) -> u64 {
     }
 }
 
-/// L'échéance demandée au noyau à chaque appel au moteur ou à `rendud` (ns). Il
-/// la sert à son battement de 10 ms : 5 à 23 ms mesurés, sans garantie.
+/// L'échéance demandée au noyau à chaque appel au moteur ou à `rendud` (ns).
+/// Sans réponse, un appel rend la main en 5 ms le plus souvent, 13,1 au pire
+/// hors appels de plus de 20 ms : le moteur est dans la bande du bureau, qui attend alors la fin de sa
+/// tranche. 5 à 23 ms sur un cœur sans échéances fines. Aucune garantie : 268 ms
+/// mesurées sous QEMU, cause non établie (D-APPEL-LENT).
 pub const CALL_WAIT_NS: u64 = 5_000_000;
 /// Entre deux questions à `rendud` : y a-t-il une carte, le moteur est-il mort.
 pub const AGAIN_MS: u64 = 100;

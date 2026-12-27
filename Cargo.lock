@@ -114,40 +114,40 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "basalte-abi"
-version = "0.38.1"
+version = "0.39.0"
 
 [[package]]
 name = "basalte-arch"
-version = "0.38.1"
+version = "0.39.0"
 
 [[package]]
 name = "basalte-boot-info"
-version = "0.38.1"
+version = "0.39.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-bootimg"
-version = "0.38.1"
+version = "0.39.0"
 
 [[package]]
 name = "basalte-elf"
-version = "0.38.1"
+version = "0.39.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-heap"
-version = "0.38.1"
+version = "0.39.0"
 dependencies = [
  "basalte-arch",
 ]
 
 [[package]]
 name = "basalte-image"
-version = "0.38.1"
+version = "0.39.0"
 dependencies = [
  "basalte-boot-info",
  "basalte-bootimg",
@@ -157,14 +157,14 @@ dependencies = [
 
 [[package]]
 name = "basalte-manifest"
-version = "0.38.1"
+version = "0.39.0"
 dependencies = [
  "basalte-abi",
 ]
 
 [[package]]
 name = "basalte-sys"
-version = "0.38.1"
+version = "0.39.0"
 dependencies = [
  "basalte-abi",
  "basalte-elf",
@@ -175,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "basalte-uspace"
-version = "0.38.1"
+version = "0.39.0"
 dependencies = [
  "basalte-abi",
 ]
@@ -1022,29 +1022,29 @@ dependencies = [
 
 [[package]]
 name = "quartz-80211"
-version = "0.41.0"
+version = "0.41.1"
 dependencies = [
  "quartz-wire",
 ]
 
 [[package]]
 name = "quartz-fb"
-version = "0.41.0"
+version = "0.41.1"
 
 [[package]]
 name = "quartz-hid"
-version = "0.41.0"
+version = "0.41.1"
 
 [[package]]
 name = "quartz-iwlwifi"
-version = "0.41.0"
+version = "0.41.1"
 dependencies = [
  "quartz-wire",
 ]
 
 [[package]]
 name = "quartz-rtw89"
-version = "0.41.0"
+version = "0.41.1"
 dependencies = [
  "quartz-80211",
  "quartz-wire",
@@ -1052,7 +1052,7 @@ dependencies = [
 
 [[package]]
 name = "quartz-wire"
-version = "0.41.0"
+version = "0.41.1"
 dependencies = [
  "quartz-fb",
  "quartz-hid",
@@ -1259,7 +1259,7 @@ dependencies = [
 
 [[package]]
 name = "silex-arret"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1269,7 +1269,7 @@ dependencies = [
 
 [[package]]
 name = "silex-bureau"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1290,7 +1290,7 @@ dependencies = [
 
 [[package]]
 name = "silex-materiel"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1301,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "silex-messages"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1311,7 +1311,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pilotes"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "ardoise-core",
  "ardoise-proto",
@@ -1335,7 +1335,7 @@ dependencies = [
 
 [[package]]
 name = "silex-pki-essai"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "ed25519-dalek",
  "onyx-crypto",
@@ -1345,7 +1345,7 @@ dependencies = [
 
 [[package]]
 name = "silex-racine"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1356,7 +1356,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reglages"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "basalte-manifest",
  "basalte-sys",
@@ -1368,7 +1368,7 @@ dependencies = [
 
 [[package]]
 name = "silex-rendu"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "basalte-abi",
  "basalte-elf",
@@ -1383,7 +1383,7 @@ dependencies = [
 
 [[package]]
 name = "silex-reseau"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "ardoise-proto",
  "basalte-abi",
@@ -1409,7 +1409,7 @@ dependencies = [
 
 [[package]]
 name = "silex-terminal"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "basalte-abi",
  "basalte-manifest",
@@ -1698,7 +1698,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.51.0"
+version = "0.52.0"
 dependencies = [
  "ardoise-core",
  "ardoise-disk",

@@ -103,8 +103,12 @@ const WINDOW_VA: u64 = 380 << 30;
 const SAVED_VA: u64 = 381 << 30;
 /// Octets d'une page.
 const PAGE: u64 = 4096;
-/// Un tour du gestionnaire toutes les 5 ms.
-const TICK_NS: u64 = 5_000_000;
+/// Un tour du gestionnaire toutes les 10 ms : ce que durait en fait l'attente
+/// de 5 ms demandée quand le noyau ne servait les échéances qu'à son
+/// battement. Un cœur resté au battement peut en prendre près de 20 : l'attente
+/// y finit au battement qui suit l'échéance. Plus court, le service réveillerait un cœur plus souvent, au
+/// repos aussi.
+const TICK_NS: u64 = 10_000_000;
 /// Tous les combien le volume lu au démarrage est relu pour savoir s'il
 /// s'est fermé (« Verrouiller maintenant », Silex 0.46.0), en
 /// millisecondes.
@@ -804,7 +808,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             web = None;
         }
         // Une demande du panneau Réseau, ou la prochaine étape du
-        // gestionnaire dans 5 ms.
+        // gestionnaire, un [`TICK_NS`] plus loin.
         let deadline = clock_now(0).unwrap_or(0).saturating_add(TICK_NS);
         if let Some(mut asked) = receive_bytes(buffer, endpoint, deadline) {
             answer.clear();

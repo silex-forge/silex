@@ -81,7 +81,7 @@ type Play = fn(&mut Machine, &Path, &Rig) -> io::Result<()>;
 type Verify = fn(&[u8], &[u8]) -> io::Result<()>;
 
 /// Les scénarios.
-const SCENARIOS: [Scenario; 76] = [
+const SCENARIOS: [Scenario; 83] = [
     Scenario {
         name: "bureau",
         i8042: true,
@@ -1523,6 +1523,26 @@ const SCENARIOS: [Scenario; 76] = [
         verify: None,
     },
     Scenario {
+        name: "fluidite-fenetres-4k",
+        i8042: true,
+        mode: Some((3840, 2160)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::Timed,
+        play: engine_keeps_up,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
         name: "opale-ferme-4k",
         i8042: true,
         mode: Some((3840, 2160)),
@@ -1539,6 +1559,126 @@ const SCENARIOS: [Scenario; 76] = [
         intel: false,
         twist: build::Twist::SlowFill,
         play: engine_starts_over,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "fluidite",
+        i8042: true,
+        mode: Some((1360, 768)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::None,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::Timed,
+        play: fluid_processor,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "fluidite-4k",
+        i8042: true,
+        mode: Some(LARGE_SCREEN),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::None,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::Timed,
+        play: fluid_processor,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "fluidite-opale",
+        i8042: true,
+        mode: Some((1360, 768)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::Timed,
+        play: fluid_card,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "fluidite-opale-nue",
+        i8042: true,
+        mode: Some((1360, 768)),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Unseen,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::Timed,
+        play: fluid_card,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "fluidite-opale-4k",
+        i8042: true,
+        mode: Some(LARGE_SCREEN),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Venus,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::Timed,
+        play: fluid_card,
+        then: &[],
+        verify: None,
+    },
+    Scenario {
+        name: "fluidite-opale-nue-4k",
+        i8042: true,
+        mode: Some(LARGE_SCREEN),
+        death: false,
+        safe: false,
+        usb: false,
+        disk: None,
+        net: false,
+        gpu: Gpu::Unseen,
+        decoy: false,
+        rdrand: true,
+        cut: None,
+        crl: build::TestCrl::Revoking,
+        intel: false,
+        twist: build::Twist::Timed,
+        play: fluid_card,
         then: &[],
         verify: None,
     },
@@ -7677,6 +7817,270 @@ fn engine_starts_over(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Resul
     clean(machine, rig, 0)
 }
 
+/// Comment le noyau a servi les échéances à tous les démarrages de `dir`,
+/// d'après leurs journaux ([`timer_said`]).
+fn timer_mode(dir: &Path) -> Option<Result<(), String>> {
+    let logs = (1..)
+        .map_while(|n| fs::read(dir.join(format!("serial-{n}.log"))).ok())
+        .chain(fs::read(dir.join("serial.log")).ok());
+    timer_of_all(logs.map(|log| timer_said(&String::from_utf8_lossy(&log))))
+}
+
+/// Un seul démarrage au battement, ou muet, et l'ensemble l'est.
+fn timer_of_all(
+    boots: impl Iterator<Item = Option<Result<(), String>>>,
+) -> Option<Result<(), String>> {
+    boots.reduce(|all, boot| match (all, boot) {
+        (Some(Err(why)), _) | (_, Some(Err(why))) => Some(Err(why)),
+        (None, _) | (_, None) => None,
+        (Some(Ok(())), Some(Ok(()))) => Some(Ok(())),
+    })?
+}
+
+/// `Ok` : à leur heure, sur tous les cœurs ; `Err` : au battement de 10 ms
+/// quelque part, et pourquoi. `None` : ligne absente.
+fn timer_said(log: &str) -> Option<Result<(), String>> {
+    let line = log
+        .lines()
+        .find_map(|line| line.split_once("timer: fine deadlines: "))?
+        .1
+        .trim_end();
+    Some(match line {
+        "yes" => Ok(()),
+        why => Err(why.to_string()),
+    })
+}
+
+/// Reprises de chaque geste mesuré.
+const FLUID_ROUNDS: i32 = 3;
+/// Pas d'un déplacement mesuré, en unités de l'interface, et leur nombre :
+/// 400 unités.
+const FLUID_STEP: (i32, i32) = (4, 100);
+/// Le temps entre deux pas : une souris à 125 rapports par seconde.
+const FLUID_PACE: Duration = Duration::from_millis(8);
+/// Crans de molette par reprise, et le temps entre deux.
+const FLUID_NOTCHES: (u32, Duration) = (40, Duration::from_millis(16));
+/// Un point des listes de « Fichiers » et de « Terminal » à leur ouverture,
+/// en unités de l'interface.
+const FLUID_LIST: (i32, i32) = (400, 350);
+/// De quoi mener le pointeur au coin en haut à gauche, d'où qu'il soit.
+const CORNER: (i32, i32) = (2_000, 1_200);
+/// Ce que l'écran a pour finir avant un relevé.
+const FLUID_REST: Duration = Duration::from_millis(1_500);
+
+/// Joue `act` seul entre deux relevés (F9) et recopie ce que le bureau en
+/// dit, sous `name`.
+fn fluid(
+    machine: &mut Machine,
+    name: &str,
+    act: impl FnOnce(&mut Machine) -> io::Result<()>,
+) -> io::Result<()> {
+    std::thread::sleep(FLUID_REST);
+    let rank = fluid_report(machine)?.0 + 1;
+    act(machine)?;
+    std::thread::sleep(FLUID_REST);
+    let (said, lines) = fluid_report(machine)?;
+    check(said == rank, || {
+        format!("{name} : relevé {said}, {rank} attendu")
+    })?;
+    check(!lines.contains(" 0 images"), || {
+        format!("{name} : aucune image, le geste n'a rien touché")
+    })?;
+    println!("{name} | {lines}");
+    Ok(())
+}
+
+/// Ce que dit chaque ligne d'un relevé, dans l'ordre, et ce qui la finit : une
+/// ligne coupée par le journal ne finit pas ainsi.
+const FLUID_LINES: [(&str, &[&str]); 6] = [
+    (" images in ", &["/s"]),
+    (" gaps: ", &[" ms"]),
+    (" calls: ", &[" ms"]),
+    (" late: ", &[" overdue"]),
+    (" refused: ", &[" ms"]),
+    (" answers: ", &[" ms", " never"]),
+];
+
+/// Le relevé `rank` dans le journal `log`, sur une ligne ; `None` : il en
+/// manque une part, elle est coupée ou en double.
+fn whole_report(log: &str, rank: usize) -> Option<String> {
+    let start = format!("TEST BUILD round {rank}");
+    let lines: Vec<&str> = log
+        .lines()
+        .filter_map(|line| Some(line.split_once(&start)?.1.trim_end()))
+        .filter(|line| line.starts_with([':', ' ']))
+        .collect();
+    let whole = lines.len() == FLUID_LINES.len()
+        && lines
+            .iter()
+            .zip(FLUID_LINES)
+            .all(|(l, (says, ends))| l.contains(says) && ends.iter().any(|end| l.ends_with(end)));
+    whole.then(|| lines.join(" |"))
+}
+
+/// Les appels sans réponse de tous les relevés de `log`, gestes ou non : leur
+/// nombre, et le plus long (ms).
+fn unanswered(log: &str) -> (u32, f64) {
+    log.lines()
+        .filter_map(|line| line.split_once(" late: ")?.1.split_once(" calls, "))
+        .filter_map(|(count, after)| {
+            let count: u32 = count.parse().ok()?;
+            let worst = after.split_once("worst ")?.1.split(' ').next()?;
+            Some((count, worst.parse::<f64>().ok()?))
+        })
+        .fold((0, 0.0), |(n, w), (count, worst)| (n + count, worst.max(w)))
+}
+
+/// Demande un relevé : son rang et ses lignes.
+fn fluid_report(machine: &mut Machine) -> io::Result<(usize, String)> {
+    const LAST: &str = " answers: ";
+    let before = said(machine, LAST);
+    machine.key("f9")?;
+    wait_nth(machine, LAST, before + 1, KEYS_TIMEOUT)?;
+    // La ligne entière : le journal passe par le port série.
+    std::thread::sleep(Duration::from_millis(200));
+    let lines = whole_report(&machine.log(), before)
+        .ok_or_else(|| refuse(format!("relevé {before} incomplet au journal")))?;
+    Ok((before, lines))
+}
+
+/// Tourne la molette ([`FLUID_NOTCHES`]) ; pour QEMU, un cran positif va
+/// vers le haut.
+fn fluid_wheel(machine: &mut Machine, notch: i32) -> io::Result<()> {
+    for _ in 0..FLUID_NOTCHES.0 {
+        machine.monitor(&format!("mouse_move 0 0 {notch}"))?;
+        std::thread::sleep(FLUID_NOTCHES.1);
+    }
+    Ok(())
+}
+
+/// Mesure, sans juger : l'écran du micrologiciel, dessiné par le processeur.
+fn fluid_processor(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    desktop_shown(machine, rig)?;
+    fluid_rounds(machine, dir, rig, 0)
+}
+
+/// Mesure, sans juger : l'écran dessiné et montré par la carte graphique. Sans
+/// relecture ([`Gpu::Unseen`]), aucune capture : les mêmes gestes, au temps et
+/// au journal.
+fn fluid_card(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    if rig.gpu == Gpu::Unseen {
+        machine.wait_for(ENGINE_THERE, boot_timeout(rig))?;
+        fluid_keys(machine, dir, rig, &OPEN_SETTINGS, "2-reglages")?;
+        fluid_keys(machine, dir, rig, &FIND_ENGINE, "3-interrupteur")?;
+    } else {
+        desktop_shown(machine, rig)?;
+        engine_setting(machine, dir, rig)?;
+    }
+    // La première image de la carte est datée par le bureau (« card back ») :
+    // les attentes du banc ne la mesurent qu'à 200 ms près.
+    fluid(machine, "allumage", |m| {
+        m.key("spc")?;
+        m.wait_for(ENGINE_SHOWN, boot_timeout(rig)).map(|_| ())
+    })?;
+    machine.key("meta_l-a")?;
+    // Réglages a pris la seconde place avant Notes.
+    fluid_rounds(machine, dir, rig, 32)?;
+    fluid_report(machine)?;
+    let (count, worst) = unanswered(&machine.log());
+    println!("appels, toute la séance | {count} sans réponse, le plus long {worst} ms");
+    check(said(machine, ENGINE_CONDEMNED) == 0, || {
+        "le moteur a été condamné en route : mesures du processeur".to_string()
+    })
+}
+
+/// Tape `keys` et rend l'écran au repos ; `None` : personne ne le voit.
+fn fluid_keys(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+    keys: &[&str],
+    name: &str,
+) -> io::Result<Option<Picture>> {
+    if rig.gpu != Gpu::Unseen {
+        return after_keys(machine, dir, keys, name).map(Some);
+    }
+    for step in launcher_steps(keys) {
+        std::thread::sleep(FLUID_REST);
+        for key in step {
+            machine.key(key)?;
+        }
+    }
+    std::thread::sleep(FLUID_REST);
+    Ok(None)
+}
+
+/// `shift` : de combien Notes s'ouvre plus bas et plus à droite que seconde
+/// fenêtre, d'autres ayant été ouvertes avant elle.
+fn fluid_rounds(machine: &mut Machine, dir: &Path, rig: &Rig, shift: i32) -> io::Result<()> {
+    // Lanceur : ouvert dans la reprise, fermé hors d'elle.
+    for _ in 0..FLUID_ROUNDS {
+        fluid(machine, "lanceur", |m| m.key("meta_l"))?;
+        machine.key("esc")?;
+    }
+
+    // Une fenêtre de Notes, par sa barre de titre, à droite puis à gauche. Le
+    // pointeur va d'abord au coin : son point de départ dépend de la carte.
+    let notes = fluid_keys(machine, dir, rig, &["meta_l", "ret"], "10-notes")?;
+    machine.mouse_move(-CORNER.0, -CORNER.1)?;
+    machine.mouse_move(TITLE_BAR.0 + shift, TITLE_BAR.1 + shift)?;
+    machine.mouse_left(true)?;
+    for round in 0..FLUID_ROUNDS {
+        let step = if round % 2 == 0 {
+            FLUID_STEP.0
+        } else {
+            -FLUID_STEP.0
+        };
+        fluid(machine, "fenêtre", |m| {
+            for _ in 0..FLUID_STEP.1 {
+                m.monitor(&format!("mouse_move {step} 0"))?;
+                std::thread::sleep(FLUID_PACE);
+            }
+            Ok(())
+        })?;
+    }
+    machine.mouse_left(false)?;
+    if let Some(notes) = notes {
+        let moved = still(machine, dir, "11-deplacee")?;
+        let k = scale(rig);
+        let (x0, y0, x1, y1) = window_inside(rig);
+        // Rien que la fenêtre déplacée n'arrive à droite de sa première place.
+        let beyond = (x1 + 100 * k, y0, x0 + 700 * k, y1);
+        let n = moved.changed_in(&notes, beyond).unwrap_or(0);
+        check(n > 10_000, || {
+            format!("la fenêtre n'a pas suivi la souris : {n} points changés")
+        })?;
+    }
+
+    // La frappe, dans Notes.
+    for _ in 0..FLUID_ROUNDS {
+        fluid(machine, "frappe", |m| type_text(m, "bonjour bonsoir"))?;
+    }
+    for _ in 0..FLUID_ROUNDS {
+        fluid(machine, "alt-tab", |m| m.key("alt-tab"))?;
+    }
+
+    // Le pointeur sur les fenêtres qui défilent.
+    machine.mouse_move(-CORNER.0, -CORNER.1)?;
+    machine.mouse_move(FLUID_LIST.0, FLUID_LIST.1)?;
+    fluid_keys(machine, dir, rig, &OPEN_FILES, "13-fichiers")?;
+    for round in 0..FLUID_ROUNDS {
+        let notch = if round % 2 == 0 { -1 } else { 1 };
+        fluid(machine, "fichiers", |m| fluid_wheel(m, notch))?;
+    }
+    fluid_keys(machine, dir, rig, &OPEN_TERMINAL, "15-terminal")?;
+    said_times(machine, TERMINAL_SHELL, 1)?;
+    std::thread::sleep(Duration::from_secs(1));
+    let count = azerty("for i in {1..500};do echo $i;done\n")?;
+    let count: Vec<&str> = count.iter().map(String::as_str).collect();
+    fluid_keys(machine, dir, rig, &count, "16-cinq-cents")?;
+    for round in 0..FLUID_ROUNDS {
+        let notch = if round % 2 == 0 { 1 } else { -1 };
+        fluid(machine, "terminal", |m| fluid_wheel(m, notch))?;
+    }
+    Ok(())
+}
+
 /// Vingt fenêtres ouvertes puis fermées une à une, tout étant confié : la
 /// carte dessine après chacune, dans la même séance, sans aucun oubli.
 fn engine_keeps_up(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
@@ -7900,9 +8304,20 @@ pub fn run(
             if !names.is_empty() && !names.iter().any(|n| n == name) {
                 continue;
             }
-            if scenario.gpu == Gpu::Venus
+            // Les mesures ne jugent rien : jouées seulement par leur nom.
+            if names.is_empty() && scenario.twist == build::Twist::Timed {
+                if i == 0 {
+                    println!("{name} : SAUTÉ, une mesure se demande par son nom");
+                }
+                continue;
+            }
+            if scenario.gpu.draws()
                 && let Some(missing) = qemu::venus_missing()
             {
+                // Demandé par son nom, il n'est pas joué : un échec.
+                check(names.is_empty(), || {
+                    format!("{name} : non joué, il manque {missing}")
+                })?;
                 if i == 0 {
                     println!("{name} : SAUTÉ, il manque {missing}");
                 }
@@ -8000,8 +8415,18 @@ pub fn run(
             if let (Ok(()), Some(servers), true) = (&result, &servers, scenario.death) {
                 result = servers.check(&dir, scenario.crl.judge());
             }
+            let mode = timer_mode(&dir);
+            // Ce que le banc mesure sans échéances fines, c'est le battement.
+            if result.is_ok() && scenario.twist == build::Twist::Timed && mode != Some(Ok(())) {
+                result = Err(refuse("non mesuré : échéances au battement".to_string()));
+            }
+            let deadlines = match mode {
+                Some(Ok(())) => "échéances fines".to_string(),
+                Some(Err(why)) => format!("échéances au battement ({why})"),
+                None => "échéances : le noyau n'en a rien dit".to_string(),
+            };
             match result {
-                Ok(()) => println!("{title} : ok"),
+                Ok(()) => println!("{title} : {deadlines}\n{title} : ok"),
                 Err(e) => return Err(refuse(format!("{title} : ÉCHEC — {e}"))),
             }
         }
@@ -8018,6 +8443,65 @@ mod tests {
     };
 
     use crate::picture::Picture;
+
+    /// Un relevé amputé d'une ligne n'est pas un relevé.
+    #[test]
+    fn a_report_without_all_its_lines_is_refused() {
+        use super::{unanswered, whole_report};
+        let lines = [
+            "bureau: TEST BUILD round 3: 0 acts 9 moves 0 notches, 9 images in 80.0 ms, 100.0/s",
+            "bureau: TEST BUILD round 3 gaps: p50 1.0 p95 1.0 worst 1.0 ms",
+            "bureau: TEST BUILD round 3 calls: 5 answered, p50 1.0 worst 44.0 ms",
+            "bureau: TEST BUILD round 3 late: 2 calls, p50 5.0 worst 143.3 ms, 1 overdue",
+            "bureau: TEST BUILD round 3 refused: 1 calls, worst 2.0 ms",
+            "bureau: TEST BUILD round 3 answers: 0 of 0, p50 0.0 worst 0.0 ms, settled 0.0 ms, card back never",
+        ];
+        let log = lines.join("\r\n");
+        assert!(whole_report(&log, 3).is_some_and(|said| said.contains("9 images")));
+        assert_eq!(whole_report(&log.replace("round 3", "round 30"), 3), None);
+        for missing in 0..lines.len() {
+            let mut rest = lines.to_vec();
+            rest.remove(missing);
+            assert_eq!(whole_report(&rest.join("\n"), 3), None, "{missing}");
+            // Coupée avant sa dernière valeur, ou dans son unité.
+            for cut in [1, 8] {
+                let mut short = lines.to_vec();
+                short[missing] = &lines[missing][..lines[missing].len() - cut];
+                assert_eq!(whole_report(&short.join("\n"), 3), None, "{missing}");
+            }
+        }
+        assert_eq!(unanswered(&log), (2, 143.3));
+        let twice = format!("{log}\n{}", log.replace("143.3", "9.0"));
+        assert_eq!(unanswered(&twice), (4, 143.3));
+        assert_eq!(unanswered(""), (0, 0.0));
+    }
+
+    #[test]
+    fn one_boot_at_the_tick_is_enough() {
+        use super::timer_of_all;
+        let tick = || Some(Err("no".to_string()));
+        let all = |boots: Vec<_>| timer_of_all(boots.into_iter());
+        assert_eq!(all(vec![Some(Ok(())), Some(Ok(()))]), Some(Ok(())));
+        assert_eq!(all(vec![Some(Ok(())), tick()]), tick());
+        assert_eq!(all(vec![tick(), Some(Ok(()))]), tick());
+        assert_eq!(all(vec![Some(Ok(())), None]), None);
+        assert_eq!(all(vec![]), None);
+    }
+
+    #[test]
+    fn the_timer_mode_is_read_from_the_log() {
+        use super::timer_said;
+        assert_eq!(
+            timer_said("a\r\ntimer: fine deadlines: yes\r\nb"),
+            Some(Ok(()))
+        );
+        let no = "timer: fine deadlines: no on 1 of 4 cpus (no ARAT: 1)\r\n";
+        assert_eq!(
+            timer_said(no),
+            Some(Err("no on 1 of 4 cpus (no ARAT: 1)".to_string()))
+        );
+        assert_eq!(timer_said("timer: 10 ticks"), None);
+    }
 
     /// Les cinq lignes neuves d'Ardoise 0.21.8 : celle d'un volume non lié
     /// n'est admise, et exigée, que devant un tel volume ; les autres jamais.

@@ -162,6 +162,23 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          le menu de Galet 0.8.1 qui dit le mode d'écran et pourquoi, ni la\n\
          lecture du disque de la clé 0.27, ni ce que cette clé apporte (des\n\
          fichiers gardés sur le disque) n'y ont tourné.\n\n\
+         ## Ce que la 0.52.0 change : le noyau tient l'heure, à vérifier d'abord\n\n\
+         Le noyau rend la main aux programmes à l'heure qu'ils demandent, et non\n\
+         plus à son battement de 10 ms. **Ce mode n'a jamais tourné hors de QEMU.**\n\
+         Il le choisit au démarrage, cœur par cœur, et garde l'ancien battement\n\
+         sur un cœur qui n'offre pas ce qu'il faut. Dans le film du démarrage,\n\
+         juste après `smp: <N> cpus online`, une seule ligne le dit :\n\n\
+         - `timer: fine deadlines: yes` : tous les cœurs ont le nouveau mode ;\n\
+         - `timer: fine deadlines: no on <n> of <N> cpus (no ARAT: <a>, TSC not\n\
+         \x20 invariant: <b>, one-shot timer not proved: <c>, still checking: <d>)` :\n\
+         \x20 `<n>` cœurs gardent le battement, les autres ont le nouveau mode. Les\n\
+         \x20 quatre nombres disent combien pour chaque raison, pas quels cœurs. Rien\n\
+         \x20 n'est à faire : ces cœurs-là marchent comme avant ;\n\
+         - `timer: cpu <i> silent after <k> wake-ups`, à tout moment : la minuterie\n\
+         \x20 du cœur `<i>` ne répond plus. **À rapporter.**\n\n\
+         Photographier cette ligne, même si tout va bien. Si l'écran se fige, si\n\
+         l'horloge saute ou si le bureau avance par à-coups : éteindre par le\n\
+         bouton d'alimentation, et revenir à la clé 0.51.0.\n\n\
          ## Ce que la 0.51.0 change : la carte graphique peut dessiner\n\n\
          « Réglages › Apparence › Dessin par la carte graphique » donne une ombre\n\
          aux fenêtres, sous QEMU avec une carte virtio-gpu qui parle Venus. Sur\n\
@@ -504,7 +521,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
 
 /// Marque que porte dans son binaire tout programme construit pour un essai
 /// (`ARDOISE-TEST-BUILD: …`, `SILEX-TEST-BUILD: …`, `QUARTZ-TEST-BUILD: …`,
-/// dont le pilote de la carte graphique qui meurt sur commande).
+/// dont le pilote de la carte graphique qui meurt sur commande,
+/// `OPALE-TEST-BUILD: …`).
 const TEST_MARK: &[u8] = b"-TEST-BUILD: ";
 
 /// L'image porte-t-elle un programme d'essai ?
@@ -864,6 +882,8 @@ mod tests {
             "les fichiers restent après l'arrêt",
             "`silex/boot.img` : 20 octets",
             "- basalte `",
+            "`timer: fine deadlines: yes`",
+            "`timer: fine deadlines: no on <n> of <N> cpus (no ARAT: <a>",
         ] {
             assert!(guide.contains(part), "{part} absent du mode d'emploi");
         }
@@ -921,6 +941,12 @@ mod tests {
         };
         assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err());
         assert!(!dir.join("silex/boot.img").exists());
+        for mark in [
+            "OPALE-TEST-BUILD: opaled essai-mesure",
+            "SILEX-TEST-BUILD: bureau essai-fluidite",
+        ] {
+            assert!(holds_test_build(mark.as_bytes()), "{mark}");
+        }
         assert!(!holds_test_build(b"un essai sans la marque TEST-BUILD"));
     }
 

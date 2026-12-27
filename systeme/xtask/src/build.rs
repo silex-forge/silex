@@ -230,6 +230,8 @@ const COUNT_FEATURE: &str = "essai-compte";
 /// Fonctionnalité du bureau : le premier remplissage du moteur de rendu s'arrête,
 /// Réglages à moitié copié.
 const SLOW_FEATURE: &str = "essai-lent";
+/// Fonctionnalité du bureau : entrées et images datées (scénarios `fluidite*`).
+const TIMED_FEATURE: &str = "essai-fluidite";
 
 /// Variable de construction d'`ardoised` qui porte sa table des clients :
 /// `rang:nom:espace[:fichier,…]`, entrées séparées par `;`.
@@ -499,6 +501,8 @@ pub enum Twist {
     /// Le bureau arrête un moment le premier remplissage du moteur
     /// ([`SLOW_FEATURE`]).
     SlowFill,
+    /// Le bureau date ses entrées et ses images ([`TIMED_FEATURE`]).
+    Timed,
     /// `rendud` tue le premier moteur en pleine séance.
     EngineDies,
     /// Un moteur qui dit oui à tout et ne dit jamais avoir oublié
@@ -516,6 +520,7 @@ impl Twist {
             Self::None => "",
             Self::Counted => "-compte",
             Self::SlowFill => "-lent",
+            Self::Timed => "-fluidite",
             Self::EngineDies => "-moteur-mort",
             Self::EngineLies => "-moteur-menteur",
             Self::EngineMute => "-moteur-muet",
@@ -1234,6 +1239,7 @@ pub fn build_all(
             (true, _) => &[FULL_FEATURE],
             (false, Twist::Counted) => &[COUNT_FEATURE],
             (false, Twist::SlowFill) => &[SLOW_FEATURE],
+            (false, Twist::Timed) => &[TIMED_FEATURE],
             (false, _) => &[],
         },
         flags: USER_RUSTFLAGS,
@@ -1241,6 +1247,7 @@ pub fn build_all(
             (true, _) => "user-plein",
             (false, Twist::Counted) => "user-compte",
             (false, Twist::SlowFill) => "user-lent",
+            (false, Twist::Timed) => "user-fluidite",
             (false, _) => "user",
         },
         env: &[],

@@ -43,6 +43,7 @@ pub mod arret;
 pub mod disk;
 pub mod ecran;
 pub mod files;
+pub mod fluidite;
 pub mod input;
 pub mod inventory;
 pub mod journal;
