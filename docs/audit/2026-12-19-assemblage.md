@@ -1323,3 +1323,18 @@ Ce qui change pour la sécurité, dans ces images seulement :
 Limites : l'ordre « écran pris, puis examen » n'est pas garanti sur plusieurs cœurs
 (D-ESSAI-CONSOLE) ; un noyau figé demande le bouton (D-ESSAI-RETOUR) ; rien n'a été
 lancé sur une vraie carte.
+
+Relecture de sécurité du 27 décembre : aucun constat grave, un important, huit mineurs,
+tous traités.
+
+- **Partition vierge** : Ardoise la lit en entier avant de la formater, et le
+  redémarrage au bout de deux minutes l'aurait coupée à chaque fois. `retour` le lit au
+  journal et attend, trois heures au plus. Il se fie aux lignes d'Ardoise et d'`init` :
+  un service de fichiers figé retient donc le redémarrage jusqu'à cette limite.
+  Essayé à la main sous QEMU sur une partition vierge de 4 Go : attente, formatage,
+  journal gardé, redémarrage, 411 s en tout. Lecture à 13 Mo/s, donc environ 80 minutes
+  calculées pour 64 Go ; jamais mesuré sur une vraie machine.
+- **Journaux** : les huit derniers restent, au lieu des huit premiers.
+- **Images** : les listes de services embarquées de A et B sont comparées, chaque dossier
+  dit qu'il ne se publie pas, et un dossier d'un autre n'est jamais effacé.
+- **Relevés privés** : leur dossier de travail est ignoré par le `.gitignore` versionné.

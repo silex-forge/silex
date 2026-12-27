@@ -141,8 +141,8 @@ pub const TRIAL_CHIP_RIGHTS: &str = "0x02030000 = 8086:7d51, 8086:7d55\n";
 /// Les programmes que seules ces images portent.
 pub const TRIAL_PROGRAMS: [&str; 2] = ["retourd", "quartz-igdd"];
 
-/// Le client de fichiers de plus de ces images : huit journaux de 128 Kio et
-/// le brouillon du dernier.
+/// Le client de fichiers de plus de ces images : huit journaux de 128 Kio, le
+/// neuvième avant que le plus ancien parte, et son brouillon.
 const TRIAL_CLIENT: (&str, &str, &str, &[&str]) = ("retour", "prive", "2M/16", &[]);
 
 /// Le manifeste d'une image d'essai de la carte Intel, tiré de celui de
@@ -185,8 +185,8 @@ pub fn trial_traces(image: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Les images A et B ne diffèrent que par `quartz-igdd` et la table du
-/// manifeste ; sinon, l'entrée en cause.
+/// Les images A et B ne diffèrent que par `quartz-igdd` et la section `[igd]`
+/// du manifeste embarqué ; sinon, ce qui est en cause.
 pub fn differ_by_the_card_alone(a: &[u8], b: &[u8]) -> Result<(), String> {
     let read = |image| {
         basalte_bootimg::Image::parse(image)
@@ -203,6 +203,21 @@ pub fn differ_by_the_card_alone(a: &[u8], b: &[u8]) -> Result<(), String> {
             .map(|e| (e.name.to_string(), image.bytes(&e).to_vec()))
             .collect::<Vec<_>>()
     };
+    let services = |image: &basalte_bootimg::Image<'_>| {
+        let entry = image
+            .find(basalte_image::MANIFEST_ENTRY)
+            .ok_or("image sans manifeste")?;
+        basalte_manifest::Manifest::read(image.bytes(&entry))
+            .map_err(|e| format!("manifeste illisible : {e:?}"))
+    };
+    let (of_a, of_b) = (services(&a)?, services(&b)?);
+    let alone = of_b
+        .services()
+        .split_last()
+        .is_some_and(|(last, rest)| last.name() == "igd" && rest == of_a.services());
+    if !alone || of_a.reserve != of_b.reserve {
+        return Err("les manifestes de A et B diffèrent par autre chose que [igd]".to_string());
+    }
     let (a, b) = (others(&a), others(&b));
     if a.len() != b.len() {
         return Err("les images A et B n'ont pas les mêmes entrées".to_string());
@@ -1175,18 +1190,32 @@ mod tests {
 
     #[test]
     fn the_two_trial_images_are_compared_entry_by_entry() {
-        let image = |entries: &[(&str, &[u8])]| basalte_image::pack(entries).unwrap();
+        let table = |text: &str| basalte_image::compile_manifest(text, &|_| Some(1)).unwrap();
+        let [ta, tb] = [false, true].map(|card| table(&trial_manifest(BUREAU_MANIFEST, card)));
+        let image = |entries: &[(&str, &[u8])], table: &[u8]| {
+            let mut all = entries.to_vec();
+            all.push((basalte_image::MANIFEST_ENTRY, table));
+            basalte_image::pack(&all).unwrap()
+        };
         let card = ("quartz-igdd", b"c".as_slice());
-        let a = image(&[("init", b"i"), ("bureau", b"b")]);
-        let b = image(&[("init", b"i"), ("bureau", b"b"), card]);
-        assert!(differ_by_the_card_alone(&a, &b).is_ok());
+        let base: [(&str, &[u8]); 2] = [("init", b"i"), ("bureau", b"b")];
+        let with = |more: &[(&'static str, &'static [u8])]| [&base[..], more].concat();
+        let a = image(&base, &ta);
+        let b = image(&with(&[card]), &tb);
+        assert_eq!(differ_by_the_card_alone(&a, &b), Ok(()));
         assert!(differ_by_the_card_alone(&a, &a).is_err());
         assert!(differ_by_the_card_alone(&b, &b).is_err());
-        let other = image(&[("init", b"i"), ("bureau", b"autre"), card]);
+        let other = image(&[base[0], ("bureau", b"autre"), card], &tb);
         let error = differ_by_the_card_alone(&a, &other).unwrap_err();
         assert!(error.ends_with("bureau"), "{error}");
-        let more = image(&[("init", b"i"), ("bureau", b"b"), ("x", b"x"), card]);
+        let more = image(&with(&[("x", b"x"), card]), &tb);
         assert!(differ_by_the_card_alone(&a, &more).is_err());
+        // Les manifestes embarqués : sans `[igd]`, ou un autre droit changé.
+        let changed = trial_manifest(BUREAU_MANIFEST, true).replacen("quota = 4M", "quota = 5M", 1);
+        for wrong in [ta.clone(), table(&changed)] {
+            let error = differ_by_the_card_alone(&a, &image(&with(&[card]), &wrong)).unwrap_err();
+            assert!(error.contains("manifestes"), "{error}");
+        }
     }
 
     /// La table des droits de ces images se lit comme Quartz la lit : un

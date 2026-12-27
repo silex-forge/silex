@@ -7,3 +7,8 @@ __pycache__/
 *.pyc
 # Copies des dépôts frères aux révisions épinglées (outils/freres.sh)
 /freres/
+# Dossiers cachés de travail : relevés et journaux privés d'une machine, jamais
+# versés. Seuls ceux qui servent au dépôt sont suivis.
+/.*/
+!/.cargo/
+!/.github/

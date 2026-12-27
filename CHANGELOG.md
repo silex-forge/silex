@@ -12,12 +12,18 @@ livrées.
   qui lit l'état de la carte, l'écrit au journal et s'arrête. Il n'a pas encore été
   lancé sur une vraie carte.
 - **Une image d'essai qui rentre seule** : `retourd` garde le journal du noyau dans son
-  dossier de la partition d'essai, un fichier par démarrage, huit au plus, puis
-  redémarre la machine au bout de deux minutes, sans écran ni clavier. Il ne peut rien
-  si le noyau se fige : il reste le bouton.
-- `cargo xtask journal <volume>` relit ces journaux, sans rien écrire.
+  dossier de la partition d'essai, un fichier par démarrage, les huit derniers, puis
+  redémarre la machine au bout de deux minutes, sans écran ni clavier. Une partition
+  vierge est lue en entier avant d'être formatée : le redémarrage attend la fin de cette
+  préparation, trois heures au plus. Il ne peut rien si le noyau se fige : il reste le
+  bouton.
+- `cargo xtask journal <volume>` relit ces journaux, sans rien écrire. Avant l'essai, il
+  dit si le volume est prêt.
+- **`cargo xtask intel` n'efface que ses propres dossiers** : chaque image porte un
+  `IMAGE-D-ESSAI.txt`, qui dit aussi de ne pas la publier.
 - **Jamais sur la clé** : la construction de l'image livrée et celle de la clé refusent
-  une image qui porte un de ces programmes ou le droit d'ouvrir cette carte.
+  une image qui porte un de ces programmes ou le droit d'ouvrir cette carte. A et B sont
+  comparées jusqu'à leur liste de services.
 - Les images d'essai ne portent ni micrologiciel, ni réseau enregistré, ni droit sur une
   carte Wi-Fi.
 - Brique : Quartz 0.43.0.

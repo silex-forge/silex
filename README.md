@@ -247,7 +247,8 @@ clavier ou souris ne répondent pas.
 **Les images d'essai de la carte graphique Intel** (0.54.0) : `cargo xtask intel --out
 <dossier>` en construit deux, l'image livrée avec un service de plus, `retour`, qui
 garde le journal du noyau dans `prive/retour` sur la partition d'essai et redémarre la
-machine au bout de deux minutes. La seconde lance aussi `quartz-igdd`, qui lit l'état de
+machine au bout de deux minutes, ou deux minutes après la préparation d'une partition
+vierge. La seconde lance aussi `quartz-igdd`, qui lit l'état de
 la carte et s'arrête. `cargo xtask journal <partition>` relit les journaux. Ni l'une ni
 l'autre ne peut devenir une clé : `cle` les refuse.
 

@@ -6,7 +6,8 @@
 //!
 //! Il garde le journal du noyau dans un fichier de son dossier privé de la
 //! partition d'essai, puis redémarre la machine à la fin d'un délai fixe,
-//! compté de son départ ([`silex_pilotes::retour`]). Ni écran, ni clavier, ni
+//! compté de son départ, ou de la fin de la préparation d'une partition vierge
+//! ([`silex_pilotes::retour`]). Ni écran, ni clavier, ni
 //! dialogue ; aucun appel n'attend au-delà de la fin de l'essai.
 //!
 //! Ce qu'il ne couvre pas : un noyau figé ou en panique, `init` mort, ou ce
@@ -17,6 +18,8 @@
 //! le fait refuser par `cargo xtask cle`.
 #![no_std]
 #![no_main]
+
+use core::cell::Cell;
 
 use basalte_manifest::start::{START_BYTES, StartBlock, start_block_address};
 use basalte_manifest::{Cap, StartWord};
@@ -29,7 +32,7 @@ use silex_messages::{Buffer, FilesWire, FilesWireWithin};
 use silex_pilotes::files::{ArdoiseFiles, patience};
 use silex_pilotes::journal::{CHUNK, Chunk, KernelJournal, LogRead};
 use silex_pilotes::manifeste::service;
-use silex_pilotes::retour::{PERIOD_NS, REBOOT_AFTER_NS, Recorder, within};
+use silex_pilotes::retour::{PERIOD_NS, Recorder, Schedule, within};
 
 /// Marque d'une image d'essai, lisible dans le binaire : jamais dans l'image
 /// d'une clé.
@@ -81,7 +84,8 @@ impl LogRead for KernelLog {
 
 #[unsafe(no_mangle)]
 extern "C" fn basalte_main(word: u64) -> ! {
-    let end = now().saturating_add(REBOOT_AFTER_NS);
+    let mut schedule = Schedule::starting(now());
+    let end = Cell::new(schedule.end());
     let messages = StartWord::decode(word).messages;
     let Some(buffer) = Buffer::new(messages) else {
         say(0, b"no message buffer");
@@ -113,11 +117,23 @@ extern "C" fn basalte_main(word: u64) -> ! {
             buffer,
             endpoint: u64::from(files),
         },
-        wait: move |words, data: &[u8]| within(patience(words, data), now(), end),
+        wait: |words, data: &[u8]| within(patience(words, data), now(), end.get()),
     });
     let mut recorder = Recorder::default();
     let mut keep = || {
         recorder.read(&mut journal);
+        // Le service de fichiers lit la partition entière : il ne répondra
+        // qu'après, et un redémarrage lui ferait tout recommencer.
+        if recorder.volume_preparing() {
+            if schedule.preparing(now()) {
+                say(
+                    log,
+                    b"the volume is being prepared, the restart waits for it, 3 hours at most",
+                );
+            }
+            end.set(schedule.end());
+            return;
+        }
         let access = files.access();
         if let Some(line) = recorder.save(access, &mut files) {
             say(log, line.as_bytes());
@@ -128,7 +144,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
     loop {
         // La dernière lecture part avant la fin : les appels aux fichiers
         // n'attendent plus après elle.
-        let last = now() >= end.saturating_sub(2 * PERIOD_NS);
+        let last = now() >= end.get().saturating_sub(2 * PERIOD_NS);
         if last {
             say(log, b"trial over, restarting the machine");
         }

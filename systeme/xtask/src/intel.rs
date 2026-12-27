@@ -12,9 +12,9 @@ use std::io::{self, Seek as _, SeekFrom, Write as _};
 use std::os::unix::fs::FileExt as _;
 use std::path::Path;
 
-use ardoise_core::{BlockDevice, Budget, Error, Filesystem, IoError};
+use ardoise_core::{BlockDevice, Budget, Error, Filesystem, IoError, MAX_LIST};
 use ardoise_format::{BLOCK_SIZE_U64, Block};
-use silex_pilotes::retour::{FILES_MAX, FOLDER, file_name};
+use silex_pilotes::retour::{FOLDER, KEPT_MAX, file_name, file_number};
 
 use crate::build::{self, Parts, Twist};
 use crate::{cle, image};
@@ -22,10 +22,35 @@ use crate::{cle, image};
 /// Les deux images et leur dossier.
 const IMAGES: [(&str, Twist); 2] = [("a", Twist::IntelWithout), ("b", Twist::IntelWith)];
 
+/// Le texte posé dans chaque dossier d'image. Il marque aussi le dossier comme
+/// refaisable : sans lui, [`write`] n'efface rien.
+const NOTICE_FILE: &str = "IMAGE-D-ESSAI.txt";
+
+const NOTICE: &str = "IMAGE D'ESSAI DE SILEX, À NE PAS PUBLIER
+
+Ce n'est pas une clé Silex. Cette image prépare l'essai d'une carte graphique
+Intel : elle garde le journal du noyau, qui décrit la machine, sur la partition
+d'essai, puis REDÉMARRE LA MACHINE D'ELLE-MÊME, sans rien demander.
+";
+
+/// Un dossier de sortie s'efface s'il est absent, vide, ou une image d'essai.
+fn replaceable(dir: &Path) -> io::Result<()> {
+    if !dir.exists() || dir.join(NOTICE_FILE).is_file() || fs::read_dir(dir)?.next().is_none() {
+        return Ok(());
+    }
+    Err(io::Error::other(format!(
+        "{} existe et n'est pas une image d'essai : rien n'est effacé",
+        dir.display()
+    )))
+}
+
 /// Construit les deux images par `parts` et pose leurs fichiers dans
 /// `<out>/a` et `<out>/b`, avec leurs sommes. Refuse deux images qui
 /// différeraient par autre chose que l'examen de la carte.
 pub fn write(out: &Path, parts: &dyn Fn(Twist) -> io::Result<Parts>) -> io::Result<()> {
+    for (name, _) in IMAGES {
+        replaceable(&out.join(name))?;
+    }
     let [a, b] = IMAGES.map(|(_, twist)| parts(twist));
     let built = [a?, b?];
     if built[0].kernel != built[1].kernel || built[0].loader != built[1].loader {
@@ -43,7 +68,10 @@ pub fn write(out: &Path, parts: &dyn Fn(Twist) -> io::Result<Parts>) -> io::Resu
         }
         let dir = out.join(name);
         build::write_esp(&dir, parts)?;
-        fs::write(dir.join(cle::SUMS), cle::sums(&build::esp_files(parts)))?;
+        let mut files = build::esp_files(parts);
+        files.push((NOTICE_FILE.to_string(), NOTICE.as_bytes()));
+        fs::write(dir.join(NOTICE_FILE), NOTICE)?;
+        fs::write(dir.join(cle::SUMS), cle::sums(&files))?;
         println!("image d'essai {name} : {}", dir.display());
     }
     Ok(())
@@ -91,18 +119,31 @@ pub fn journals(path: &Path) -> io::Result<Vec<(u32, Vec<u8>)>> {
     };
     let fs = Filesystem::mount(Volume::open(path)?).map_err(|e| fail("volume illisible", e))?;
     let mut found = Vec::new();
-    for n in 1..=FILES_MAX {
+    let mut budget = Budget::new(1 << 16);
+    let folder = match fs.resolve(FOLDER.as_bytes(), &mut budget) {
+        Ok((id, _)) => id,
+        Err(Error::NotFound) => return Ok(found),
+        Err(e) => return Err(fail(FOLDER, e)),
+    };
+    // Le quota de `retourd` y tient en une page de noms.
+    let entries = fs
+        .list(folder, None, MAX_LIST, &mut budget)
+        .map_err(|e| fail(FOLDER, e))?;
+    let mut numbers: Vec<u32> = entries
+        .iter()
+        .filter_map(|e| file_number(std::str::from_utf8(&e.name).ok()?))
+        .collect();
+    numbers.sort_unstable();
+    for n in numbers {
         let name = format!("{FOLDER}/{}", file_name(n));
         let mut budget = Budget::new(1 << 16);
-        let id = match fs.resolve(name.as_bytes(), &mut budget) {
-            Ok((id, _)) => id,
-            Err(Error::NotFound) => continue,
-            Err(e) => return Err(fail(&name, e)),
-        };
+        let (id, _) = fs
+            .resolve(name.as_bytes(), &mut budget)
+            .map_err(|e| fail(&name, e))?;
         let size = fs.stat(id, &mut budget).map_err(|e| fail(&name, e))?.size;
         let size = usize::try_from(size)
             .ok()
-            .filter(|s| *s <= silex_pilotes::retour::KEPT_MAX)
+            .filter(|s| *s <= KEPT_MAX)
             .ok_or_else(|| io::Error::other(format!("{name} : trop grand")))?;
         let mut content = vec![0; size];
         let read = fs
@@ -146,7 +187,7 @@ pub fn journal(args: &[String]) -> io::Result<()> {
         None => found.last(),
     };
     let (n, content) =
-        chosen.ok_or_else(|| io::Error::other("aucun journal gardé sur ce volume"))?;
+        chosen.ok_or_else(|| io::Error::other("volume prêt, aucun journal gardé"))?;
     eprintln!("écrit : le {n}");
     io::stdout().lock().write_all(plain(content).as_bytes())
 }
@@ -177,6 +218,22 @@ mod tests {
         let path = dir.join("rien");
         fs::write(&path, vec![0u8; 1 << 20]).unwrap();
         assert!(journals(&path).is_err());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Un dossier `a` ou `b` qui n'est pas à cet outil n'est jamais effacé.
+    #[test]
+    fn a_folder_of_someone_else_is_not_replaced() {
+        let dir = build::work_dir().join("test-intel-dossier");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("b")).unwrap();
+        fs::write(dir.join("b/photo"), "x").unwrap();
+        let error = write(&dir, &|_| panic!("construit avant le contrôle")).unwrap_err();
+        assert!(error.to_string().contains("rien n'est effacé"), "{error}");
+        assert!(dir.join("b/photo").is_file());
+        fs::write(dir.join("b").join(NOTICE_FILE), NOTICE).unwrap();
+        assert!(replaceable(&dir.join("b")).is_ok());
+        assert!(replaceable(&dir.join("a")).is_ok());
         fs::remove_dir_all(&dir).unwrap();
     }
 

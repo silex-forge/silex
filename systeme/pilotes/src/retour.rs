@@ -4,9 +4,12 @@
 //! l'image livrée ni sur la clé).
 //!
 //! Le fichier est réécrit dès que le journal a grandi : une machine arrêtée
-//! au bouton avant la fin garde ce qui était écrit. Chaque démarrage prend un
-//! nom neuf, rien n'est remplacé ; au-delà de [`FILES_MAX`], plus rien n'est
-//! gardé et c'est dit.
+//! au bouton avant la fin garde ce qui était écrit. Chaque démarrage prend le
+//! numéro suivant ; les [`FILES_MAX`] derniers restent, le plus ancien part.
+//!
+//! Une partition vierge est lue en entier par le service de fichiers avant
+//! d'être formatée, et une coupure recommence tout : le redémarrage attend la
+//! fin de cette préparation ([`Schedule`]), sans dépasser [`PREPARING_MAX_NS`].
 
 use alloc::format;
 use alloc::string::String;
@@ -23,7 +26,9 @@ pub const REBOOT_AFTER_NS: u64 = 120_000_000_000;
 pub const PERIOD_NS: u64 = 5_000_000_000;
 /// Octets du journal gardés, au plus.
 pub const KEPT_MAX: usize = 128 << 10;
-/// Fichiers gardés, au plus : un par démarrage.
+/// Durée totale, au plus, quand le volume se prépare (ns) : trois heures.
+pub const PREPARING_MAX_NS: u64 = 10_800_000_000_000;
+/// Fichiers gardés : ceux des derniers démarrages.
 pub const FILES_MAX: u32 = 8;
 /// Dossier privé de `retourd` sur le volume, vu de l'hôte.
 pub const FOLDER: &str = "prive/retour";
@@ -32,6 +37,71 @@ pub const FOLDER: &str = "prive/retour";
 #[must_use]
 pub fn file_name(n: u32) -> String {
     format!("journal-{n}.txt")
+}
+
+/// Le numéro d'un fichier de [`file_name`] ; `None` pour tout autre nom.
+#[must_use]
+pub fn file_number(name: &str) -> Option<u32> {
+    let n = name
+        .strip_prefix("journal-")?
+        .strip_suffix(".txt")?
+        .parse()
+        .ok()?;
+    (file_name(n) == name).then_some(n)
+}
+
+/// Le service de fichiers a-t-il reçu la partition sans avoir rien dit de son
+/// volume depuis ? Il la lit alors en entier, avant de la formater. Montée,
+/// formatée, refusée ou le service fini : une ligne le dit aussitôt.
+#[must_use]
+pub fn preparing(journal: &[u8]) -> bool {
+    journal
+        .split(|b| *b == b'\n')
+        .rfind(|line| line.starts_with(b"fs: ") || line.starts_with(b"init: fs "))
+        .is_some_and(|line| {
+            line.starts_with(b"fs: partition of ") && line.ends_with(b" granted for writing")
+        })
+}
+
+/// Quand la machine redémarre.
+#[derive(Clone, Copy, Debug)]
+pub struct Schedule {
+    end: u64,
+    limit: u64,
+    told: bool,
+}
+
+impl Schedule {
+    /// L'essai commence maintenant.
+    #[must_use]
+    pub const fn starting(now: u64) -> Self {
+        Self {
+            end: now.saturating_add(REBOOT_AFTER_NS),
+            limit: now.saturating_add(PREPARING_MAX_NS),
+            told: false,
+        }
+    }
+
+    /// La fin de l'essai.
+    #[must_use]
+    pub const fn end(&self) -> u64 {
+        self.end
+    }
+
+    /// Tant que le volume se prépare, l'essai recommence : il dure sa durée
+    /// entière après. Rend vrai quand c'est à dire, une fois, à la moitié de
+    /// la première durée : un volume déjà fait est monté bien avant.
+    pub fn preparing(&mut self, now: u64) -> bool {
+        let late = now >= self.end.saturating_sub(REBOOT_AFTER_NS / 2) || self.told;
+        if !late {
+            return false;
+        }
+        self.end = self
+            .end
+            .max(now.saturating_add(REBOOT_AFTER_NS))
+            .min(self.limit);
+        !core::mem::replace(&mut self.told, true)
+    }
 }
 
 /// Le temps qu'un appel peut attendre : `patience`, sans dépasser la fin de
@@ -54,6 +124,12 @@ pub struct Recorder {
 }
 
 impl Recorder {
+    /// Le journal lu dit-il que le volume se prépare ([`preparing`]) ?
+    #[must_use]
+    pub fn volume_preparing(&self) -> bool {
+        preparing(&self.kept)
+    }
+
     /// Lit la suite du journal, au plus [`KEPT_MAX`] octets en tout.
     pub fn read(&mut self, journal: &mut dyn Journal) {
         let mut chunk = [0u8; 1024];
@@ -83,7 +159,6 @@ impl Recorder {
                         self.name.as_deref().unwrap_or_default()
                     )
                 }
-                Err(FilesError::Exists) => format!("journal not kept: {FILES_MAX} files already"),
                 Err(error) => format!("journal not kept: {error:?}"),
             },
         };
@@ -98,20 +173,28 @@ impl Recorder {
         if let Some(name) = &self.name {
             return files.write(name, &self.kept);
         }
-        for n in 1..=FILES_MAX {
-            let name = file_name(n);
-            match files.create_with(&name, &self.kept) {
-                Err(FilesError::Exists) => {}
-                // Sans réponse, le fichier peut être là : il est à nous, et
-                // l'enregistrement suivant le réécrit.
-                made @ (Ok(()) | Err(FilesError::Unconfirmed)) => {
-                    self.name = Some(name);
-                    return made;
-                }
-                refused => return refused,
-            }
+        let mut numbers = Vec::new();
+        files.list("", &mut |name, _| {
+            numbers.extend(file_number(name));
+            true
+        })?;
+        numbers.sort_unstable();
+        let next = numbers.last().map_or(1, |n| n.saturating_add(1));
+        let name = file_name(next);
+        let made = files.create_with(&name, &self.kept);
+        // Sans réponse, le fichier peut être là : il est à nous, et
+        // l'enregistrement suivant le réécrit.
+        if matches!(made, Ok(()) | Err(FilesError::Unconfirmed)) {
+            self.name = Some(name);
         }
-        Err(FilesError::Exists)
+        made?;
+        // Les plus anciens partent ; l'un d'eux qui resterait ne perd rien.
+        let kept = usize::try_from(FILES_MAX).unwrap_or(usize::MAX);
+        let extra = (numbers.len() + 1).saturating_sub(kept);
+        for n in numbers.iter().take(extra) {
+            let _ = files.remove(&file_name(*n));
+        }
+        Ok(())
     }
 }
 
@@ -123,9 +206,14 @@ mod tests {
     use std::string::ToString;
     use std::vec;
 
-    use jaspe_bureau::Meta;
+    use jaspe_bureau::{FileKind, Meta};
 
     use super::*;
+
+    const META: Meta = Meta {
+        kind: FileKind::File,
+        size: 0,
+    };
 
     /// Un journal qui rend `0` d'octets en octets, puis rien.
     struct Text(Vec<u8>);
@@ -151,9 +239,12 @@ mod tests {
         fn list(
             &mut self,
             _: &str,
-            _: &mut dyn FnMut(&str, Meta) -> bool,
+            entry: &mut dyn FnMut(&str, Meta) -> bool,
         ) -> Result<(), FilesError> {
-            Err(FilesError::Unavailable)
+            for name in self.files.keys() {
+                entry(name, META);
+            }
+            Ok(())
         }
         fn stat(&mut self, _: &str) -> Result<Meta, FilesError> {
             Err(FilesError::Unavailable)
@@ -184,8 +275,9 @@ mod tests {
         fn rename(&mut self, _: &str, _: &str) -> Result<(), FilesError> {
             Err(FilesError::Unavailable)
         }
-        fn remove(&mut self, _: &str) -> Result<(), FilesError> {
-            Err(FilesError::Unavailable)
+        fn remove(&mut self, path: &str) -> Result<(), FilesError> {
+            self.files.remove(path);
+            Ok(())
         }
     }
 
@@ -206,24 +298,70 @@ mod tests {
         assert_eq!(folder.files.len(), 1);
     }
 
-    /// Un démarrage ne remplace jamais le journal d'un autre.
+    /// Un démarrage ne remplace pas le journal du précédent : les derniers
+    /// restent, le plus ancien part ; les autres fichiers ne sont pas touchés.
     #[test]
-    fn each_start_takes_a_new_name_until_there_are_too_many() {
+    fn the_last_starts_are_kept_and_the_oldest_leaves() {
         let mut folder = Folder::default();
-        for n in 1..=FILES_MAX {
+        folder.files.insert("notes".to_string(), b"n".to_vec());
+        for n in 1..=FILES_MAX + 3 {
             let mut recorder = Recorder::default();
             recorder.read(&mut Text(vec![b'0'; n as usize]));
             assert!(recorder.save(Access::Open, &mut folder).is_some());
         }
-        let before = folder.files.clone();
-        assert_eq!(before.len(), FILES_MAX as usize);
-        let mut recorder = Recorder::default();
-        recorder.read(&mut Text(b"de trop".to_vec()));
-        assert_eq!(
-            recorder.save(Access::Open, &mut folder).unwrap(),
-            "journal not kept: 8 files already"
-        );
-        assert_eq!(folder.files, before);
+        assert_eq!(folder.files.len(), FILES_MAX as usize + 1);
+        let mut numbers: Vec<u32> = folder.files.keys().filter_map(|n| file_number(n)).collect();
+        numbers.sort_unstable();
+        assert_eq!(numbers, (4..=FILES_MAX + 3).collect::<Vec<_>>());
+        assert_eq!(folder.files["journal-11.txt"].len(), 11);
+        for other in ["journal-01.txt", "journal-.txt", "journal-1.txt~", "x"] {
+            assert_eq!(file_number(other), None, "{other}");
+        }
+    }
+
+    /// Les lignes d'Ardoise et d'`init` telles que le journal les porte.
+    #[test]
+    fn a_volume_is_preparing_from_its_grant_to_the_next_word_about_it() {
+        let grant = "fs: partition of 65536 KiB granted for writing\n";
+        assert!(!preparing(b""));
+        assert!(!preparing(
+            b"partition: 32768 blocks, granted for writing\n"
+        ));
+        assert!(preparing(grant.as_bytes()));
+        assert!(preparing(
+            format!("{grant}bureau: first frame\n").as_bytes()
+        ));
+        for word in [
+            "fs: blank partition formatted, generation 1",
+            "fs: Ardoise volume mounted, generation 9",
+            "fs: partition holds ext2, ext3 ou ext4",
+            "fs: FAILED foreign partition refused, nothing written",
+            "init: fs exited (3), not restarted",
+        ] {
+            assert!(!preparing(format!("{grant}{word}\n").as_bytes()), "{word}");
+        }
+        // Relancé, il recommence.
+        let again = format!("{grant}init: fs crashed, restarting\n{grant}");
+        assert!(preparing(again.as_bytes()));
+    }
+
+    #[test]
+    fn the_restart_waits_for_the_volume_but_not_forever() {
+        const S: u64 = 1_000_000_000;
+        let mut schedule = Schedule::starting(0);
+        assert_eq!(schedule.end(), 120 * S);
+        // Un montage ordinaire ne décale rien.
+        assert!(!schedule.preparing(5 * S));
+        assert_eq!(schedule.end(), 120 * S);
+        assert!(schedule.preparing(60 * S));
+        assert_eq!(schedule.end(), 180 * S);
+        // Dit une fois ; chaque passage repousse la fin.
+        assert!(!schedule.preparing(65 * S));
+        assert_eq!(schedule.end(), 185 * S);
+        assert!(!schedule.preparing(PREPARING_MAX_NS - S));
+        assert_eq!(schedule.end(), PREPARING_MAX_NS);
+        assert!(!schedule.preparing(PREPARING_MAX_NS + S));
+        assert_eq!(schedule.end(), PREPARING_MAX_NS);
     }
 
     /// Fermé, muet ou plein, le volume est redemandé à chaque passage ; ce
