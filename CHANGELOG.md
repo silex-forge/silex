@@ -3,16 +3,22 @@
 ## 0.53.0 — 2026-12-27 · « Rien ne reste affiché »
 
 Sujet sensible (phrase secrète, clavier, verrouillage). **À prendre sans attendre si
-vous avez la 0.51.0 ou la 0.52.0.**
+vous avez une version de la 0.45.1 à la 0.52.0.**
 
-- **Corrigé : une phrase montrée par « Afficher » restait à l'écran**, même après
-  Silex + L, en 0.51.0 et 0.52.0. Elle se masque maintenant dès que son champ perd le
-  clavier, au verrouillage et à la fermeture ; « Afficher » ne montre plus qu'un
-  champ à la fois. La clé de secours se tape masquée, comme la phrase.
+- **Corrigé : la phrase secrète de vos fichiers, montrée par « Afficher », restait à
+  l'écran**, lisible de qui passait. **Toutes les versions publiées de la 0.45.1 à la
+  0.52.0 sont touchées** : la phrase restait montrée quand son champ perdait le
+  clavier, et rien ne la masquait au verrouillage, ni par « Verrouiller maintenant »
+  (depuis la 0.46.0), ni par Silex + L (depuis la 0.50.1). Seule une phrase que vous
+  aviez vous-même affichée est concernée ; elle n'était ni écrite ni envoyée. Elle se
+  masque maintenant dès que son champ perd le clavier, au verrouillage et à la
+  fermeture ; « Afficher » ne montre plus qu'un champ à la fois. La clé de secours se
+  tape masquée, comme la phrase.
 - **Une touche tenue ne répond à rien.** Suppr tenue pouvait effacer plusieurs fichiers
   à la suite, Entrée tenue confirmer un remplacement. Il faut relâcher puis presser de
   nouveau. Une lettre tenue n'entre plus dans la recherche du lanceur ; dans
-  Terminal et dans les champs, elle se répète comme avant, en PS/2 comme en USB.
+  Terminal et dans les champs, elle se répète comme avant, en PS/2 comme en USB, même
+  avec les deux claviers à la fois.
 - **Toute question qui efface ou qui éteint s'ouvre sur « Annuler »** : supprimer,
   remplacer un fichier, oublier un réseau, fermer sans enregistrer, éteindre. Tab puis
   Entrée, ou un clic, pour confirmer. **Dans Fichiers, un second Suppr ne confirme
@@ -25,8 +31,10 @@ vous avez la 0.51.0 ou la 0.52.0.**
   le clavier.
 - **Terminal défile mieux** : 62 images par seconde au lieu de 45 en 3840 × 2160 au
   processeur (17 à 18 au lieu de 16 avec la carte, 32 au lieu de 23 sans la relecture
-  de l'écran par QEMU). Le reste ne bouge guère : avec la carte, le lanceur s'ouvre en
-  60 ms au lieu de 55 en 3840 × 2160. Mesuré sous QEMU.
+  de l'écran par QEMU). Mesuré sous QEMU.
+- **Recul : avec la carte, le lanceur s'ouvre moins vite en 3840 × 2160**, 60 ms au lieu
+  de 55 (41 au lieu de 39 sans la relecture). Cause non cherchée ; en 1360 × 768, il ne
+  recule pas.
 - **Dessin par la carte graphique** : Quartz 0.42.0 et Opale 0.14.0 adoptés. Les
   surfaces que le bureau pourra peindre lui-même ne servent pas encore. *Limite* : en
   3840 × 2160 sous QEMU avec relecture, 9 appels au moteur de plus de 20 ms en 2

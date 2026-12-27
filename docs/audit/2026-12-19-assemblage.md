@@ -1236,19 +1236,32 @@ Sujet sensible : un noyau neuf (ordonnanceur, minuterie) sous tout le système.
 
 ## 0.53.0 : phrase montrée, touches tenues
 
-- **Défaut corrigé, présent en 0.51.0 et 0.52.0** : une phrase montrée par « Afficher »
-  restait à l'écran, y compris après Silex + L, donc devant qui passait. Corrigé par
-  Jaspe 0.87.0 : montrée, elle ne l'est que tant que son champ a le clavier, et le
-  verrouillage masque toute la fenêtre. Joué dans la fenêtre de déverrouillage, sous
-  la question d'arrêt puis par Silex + L, avec une phrase fausse et publique : aucune
-  image d'essai ne porte de vraie phrase. Cette fenêtre est une surface du système,
-  qu'Alt + Tab ne quitte pas. « Changer la phrase » et « Nouvelle clé » n'ont pas
-  été jouées ici.
-- **Relâchements déclarés** (`Platform::sends_releases`) : PS/2, USB et virtio les
-  envoient, et `KeyboardLost` couvre un état perdu. Sans cette ligne, l'essai USB
-  échoue (une seule lettre écrite). L'essai PS/2 répète l'appui comme un vrai clavier.
-- **Actions destructrices** : Suppr tenue et Entrée tenue posent la question et n'y
-  répondent pas ; Tab puis Entrée y répond. Jugé à l'écran, puis sur le disque relu.
+- **Défaut corrigé, présent dans toutes les versions publiées de la 0.45.1 à la
+  0.52.0** : la phrase du volume, montrée par « Afficher », restait à l'écran, lisible
+  de qui passait. Bornes lues dans le code que chaque étiquette épingle (Jaspe 0.70.0 à
+  0.85.0), sans rejouer ces versions : à la perte du clavier, le champ se redessinait
+  sans se masquer ; au verrouillage, rien ne le masquait, ni « Verrouiller maintenant »
+  (0.46.0 et suivantes), ni Silex + L (0.50.1, 0.51.0, 0.52.0). La 0.44.1 n'a pas ce
+  bouton. Ni écriture, ni envoi : l'exposition est celle de l'écran.
+  Corrigé par Jaspe 0.87.0 : montrée, une phrase ne l'est que tant que son champ a le
+  clavier, et le verrouillage masque toute la fenêtre.
+- **Joué** avec une phrase fausse et publique (aucune image d'essai ne porte de vraie
+  phrase) : dans la fenêtre de déverrouillage, sous la question d'arrêt puis par
+  Silex + L, l'écran redevient au point près celui des points ; dans « Changer la
+  phrase… », volume ouvert, Silex + L rend au point près la demande du démarrage. Ces
+  fenêtres sont des surfaces du système, qu'Alt + Tab ne quitte pas. « Nouvelle clé »,
+  même champ et même fenêtre, n'est pas jouée phrase montrée.
+- **Relâchements déclarés** (`Platform::sends_releases`) : les deux pilotes de clavier
+  branchés, PS/2 et USB, les envoient, et `KeyboardLost` couvre un état perdu. Sans
+  cette ligne, l'essai USB échoue (une seule lettre écrite). Les appuis que le PS/2
+  répète ne sont pas transmis : ils arrêtaient la répétition de tous les claviers.
+- **Actions destructrices** : ni Suppr tenue, ni un second Suppr, ni Entrée tenue ne
+  répondent à une question ; Tab puis Entrée y répond. Chaque écran vu pendant que la
+  touche est tenue est jugé, puis le disque est relu. La règle « touche tenue » retirée
+  de Jaspe, les scénarios échouent : pour Entrée devant « Remplacer », pour Suppr dans la
+  liste de Notes. Dans Fichiers, Suppr ne confirme plus de toute façon.
+- **Limite** : un clavier qui répète en relâchant et en pressant la touche n'est arrêté
+  que par « Annuler » choisi d'avance. Dit dans le manuel.
 - **Protocole d'affichage, version 2** : aucun programme de l'assemblage ne dessine
   encore par `jaspe-wire` ; un programme resté en version 1 serait refusé.
 - **Présentation par lot** : l'image part vers la carte par messages de trois zones,
@@ -1257,9 +1270,15 @@ Sujet sensible : un noyau neuf (ordonnanceur, minuterie) sous tout le système.
 - **Mémoire partagée d'Opale 0.14.0** : disponible, pas demandée ; le bureau n'a reçu
   aucun droit de plus.
 - **Verrouillage avec la carte**, moteur sain, vingt fois en 3840 × 2160 : oubli
-  demandé en 8 à 19 ms, écran en 33 à 51, oubli confirmé en 107 à 153. D-VERROU-ECRAN reste
+  demandé en 8 à 19 ms, écran en 33 à 51, oubli confirmé en 107 à 153 (relevé
+  `v53-opale-verrous-4k.log`). D-VERROU-ECRAN reste
   ouverte : rien n'y change quand le moteur laisse une commande inachevée.
 - **Appels lents** : en 0.53.0, sur 2 passages en
   3840 × 2160 avec relecture, 9 appels de plus de 20 ms : 295 ms au pire sans réponse, 348 avec ;
-  une présentation de 699 ms. D-APPEL-LENT et D-4K-IMAGE restent ouvertes, cause
+  une présentation de 699 ms (relevés `v53-1-fluidite-opale-4k` et
+  `v53-2-fluidite-opale-4k`, `.log` et `.serial`). D-APPEL-LENT et D-4K-IMAGE restent ouvertes, cause
   toujours non établie.
+- **Relevés** : les chiffres de la 0.53.0 viennent de ces fichiers et des autres
+  `v53-*`, gardés hors du dépôt avec ceux de la 0.52.0 et leur tableau. Pris avant la
+  correction de la répétition du clavier, qui ne touche ni le dessin ni les appels au
+  moteur.

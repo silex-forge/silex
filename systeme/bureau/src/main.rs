@@ -556,6 +556,9 @@ impl Screen for Display {
 
     /// L'image finie, toutes ses zones à la suite : rien ne se lit entre deux.
     fn present(&mut self, frame: &Pixels<'_>, rects: &[Rect]) {
+        if rects.is_empty() {
+            return;
+        }
         let geometry = self.geometry;
         let area = self.area;
         #[cfg(feature = "essai-fluidite")]
@@ -890,7 +893,7 @@ impl Platform for Desk {
         }
     }
 
-    /// PS/2, USB et virtio envoient chaque relâchement ; un état perdu passe
+    /// PS/2 et USB envoient chaque relâchement ; un état perdu passe
     /// par `KeyboardLost`. Sans ce mot, Jaspe ne répète aucune touche et ne
     /// reconnaît une touche tenue qu'à sa marque.
     fn sends_releases(&self) -> bool {

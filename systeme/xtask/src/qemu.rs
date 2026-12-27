@@ -323,6 +323,11 @@ pub struct Rig {
 }
 
 impl Rig {
+    /// Machine accélérée par KVM : demandé, et offert par l'hôte.
+    pub fn accelerated(&self) -> bool {
+        self.kvm && kvm_offered()
+    }
+
     /// La machine ordinaire des scénarios.
     pub const DEFAULT: Self = Self {
         width: 1360,

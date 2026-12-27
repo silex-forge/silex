@@ -409,7 +409,7 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          - Entrée : l'agrandir, ou lui rendre sa taille ;\n\
          - R : la réduire dans le panneau (Alt-Tab la ramène) ;\n\
          - Q : la fermer ;\n\
-         - Maj + Q : éteindre la machine, comme le bouton du panneau.\n\n\
+         - Maj + Q : éteindre la machine, après confirmation, comme le bouton du panneau.\n\n\
          Les lettres sont celles d'un clavier AZERTY, que le bureau suppose. Une\n\
          touche tenue se répète (après une demi-seconde) mais ne valide ni ne\n\
          supprime rien. Relâcher la touche Silex\n\
@@ -498,8 +498,9 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          dans `silex/dmesg.log` sur la clé. Rapporter ce fichier.\n\n\
          ## Sortir\n\n\
          Le bouton d'arrêt, en bas du panneau, ou Silex + Maj + Q (la touche Q d'un\n\
-         clavier AZERTY) éteint la machine, sans demander confirmation — sauf si\n\
-         Notes porte un texte modifié : elle pose alors sa question, et l'arrêt\n\
+         clavier AZERTY) demande confirmation : « Annuler » est choisi\n\
+         d'avance, Tab puis Entrée, ou un clic sur « Éteindre », éteint la machine.\n\
+         Si Notes porte un texte modifié, elle pose ensuite sa question, et l'arrêt\n\
          se redemande après la réponse. Le bouton\n\
          a éteint le seul portable essayé ; l'accord au clavier n'a été vu que\n\
          dans une machine virtuelle. Si un bandeau ambre répond « Cette\n\

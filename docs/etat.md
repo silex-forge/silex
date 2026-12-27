@@ -71,8 +71,10 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 réelle.
 
 Silex 0.53.0 adopte Jaspe 0.87.0, Quartz 0.42.0 et Opale 0.14.0 : **une phrase
-affichée ne le reste plus**. En 0.51.0 et 0.52.0, « Afficher » la laissait à l'écran,
-même après Silex + L. Elle se masque dès que son champ perd le clavier. Une touche
+affichée ne le reste plus**. De la 0.45.1 à la 0.52.0, toutes versions publiées,
+« Afficher » la laissait à l'écran quand son champ perdait le clavier, et le
+verrouillage ne la masquait pas (Silex + L compris, depuis la 0.50.1). Elle se masque
+maintenant dans les deux cas. Une touche
 tenue n'efface ni ne confirme plus rien, et toute question qui détruit s'ouvre sur
 « Annuler ».
 
@@ -415,7 +417,7 @@ redit les révisions de son image.
 | Redémarrage, branchement USB à chaud, concentrateur, pavé tactile | non | pas essayé (le pavé tactile n'est pas pris en charge) |
 
 Depuis la 0.45.0, une version est dite prête après une porte courte :
-essais de l'hôte, clippy, et les cinquante scénarios sous KVM en
+essais de l'hôte, clippy, et les scénarios sous KVM en
 1360 × 768, puis la clé fabriquée dans un arbre git neuf
 (`outils/cle-arbre-propre.sh`, depuis la 0.45.1 : la clé de la 0.45.0 ne
 se fabriquait pas sans scénario joué avant). En ligne, la CI rejoue la
@@ -592,7 +594,7 @@ cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml   # les s
 cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml  # ceux d'Ardoise,
 cargo fetch --locked                                          # et l'assemblage (Grès, smoltcp, rustls, Onyx)
 cargo xtask run                                               # construit tout, lance QEMU dans une fenêtre
-cargo xtask test                                              # les trente-six scénarios (ajouter --tcg sans KVM)
+cargo xtask test                                              # les scénarios (ajouter --tcg sans KVM)
 cargo xtask cle --out <dossier>                               # la clé d'essai et son LISEZMOI.md
 ```
 

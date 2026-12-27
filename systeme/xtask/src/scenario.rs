@@ -8373,6 +8373,7 @@ pub fn run(
     // Les disques des scénarios, fabriqués une fois ; chaque machine reçoit
     // une copie.
     let mut disks: Option<[PathBuf; 7]> = None;
+    let mut skipped: Vec<&str> = Vec::new();
     for (i, rig) in rigs.iter().enumerate() {
         for scenario in &SCENARIOS {
             let name = scenario.name;
@@ -8383,6 +8384,7 @@ pub fn run(
             if names.is_empty() && scenario.twist == build::Twist::Timed {
                 if i == 0 {
                     println!("{name} : SAUTÉ, une mesure se demande par son nom");
+                    skipped.push(name);
                 }
                 continue;
             }
@@ -8395,6 +8397,7 @@ pub fn run(
                 })?;
                 if i == 0 {
                     println!("{name} : SAUTÉ, il manque {missing}");
+                    skipped.push(name);
                 }
                 continue;
             }
@@ -8505,6 +8508,13 @@ pub fn run(
                 Err(e) => return Err(refuse(format!("{title} : ÉCHEC — {e}"))),
             }
         }
+    }
+    if !skipped.is_empty() {
+        println!(
+            "{} scénarios SAUTÉS, rien n'est prouvé pour eux : {}",
+            skipped.len(),
+            skipped.join(", ")
+        );
     }
     Ok(())
 }

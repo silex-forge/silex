@@ -95,8 +95,11 @@ impl Translator {
 
     /// Donne à `sink` les événements du bureau que forme `event`.
     ///
-    /// Une touche répétée par le clavier est un nouvel appui. Un paquet du
-    /// pointeur donne, dans l'ordre : le déplacement s'il n'est pas nul (le
+    /// Ce qu'un clavier répète de lui-même (PS/2) n'est pas transmis : le bureau
+    /// lit tous les claviers ensemble et répète la touche tenue de chacun ; un
+    /// seul qui le ferait à sa place l'en empêcherait pour les autres.
+    ///
+    /// Un paquet du pointeur donne, dans l'ordre : le déplacement s'il n'est pas nul (le
     /// sens vertical du protocole est retourné : l'écran compte vers le
     /// bas), un événement par bouton qui a changé, puis la molette. Les
     /// boutons 4 et 5 ne sont pas transmis. « Perdu » relâche tout
@@ -104,17 +107,17 @@ impl Translator {
     /// ici : [`Found`] le combine entre pilotes.
     pub fn translate(&mut self, event: Event, sink: &mut impl FnMut(DeviceEvent)) {
         match event {
-            Event::Key { usage, transition } => sink(match transition {
-                Transition::Pressed => DeviceEvent::Key {
+            Event::Key { usage, transition } => match transition {
+                Transition::Pressed => sink(DeviceEvent::Key {
                     usage,
                     pressed: true,
-                },
-                Transition::Released => DeviceEvent::Key {
+                }),
+                Transition::Released => sink(DeviceEvent::Key {
                     usage,
                     pressed: false,
-                },
-                Transition::Repeated => DeviceEvent::Repeat { usage },
-            }),
+                }),
+                Transition::Repeated => {}
+            },
             Event::Lost => self.lost(sink),
             // Ce que le pilote a trouvé se combine entre pilotes : [`Found`].
             Event::Present(_) => {}
@@ -253,27 +256,49 @@ mod tests {
     }
 
     #[test]
-    fn a_key_keeps_its_usage_and_a_repeat_is_told_as_one() {
+    fn a_key_keeps_its_usage_and_a_repeat_is_left_to_the_desktop() {
         let mut t = Translator::new();
-        for (transition, event) in [
-            (
-                Transition::Pressed,
-                DeviceEvent::Key {
-                    usage: 0x28,
-                    pressed: true,
-                },
-            ),
-            (Transition::Repeated, DeviceEvent::Repeat { usage: 0x28 }),
-            (
-                Transition::Released,
-                DeviceEvent::Key {
-                    usage: 0x28,
-                    pressed: false,
-                },
-            ),
-        ] {
-            assert_eq!(all(&mut t, key(0x28, transition)), [event]);
-        }
+        let told = |pressed| DeviceEvent::Key {
+            usage: 0x28,
+            pressed,
+        };
+        assert_eq!(all(&mut t, key(0x28, Transition::Pressed)), [told(true)]);
+        assert_eq!(all(&mut t, key(0x28, Transition::Repeated)), []);
+        assert_eq!(all(&mut t, key(0x28, Transition::Released)), [told(false)]);
+    }
+
+    /// Une touche tenue sur un clavier PS/2, qui répète lui-même, n'ôte rien au
+    /// clavier USB branché à côté, qui ne répète pas : le bureau, qui les lit
+    /// ensemble, répète pour l'un comme pour l'autre.
+    #[test]
+    fn a_key_held_on_one_keyboard_leaves_the_other_repeating() {
+        use jaspe_desktop::{Devices, Layout};
+        let mut devices = Devices::new(jaspe_geom::Size::new(1360, 768), Layout::Fr);
+        devices.set_releases(true);
+        let (mut ps2, mut usb) = (Translator::new(), Translator::new());
+        let mut now = 0;
+        let mut held = |t: &mut Translator, usage, repeats| {
+            let mut send = |transition| {
+                t.translate(key(usage, transition), &mut |e| {
+                    let _ = devices.feed(e);
+                });
+            };
+            send(Transition::Pressed);
+            for _ in 0..repeats {
+                send(Transition::Repeated);
+            }
+            // Daté, puis passé le délai : la touche se répète.
+            let _ = devices.tick(now);
+            now += 10_000;
+            let again = devices.tick(now).count();
+            t.translate(key(usage, Transition::Released), &mut |e| {
+                let _ = devices.feed(e);
+            });
+            again
+        };
+        assert!(held(&mut ps2, 0x1B, 12) > 0, "PS/2");
+        assert!(held(&mut usb, 0x1B, 0) > 0, "USB, après le PS/2");
+        assert!(held(&mut ps2, 0x1B, 12) > 0, "PS/2 de nouveau");
     }
 
     #[test]

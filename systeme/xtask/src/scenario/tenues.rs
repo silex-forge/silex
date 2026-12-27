@@ -7,23 +7,35 @@
 use std::io;
 use std::path::Path;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{
-    OPEN_FILES, OPEN_TERMINAL, POWER_OFF_TIMEOUT, TERMINAL_CELL, TERMINAL_SHELL, WRONG_PHRASE,
-    after_keys, all_said, ask_power_off, ask_question, changed_from, check, desktop_shown,
-    desktop_with_dialog, refuse, said_times, save, scale, secret_not_said, type_text,
+    KEYS_LOCKED_ON_DEMAND, KEYS_UNLOCKED, OPEN_FILES, OPEN_SECURITY, OPEN_SETTINGS, OPEN_TERMINAL,
+    POWER_OFF_TIMEOUT, SETTINGS_REREAD, TERMINAL_CELL, TERMINAL_SHELL, WRONG_PHRASE, after_keys,
+    all_said, ask_power_off, ask_question, changed_from, check, desktop_shown, desktop_with_dialog,
+    keys_timeout, refuse, said_times, save, scale, secret_not_said, test_phrase, type_text,
 };
 use crate::disque;
 use crate::picture::Picture;
 use crate::qemu::{Machine, Rig};
+use crate::qmp::{Keyboard, Typematic};
 
 /// Temps d'une touche tenue : de quoi répéter une dizaine de fois.
 const HELD: Duration = Duration::from_millis(1500);
-/// Lettres qu'une touche tenue [`HELD`] écrit, au moins et au plus : la plus
-/// lente des deux répétitions (92 ms) en donne douze, la plus rapide (40 ms)
-/// vingt-six ; l'hôte chargé en décale quelques-unes.
-const REPEATED: std::ops::RangeInclusive<u32> = 8..=40;
+/// Lettres qu'une touche tenue [`HELD`] écrit, au plus : le bureau en répète
+/// vingt-six (une toutes les 40 ms après 500), quelques-unes de plus si l'hôte
+/// relâche tard. Avec celles que répète un PS/2 (toutes les 92 ms), trente-huit.
+const MOST: u32 = 34;
+
+/// Et au moins : plus que les treize du PS/2 seul, qui ne doit pas répéter à la
+/// place du bureau. Sans KVM, le bureau en saute (quinze vues) : elles ne se
+/// distinguent plus, et huit disent seulement que la touche se répète.
+fn fewest(rig: &Rig) -> u32 {
+    if rig.accelerated() { 16 } else { 8 }
+}
+
+/// Écrans à voir au moins pendant qu'une touche est tenue.
+const WATCHED: usize = 5;
 
 /// Le fichier qui reste, « reste ».
 const KEPT: [&str; 5] = ["r", "e", "s", "t", "e"];
@@ -47,27 +59,59 @@ fn question_shown(picture: &Picture, what: &str) -> io::Result<()> {
     })
 }
 
-/// Tient `key` [`HELD`], comme le clavier de la machine le fait.
-fn hold(machine: &Machine, rig: &Rig, key: &str) -> io::Result<()> {
-    let mut keyboard = machine.keyboard()?;
-    keyboard.down(key)?;
-    keyboard.hold(key, HELD, !rig.usb)?;
-    keyboard.up(key)
+/// Tient `key`, déjà appuyée, encore [`HELD`], comme le clavier de la machine
+/// le fait (un PS/2 répète l'appui) ; les écrans vus pendant ce temps.
+fn keep(
+    machine: &mut Machine,
+    rig: &Rig,
+    keyboard: &mut Keyboard,
+    key: &str,
+) -> io::Result<Vec<Picture>> {
+    let mut typematic = Typematic::new();
+    let mut seen = Vec::new();
+    let start = Instant::now();
+    while start.elapsed() < HELD {
+        if !rig.usb && typematic.due(start.elapsed()) {
+            keyboard.down(key)?;
+        }
+        seen.push(machine.screenshot()?);
+    }
+    Ok(seen)
 }
 
-/// Tient `key` : l'écran, une fois changé et de nouveau au repos.
-fn after_hold(
+/// Presse `key`, la tient et la relâche : les écrans vus pendant ce temps, puis
+/// l'écran au repos, changé depuis l'appui.
+fn hold(
     machine: &mut Machine,
     dir: &Path,
     rig: &Rig,
     key: &str,
     name: &str,
-) -> io::Result<Picture> {
+) -> io::Result<(Vec<Picture>, Picture)> {
     let before = machine.settled()?;
-    hold(machine, rig, key)?;
+    let mut keyboard = machine.keyboard()?;
+    keyboard.down(key)?;
+    let seen = keep(machine, rig, &mut keyboard, key)?;
+    keyboard.up(key)?;
     let picture = changed_from(machine, &before)?;
     save(dir, name, &picture)?;
-    Ok(picture)
+    Ok((seen, picture))
+}
+
+/// Une fois `expected` à l'écran, il n'en a plus bougé tant que la touche était
+/// tenue : juger le dernier écran seul laisserait passer une question ouverte et
+/// fermée un nombre pair de fois.
+fn unmoved(seen: &[Picture], expected: &Picture, why: &str) -> io::Result<()> {
+    let first = seen.iter().position(|p| p == expected);
+    let first = first.ok_or_else(|| refuse(format!("{why} : l'écran attendu n'est pas paru")))?;
+    let after = &seen[first..];
+    check(after.len() >= WATCHED, || {
+        format!("{why} : {} écrans vus, trop peu pour juger", after.len())
+    })?;
+    let moved = after.iter().filter(|p| *p != expected).count();
+    check(moved == 0, || {
+        format!("{why} : {moved} écrans sur {} ont changé", after.len())
+    })
 }
 
 fn same(a: &Picture, b: &Picture, why: &str) -> io::Result<()> {
@@ -81,7 +125,13 @@ fn repeats_in_terminal(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Resu
     after_keys(machine, dir, &OPEN_TERMINAL, "1-terminal")?;
     said_times(machine, TERMINAL_SHELL, 1)?;
     let prompt = after_keys(machine, dir, &["x"], "1-une-lettre")?;
-    let written = after_hold(machine, dir, rig, "x", "1-lettre-tenue")?;
+    hold(machine, dir, rig, "x", "1-lettre-tenue")?;
+    // Sans KVM, l'écho des dernières lettres arrive après le relâchement. Une
+    // touche qui se répéterait encore en écrirait trop pendant ce repos, et
+    // changerait l'écran pendant le suivant.
+    sleep(HELD);
+    let written = machine.settled()?;
+    save(dir, "1-relachee", &written)?;
     let (w, h) = (TERMINAL_CELL.0 * scale(rig), TERMINAL_CELL.1 * scale(rig));
     let area = written
         .changed_box(&prompt)
@@ -89,7 +139,7 @@ fn repeats_in_terminal(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Resu
     let (wide, high) = (area.2 - area.0, area.3 - area.1);
     // Les lettres, et le curseur après elles.
     let letters = (wide / w).saturating_sub(1);
-    check(high <= h && REPEATED.contains(&letters), || {
+    check(high <= h && (fewest(rig)..=MOST).contains(&letters), || {
         format!("tenue {HELD:?}, la touche a écrit {letters} lettres sur {high} points de haut")
     })?;
     sleep(HELD);
@@ -108,7 +158,7 @@ fn stays_out_of_the_launcher(machine: &mut Machine, dir: &Path, rig: &Rig) -> io
     keyboard.down("x")?;
     keyboard.down("meta_l")?;
     keyboard.up("meta_l")?;
-    keyboard.hold("x", HELD, !rig.usb)?;
+    keep(machine, rig, &mut keyboard, "x")?;
     let opened = changed_from(machine, &before)?;
     save(dir, "2-lanceur-lettre-tenue", &opened)?;
     keyboard.up("x")?;
@@ -141,7 +191,10 @@ fn steps_once(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let mut keyboard = machine.keyboard()?;
     keyboard.down("alt")?;
     keyboard.down("tab")?;
-    keyboard.hold("tab", HELD, !rig.usb)?;
+    let first = changed_from(machine, &back)?;
+    save(dir, "3-selecteur", &first)?;
+    let seen = keep(machine, rig, &mut keyboard, "tab")?;
+    unmoved(&seen, &first, "Tab tenu dans le sélecteur")?;
     keyboard.up("tab")?;
     keyboard.up("alt")?;
     let held = changed_from(machine, &back)?;
@@ -149,8 +202,8 @@ fn steps_once(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     same(&held, &files, "Tab tenu a avancé de plus d'un pas")
 }
 
-/// Fichiers, devant : Suppr tenu pose la question et n'y répond pas ; Tab puis
-/// Entrée supprime. Le disque le dit, la machine éteinte ([`held_on_disk`]).
+/// Fichiers, devant : Suppr pose la question ; ni un second Suppr, ni Suppr
+/// tenu n'y répondent ; Tab puis Entrée supprime. Le disque le dit, la machine éteinte ([`held_on_disk`]).
 fn held_delete_only_asks(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let create = |name: [&'static str; 5]| {
         let mut keys = vec!["ctrl-n"];
@@ -161,9 +214,17 @@ fn held_delete_only_asks(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Re
     after_keys(machine, dir, &create(KEPT), "4-reste")?;
     let asked = after_keys(machine, dir, &["delete"], "4-question")?;
     question_shown(&asked, "Suppr")?;
+    machine.key("delete")?;
+    sleep(HELD);
+    same(
+        &machine.settled()?,
+        &asked,
+        "un second Suppr a répondu à la question de suppression",
+    )?;
     // « Annuler » a le clavier.
     after_keys(machine, dir, &["ret"], "4-annule")?;
-    let held = after_hold(machine, dir, rig, "delete", "4-suppr-tenu")?;
+    let (seen, held) = hold(machine, dir, rig, "delete", "4-suppr-tenu")?;
+    unmoved(&seen, &asked, "Suppr tenu devant sa question")?;
     same(
         &held,
         &asked,
@@ -195,7 +256,8 @@ fn held_enter_only_asks(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Res
         "Échap a laissé la question du remplacement".to_string()
     })?;
     after_keys(machine, dir, &name, "5-nom-encore")?;
-    let held = after_hold(machine, dir, rig, "ret", "5-entree-tenue")?;
+    let (seen, held) = hold(machine, dir, rig, "ret", "5-entree-tenue")?;
+    unmoved(&seen, &asked, "Entrée tenue devant « Remplacer »")?;
     same(
         &held,
         &asked,
@@ -207,6 +269,19 @@ fn held_enter_only_asks(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Res
     })
 }
 
+/// La liste de Notes, où Suppr retire la ligne choisie sans rien demander :
+/// tenu, il n'en retire qu'une. Le disque le dit ([`held_on_disk`]).
+fn held_delete_takes_one_line(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    for line in ["un", "deux", "trois"] {
+        type_text(machine, line)?;
+        machine.key("ret")?;
+    }
+    after_keys(machine, dir, &["shift-tab"], "6-liste")?;
+    hold(machine, dir, rig, "delete", "6-suppr-tenu")?;
+    after_keys(machine, dir, &["ctrl-s"], "6-enregistre")?;
+    Ok(())
+}
+
 /// Les touches tenues, de Terminal à l'arrêt.
 pub(super) fn held_keys(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let base = desktop_shown(machine, rig)?;
@@ -216,19 +291,20 @@ pub(super) fn held_keys(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Res
     steps_once(machine, dir, rig)?;
     held_delete_only_asks(machine, dir, rig)?;
     held_enter_only_asks(machine, dir, rig)?;
+    held_delete_takes_one_line(machine, dir, rig)?;
     all_said(machine, rig, &[])?;
     ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)
 }
 
 /// Le fichier devant lequel Suppr a été tenu est là, et porte ce par quoi Notes
-/// l'a remplacé ; celui que Tab puis Entrée ont supprimé n'y est plus.
+/// l'a remplacé, moins la seule ligne que Suppr tenu a retirée ; celui que Tab puis Entrée ont supprimé n'y est plus.
 pub(super) fn held_on_disk(_: &[u8], after: &[u8]) -> io::Result<()> {
     check(disque::spare_file(after, "home/finie").is_err(), || {
         "home/finie est encore sur le disque".to_string()
     })?;
     let content = disque::spare_file(after, "home/reste").map_err(refuse)?;
-    check(content == b"bonjour\n", || {
+    check(content == b"bonjour\nun\ndeux\n", || {
         format!("home/reste porte {:?}", String::from_utf8_lossy(&content))
     })
 }
@@ -259,7 +335,8 @@ const PHRASE_START: u32 = 40;
 /// Une phrase montrée dans la fenêtre de déverrouillage (la phrase fausse, qui
 /// est publique). Alt + Tab ne quitte pas cette fenêtre, une surface du
 /// système ; la question d'arrêt lui prend le clavier et la remasque, elle
-/// l'est encore au retour. Silex + L la remasque aussi.
+/// l'est encore au retour. Silex + L la remasque aussi, volume fermé, puis
+/// volume ouvert ([`locked_with_the_phrase_shown`]).
 pub(super) fn shown_phrase(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     desktop_with_dialog(machine, rig)?;
     type_text(machine, WRONG_PHRASE)?;
@@ -282,9 +359,92 @@ pub(super) fn shown_phrase(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::
     masked(&back, "au retour")?;
     same(&back, &dots, "au retour, le champ n'est pas celui d'avant")?;
 
-    revealed(machine, dir, &dots, "4-montree")?;
+    let (again, _) = revealed(machine, dir, &dots, "4-montree")?;
+    same(
+        &again,
+        &shown,
+        "montrée de nouveau, la phrase n'est pas la même",
+    )?;
     let locked = after_keys(machine, dir, &["meta_l-l"], "4-verrouille")?;
     masked(&locked, "après Silex + L")?;
+    same(
+        &locked,
+        &dots,
+        "après Silex + L, le champ n'est pas celui d'avant",
+    )?;
+    for _ in WRONG_PHRASE.chars() {
+        machine.key("backspace")?;
+    }
+    let empty = machine.settled()?;
+    let phrase = locked_with_the_phrase_shown(machine, dir, rig, &empty)?;
     all_said(machine, rig, &[])?;
-    secret_not_said(machine, WRONG_PHRASE)
+    secret_not_said(machine, &phrase)
 }
+
+/// Volume ouvert par la vraie phrase (jamais montrée), « Changer la phrase… » :
+/// la phrase fausse y est montrée, et Silex + L ferme cette fenêtre. À sa place,
+/// la demande de la phrase, telle qu'au démarrage (`empty`), au point près.
+fn locked_with_the_phrase_shown(
+    machine: &mut Machine,
+    dir: &Path,
+    rig: &Rig,
+    empty: &Picture,
+) -> io::Result<String> {
+    let phrase = test_phrase()?;
+    type_text(machine, &phrase)?;
+    machine.key("ret")?;
+    machine.wait_for(KEYS_UNLOCKED, keys_timeout(rig))?;
+    machine.wait_for(SETTINGS_REREAD, keys_timeout(rig))?;
+    let open = changed_from(machine, empty)?;
+    let dialog = dialog_box(empty, &open, rig)?;
+    after_keys(machine, dir, &OPEN_SETTINGS, "5-reglages")?;
+    after_keys(machine, dir, &OPEN_SECURITY, "5-securite")?;
+    // Le premier bouton du panneau, « Changer la phrase… ».
+    after_keys(machine, dir, &["ret", "ret"], "5-changer")?;
+    type_text(machine, WRONG_PHRASE)?;
+    let dots = machine.settled()?;
+    save(dir, "5-points", &dots)?;
+    let (shown, letters) = revealed(machine, dir, &dots, "5-montree")?;
+    machine.key("meta_l-l")?;
+    machine.wait_for(KEYS_LOCKED_ON_DEMAND, keys_timeout(rig))?;
+    changed_from(machine, &shown)?;
+    let locked = machine.settled()?;
+    save(dir, "5-verrouille", &locked)?;
+    check(locked.find(&letters).is_none(), || {
+        "la phrase est encore montrée, le volume verrouillé".to_string()
+    })?;
+    let n = locked.changed_in(empty, dialog).unwrap_or(u64::MAX);
+    check(n == 0, || {
+        format!("verrouillé, la demande de la phrase diffère de {n} points de celle du démarrage")
+    })?;
+    Ok(phrase)
+}
+
+/// L'intérieur de la fenêtre du milieu de l'écran, qui est dans `with` et plus
+/// dans `without`. Mesurée sur la ligne et la colonne du milieu : ailleurs, le
+/// panneau et la bordure de la fenêtre qui reprend le clavier ont changé aussi.
+fn dialog_box(with: &Picture, without: &Picture, rig: &Rig) -> io::Result<(u32, u32, u32, u32)> {
+    let (left, x, y) = (PANEL * scale(rig), with.width / 2, with.height / 2);
+    let changed = |area| {
+        with.crop(area)
+            .changed_box(&without.crop(area))
+            .ok_or_else(|| refuse("la phrase juste n'a pas fermé la fenêtre".into()))
+    };
+    let across = changed((left, y, with.width, y + 1))?;
+    let down = changed((x, 0, x + 1, with.height))?;
+    let edge = EDGE * scale(rig);
+    let area = (
+        left + across.0 + edge,
+        down.1 + edge,
+        left + across.2 - edge,
+        down.3 - edge,
+    );
+    check(area.2 > area.0 + 300 && area.3 > area.1 + 200, || {
+        format!("{area:?} : pas la fenêtre de la phrase")
+    })?;
+    Ok(area)
+}
+
+/// Largeur du panneau, et bord d'une fenêtre, en unités de l'interface.
+const PANEL: u32 = 56;
+const EDGE: u32 = 8;

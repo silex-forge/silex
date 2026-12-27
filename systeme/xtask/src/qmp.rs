@@ -6,7 +6,6 @@
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::thread::sleep;
 use std::time::Duration;
 
 /// Délai d'une réponse attendue.
@@ -74,34 +73,29 @@ impl Keyboard {
     pub fn up(&mut self, name: &str) -> io::Result<()> {
         self.ask(&event(name, false))
     }
-
-    /// Tient `name`, déjà appuyée, encore `time`. `typematic` : le clavier
-    /// répète l'appui, comme en PS/2 ; sinon il se tait, comme en USB.
-    pub fn hold(&mut self, name: &str, time: Duration, typematic: bool) -> io::Result<()> {
-        if !typematic {
-            sleep(time);
-            return Ok(());
-        }
-        for wait in presses(time) {
-            sleep(wait);
-            self.down(name)?;
-        }
-        Ok(())
-    }
 }
 
-/// Les attentes avant chaque appui répété d'une touche tenue `time`.
-fn presses(time: Duration) -> impl Iterator<Item = Duration> {
-    let repeats = time.checked_sub(TYPEMATIC_DELAY).map_or(0, |rest| {
-        1 + rest.as_millis() / TYPEMATIC_PERIOD.as_millis()
-    });
-    (0..repeats).map(|n| {
-        if n == 0 {
-            TYPEMATIC_DELAY
-        } else {
-            TYPEMATIC_PERIOD
+/// Un clavier PS/2 pendant qu'une touche est tenue : quand il répète l'appui.
+pub struct Typematic {
+    next: Duration,
+}
+
+impl Typematic {
+    pub const fn new() -> Self {
+        Self {
+            next: TYPEMATIC_DELAY,
         }
-    })
+    }
+
+    /// Tenue depuis `held`, la touche se répète-t-elle maintenant ? Une fois au
+    /// plus par intervalle.
+    pub fn due(&mut self, held: Duration) -> bool {
+        let due = held >= self.next;
+        if due {
+            self.next += TYPEMATIC_PERIOD;
+        }
+        due
+    }
 }
 
 #[cfg(test)]
@@ -111,9 +105,11 @@ mod tests {
 
     #[test]
     fn a_held_key_repeats_like_a_ps2_keyboard() {
-        assert_eq!(presses(Duration::from_millis(499)).count(), 0);
-        let waits: Vec<_> = presses(Duration::from_millis(700)).collect();
-        assert_eq!(waits, [TYPEMATIC_DELAY, TYPEMATIC_PERIOD, TYPEMATIC_PERIOD]);
+        let mut keys = Typematic::new();
+        let pressed: Vec<u64> = (0..=700)
+            .filter(|ms| keys.due(Duration::from_millis(*ms)))
+            .collect();
+        assert_eq!(pressed, [500, 592, 684]);
     }
 
     #[test]
