@@ -6,7 +6,7 @@
 //! dedans. Vu de Jaspe, c'est un moteur qui tarde à prendre la tranche suivante.
 
 use basalte_sys::clock_now;
-use jaspe_gpu::engine::{OP_SURFACE, OP_UPDATE};
+use jaspe_gpu::engine::{OP_SURFACE, OP_UPDATE, OP_WIPE};
 use silex_pilotes::rendu::Words;
 
 use crate::{NS_PER_MS, say};
@@ -31,6 +31,8 @@ pub struct Pause {
     slice: Option<u64>,
     /// La fin de la pause (ns).
     until: Option<u64>,
+    /// La copie retenue a été abandonnée pendant la pause.
+    dropped: bool,
 }
 
 impl Pause {
@@ -41,11 +43,23 @@ impl Pause {
             surface: 0,
             slice: None,
             until: None,
+            dropped: false,
         }
     }
 
     /// La demande `words` est-elle à retenir ?
+    ///
+    /// Un oubli demandé avant la fin de la pause est dit : la copie n'a pas pu
+    /// expirer, Jaspe lui accordant plus que la pause. C'est la fermeture.
     pub fn holds(&mut self, words: &Words) -> bool {
+        if words[0] == OP_WIPE
+            && !self.dropped
+            && let Some(until) = self.until
+            && clock_now(0).unwrap_or(u64::MAX) < until
+        {
+            self.dropped = true;
+            say(b"TEST BUILD: held filling dropped before its end");
+        }
         if words[0] == OP_SURFACE && words[1] != self.surface {
             self.surface = words[1];
             self.surfaces = self.surfaces.saturating_add(1);

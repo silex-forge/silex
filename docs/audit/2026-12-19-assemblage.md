@@ -1351,29 +1351,42 @@ Sujet sensible : mémoire partagée entre le bureau et le moteur de rendu, verro
   qu'elle est peinte, et non plus après ; ce sont les fenêtres dont il recevait déjà la
   copie. Il peut écrire dans cette mémoire : le bureau n'y relit rien.
 - **Qui n'est jamais partagé** : `Desktop::may_share`, dans Jaspe, est le seul juge.
-  Scénario `opale-secret` : phrase demandée puis clé de secours montrée, aucune mémoire
-  prêtée ; la fenêtre partagée avant est rendue avant la clé.
-- **Verrouillage** : les projections sont retirées, le noyau l'ayant confirmé, avant
-  l'écran verrouillé. Vingt fois de suite en 3840 × 2160, après la touche lue : rendues
+  Scénario `opale-secret`, une nouvelle clé de secours : du geste qui demande la phrase à
+  la clé montrée, aucune mémoire prêtée, pas même un instant ; ce qui l'était est rendu,
+  puis l'oubli de tout demandé et confirmé. Non éprouvés : que le retrait précède la
+  première image de la fenêtre, le déverrouillage, le champ Wi-Fi, les aperçus, le coffre
+  (dette S-SECRET).
+- **Verrouillage** : le bureau retire les projections avant de présenter l'écran
+  verrouillé. Dans `opale-partage`, `opale-verrou` et leurs pareils en 3840 × 2160, le
+  noyau l'a confirmé à chaque fois, après la touche et avant l'écran ; un verrouillage sans
+  rien de partagé les fait échouer. Vingt fois de suite en 3840 × 2160, après la touche lue : rendues
   en 12 à 23 ms, oubli demandé en 14 à 25, écran en 40 à 61, oubli confirmé en 134 à 169.
-  Terminal agrandi, un passage : 35 ms, écran à 62, oubli confirmé à 182.
-- **Mémoire reprise pendant une écriture** : la faute de page est rendue en erreur par
+  Terminal agrandi, deux passages : 35 et 51 ms, écran à 62 et 81, oubli confirmé à 182 et
+  136.
+- **Mémoire reprise juste avant une écriture** : la faute de page est rendue en erreur par
   `jaspe-lent`, la projection part, Jaspe repasse à la copie, la séance continue
   (`opale-reprise`). Le moteur tué pendant un défilement (`opale-mort-partage`) n'a pas
   passé par cette faute : le bureau s'aperçoit de la mort avant d'écrire. D'où une image
-  d'essai où le bureau prête et reprend la mémoire lui-même, par les appels qu'emploie le
-  pilote.
+  d'essai où le bureau prête et reprend une mémoire à lui, par les appels qu'emploie le
+  pilote. L'ordre reprise, faute, retrait est jugé, et la carte dessine de nouveau dans la
+  même séance. Non éprouvés : une reprise au milieu d'une écriture, et que chaque image
+  suivante vienne d'une copie (dette S-REPRISE).
 - **Retrait non confirmé** : journal `FAILED: lent memory still in the desktop`, moteur
-  condamné jusqu'au prochain démarrage. Essayé sur l'hôte seulement.
-- **Images en retard en 3840 × 2160** : une à chacun de deux passages de `opale-partage-4k` ;
-  comptées et dites, pas jugées, comme dans les autres scénarios 4K (D-4K-IMAGE).
+  condamné jusqu'au prochain démarrage du bureau ; l'écran se verrouille quand même.
+  Essayé sur l'hôte seulement.
+- **Images en retard en 3840 × 2160** : une à chacun de trois passages de `opale-partage-4k` ;
+  comptées et dites, pas jugées, comme dans `opale-fenetres-4k` et `opale-ferme-4k`
+  (D-4K-IMAGE). `opale-verrous-4k` n'en admet aucune.
 
 **Fluidité, sous émulation.** 0.54.0 puis 0.55.0, passages alternés, deux chacune, trois
 tours par passage ; images par seconde, médiane des tours de chaque passage. Hôte KVM,
 cœurs 6 à 13, rien d'autre de lourd. « Nue » : sans la relecture de l'écran par QEMU. Le
 noyau et les pilotes changent aussi entre les deux. Dernière colonne : l'assemblage 0.55.0
 sur une révision de travail de Jaspe 0.89.0 (`2f16ef5`), avant les nouveaux Basalte et
-Quartz, avec `shares` rendu faux ; elle dit ce qui vient du partage.
+Quartz, avec `shares` rendu faux. C'est une construction intermédiaire : elle indique ce
+qui vient du partage, sans l'isoler aux épingles finales. Les mesures ont été prises avant
+les corrections de relecture, qui n'ajoutent au chemin d'une image qu'une ligne de journal
+par mémoire prêtée.
 
 | Geste | 1360 × 768 | 1360 × 768 nue | 3840 × 2160 | 3840 × 2160 nue | sans partage, 3840 × 2160 / nue |
 |---|---|---|---|---|---|
@@ -1401,6 +1414,7 @@ Quartz, avec `shares` rendu faux ; elle dit ce qui vient du partage.
 
 **Briques.** Basalte 0.39.0 → 0.44.1 et Quartz 0.43.0 → 0.44.1 : épingles seules, aucune
 capacité ni aucun service de plus. Quartz porte des constructions d'essai
-(`essai-reprise`) qui prennent la main sur une carte Intel allumée ; aucune n'est
-construite ici, et leur marque fait refuser la clé (essai
-`a_test_build_of_quartz_makes_no_key`).
+(`essai-reprise`) qui prennent la main sur une carte Intel allumée, et Basalte des noyaux
+d'essai (`trial-*`) ; aucun n'est construit ici. Leur marque fait refuser l'image ordinaire
+à sa construction et la clé avant toute écriture, dans le noyau et le chargeur comme dans
+l'image de démarrage : jusqu'ici, la clé ne jugeait que cette dernière.

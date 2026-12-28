@@ -2,9 +2,9 @@
 
 ## 0.55.0 — 2026-12-28 · « Écrites sur place »
 
-Sujet sensible (mémoire du moteur de rendu, verrouillage, phrase secrète). **Rien ne
-change pour qui n'a pas de carte graphique virtuelle, ni pour qui laisse éteint « Dessin
-par la carte graphique »**, son réglage de départ.
+Sujet sensible (mémoire du moteur de rendu, verrouillage, phrase secrète). **Ne
+concerne que qui allume « Dessin par la carte graphique »**, éteint au départ, avec une
+carte graphique virtuelle.
 
 - **Les plus grandes fenêtres, quatre au plus, sont écrites dans la mémoire du moteur de
   rendu**, au lieu d'être préparées par le bureau puis copiées.
@@ -17,15 +17,18 @@ par la carte graphique »**, son réglage de départ.
   image par cran de molette ; Terminal y montrait certains crans deux fois, il ne le fait
   plus. En 3840 × 2160, le bureau reste plus vif sans la carte.
 - **Jamais partagées** : la demande de phrase, la clé de secours, l'écran verrouillé.
-  Dès qu'une fenêtre protégée s'ouvre ou que vous verrouillez, tout ce qui était prêté
-  est rendu, et l'écran verrouillé ne paraît qu'après.
-- **Si le moteur meurt ou reprend sa mémoire pendant que le bureau y écrit**, le bureau
-  continue sans elle. Si le noyau ne confirme pas un retrait, la carte ne dessine plus
-  jusqu'au prochain démarrage.
+  Dès qu'une fenêtre protégée s'ouvre ou que vous verrouillez, le bureau retire tout ce
+  qui était prêté ; au verrouillage, avant de montrer l'écran verrouillé. Si le noyau ne
+  confirme pas un retrait, l'écran se verrouille quand même et la carte ne dessine plus
+  jusqu'au prochain démarrage du bureau (essayé hors de Silex seulement).
+- **Si le moteur meurt ou reprend sa mémoire**, le bureau continue sans elle. La reprise
+  est essayée juste avant une écriture, avec une mémoire du bureau mise à la place de
+  celle du moteur.
 - **Aucun droit de plus pour le moteur**, et le manifeste ne change pas : c'est le bureau
   qui reçoit une mémoire, sans pouvoir la transmettre.
-- **Refusées sur la clé** : les constructions d'essai de Quartz qui prennent la main sur
-  une carte graphique Intel allumée ; aucune n'est dans l'image livrée.
+- **Aucun programme d'essai dans l'image ordinaire ni sur la clé** : noyau, chargeur,
+  image de démarrage et textes joints sont tous contrôlés, et non plus la seule image de
+  démarrage de la clé. Aucun n'y a été trouvé.
 - Briques : Jaspe 0.89.0, Basalte 0.44.1, Quartz 0.44.1.
 
 ## 0.54.0 — 2026-12-27 · « Deux images pour un essai »

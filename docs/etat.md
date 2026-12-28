@@ -241,7 +241,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 
 | Projet | Version épinglée | Révision épinglée | Dernière version publiée | Notes |
 |---|---|---|---|---|
-| Basalte (noyau, `init`) | 0.44.1 | `0426086` | **0.44.1** (`v0.44.1`) | échéances à leur heure, repli cœur par cœur sur le battement de 10 ms ; Quartz, Opale et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.39.0 |
+| Basalte (noyau, `init`) | 0.44.1 | `0426086` | **0.44.1** (`v0.44.1`) | échéances à leur heure, repli cœur par cœur sur le battement de 10 ms ; Quartz, Opale et Ardoise épinglent chacun le leur pour leurs services : bibliothèques seulement, le noyau de l'image est la 0.44.1 |
 | Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; vu sur une machine réelle |
 | Jaspe (bureau, applications) | 0.89.0 | `d91eee5` | **0.89.0** (`v0.89.0`) | fenêtres écrites dans la mémoire prêtée par le moteur de rendu, phrase affichée masquée au premier changement de clavier, touches tenues sans réponse, bureau confié à la carte graphique à la demande, copie qui n'écrase jamais, Terminal réglable, niveaux de maîtrise, aide « ? », un seul verrou |
 | Opale (rendu par carte graphique) | 0.14.0 | `c08ea17` | **0.14.0** (`v0.14.0`) | `opaled` construit contre le Quartz qu'Opale épingle ; sous QEMU avec Venus seulement |
@@ -257,8 +257,8 @@ de Silex, à la révision de `v0.5.0` ; Ardoise à celle de `v0.7.0`.
 Hors de l'assemblage, versions publiées au 2026-12-25 : **Pyrite 0.20.1**
 (`v0.20.1`, « Une porte qui reprend »), **Géode 0.5.1**
 (`v0.5.1`, « Miri dans les temps ») et **Obsidienne 0.2.12** (`v0.2.12`,
-« Le verrou »). Dernière version publiée de Silex : **0.49.1** (`v0.49.1`,
-« Le mode du menu va jusqu'au bureau »). La source des révisions épinglées est
+« Le verrou »). Dernière version publiée de Silex : **0.54.0** (`v0.54.0`,
+« Deux images pour un essai »). La source des révisions épinglées est
 [`dependances.toml`](../dependances.toml) ; le `LISEZMOI.md` de chaque clé
 redit les révisions de son image.
 
@@ -402,8 +402,8 @@ redit les révisions de son image.
 | Bureau dessiné par la carte (Opale, 0.51.0) : la même image que le processeur, à deux niveaux de couleur près sur 256, l'ombre en plus | oui (`opale`, avec Venus) | **non** (aucune carte gérée) |
 | Verrouiller pendant que la carte dessine : l'oubli est demandé avant de présenter l'écran verrouillé, dessiné par le processeur, et confirmé ensuite ; vingt fois de suite en 3840 × 2160, toujours accéléré ensuite | oui (`opale-verrou`, `opale-verrous-4k`) | **non** |
 | Vingt fenêtres ouvertes puis fermées, dans la même séance, sans aucun oubli ; une fenêtre fermée en plein remplissage : tout est oublié, le bureau vit, la carte dessine de nouveau | oui (`opale-fenetres`, `opale-fenetres-4k`, `opale-ferme-4k`) | **non** |
-| Fenêtre écrite dans la mémoire prêtée par le moteur : au verrouillage, tout est rendu avant l'écran verrouillé ; phrase demandée ou clé de secours montrée : rien n'est prêté | oui (`opale-partage`, `opale-partage-4k`, `opale-secret`) | **non** |
-| Moteur tué pendant qu'une fenêtre partagée défile, ou mémoire reprise pendant que le bureau y écrit : le bureau vit et continue sans elle | oui (`opale-mort-partage`, `opale-reprise`) | **non** |
+| Fenêtre écrite dans la mémoire prêtée par le moteur : au verrouillage, tout est rendu avant l'écran verrouillé ; nouvelle clé de secours, de la demande de phrase à la clé montrée : rien n'est prêté. Les autres demandes de phrase, le champ Wi-Fi et les aperçus ne sont pas joués (dette S-SECRET) | oui (`opale-partage`, `opale-partage-4k`, `opale-verrou`, `opale-verrous-4k`, `opale-secret`) | **non** |
+| Moteur tué pendant qu'une fenêtre partagée défile, ou mémoire (du bureau, à la place de celle du moteur) reprise juste avant une écriture : le bureau vit et continue sans elle | oui (`opale-mort-partage`, `opale-reprise`) | **non** |
 | Moteur mort en pleine séance : le processeur reprend, rien ne reste figé ; moteur menteur, ou qui cesse de lire : condamné cinq secondes après la demande d'oubli, tué, jamais relancé | oui (`opale-mort`, `opale-menteur`, `opale-muet`) | **non** |
 | Sans carte graphique virtio, le pilote le dit, le bureau reste sur le micrologiciel | oui (`bureau` l'exige) | tout démarrage réel le montre (aucune carte gérée) |
 | Chaque service n'a que ce qu'il utilise ; chaque processus de Silex lit ses poignées par leur capacité, à l'indice que Basalte donne | essais du manifeste (`cargo xtask`) ; tous les scénarios (le bureau tient seize capacités depuis la 0.51.0) | — (même image) |

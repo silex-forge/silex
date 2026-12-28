@@ -1505,12 +1505,38 @@ pub fn build_all(
     if !trial {
         image::trial_traces(&boot_image).map_err(io::Error::other)?;
     }
-    Ok(Parts {
+    let parts = Parts {
         loader,
         kernel,
         boot_image,
         files,
-    })
+    };
+    if !death && cut.is_none() && wanted.twist == Twist::None {
+        refuse_test_builds(&esp_files(&parts))?;
+    }
+    Ok(parts)
+}
+
+/// Marque que porte dans son binaire tout programme construit pour un essai
+/// (`BASALTE-TEST-BUILD: …` dans le noyau, `GALET-`, `ARDOISE-`, `SILEX-`,
+/// `QUARTZ-`, `OPALE-TEST-BUILD: …`).
+const TEST_MARK: &[u8] = b"-TEST-BUILD: ";
+
+/// Refuse un lot dont un fichier, quel qu'il soit (chargeur, noyau, image de
+/// démarrage, texte joint), porte un programme construit pour un essai. Jugés
+/// ainsi : l'image ordinaire à sa construction, la clé avant toute écriture et
+/// à la reprise.
+///
+/// # Errors
+/// Le premier fichier qui porte la marque.
+pub fn refuse_test_builds<B: AsRef<[u8]>>(files: &[(String, B)]) -> io::Result<()> {
+    let marked = |bytes: &[u8]| bytes.windows(TEST_MARK.len()).any(|w| w == TEST_MARK);
+    match files.iter().find(|(_, bytes)| marked(bytes.as_ref())) {
+        None => Ok(()),
+        Some((path, _)) => Err(io::Error::other(format!(
+            "{path} porte un programme d'essai (marque TEST-BUILD) : refusé"
+        ))),
+    }
 }
 
 /// Les fichiers de l'ESP : (chemin relatif, contenu) du chargeur, du noyau
@@ -1546,6 +1572,52 @@ pub fn write_esp(dir: &Path, parts: &Parts) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Chaque marque d'essai connue, dans chacun des fichiers de l'image
+    /// ordinaire, la fait refuser ; sans marque, elle passe.
+    #[test]
+    fn a_test_build_anywhere_makes_no_ordinary_image() {
+        let device = |mark: &str| {
+            let program = [b"\x7fELF..", mark.as_bytes(), b"\0.."].concat();
+            basalte_image::pack(&[("init", b"i"), ("quartz-devmgr", &program)]).unwrap()
+        };
+        let clean = || Parts {
+            loader: b"chargeur".to_vec(),
+            kernel: b"noyau".to_vec(),
+            boot_image: device("rien"),
+            files: Vec::new(),
+        };
+        assert!(refuse_test_builds(&esp_files(&clean())).is_ok());
+        let named = [("texte".to_string(), b"un essai sans la marque TEST-BUILD")];
+        assert!(refuse_test_builds(&named).is_ok());
+        for mark in [
+            "BASALTE-TEST-BUILD: test build",
+            "BASALTE-TEST-BUILD: debug syscalls",
+            "GALET-TEST-BUILD: test loader",
+            "QUARTZ-TEST-BUILD: devmgr essai-reprise",
+            "SILEX-TEST-BUILD: bureau essai-repris",
+            "OPALE-TEST-BUILD: opaled essai-mesure",
+        ] {
+            let marked = [
+                Parts {
+                    kernel: mark.into(),
+                    ..clean()
+                },
+                Parts {
+                    loader: mark.into(),
+                    ..clean()
+                },
+                Parts {
+                    boot_image: device(mark),
+                    ..clean()
+                },
+            ];
+            for (at, parts) in marked.iter().enumerate() {
+                let refused = refuse_test_builds(&esp_files(parts)).is_err();
+                assert!(refused, "{mark}, fichier {at}");
+            }
+        }
+    }
 
     /// Des essais lancés ensemble sur un arbre neuf (la CI) voient tous la
     /// même autorité d'essai : la première créée, posée d'un coup.

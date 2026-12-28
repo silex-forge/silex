@@ -93,8 +93,9 @@ const FORGOTTEN: &str = "engine: everything shown forgotten";
 /// Il est mort, son gardien l'a tué, au journal.
 const KILLED: &str = "engine: killed and dead";
 
-/// Le bureau peint une première fenêtre chez le moteur, au journal.
-const LENT: &str = "engine: windows painted in its memory";
+/// Le moteur prête au bureau la mémoire d'une surface, au journal : son numéro
+/// et sa taille suivent. Rien n'y est encore peint.
+const LENT: &str = "engine: memory lent for surface";
 /// Il n'a plus aucune mémoire du moteur, au journal.
 const RETURNED: &str = "engine: no lent memory left in the desktop";
 
@@ -197,8 +198,8 @@ pub struct Remote<H> {
     wiping: bool,
     /// La mémoire venue avec l'issue d'un partage, pas encore prise.
     offer: Option<u64>,
-    /// Les surfaces dont le bureau tient la mémoire.
-    lent: Vec<u32>,
+    /// Les surfaces dont le bureau tient la mémoire, et s'il y a déjà peint.
+    lent: Vec<(u32, bool)>,
 }
 
 impl<H: Host> Remote<H> {
@@ -482,16 +483,22 @@ impl<H: Host> Engine for Remote<H> {
         };
         let mapping = self.host.take(number, memory, bytes);
         if mapping == Mapping::Done {
-            if self.lent.is_empty() {
-                self.host.say(LENT);
-            }
-            self.lent.push(number);
+            let size = bytes / 1024;
+            self.host.say(&format!("{LENT} {number}, {size} KiB"));
+            self.lent.push((number, false));
         }
         mapping
     }
 
     fn paint(&mut self, number: u32, at: u64, stride: u32, width: usize, pixels: &[u32]) -> bool {
-        self.host.paint(number, at, stride, width, pixels)
+        let painted = self.host.paint(number, at, stride, width, pixels);
+        let mut lent = self.lent.iter_mut();
+        if painted && let Some((_, first)) = lent.find(|(held, first)| *held == number && !first) {
+            *first = true;
+            self.host
+                .say(&format!("engine: surface {number} painted in its memory"));
+        }
+        painted
     }
 
     fn unmap(&mut self, number: Option<u32>) -> bool {
@@ -502,7 +509,7 @@ impl<H: Host> Engine for Remote<H> {
         let some = !self.lent.is_empty();
         if gone {
             self.lent
-                .retain(|held| number.is_some_and(|wanted| wanted != *held));
+                .retain(|(held, _)| number.is_some_and(|wanted| wanted != *held));
         }
         if some && self.lent.is_empty() {
             let now = self.host.now();
@@ -981,8 +988,9 @@ mod tests {
         }
     }
 
-    /// Le journal dit la première mémoire tenue, et quand il n'en reste aucune :
-    /// jamais avant que le noyau l'ait confirmé.
+    /// Le journal dit chaque mémoire tenue, puis la première peinture réussie
+    /// dans chacune, pas avant ; et quand il n'en reste aucune, jamais avant que
+    /// le noyau l'ait confirmé.
     #[test]
     fn the_last_memory_given_back_is_dated_once_confirmed() {
         let mut remote = live();
@@ -994,16 +1002,27 @@ mod tests {
             let _ = remote.outcome();
             assert_eq!(remote.map(number, 8192), Mapping::Done);
         }
+        let mut said = alloc::vec![format!("{LENT} 5, 8 KiB"), format!("{LENT} 6, 8 KiB"),];
+        assert_eq!(remote.host.said, said);
+        // Refusée, puis réussie deux fois.
+        let place = remote.host.mapped.remove(1);
+        assert!(!remote.paint(6, 0, 64, 1, &[0]));
+        assert_eq!(remote.host.said, said);
+        remote.host.mapped.push(place);
+        assert!(remote.paint(6, 0, 64, 1, &[0]));
+        assert!(remote.paint(6, 0, 64, 1, &[0]));
+        said.push("engine: surface 6 painted in its memory".to_string());
+        assert_eq!(remote.host.said, said);
         assert!(remote.unmap(Some(5)));
-        assert_eq!(remote.host.said, [LENT]);
+        assert_eq!(remote.host.said, said);
         remote.host.stuck = true;
         assert!(!remote.unmap(None));
-        assert_eq!(remote.host.said, [LENT]);
+        assert_eq!(remote.host.said, said);
         remote.host.stuck = false;
         assert!(remote.unmap(None));
         assert!(remote.unmap(None));
-        let left = "engine: no lent memory left in the desktop at 70 ms";
-        assert_eq!(remote.host.said, [LENT, left]);
+        said.push("engine: no lent memory left in the desktop at 70 ms".to_string());
+        assert_eq!(remote.host.said, said);
         for mapping in [Mapping::Refused, Mapping::Left] {
             let mut remote = offered(Some(90));
             remote.host.mapping = Some(mapping);

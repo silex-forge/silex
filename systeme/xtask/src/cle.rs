@@ -528,17 +528,6 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
     text
 }
 
-/// Marque que porte dans son binaire tout programme construit pour un essai
-/// (`ARDOISE-TEST-BUILD: …`, `SILEX-TEST-BUILD: …`, `QUARTZ-TEST-BUILD: …`,
-/// dont le pilote de la carte graphique qui meurt sur commande,
-/// `OPALE-TEST-BUILD: …`).
-const TEST_MARK: &[u8] = b"-TEST-BUILD: ";
-
-/// L'image porte-t-elle un programme d'essai ?
-fn holds_test_build(image: &[u8]) -> bool {
-    image.windows(TEST_MARK.len()).any(|w| w == TEST_MARK)
-}
-
 /// Écrit la clé dans `dir` : les fichiers de l'ESP, leurs sommes et le mode
 /// d'emploi. Rien d'autre n'est touché dans `dir` (ce peut être la racine
 /// d'une clé déjà montée) ; les fichiers de même nom sont remplacés.
@@ -546,12 +535,8 @@ fn holds_test_build(image: &[u8]) -> bool {
 /// `secrets` est le dossier de travail où les secrets d'essai sont tirés
 /// (`build::work_dir()`, voir [`crate::secrets`]).
 pub fn write(dir: &Path, parts: &Parts, version: &str, secrets: &Path) -> io::Result<()> {
-    if holds_test_build(&parts.boot_image) {
-        return Err(io::Error::other(
-            "l'image de démarrage porte un programme d'essai (marque TEST-BUILD) : pas de clé",
-        ));
-    }
     let lot = lot(parts, version);
+    build::refuse_test_builds(&lot)?;
     refuse_carriers(&lot, secrets)?;
     update(dir, &lot, &mut |_| Ok(()))?;
     // Une clé qui portait un micrologiciel et n'en porte plus : sa licence
@@ -779,11 +764,7 @@ pub fn resume(dir: &Path, secrets: &Path, realtek: bool) -> io::Result<()> {
             Ok((path.clone(), fs::read(at)?))
         })
         .collect::<io::Result<Vec<(String, Vec<u8>)>>>()?;
-    if let Some((path, _)) = outgoing.iter().find(|(_, bytes)| holds_test_build(bytes)) {
-        return Err(io::Error::other(format!(
-            "{path} porte un programme d'essai (marque TEST-BUILD) : reprise refusée"
-        )));
-    }
+    build::refuse_test_builds(&outgoing)?;
     refuse_carriers(&outgoing, secrets)?;
     let image = outgoing
         .iter()
@@ -950,13 +931,32 @@ mod tests {
         };
         assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err());
         assert!(!dir.join("silex/boot.img").exists());
-        for mark in [
-            "OPALE-TEST-BUILD: opaled essai-mesure",
-            "SILEX-TEST-BUILD: bureau essai-fluidite",
-        ] {
-            assert!(holds_test_build(mark.as_bytes()), "{mark}");
+    }
+
+    /// Le noyau et le chargeur sont jugés comme l'image de démarrage : les
+    /// constructions d'essai de Basalte marquent le noyau.
+    #[test]
+    fn a_test_kernel_or_loader_makes_no_key() {
+        let dir = build::work_dir().join("test-cle-noyau-essai");
+        let clean = || Parts {
+            loader: b"abc".to_vec(),
+            kernel: vec![2; 10],
+            boot_image: vec![3; 20],
+            files: Vec::new(),
+        };
+        let kernel = Parts {
+            kernel: b"\x7fELF..BASALTE-TEST-BUILD: test build..".to_vec(),
+            ..clean()
+        };
+        let loader = Parts {
+            loader: b"MZ..GALET-TEST-BUILD: test loader..".to_vec(),
+            ..clean()
+        };
+        for (what, parts) in [("noyau", kernel), ("chargeur", loader)] {
+            let _ = fs::remove_dir_all(&dir);
+            assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err(), "{what}");
+            assert!(!dir.join("silex").exists(), "{what} : clé écrite");
         }
-        assert!(!holds_test_build(b"un essai sans la marque TEST-BUILD"));
     }
 
     /// Les constructions d'essai de Quartz n'entrent jamais dans une clé : le
