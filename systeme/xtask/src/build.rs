@@ -1610,6 +1610,7 @@ mod tests {
             "BASALTE-TEST-BUILD: debug syscalls",
             "GALET-TEST-BUILD: test loader",
             "QUARTZ-TEST-BUILD: devmgr essai-reprise",
+            "QUARTZ-TEST-BUILD: quartz-igd simulation",
             "SILEX-TEST-BUILD: bureau essai-repris",
             "OPALE-TEST-BUILD: opaled essai-mesure",
         ] {

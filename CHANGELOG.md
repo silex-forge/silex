@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.57.0 — 2026-12-28 · « Une marque de plus à refuser »
+
+- **Quartz 0.46.0**, seule brique qui change. **Rien n'est différent pour vous** : l'affichage
+  par une carte graphique Intel reste une construction d'essai, écriture fermée, absente de
+  l'image et jamais exécutée dans Silex. Personne ne reçoit de droit de plus.
+- **L'image ordinaire et la clé refusent aussi le code de simulation** de ce pilote. Jusqu'à
+  Quartz 0.45.0 il ne portait pas de marque : la clé l'aurait accepté. L'image de
+  la 0.56.0 ne le contient pas (vérifié à la construction).
+
 ## 0.56.0 — 2026-12-28 · « Rien à voir, pour l'instant »
 
 - **Quartz 0.45.0**, seule brique qui change. **Rien n'est différent pour vous** : le

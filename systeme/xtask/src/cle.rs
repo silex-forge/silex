@@ -969,6 +969,7 @@ mod tests {
             "devmgr essai-reprise",
             "igd essai-reprise",
             "igd essai-bascule",
+            "quartz-igd simulation",
             "igd essai-ecriture",
         ] {
             let dir = build::work_dir().join("test-cle-quartz-essai");
