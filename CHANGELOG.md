@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.56.0 — 2026-12-28 · « Rien à voir, pour l'instant »
+
+- **Quartz 0.45.0**, seule brique qui change. **Rien n'est différent pour vous** : le
+  bureau s'affiche comme avant, avec les mêmes droits pour chaque programme.
+- **L'affichage par une carte graphique Intel avance, hors de cette image.** Quartz sait
+  montrer deux images tour à tour et rendre l'écran si son pilote se tait, dans une
+  construction d'essai où toute écriture dans la carte reste fermée. Ce n'est essayé que
+  sur une carte simulée : jamais sur une vraie, et la bascule n'a jamais tourné dans
+  Silex.
+- **L'image ordinaire et la clé refusent ces constructions d'essai.**
+- L'examen en lecture seule (`cargo xtask intel`) note désormais qu'il s'abstiendrait sous
+  vingt rafraîchissements par seconde, au lieu de dix ; jusqu'à 24, l'écran peut être refusé.
+
 ## 0.55.1 — 2026-12-28 · « Un noyau pour l'essai »
 
 - **Images d'essai de la carte graphique Intel** (`cargo xtask intel`) : elles ont

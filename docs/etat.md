@@ -79,6 +79,12 @@ ordinaire de 18 à 20 à 25, une longue liste de 27 ou 28 à 33 ou 34. Une fenê
 et tout en 1360 × 768, sans gain (dettes J-CRANS et J-ATTENTE). Sans carte, le rendu est
 celui d'avant ; il y reste plus rapide en 3840 × 2160.
 
+Silex 0.56.0 adopte Quartz 0.45.0, **sans rien de visible** : l'affichage par une carte
+graphique Intel, deux images montrées tour à tour, y est écrit pour l'essai seulement.
+Il n'est dans aucune image livrée, l'écriture dans la carte y reste fermée, et il n'a
+jamais tourné, ni sur une vraie carte ni sous QEMU. Le bureau garde l'écran du
+micrologiciel.
+
 Silex 0.55.1 donne aux deux images d'essai de la carte graphique Intel **un noyau d'essai**
 qui n'écrit rien à l'écran et redémarre la machine s'il se bloque. L'image ordinaire et
 la clé n'en changent pas.
@@ -249,7 +255,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; vu sur une machine réelle |
 | Jaspe (bureau, applications) | 0.89.0 | `d91eee5` | **0.89.0** (`v0.89.0`) | fenêtres écrites dans la mémoire prêtée par le moteur de rendu, phrase affichée masquée au premier changement de clavier, touches tenues sans réponse, bureau confié à la carte graphique à la demande, copie qui n'écrase jamais, Terminal réglable, niveaux de maîtrise, aide « ? », un seul verrou |
 | Opale (rendu par carte graphique) | 0.14.0 | `c08ea17` | **0.14.0** (`v0.14.0`) | `opaled` construit contre le Quartz qu'Opale épingle ; sous QEMU avec Venus seulement |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.44.1 | `0b03930` | **0.44.1** (`v0.44.1`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.45.0 | `7242a0d` | **0.45.0** (`v0.45.0`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
 | Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.14.0 | `8d418e1` | **0.14.0** (`v0.14.0`) | délais et abandon partout, déclassement Wi-Fi refusé, filtre du trafic entrant ; client HTTP, politique et prises réseau non branchés |
 | Onyx (cryptographie) | 0.18.0 | `d86354a` | **0.18.0** (`v0.18.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
