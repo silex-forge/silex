@@ -206,10 +206,10 @@ mémoire qu'il peut reprendre, et n'attend jamais une image. Depuis la 0.55.0
 (Jaspe 0.89.0), les quatre fenêtres les plus grandes au plus sont écrites dans une
 mémoire que le moteur prête au bureau, sans passer par cette copie ; jamais une
 demande de phrase, une clé ou l'écran verrouillé, et tout est rendu avant lui.
-Ce n'est **pas un gain de vitesse** : même
-cadence en 1360 × 768, et, en 3840 × 2160 sans la relecture de l'écran par QEMU, un
-Terminal agrandi qui défile passe de 16 à 12 images par seconde, une longue liste de
-Fichiers de 58 à 62. Au verrouillage, l'oubli
+*Mesuré sous émulation* (QEMU, 0.54.0 puis 0.55.0), en 3840 × 2160 : un Terminal
+agrandi qui défile passe de 10 ou 11 images par seconde à 13 (de 15 ou 16 à 21 sans la
+relecture de l'écran par QEMU), une longue liste de Fichiers de 27 ou 28 à 33 ou 34 ; une
+fenêtre déplacée, et tout en 1360 × 768, sans gain. Au verrouillage, l'oubli
 est demandé au moteur avant que l'écran verrouillé soit présenté, et confirmé
 avant ou après ; à défaut de preuve il est tué et ne ressert plus.
 *Mesuré sous QEMU* (0.52.0) : réglage allumé, première image de la carte en 0,2 s

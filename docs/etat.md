@@ -70,12 +70,14 @@ quota épuisé ou un volume en lecture seule ont chacun leur phrase
 (scénario `copie-quota`). Rien de cela n'est essayé sur une carte Wi-Fi
 réelle.
 
-Silex 0.55.0 adopte Jaspe 0.88.0 : quand la carte graphique dessine (QEMU seulement,
-réglage éteint au départ), **les plus grandes fenêtres sont écrites dans la mémoire du
-moteur de rendu** au lieu d'y être copiées. Le bureau n'en est pas plus rapide : même
-cadence en 1360 × 768 ; en 3840 × 2160, sans la relecture de l'écran par QEMU, une longue
-liste passe de 58 à 62 images par seconde, mais un Terminal agrandi de 16 à 12, et de 11 à
-9 ou 10 avec elle (dette J-PLACE). Sans carte, le rendu est celui d'avant.
+Silex 0.55.0 adopte Jaspe 0.89.0, Basalte 0.44.1 et Quartz 0.44.1 : quand la carte
+graphique dessine (QEMU seulement, réglage éteint au départ), **les plus grandes fenêtres
+sont écrites dans la mémoire du moteur de rendu** au lieu d'y être copiées. Mesuré sous
+émulation en 3840 × 2160, relecture de l'écran comprise, en images par seconde : un
+Terminal agrandi passe de 10 ou 11 à 13 (de 15 ou 16 à 21 sans la relecture), un Terminal
+ordinaire de 18 à 20 à 25, une longue liste de 27 ou 28 à 33 ou 34. Une fenêtre déplacée,
+et tout en 1360 × 768, sans gain (dettes J-CRANS et J-ATTENTE). Sans carte, le rendu est
+celui d'avant ; il y reste plus rapide en 3840 × 2160.
 
 Silex 0.54.0 adopte Quartz 0.43.0 et prépare **l'examen en lecture seule de la carte
 graphique Intel intégrée** : deux images d'essai (`cargo xtask intel`), avec et sans

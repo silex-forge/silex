@@ -1355,8 +1355,8 @@ Sujet sensible : mémoire partagée entre le bureau et le moteur de rendu, verro
   prêtée ; la fenêtre partagée avant est rendue avant la clé.
 - **Verrouillage** : les projections sont retirées, le noyau l'ayant confirmé, avant
   l'écran verrouillé. Vingt fois de suite en 3840 × 2160, après la touche lue : rendues
-  en 12 à 24 ms, oubli demandé en 14 à 27, écran en 40 à 57, oubli confirmé en 136 à 164.
-  Terminal agrandi, un premier passage : 39 ms, écran à 69, oubli confirmé à 177.
+  en 12 à 23 ms, oubli demandé en 14 à 25, écran en 40 à 61, oubli confirmé en 134 à 169.
+  Terminal agrandi, un passage : 35 ms, écran à 62, oubli confirmé à 182.
 - **Mémoire reprise pendant une écriture** : la faute de page est rendue en erreur par
   `jaspe-lent`, la projection part, Jaspe repasse à la copie, la séance continue
   (`opale-reprise`). Le moteur tué pendant un défilement (`opale-mort-partage`) n'a pas
@@ -1365,30 +1365,42 @@ Sujet sensible : mémoire partagée entre le bureau et le moteur de rendu, verro
   pilote.
 - **Retrait non confirmé** : journal `FAILED: lent memory still in the desktop`, moteur
   condamné jusqu'au prochain démarrage. Essayé sur l'hôte seulement.
-- **Images en retard en 3840 × 2160** : une en un passage de `opale-partage-4k` ;
+- **Images en retard en 3840 × 2160** : une à chacun de deux passages de `opale-partage-4k` ;
   comptées et dites, pas jugées, comme dans les autres scénarios 4K (D-4K-IMAGE).
 
-**Fluidité**, avant (0.54.0) et après, passages alternés, deux chacun, trois tours par
-passage ; images par seconde, médiane des tours de chaque passage. Hôte KVM, cœurs 6 à
-13, rien d'autre de lourd. « Nue » : sans la relecture de l'écran par QEMU. Le dernier
-scénario est la 0.55.0 avec `shares` rendu faux, un passage.
+**Fluidité, sous émulation.** 0.54.0 puis 0.55.0, passages alternés, deux chacune, trois
+tours par passage ; images par seconde, médiane des tours de chaque passage. Hôte KVM,
+cœurs 6 à 13, rien d'autre de lourd. « Nue » : sans la relecture de l'écran par QEMU. Le
+noyau et les pilotes changent aussi entre les deux. Dernière colonne : l'assemblage 0.55.0
+sur une révision de travail de Jaspe 0.89.0 (`2f16ef5`), avant les nouveaux Basalte et
+Quartz, avec `shares` rendu faux ; elle dit ce qui vient du partage.
 
 | Geste | 1360 × 768 | 1360 × 768 nue | 3840 × 2160 | 3840 × 2160 nue | sans partage, 3840 × 2160 / nue |
 |---|---|---|---|---|---|
-| fenêtre déplacée | 123, 123 → 123, 123 | 124, 123 → 123, 123 | 39, 38 → 40, 38 | 62, 62 → 62, 61 | 37 / 61 |
-| liste de Fichiers | 62, 62 → 62, 62 | 62, 62 → 62, 62 | 28, 27 → 30, 28 | 58, 59 → 62, 62 | 28 / 58 |
-| Terminal | 82, 71 → 62, 62 | 120, 118 → 62, 62 | 20, 19 → 20, 19 | 33, 32 → 30, 29 | 18 / 34 |
-| Terminal agrandi | 60, 59 → 62, 62 | 62, 61 → 62, 62 | 11, 11 → 9, 10 | 16, 16 → 12, 12 | 10 / 17 |
+| fenêtre déplacée | 122, 123 → 123, 123 | 123, 123 → 123, 123 | 37, 37 → 36, 37 | 61, 61 → 62, 61 | 37, 37 / 61, 61 |
+| liste de Fichiers | 62, 62 → 61, 62 | 62, 62 → 62, 62 | 27, 28 → 33, 34 | 60, 59 → 61, 62 | 28, 28 / 55, 58 |
+| Terminal | 82, 84 → 62, 62 | 116, 118 → 62, 62 | 20, 18 → 25, 25 | 33, 35 → 32, 33 | 19, 19 / 33, 34 |
+| Terminal agrandi | 61, 60 → 62, 62 | 62, 62 → 62, 62 | 10, 11 → 13, 13 | 15, 16 → 21, 21 | 10, 10 / 15, 15 |
 
-- La molette donne 62 crans par seconde. Terminal en 1360 × 768 : avant, 71 à 78 images
-  pour 40 crans, sans relecture ; après, 40. Chaque cran est montré une fois au lieu de
-  presque deux : ni gain, ni cran perdu.
-- Terminal agrandi, pire écart entre deux images en 1360 × 768 : 36 et 30 ms avant, 22 et
-  25 après.
-- **Pourquoi la perte en 3840 × 2160** : un relevé daté (instrumentation retirée ensuite)
-  montre 45 à 58 ms par image dans Jaspe, qui peint la fenêtre dans son tampon arrière, la
-  relit, la copie (5 ms) et recompose l'écran à cet endroit. Dette J-PLACE.
-- **Sans carte**, un passage avant et un après : mêmes cadences (Terminal agrandi, 62 et 62
+- Pire écart entre deux images, Terminal en 3840 × 2160 nue : 102 et 64 ms avant, 35 et 35
+  après ; liste de Fichiers, 37 et 43, puis 24 et 26.
+- La molette donne 62 crans par seconde. Terminal en 1360 × 768 montrait beaucoup de crans
+  deux fois, par le processeur puis par la carte ; il les montre une fois. La première
+  image d'un cran vient aussi vite (6,7 ms contre 7,6) ; dans un Terminal agrandi, plus
+  tard (8,9 contre 5,9).
+- Première image d'une frappe, au pire, en 1360 × 768 avec relecture : 14 ms, contre 10 et
+  11 ; ailleurs, pas plus tard qu'avant.
+- **Ce qui coûte encore** : dettes J-CRANS et J-ATTENTE. Avec Jaspe 0.88.0, qui peignait
+  par le tampon arrière, le partage perdait : 12 images par seconde au lieu de 16, Terminal
+  agrandi nue. C'est pourquoi cette version a attendu la 0.89.0.
+- **Sans carte**, avant et après l'arrivée du partage (Jaspe 0.88.0), un passage chacun : mêmes cadences (Terminal agrandi, 62 et 62
   en 1360 × 768, 31 et 31 en 3840 × 2160 ; tout le reste, 123 ou 62) ; captures du bureau
   identiques au pixel, hors des numéros de version de « À propos ».
-- Relevés gardés hors du dépôt : `pav`, `pap`, `av1`, `av2`, `ap1`, `ap2`, `sans1`, suivis du scénario.
+- Relevés gardés hors du dépôt : `f55ref1`, `f55ref2`, `f55avec1`, `f55avec2`,
+  `j90sans1`, `j90sans2`, traces `t90avec` et `t90sans`, `pav`, `pap` ; ceux de la 0.88.0, `ap1` et `ap2`.
+
+**Briques.** Basalte 0.39.0 → 0.44.1 et Quartz 0.43.0 → 0.44.1 : épingles seules, aucune
+capacité ni aucun service de plus. Quartz porte des constructions d'essai
+(`essai-reprise`) qui prennent la main sur une carte Intel allumée ; aucune n'est
+construite ici, et leur marque fait refuser la clé (essai
+`a_test_build_of_quartz_makes_no_key`).

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.55.0 — 2026-12-27 · « Écrites sur place »
+## 0.55.0 — 2026-12-28 · « Écrites sur place »
 
 Sujet sensible (mémoire du moteur de rendu, verrouillage, phrase secrète). **Rien ne
 change pour qui n'a pas de carte graphique virtuelle, ni pour qui laisse éteint « Dessin
@@ -8,11 +8,14 @@ par la carte graphique »**, son réglage de départ.
 
 - **Les plus grandes fenêtres, quatre au plus, sont écrites dans la mémoire du moteur de
   rendu**, au lieu d'être préparées par le bureau puis copiées.
-- **Ce n'est pas une accélération.** Mesuré sous QEMU, en images par seconde, avant puis
-  après : un Terminal agrandi qui défile, 60 et 62 en 1360 × 768 ; en 3840 × 2160, **16 et
-  12** sans la relecture de l'écran par QEMU, 11 et 9 à 10 avec elle. Une longue liste de
-  Fichiers en 3840 × 2160, 58 et 62 sans relecture, inchangée avec. Une fenêtre déplacée :
-  inchangée. En 3840 × 2160, le bureau reste plus vif sans la carte.
+- **Grandes fenêtres plus fluides en 3840 × 2160.** Mesuré sous émulation (QEMU), en images
+  par seconde, 0.54.0 puis 0.55.0, deux passages chacune : un Terminal agrandi qui défile,
+  **10 et 11, puis 13** (15 et 16, puis 21, sans la relecture de l'écran par QEMU) ; un
+  Terminal ordinaire, **20 et 18, puis 25** ; une longue liste de Fichiers, **27 et 28,
+  puis 33 et 34**. Le pire arrêt d'un Terminal ordinaire passe de 93 à 106 ms à environ 52.
+- **Pas partout.** Une fenêtre déplacée va comme avant. En 1360 × 768, tout reste à une
+  image par cran de molette ; Terminal y montrait certains crans deux fois, il ne le fait
+  plus. En 3840 × 2160, le bureau reste plus vif sans la carte.
 - **Jamais partagées** : la demande de phrase, la clé de secours, l'écran verrouillé.
   Dès qu'une fenêtre protégée s'ouvre ou que vous verrouillez, tout ce qui était prêté
   est rendu, et l'écran verrouillé ne paraît qu'après.
@@ -21,7 +24,9 @@ par la carte graphique »**, son réglage de départ.
   jusqu'au prochain démarrage.
 - **Aucun droit de plus pour le moteur**, et le manifeste ne change pas : c'est le bureau
   qui reçoit une mémoire, sans pouvoir la transmettre.
-- Brique : Jaspe 0.88.0.
+- **Refusées sur la clé** : les constructions d'essai de Quartz qui prennent la main sur
+  une carte graphique Intel allumée ; aucune n'est dans l'image livrée.
+- Briques : Jaspe 0.89.0, Basalte 0.44.1, Quartz 0.44.1.
 
 ## 0.54.0 — 2026-12-27 · « Deux images pour un essai »
 
