@@ -959,23 +959,31 @@ mod tests {
         assert!(!holds_test_build(b"un essai sans la marque TEST-BUILD"));
     }
 
-    /// Le pilote de la carte graphique de l'image d'essai, qui meurt à sa
-    /// deuxième présentation, n'entre jamais dans une clé.
+    /// Les constructions d'essai de Quartz n'entrent jamais dans une clé : le
+    /// pilote de la carte graphique qui meurt à sa deuxième présentation, et
+    /// celles qui prennent ou écrivent dans une carte Intel allumée.
     #[test]
-    fn the_dying_gpu_driver_makes_no_key() {
-        let dir = build::work_dir().join("test-cle-gpu-mort");
-        let _ = fs::remove_dir_all(&dir);
-        let mut boot_image = vec![7; 64];
-        boot_image.extend_from_slice(b"QUARTZ-TEST-BUILD: gpu essai-mort\n");
-        boot_image.extend_from_slice(&[0; 16]);
-        let parts = Parts {
-            loader: b"abc".to_vec(),
-            kernel: vec![2; 10],
-            boot_image,
-            files: Vec::new(),
-        };
-        assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err());
-        assert!(!dir.join("silex/boot.img").exists());
+    fn a_test_build_of_quartz_makes_no_key() {
+        for mark in [
+            "gpu essai-mort",
+            "devmgr essai-reprise",
+            "igd essai-reprise",
+            "igd essai-ecriture",
+        ] {
+            let dir = build::work_dir().join("test-cle-quartz-essai");
+            let _ = fs::remove_dir_all(&dir);
+            let mut boot_image = vec![7; 64];
+            boot_image.extend_from_slice(format!("QUARTZ-TEST-BUILD: {mark}\n").as_bytes());
+            boot_image.extend_from_slice(&[0; 16]);
+            let parts = Parts {
+                loader: b"abc".to_vec(),
+                kernel: vec![2; 10],
+                boot_image,
+                files: Vec::new(),
+            };
+            assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err(), "{mark}");
+            assert!(!dir.join("silex/boot.img").exists(), "{mark}");
+        }
     }
 
     /// Des secrets d'essai tirés dans un dossier propre aux essais : les
