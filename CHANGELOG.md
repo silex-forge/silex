@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.55.1 — 2026-12-28 · « Un noyau pour l'essai »
+
+- **Images d'essai de la carte graphique Intel** (`cargo xtask intel`) : elles ont
+  maintenant le noyau d'essai de Basalte. Il n'écrit rien à l'écran, et redémarre la
+  machine aussitôt après une panique, ou quatre minutes après son départ si Silex est
+  bloqué. La commande refuse un noyau ordinaire.
+- **Une partition vierge n'y est plus préparée** : quatre minutes n'y suffisent pas. La
+  préparer d'abord avec l'image ordinaire.
+- **Rien ne change dans l'image ordinaire ni sur la clé**, qui refusent ce noyau.
+
 ## 0.55.0 — 2026-12-28 · « Écrites sur place »
 
 Sujet sensible (mémoire du moteur de rendu, verrouillage, phrase secrète). **Ne

@@ -79,6 +79,10 @@ ordinaire de 18 à 20 à 25, une longue liste de 27 ou 28 à 33 ou 34. Une fenê
 et tout en 1360 × 768, sans gain (dettes J-CRANS et J-ATTENTE). Sans carte, le rendu est
 celui d'avant ; il y reste plus rapide en 3840 × 2160.
 
+Silex 0.55.1 donne aux deux images d'essai de la carte graphique Intel **un noyau d'essai**
+qui n'écrit rien à l'écran et redémarre la machine s'il se bloque. L'image ordinaire et
+la clé n'en changent pas.
+
 Silex 0.54.0 adopte Quartz 0.43.0 et prépare **l'examen en lecture seule de la carte
 graphique Intel intégrée** : deux images d'essai (`cargo xtask intel`), avec et sans
 l'examen, qui gardent leur journal sur la partition d'essai et redémarrent seules.

@@ -128,7 +128,7 @@ extern "C" fn basalte_main(word: u64) -> ! {
             if schedule.preparing(now()) {
                 say(
                     log,
-                    b"the volume is being prepared, the restart waits for it, 3 hours at most",
+                    b"the volume is being prepared, not waited for: this trial kernel restarts at 240 s",
                 );
             }
             end.set(schedule.end());

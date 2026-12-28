@@ -2,8 +2,9 @@
 //! images, et la relecture du journal qu'elles gardent.
 //!
 //! L'image A est l'image livrée avec `retourd` (`systeme/retour`), qui garde
-//! le journal sur la partition d'essai et redémarre la machine ; l'image B
-//! est la même avec l'examen de la carte, `quartz-igdd`, en lecture seule.
+//! le journal sur la partition d'essai et redémarre la machine, et le noyau
+//! d'essai de Basalte, qui ne dessine rien et la redémarre à 240 s si
+//! `retourd` ne l'a pas fait ; l'image B est la même avec l'examen de la carte, `quartz-igdd`, en lecture seule.
 //! Ni micrologiciel, ni réseau enregistré, ni droit sur une carte Wi-Fi.
 //! `cle` et `build` refusent l'une et l'autre.
 
@@ -30,7 +31,8 @@ const NOTICE: &str = "IMAGE D'ESSAI DE SILEX, À NE PAS PUBLIER
 
 Ce n'est pas une clé Silex. Cette image prépare l'essai d'une carte graphique
 Intel : elle garde le journal du noyau, qui décrit la machine, sur la partition
-d'essai, puis REDÉMARRE LA MACHINE D'ELLE-MÊME, sans rien demander.
+d'essai, puis REDÉMARRE LA MACHINE D'ELLE-MÊME, sans rien demander, au plus tard
+quatre minutes après son départ. Elle ne prépare pas une partition vierge.
 ";
 
 /// Un dossier de sortie s'efface s'il est absent, vide, ou une image d'essai.
@@ -58,6 +60,13 @@ pub fn write(out: &Path, parts: &dyn Fn(Twist) -> io::Result<Parts>) -> io::Resu
             "les images A et B n'ont pas le même noyau ou chargeur",
         ));
     }
+    let kernel = [("silex/kernel.elf".to_string(), &built[0].kernel)];
+    let Err(refused) = build::refuse_test_builds(&kernel) else {
+        return Err(io::Error::other(
+            "le noyau n'est pas celui d'essai : ni échéance, ni écran laissé au micrologiciel",
+        ));
+    };
+    println!("jamais une clé ni une image livrée : {refused}");
     image::differ_by_the_card_alone(&built[0].boot_image, &built[1].boot_image)
         .map_err(io::Error::other)?;
     for ((name, _), parts) in IMAGES.iter().zip(&built) {
@@ -235,6 +244,25 @@ mod tests {
         assert!(replaceable(&dir.join("b")).is_ok());
         assert!(replaceable(&dir.join("a")).is_ok());
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Un noyau sans la marque d'essai n'a ni échéance ni écran muet : pas
+    /// d'image, et rien d'écrit.
+    #[test]
+    fn images_with_the_shipped_kernel_are_refused() {
+        let dir = build::work_dir().join("test-intel-noyau");
+        let _ = fs::remove_dir_all(&dir);
+        let parts = |_| {
+            Ok(Parts {
+                loader: b"chargeur".to_vec(),
+                kernel: b"noyau".to_vec(),
+                boot_image: b"image".to_vec(),
+                files: Vec::new(),
+            })
+        };
+        let error = write(&dir, &parts).unwrap_err().to_string();
+        assert!(error.contains("noyau n'est pas celui d'essai"), "{error}");
+        assert!(!dir.exists());
     }
 
     #[test]

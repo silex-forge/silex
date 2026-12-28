@@ -526,11 +526,26 @@ pub enum Twist {
     IntelWith,
 }
 
+/// Le noyau de l'essai de la carte Intel (Basalte, constructions d'essai) : il
+/// ne dessine pas un point à l'écran, et redémarre la machine 240 s après la
+/// mise en route de sa minuterie, ou aussitôt après une panique.
+const TRIAL_KERNEL: &[&str] = &["trial-quiet-screen", "trial-deadline"];
+
 impl Twist {
     /// Une des deux images de l'essai de la carte Intel.
     #[must_use]
     pub const fn intel(self) -> bool {
         matches!(self, Self::IntelWithout | Self::IntelWith)
+    }
+
+    /// Les fonctionnalités du noyau de cette image, et son dossier : noyau
+    /// livré, sauf pour l'essai de la carte Intel.
+    const fn kernel(self) -> (&'static [&'static str], &'static str) {
+        if self.intel() {
+            (TRIAL_KERNEL, "basalte-essai")
+        } else {
+            (&[], "basalte")
+        }
     }
 
     /// Ce qui distingue le dossier de cette image.
@@ -1073,8 +1088,8 @@ fn image_data(death: bool, crl: TestCrl, intel: bool, wanted: Wanted) -> io::Res
     Ok((data, files))
 }
 
-/// Construit tout. Le noyau est le noyau livré, sans appel de
-/// développement : les lignes d'état du bureau passent par sa capacité
+/// Construit tout. Le noyau est le noyau livré, sauf pour l'essai de la carte
+/// Intel ([`TRIAL_KERNEL`]), et toujours sans appel de développement : les lignes d'état du bureau passent par sa capacité
 /// `log`. Avec `death`,
 /// le pilote PS/2 est celui qui meurt sur commande : image d'essai, jamais
 /// celle de la clé. Avec `cut`, le service de fichiers de la partition est
@@ -1104,9 +1119,9 @@ pub fn build_all(
         package: "basalte-kernel",
         artifact: "basalte-kernel",
         target: TARGET,
-        features: &[],
+        features: wanted.twist.kernel().0,
         flags: KERNEL_RUSTFLAGS,
-        target_name: "basalte",
+        target_name: wanted.twist.kernel().1,
         env: &[],
     })?;
     let init = build(&Job {
@@ -2032,6 +2047,29 @@ mod tests {
             error.starts_with("SILEX_IWL_UCODE (/absent/f.ucode) : "),
             "{error}"
         );
+    }
+
+    /// Seules les deux images de l'essai Intel ont le noyau d'essai, dans son
+    /// propre dossier : jamais celui de l'image livrée.
+    #[test]
+    fn the_trial_kernel_is_for_the_intel_images_only() {
+        for twist in [
+            Twist::None,
+            Twist::Counted,
+            Twist::SlowFill,
+            Twist::MemoryTaken,
+            Twist::Timed,
+            Twist::EngineDies,
+            Twist::EngineLies,
+            Twist::EngineMute,
+        ] {
+            assert_eq!(twist.kernel(), (&[][..], "basalte"), "{twist:?}");
+        }
+        for twist in [Twist::IntelWithout, Twist::IntelWith] {
+            let (features, folder) = twist.kernel();
+            assert_eq!(features, ["trial-quiet-screen", "trial-deadline"]);
+            assert_ne!(folder, "basalte");
+        }
     }
 
     /// La clé refuse chaque trace de l'essai de la carte Intel, et l'image

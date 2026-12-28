@@ -6979,9 +6979,18 @@ fn trial_ends(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<String
             "devmgr: chip table read, 1 chip rights".to_string(),
             "retour: trial over, restarting the machine".to_string(),
             "power: reboot requested".to_string(),
+            // Le noyau d'essai : l'écran laissé au micrologiciel, l'échéance
+            // armée, le redémarrage à chaud d'abord.
+            "never drawn by this trial kernel".to_string(),
+            "diagnostic: trial deadline 240 s".to_string(),
+            "power: reset by port 0xcf9".to_string(),
         ],
     )?;
-    Ok(machine.log())
+    let log = machine.log();
+    check(!log.contains("trial deadline reached"), || {
+        format!("redémarrée par l'échéance du noyau, pas par `retourd` :\n{log}")
+    })?;
+    Ok(log)
 }
 
 /// L'image A de l'essai de la carte Intel : le journal gardé, le
@@ -6994,21 +7003,15 @@ fn trial_without_card(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Resul
 }
 
 /// L'image B sans carte Intel : `quartz-igdd` le dit et finit, code 0, sans
-/// être relancé, et le bureau continue jusqu'au redémarrage. Ses lignes
-/// viennent après que le bureau a pris l'écran : le noyau n'y peint plus.
+/// être relancé, et le bureau continue jusqu'au redémarrage. Aucune de ses
+/// lignes n'est peinte, quel que soit l'ordre : le noyau d'essai ne dessine pas.
 fn trial_with_card(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let log = trial_ends(machine, dir, rig)?;
-    let at = |needle: &str| {
-        log.find(needle)
-            .ok_or_else(|| refuse(format!("« {needle} » absent du journal :\n{log}")))
-    };
-    let taken = at("screen: handed to a service")?;
-    let first = at("\nigd:")?;
-    at("igd: no supported card")?;
-    at("init: igd ended")?;
-    check(taken < first, || {
-        format!("une ligne de l'examen est venue avant que l'écran soit pris :\n{log}")
-    })?;
+    for line in ["igd: no supported card", "init: igd ended"] {
+        check(log.contains(line), || {
+            format!("« {line} » absent du journal :\n{log}")
+        })?;
+    }
     check(log.matches("\nigd:").count() == 1, || {
         format!("l'examen, sans carte, a dit autre chose :\n{log}")
     })
@@ -7028,7 +7031,7 @@ fn journals_kept(after: &[u8], count: usize, card: bool) -> io::Result<()> {
     for (n, content) in found {
         let text = String::from_utf8_lossy(&content);
         let whole = text.contains("retour: trial over, restarting the machine")
-            && text.contains("screen: handed to a service")
+            && text.contains("bureau: first frame")
             && text.contains("init: igd ended") == card;
         check(whole, || format!("le journal {n} est incomplet :\n{text}"))?;
     }
