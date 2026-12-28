@@ -1611,6 +1611,7 @@ mod tests {
             "GALET-TEST-BUILD: test loader",
             "QUARTZ-TEST-BUILD: devmgr essai-reprise",
             "QUARTZ-TEST-BUILD: quartz-igd simulation",
+            "QUARTZ-TEST-BUILD: inventory essai-revocation",
             "SILEX-TEST-BUILD: bureau essai-repris",
             "OPALE-TEST-BUILD: opaled essai-mesure",
         ] {

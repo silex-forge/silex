@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.58.0 — 2026-12-28 · « L'essai reste à l'essai »
+
+- **Quartz 0.47.0**, seule brique qui change. **Rien n'est différent pour vous** : ce qu'elle
+  ajoute est une construction d'essai, absente de l'image, et personne ne reçoit de droit
+  de plus.
+- **L'image ordinaire et la clé refusent les trois programmes de cette construction**
+  (gestionnaire de périphériques, pilote d'affichage Intel, inventaire). Elle vérifie, chez
+  Quartz et sous émulation, que la mémoire prêtée à un pilote d'affichage lui est bien
+  reprise puis effacée, avec un écran feint. Rien n'en est essayé sur une vraie carte, ni
+  dans Silex.
+
 ## 0.57.0 — 2026-12-28 · « Une marque de plus à refuser »
 
 - **Quartz 0.46.0**, seule brique qui change. **Rien n'est différent pour vous** : l'affichage
