@@ -1707,6 +1707,8 @@ mod tests {
             "QUARTZ-TEST-BUILD: devmgr essai-enlisement",
             "QUARTZ-TEST-BUILD: devmgr essai-tache",
             "QUARTZ-TEST-BUILD: devmgr essai-refus",
+            "QUARTZ-TEST-BUILD: igd essai-enlisement",
+            "QUARTZ-TEST-BUILD: inventory essai-demandes",
             "SILEX-TEST-BUILD: bureau essai-repris",
             "OPALE-TEST-BUILD: opaled essai-mesure",
         ] {
@@ -1740,6 +1742,36 @@ mod tests {
              \"target\":{{\"name\":\"x\",\"required-features\":[\"essai-x\"]}},\
              \"features\":{features:?},\"fresh\":true}}\n"
         )
+    }
+
+    /// Chaque fonctionnalité d'essai de l'écran Intel, seule : l'image la refuse
+    /// par sa marque, la garde de cargo par le nom de son paquet.
+    #[test]
+    fn each_screen_trial_of_quartz_is_refused_alone_and_named() {
+        for (dir, package, trial) in [
+            ("devmgr", "quartz-devmgr", "essai-revocation"),
+            ("devmgr", "quartz-devmgr", "essai-enlisement"),
+            ("igd", "quartz-igdd", "essai-revocation"),
+            ("igd", "quartz-igdd", "essai-enlisement"),
+            ("inventory", "quartz-inventory", "essai-revocation"),
+            ("inventory", "quartz-inventory", "essai-demandes"),
+        ] {
+            let mark = format!("QUARTZ-TEST-BUILD: {dir} {trial}\n");
+            let files = [("silex/boot.img".to_string(), mark.as_bytes())];
+            let said = refuse_test_builds(&files).map_err(|e| e.to_string());
+            let said = said.expect_err(&mark);
+            assert!(
+                said.contains("silex/boot.img") && said.contains("TEST-BUILD"),
+                "{said}"
+            );
+            let id = format!("path+file:///x/services/{dir}#{package}@0.50.0");
+            assert_eq!(
+                refuse_trial_features(&artifact(&id, &[trial]), package, &[]),
+                Err(format!(
+                    "{package} construit avec {package}/{trial}, ni livrable ni demandé"
+                ))
+            );
+        }
     }
 
     /// Ce que cargo a activé, et non ce qui est demandé : dans une brique, une

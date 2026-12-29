@@ -23,16 +23,13 @@ tree="$work/silex"
 out="$tree/target/cle-pub"
 briques=(ardoise basalte galet jaspe onyx opale quartz tourmaline)
 
+mkdir -p "$work"
+# Contrôle tout, `silex` compris, avant que rien ne soit effacé.
+"$root/outils/lier-briques.sh" "$root/.." "$work" "${briques[@]}"
 if [[ -d $tree ]]; then
   git -C "$root" worktree remove --force "$tree"
 fi
-rm -rf "$tree"
-mkdir -p "$work"
 git -C "$root" worktree add -q --detach "$tree" HEAD
-for name in "${briques[@]}"; do
-  [[ -d $root/../$name/.git ]] || { echo "$name : dépôt absent ($root/../$name)" >&2; exit 1; }
-  ln -sfn "$(cd "$root/../$name" && pwd)" "$work/$name"
-done
 
 cd "$tree"
 outils/freres.sh

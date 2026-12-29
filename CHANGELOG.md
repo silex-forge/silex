@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.61.0 — 2026-12-29 · « Des bornes et des liens »
+
+- **Trois opérations coûteuses du gestionnaire de périphériques sont plafonnées** (Quartz 0.50.0,
+  sujet sensible) : après les réclamations, prendre est borné à 256 fois, couper la
+  maîtrise du bus à 16 et épingler à 64, par fonction PCI et par droit, dans une fenêtre de 10
+  secondes ouverte à la première demande comptée. Les demandes refusées, ou qui ne coûtent qu'une
+  réponse, n'ont pas encore de borne.
+- **À savoir** : sur une carte virtio-gpu, plus de 64 épingles en 10 secondes (une au moins par
+  changement de définition) laissent la carte sans image, jusqu'à un changement de définition pour
+  lequel une épingle est de nouveau disponible.
+- **`outils/cle-recente.sh` ne construit plus depuis un vieux dossier oublié** : à la place du lien
+  d'une brique, tout ce qui n'est pas ce lien (dossier, fichier, lien vers ailleurs) est refusé et
+  nommé avant que rien ne soit posé ni effacé ; un `silex` qui n'est pas l'arbre de travail de
+  l'outil aussi. `outils/cle-arbre-propre.sh` fait de même.
+- `cargo xtask test --sauf <scénario>` joue la suite entière moins ce scénario ; les autres
+  commandes refusent `--sauf`. La CI joue ainsi `terminal-memoire`, le plus long, dans un travail à
+  part.
+- **L'image ordinaire et la clé refusent deux marques d'essai de plus**, du pilote d'affichage
+  Intel et de l'inventaire. L'affichage Intel reste une construction d'essai, absente de l'image
+  livrée, écriture fermée. Aucun droit ne change.
+
 ## 0.60.0 — 2026-12-29 · « Seize fois, pas plus »
 
 - **Un pilote ne peut plus occuper le gestionnaire de périphériques en réclamant sa carte sans

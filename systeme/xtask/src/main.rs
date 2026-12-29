@@ -51,6 +51,7 @@ options de run, capture et test :
   --mode <L>x<H>   mode d'écran, le plus grand de sa mémoire vidéo (répétable pour test ; « tous » : 832x624, 1360x768, 1920x1080, 2560x1600)
   --tcg            sans KVM
   --sauts-admis    test : un scénario que l'hôte ne peut pas jouer est dit, sans faire échouer le tout
+  --sauf <nom>     test : la suite entière moins ce scénario (répétable)
   --memoire <Mio>  mémoire de la machine (768 par défaut)
   --sans-ps2       machine sans contrôleur i8042
 option de run et capture :
@@ -77,6 +78,8 @@ struct Options {
     /// Micrologiciels demandés (`--micrologiciel-intel`,
     /// `--micrologiciel-realtek`).
     wanted: build::Wanted,
+    /// Scénarios retirés de la suite entière (`--sauf`).
+    except: Vec<String>,
     /// Un scénario que l'hôte ne peut pas jouer n'est pas un échec
     /// (`--sauts-admis`).
     skips: bool,
@@ -114,6 +117,7 @@ fn options(args: &[String]) -> io::Result<Options> {
     let mut rest = Vec::new();
     let mut out = None;
     let mut wanted = build::Wanted::default();
+    let mut except = Vec::new();
     let mut skips = false;
     let mut args = args.iter();
     let missing = |what: &str| io::Error::other(format!("{what} : valeur absente ou refusée"));
@@ -126,6 +130,7 @@ fn options(args: &[String]) -> io::Result<Options> {
             },
             "--out" => out = Some(PathBuf::from(args.next().ok_or_else(|| missing("--out"))?)),
             "--tcg" => base.kvm = false,
+            "--sauf" => except.push(args.next().ok_or_else(|| missing("--sauf"))?.clone()),
             "--sauts-admis" => skips = true,
             build::INTEL_OPTION => wanted.intel = true,
             build::REALTEK_OPTION => wanted.realtek = true,
@@ -166,6 +171,7 @@ fn options(args: &[String]) -> io::Result<Options> {
         rest,
         out,
         wanted,
+        except,
         skips,
     })
 }
@@ -323,6 +329,16 @@ fn key(options: &Options) -> io::Result<()> {
     Ok(())
 }
 
+/// Refuse `--sauf` ailleurs que dans `test`, où elle serait sans effet.
+fn only_for_test(command: &str, options: &Options) -> io::Result<()> {
+    if command == "test" || options.except.is_empty() {
+        return Ok(());
+    }
+    Err(io::Error::other(format!(
+        "{command} : --sauf ne sert qu'à test : refusée"
+    )))
+}
+
 fn run(args: &[String]) -> io::Result<()> {
     let Some((command, rest)) = args.split_first() else {
         return Err(io::Error::other(USAGE));
@@ -332,6 +348,7 @@ fn run(args: &[String]) -> io::Result<()> {
         return relais::run(rest);
     }
     let options = options(rest)?;
+    only_for_test(command, &options)?;
     // Là où l'image est celle d'essai (ou sans image), une option de
     // micrologiciel serait sans effet : refusée, pas ignorée en silence.
     if matches!(
@@ -367,7 +384,13 @@ fn run(args: &[String]) -> io::Result<()> {
             &options.rigs[0],
         ),
         "capture" => capture(&options),
-        "test" => scenario::run(&esp_with, &options.rigs, &options.rest, options.skips),
+        "test" => scenario::run(
+            &esp_with,
+            &options.rigs,
+            &options.rest,
+            &options.except,
+            options.skips,
+        ),
         "cle" => key(&options),
         "intel" => {
             let out = options.out.as_ref().ok_or_else(|| {
@@ -434,6 +457,30 @@ mod tests {
             error.starts_with("cle : --micrologiciel-intel refusée"),
             "{error}"
         );
+    }
+
+    /// `--sauf` hors de `test` est une erreur dite, avant toute construction.
+    #[test]
+    fn leaving_a_scenario_out_is_refused_outside_test() {
+        let o = parsed(&["--sauf", "bureau"]).unwrap();
+        assert!(only_for_test("test", &o).is_ok());
+        assert!(only_for_test("run", &parsed(&[]).unwrap()).is_ok());
+        for command in [
+            "build",
+            "essai",
+            "run",
+            "capture",
+            "cle",
+            "intel",
+            "journal",
+            "revisions",
+        ] {
+            let error = only_for_test(command, &o).unwrap_err().to_string();
+            assert!(
+                error.starts_with(&format!("{command} : --sauf ")),
+                "{error}"
+            );
+        }
     }
 
     /// Une option de micrologiciel là où elle est sans effet (l'image

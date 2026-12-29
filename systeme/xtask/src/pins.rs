@@ -564,4 +564,161 @@ mod tests {
         assert_eq!(warnings.len(), 8);
         assert!(warnings[0].contains("ardoise"), "{}", warnings[0]);
     }
+
+    const BRICKS: [&str; 8] = [
+        "ardoise",
+        "basalte",
+        "galet",
+        "jaspe",
+        "onyx",
+        "opale",
+        "quartz",
+        "tourmaline",
+    ];
+
+    /// Un faux arbre de Silex avec les vrais outils, et un faux dépôt par
+    /// brique à côté : `(dossier, arbre)`.
+    fn fake_checkout(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let dir = crate::build::work_dir().join(name);
+        let _ = std::fs::remove_dir_all(&dir);
+        let tree = dir.join("arbre");
+        std::fs::create_dir_all(tree.join("outils")).unwrap();
+        for tool in ["lier-briques.sh", "cle-recente.sh", "cle-arbre-propre.sh"] {
+            let from = crate::build::root().join("outils").join(tool);
+            std::fs::copy(from, tree.join("outils").join(tool)).unwrap();
+        }
+        for name in BRICKS {
+            std::fs::create_dir_all(dir.join(name).join(".git")).unwrap();
+        }
+        assert!(sh(&dir, "git", &["init", "-q", "arbre"]).0);
+        (dir, tree)
+    }
+
+    /// Lance `program` dans `dir`, d'où git ne remonte pas : réussi, et ce que
+    /// dit son erreur.
+    fn sh(dir: &std::path::Path, program: &str, args: &[&str]) -> (bool, String) {
+        let out = std::process::Command::new(program)
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_CEILING_DIRECTORIES", dir)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stderr).into_owned();
+        (out.status.success(), said)
+    }
+
+    /// `outils/lier-briques.sh` pose les liens absents et laisse ceux qui sont
+    /// bons. Tout le reste est refusé par son nom, sans rien toucher ni poser :
+    /// fichier, dossier, lien vers ailleurs ou cassé, brique sans dépôt.
+    #[test]
+    fn only_a_missing_brick_link_is_made() {
+        use std::os::unix::fs::symlink;
+        let link = |dir: &std::path::Path| {
+            let mut args = vec!["arbre/outils/lier-briques.sh", ".", "travail"];
+            args.extend(BRICKS);
+            sh(dir, "bash", &args)
+        };
+        let (dir, _) = fake_checkout("test-liens");
+        let work = dir.join("travail");
+        std::fs::create_dir(&work).unwrap();
+        // Bon, écrit autrement : laissé tel quel.
+        symlink("../onyx", work.join("onyx")).unwrap();
+        for _ in 0..2 {
+            assert_eq!(link(&dir), (true, String::new()));
+        }
+        assert_eq!(
+            std::fs::read_link(work.join("onyx")).unwrap(),
+            std::path::Path::new("../onyx")
+        );
+        for name in BRICKS {
+            let target = work.join(name).canonicalize().unwrap();
+            assert_eq!(target, dir.join(name).canonicalize().unwrap());
+        }
+        for name in ["ardoise", "opale", "tourmaline"] {
+            for kind in ["fichier", "dossier", "ailleurs", "cassé"] {
+                std::fs::remove_dir_all(&work).unwrap();
+                std::fs::create_dir(&work).unwrap();
+                let there = work.join(name);
+                match kind {
+                    "fichier" => std::fs::write(&there, b"x").unwrap(),
+                    "dossier" => std::fs::create_dir_all(there.join("src")).unwrap(),
+                    "ailleurs" => symlink("../galet", &there).unwrap(),
+                    _ => symlink("/nulle/part", &there).unwrap(),
+                }
+                let before = std::fs::read_link(&there).ok();
+                let (good, said) = link(&dir);
+                assert!(!good, "{name}, {kind} : accepté");
+                assert!(said.starts_with(&format!("{name} : ")), "{said}");
+                assert_eq!(std::fs::read_dir(&work).unwrap().count(), 1, "{kind}");
+                assert_eq!(std::fs::read_link(&there).ok(), before, "{kind}");
+                assert!(!there.join(name).exists(), "{name} : lien posé dedans");
+            }
+        }
+        std::fs::remove_dir_all(&work).unwrap();
+        std::fs::create_dir(&work).unwrap();
+        std::fs::remove_dir_all(dir.join("tourmaline")).unwrap();
+        let (good, said) = link(&dir);
+        assert!(
+            !good && said.starts_with("tourmaline : dépôt absent"),
+            "{said}"
+        );
+        assert_eq!(std::fs::read_dir(&work).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Les deux outils contrôlent tout avant de rien effacer : un vrai dossier à
+    /// la place d'une brique, ou un `silex` qui n'est pas leur arbre détaché, les
+    /// arrête, et le fichier témoin survit.
+    #[test]
+    fn the_key_tools_erase_nothing_before_every_check() {
+        for (tool, at) in [
+            ("cle-arbre-propre.sh", "cle-propre"),
+            ("cle-recente.sh", "cle-recente"),
+        ] {
+            for (kind, blamed) in [
+                ("brique", "opale : "),
+                ("fichier", "silex : "),
+                ("dossier", "silex : "),
+                ("dépôt", "silex : "),
+            ] {
+                let (dir, tree) = fake_checkout("test-temoin");
+                let work = tree.join("target").join(at);
+                let silex = work.join("silex");
+                std::fs::create_dir_all(&work).unwrap();
+                let witness = if matches!(kind, "brique" | "fichier") {
+                    silex.clone()
+                } else {
+                    std::fs::create_dir(&silex).unwrap();
+                    silex.join("temoin")
+                };
+                std::fs::write(&witness, b"garde-moi").unwrap();
+                match kind {
+                    "brique" => std::fs::create_dir(work.join("opale")).unwrap(),
+                    "dépôt" => assert!(sh(&silex, "git", &["init", "-q"]).0),
+                    _ => {}
+                }
+                let script = format!("outils/{tool}");
+                let mut args = vec![script.as_str()];
+                if tool == "cle-recente.sh" {
+                    args.extend(["--local", "--sans-essai"]);
+                }
+                let (good, said) = sh(&tree, "bash", &args);
+                let left = std::fs::read(&witness).ok();
+                assert_eq!(left.as_deref(), Some(&b"garde-moi"[..]), "{tool}, {kind}");
+                assert!(!good && said.starts_with(blamed), "{tool}, {kind} : {said}");
+                std::fs::remove_dir_all(&dir).unwrap();
+            }
+        }
+    }
+
+    /// Les deux outils qui travaillent dans un arbre détaché passent par là, et
+    /// aucun lien n'est posé de force.
+    #[test]
+    fn no_tool_links_a_brick_by_itself() {
+        for tool in ["outils/cle-recente.sh", "outils/cle-arbre-propre.sh"] {
+            let text = std::fs::read_to_string(crate::build::root().join(tool)).unwrap();
+            assert!(text.contains("outils/lier-briques.sh"), "{tool}");
+            assert!(!text.contains("ln -s"), "{tool} pose un lien lui-même");
+        }
+    }
 }

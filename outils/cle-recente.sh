@@ -65,13 +65,16 @@ tree="$work/silex"
 out="$work/cle"
 briques=(ardoise basalte galet jaspe onyx opale quartz tourmaline)
 mkdir -p "$work"
+# outils/freres.sh cherche les briques à côté de l'arbre de Silex. Fait
+# d'abord : un dépôt absent, autre chose que le lien d'une brique ou un
+# `silex` étranger arrête tout ici.
+"$root/outils/lier-briques.sh" "$root/.." "$work" "${briques[@]}"
 
 # 1. Révision retenue pour chaque brique.
 pins=""
 resume=""
 for name in "${briques[@]}"; do
   repo="$root/../$name"
-  [[ -d $repo/.git ]] || { echo "$name : dépôt absent ($repo)" >&2; exit 1; }
   if [[ $mode == publie ]]; then
     git -C "$repo" fetch -q --tags origin
     tag=$(git -C "$repo" describe --tags --abbrev=0 origin/main 2>/dev/null) || {
@@ -91,7 +94,7 @@ done
 # La dernière version publiée de Grès (en --local, celle que le dépôt connaît
 # déjà), pour dire si la clé la porte.
 gres="$root/../gres"
-[[ -d $gres/.git ]] || { echo "gres : dépôt absent ($gres)" >&2; exit 1; }
+[[ -e $gres/.git ]] || { echo "gres : dépôt absent ($gres)" >&2; exit 1; }
 if [[ $mode == publie ]]; then
   git -C "$gres" fetch -q --tags origin
 fi
@@ -125,11 +128,6 @@ fi
   ' - "$tree/dependances.toml"
 } >"$tree/dependances.toml.new"
 mv "$tree/dependances.toml.new" "$tree/dependances.toml"
-
-# outils/freres.sh cherche les briques à côté de l'arbre de Silex.
-for name in "${briques[@]}"; do
-  ln -sfn "$(cd "$root/../$name" && pwd)" "$work/$name"
-done
 
 cd "$tree"
 outils/freres.sh

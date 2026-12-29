@@ -1029,6 +1029,8 @@ mod tests {
             "devmgr essai-enlisement",
             "devmgr essai-tache",
             "devmgr essai-refus",
+            "igd essai-enlisement",
+            "inventory essai-demandes",
             "igd essai-ecriture",
         ] {
             let dir = build::work_dir().join("test-cle-quartz-essai");

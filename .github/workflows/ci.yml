@@ -1,9 +1,11 @@
-# Intégration continue de Silex, l'assemblage. Deux travaux :
+# Intégration continue de Silex, l'assemblage. Trois travaux :
 # - documents : liens relatifs, chemins de machine, cohérence des versions ;
 # - assemblage : les projets frères clonés aux révisions épinglées
 #   (`dependances.toml`, vérifié par `gres-dependances` de Grès), la porte du code de l'assemblage (fmt,
-#   clippy, essais de l'hôte), l'image construite et tous les scénarios
-#   joués sous QEMU sans KVM, puis la clé d'essai.
+#   clippy, essais de l'hôte), l'image construite et les scénarios joués
+#   sous QEMU sans KVM, puis la clé d'essai ;
+# - terminal-memoire : le scénario le plus long, retiré du précédent. Les
+#   deux travaux ne s'attendent pas.
 # Une révision épinglée qui n'est pas en ligne chez son projet fait échouer
 # le travail : c'est voulu, l'assemblage ne se publie qu'après ses frères.
 name: ci
@@ -38,52 +40,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # `outils/freres.sh` lit les dépôts frères à côté de celui-ci. Clones
-      # sans les contenus : `git archive` ne va chercher que ceux des
-      # révisions épinglées (et du Basalte propre à Quartz et à Ardoise).
-      - name: Projets frères, à côté du dépôt
-        run: |
-          for name in ardoise basalte galet jaspe onyx opale quartz tourmaline gres; do
-            git clone --quiet --filter=blob:none --no-checkout \
-              "https://github.com/silex-forge/$name.git" "../$name"
-          done
-          outils/freres.sh
-
-      # Seules les sources d'Ubuntu restent : une source tierce de l'image
-      # hébergée a déjà fait échouer `apt-get update` chez un projet frère.
-      - name: QEMU, OVMF et e2fsprogs (le disque des scénarios)
-        run: |
-          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -print -delete
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf e2fsprogs
-          ls -l /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd
-
-      - name: Chaîne Rust de rust-toolchain.toml
-        run: |
-          rustup toolchain install
-          rustup show
-
-      # `cargo xtask` construit chaque projet frère hors ligne (`--offline`).
-      # Galet prend des crates de Basalte et de Jaspe par `git` à des
-      # révisions figées : sans elles dans le cache de cargo, sa construction
-      # échoue (« you are in the offline mode »). Elles sont donc cherchées
-      # ici, une fois, verrouillées par le `Cargo.lock` de Galet. Les
-      # services de Quartz et d'Ardoise, et l'outil d'assemblage, prennent de
-      # même Grès (`silex-forge/gres`, révision de `v0.5.0`). Le `Cargo.lock` de
-      # Basalte (0.11.0) porte `rustc-std-workspace-core` (crates.io,
-      # fonctionnalité `rustc-dep-of-std`, jamais construite ici) : cargo
-      # l'exige hors ligne dès qu'il lit ce verrou, il est donc cherché aussi.
-      # Le service `reseau` prend smoltcp (crates.io) et Onyx (git) par
-      # Tourmaline : le dernier `cargo fetch`, celui de l'assemblage, les
-      # cherche.
-      - name: Dépendances de Basalte, de Galet, des services et de l'assemblage
-        run: |
-          cargo fetch --locked --manifest-path freres/basalte/Cargo.toml
-          cargo fetch --locked --manifest-path freres/galet/Cargo.toml
-          cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml
-          cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml
-          cargo fetch --locked --manifest-path freres/opale/silex/Cargo.toml
-          cargo fetch --locked
+      # Commune aux deux travaux : projets frères, QEMU, chaîne Rust, crates.
+      - uses: ./.github/actions/preparation
 
       # Aucune dépendance tierce : seul `target` vaut d'être gardé. La clé
       # change avec les révisions épinglées.
@@ -95,7 +53,7 @@ jobs:
             ${{ runner.os }}-assemblage-
 
       # Le manifeste des dépendances dit-il ce que le dépôt contient ?
-      # (outil de Grès 0.5.0, construit depuis le clone de Grès).
+      # (outil de Grès, construit depuis le clone de Grès).
       - name: gres-dependances verifier
         run: outils/gres-dependances.sh
 
@@ -143,12 +101,13 @@ jobs:
           (cd target/silex/cle-sans-essai && sha256sum -c --quiet SHA256SUMS)
           if grep -rqaF 'ssid=' target/silex/cle-sans-essai; then exit 1; fi
 
-      # Sans KVM : chaque attente du banc a son délai d'émulation pure
-      # (300 s). Les scénarios de la carte qui dessine manquent à cet hôte :
+      # `terminal-memoire`, le plus long de loin, a son propre travail.
+      # Sans KVM : les attentes du banc ont des délais plus longs, propres à
+      # chacune (`systeme/xtask/src/scenario.rs`). Les scénarios de la carte qui dessine manquent à cet hôte :
       # `--sauts-admis`, et le journal les nomme. Le travail entier est borné
       # par `timeout-minutes`.
       - name: scénarios sans KVM
-        run: cargo xtask test --tcg --sauts-admis </dev/null
+        run: cargo xtask test --tcg --sauts-admis --sauf terminal-memoire </dev/null
 
       - name: Journaux et captures des scénarios, en cas d'échec
         if: failure()
@@ -167,3 +126,40 @@ jobs:
           grep -q "clé : aucune entrée iwl_ucode, iwl_pnvm ni rtw8851b_fw dans l'image" target/silex/cle.log
           if [ -e target/silex/cle/MICROLOGICIELS.txt ] || [ -e target/silex/cle/LICENCE.rtlwifi_firmware.txt ]; then exit 1; fi
           (cd target/silex/cle && sha256sum -c SHA256SUMS)
+
+  # Le scénario le plus long, à part : deux Terminal pleins en 3840 × 2160,
+  # dessinés sans KVM. Le travail `assemblage` garde ainsi sa marge.
+  terminal-memoire:
+    name: scénario terminal-memoire sans KVM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/preparation
+
+      # Lu, jamais écrit : le cache est celui du travail `assemblage`, qui
+      # construit davantage.
+      - uses: actions/cache/restore@v4
+        with:
+          path: target
+          key: ${{ runner.os }}-assemblage-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'dependances.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-assemblage-
+
+      - name: scénario sans KVM
+        # Le cache peut rendre les résultats d'un passage précédent.
+        run: |
+          rm -rf target/silex/scenarios
+          cargo xtask test --tcg terminal-memoire </dev/null
+
+      - name: Journal et captures du scénario, en cas d'échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terminal-memoire
+          path: |
+            target/silex/scenarios/terminal-memoire-*/serial.log
+            target/silex/scenarios/terminal-memoire-*/*.png
+          retention-days: 7

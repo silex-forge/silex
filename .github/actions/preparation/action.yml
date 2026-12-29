@@ -1,0 +1,55 @@
+name: préparation
+description: Projets frères, QEMU, chaîne Rust et dépendances, pour construire l'assemblage et jouer ses scénarios
+runs:
+  using: composite
+  steps:
+    # `outils/freres.sh` lit les dépôts frères à côté de celui-ci. Clones
+    # sans les contenus : `git archive` ne va chercher que ceux des
+    # révisions épinglées (et du Basalte propre à Quartz et à Ardoise).
+    - name: Projets frères, à côté du dépôt
+      shell: bash
+      run: |
+        for name in ardoise basalte galet jaspe onyx opale quartz tourmaline gres; do
+          git clone --quiet --filter=blob:none --no-checkout \
+            "https://github.com/silex-forge/$name.git" "../$name"
+        done
+        outils/freres.sh
+
+    # Seules les sources d'Ubuntu restent : une source tierce de l'image
+    # hébergée a déjà fait échouer `apt-get update` chez un projet frère.
+    - name: QEMU, OVMF et e2fsprogs (le disque des scénarios)
+      shell: bash
+      run: |
+        sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -print -delete
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf e2fsprogs
+        ls -l /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd
+
+    - name: Chaîne Rust de rust-toolchain.toml
+      shell: bash
+      run: |
+        rustup toolchain install
+        rustup show
+
+    # `cargo xtask` construit chaque projet frère hors ligne (`--offline`).
+    # Galet prend des crates de Basalte et de Jaspe par `git` à des
+    # révisions figées : sans elles dans le cache de cargo, sa construction
+    # échoue (« you are in the offline mode »). Elles sont donc cherchées
+    # ici, une fois, verrouillées par le `Cargo.lock` de Galet. Les
+    # services de Quartz et d'Ardoise, et l'outil d'assemblage, prennent de
+    # même Grès (`silex-forge/gres`), chacun à la révision de son verrou. Le
+    # `Cargo.lock` de Basalte porte `rustc-std-workspace-core` (crates.io,
+    # fonctionnalité `rustc-dep-of-std`, jamais construite ici) : cargo
+    # l'exige hors ligne dès qu'il lit ce verrou, il est donc cherché aussi.
+    # Le service `reseau` prend smoltcp (crates.io) et Onyx (git) par
+    # Tourmaline : le dernier `cargo fetch`, celui de l'assemblage, les
+    # cherche.
+    - name: Dépendances de Basalte, de Galet, des services et de l'assemblage
+      shell: bash
+      run: |
+        cargo fetch --locked --manifest-path freres/basalte/Cargo.toml
+        cargo fetch --locked --manifest-path freres/galet/Cargo.toml
+        cargo fetch --locked --manifest-path freres/quartz/services/Cargo.toml
+        cargo fetch --locked --manifest-path freres/ardoise/services/Cargo.toml
+        cargo fetch --locked --manifest-path freres/opale/silex/Cargo.toml
+        cargo fetch --locked

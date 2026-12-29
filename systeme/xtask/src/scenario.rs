@@ -8919,13 +8919,10 @@ pub fn run(
     ) -> io::Result<PathBuf>,
     rigs: &[Rig],
     names: &[String],
+    except: &[String],
     skips: bool,
 ) -> io::Result<()> {
-    for name in names {
-        check(SCENARIOS.iter().any(|s| s.name == name), || {
-            format!("scénario inconnu : {name}")
-        })?;
-    }
+    let chosen = chosen(names, except)?;
     // Les ESP des scénarios, construites une fois par sorte d'image.
     let mut built: Vec<(ImageKind<'_>, PathBuf)> = Vec::new();
     // Les disques des scénarios, fabriqués une fois ; chaque machine reçoit
@@ -8935,7 +8932,7 @@ pub fn run(
     for (i, rig) in rigs.iter().enumerate() {
         for scenario in &SCENARIOS {
             let name = scenario.name;
-            if !names.is_empty() && !names.iter().any(|n| n == name) {
+            if !chosen.contains(&name) {
                 continue;
             }
             // Les mesures ne jugent rien : jouées seulement par leur nom.
@@ -9069,6 +9066,24 @@ pub fn run(
     skipped_verdict(&skipped, skips)
 }
 
+/// Les scénarios demandés : ceux de `names`, ou tous s'il n'y en a pas, moins
+/// ceux d'`except`. Un nom inconnu est refusé, et `except` avec `names` aussi.
+fn chosen(names: &[String], except: &[String]) -> io::Result<Vec<&'static str>> {
+    check(names.is_empty() || except.is_empty(), || {
+        "--sauf : seulement avec la suite entière, sans scénario nommé".to_string()
+    })?;
+    let all = SCENARIOS.iter().map(|s| s.name);
+    for name in names.iter().chain(except) {
+        check(all.clone().any(|s| s == name), || {
+            format!("scénario inconnu : {name}")
+        })?;
+    }
+    Ok(all
+        .filter(|s| names.is_empty() || names.iter().any(|n| n == s))
+        .filter(|s| !except.iter().any(|n| n == s))
+        .collect())
+}
+
 /// Des scénarios que l'hôte n'a pas pu jouer : un échec, sauf demande expresse
 /// (`--sauts-admis`), et dits dans les deux cas.
 fn skipped_verdict(skipped: &[&str], admitted: bool) -> io::Result<()> {
@@ -9105,6 +9120,125 @@ mod tests {
         let error = skipped_verdict(&["opale", "opale-mort"], false).unwrap_err();
         assert!(error.to_string().starts_with("2 scénarios SAUTÉS"));
         assert!(skipped_verdict(&["opale"], true).is_ok());
+    }
+
+    /// `--sauf` retire des scénarios de la suite entière, et d'elle seule.
+    #[test]
+    fn a_scenario_is_left_out_of_the_whole_suite_by_name() {
+        use super::{SCENARIOS, chosen};
+        let of = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
+        assert_eq!(chosen(&[], &[]).unwrap().len(), SCENARIOS.len());
+        assert_eq!(chosen(&of(&["bureau"]), &[]).unwrap(), ["bureau"]);
+        let rest = chosen(&[], &of(&["terminal-memoire"])).unwrap();
+        assert_eq!(rest.len(), SCENARIOS.len() - 1);
+        assert!(!rest.contains(&"terminal-memoire") && rest.contains(&"bureau"));
+        assert!(chosen(&of(&["inconnu"]), &[]).is_err());
+        assert!(chosen(&[], &of(&["inconnu"])).is_err());
+        assert!(chosen(&of(&["bureau"]), &of(&["bureau"])).is_err());
+    }
+
+    /// Les commandes que le travail `job` de la CI exécute : celles des `run:` de
+    /// ses étapes. Lu par retraits, comme `ci.yml` est écrit, sans analyseur
+    /// YAML ; commentaires ignorés. Un travail ou une étape sous condition, ou
+    /// dont l'échec est admis, ne compte pas.
+    fn ci_runs(ci: &str, job: &str) -> Vec<String> {
+        let indent = |line: &str| line.len() - line.trim_start().len();
+        let conditional = |line: &str| {
+            let key = line.trim_start().trim_start_matches("- ");
+            key.starts_with("if:") || key.starts_with("continue-on-error:")
+        };
+        let mut lines = ci
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'))
+            .skip_while(|l| *l != format!("  {job}:"))
+            .skip(1)
+            .take_while(|l| indent(l) > 2)
+            .peekable();
+        let mut runs = Vec::new();
+        while let Some(line) = lines.next() {
+            // Une clé du travail lui-même.
+            if indent(line) == 4 && conditional(line) {
+                return Vec::new();
+            }
+            if indent(line) != 6 || !line.trim_start().starts_with("- ") {
+                continue;
+            }
+            // Une étape : ses clés sont à 8, son premier tiret à 6.
+            let mut step = vec![line];
+            while let Some(more) = lines.next_if(|l| indent(l) > 6) {
+                step.push(more);
+            }
+            if step.iter().any(|l| indent(l) <= 8 && conditional(l)) {
+                continue;
+            }
+            let run = step.iter().position(|l| {
+                indent(l) <= 8 && l.trim_start().trim_start_matches("- ").starts_with("run:")
+            });
+            let Some(run) = run else { continue };
+            match step[run].split_once("run:").map(|(_, one)| one.trim()) {
+                Some("|") => runs.extend(
+                    step[run + 1..]
+                        .iter()
+                        .take_while(|l| indent(l) > 8)
+                        .map(|l| l.trim().to_string()),
+                ),
+                Some(one) => runs.push(one.to_string()),
+                None => {}
+            }
+        }
+        runs
+    }
+
+    /// Ce que la CI retire de la suite entière, un autre travail le joue : le
+    /// partage ne perd aucun scénario.
+    #[test]
+    fn the_ci_plays_apart_each_scenario_it_leaves_out() {
+        const APART: &str = "cargo xtask test --tcg terminal-memoire </dev/null";
+        const CLEAN: &str = "rm -rf target/silex/scenarios";
+        let ci = include_str!("../../../.github/workflows/ci.yml");
+        let tests = |ci: &str, job: &str| {
+            let mut runs = ci_runs(ci, job);
+            runs.retain(|run| run.contains("xtask test"));
+            runs
+        };
+        assert_eq!(
+            tests(ci, "assemblage"),
+            ["cargo xtask test --tcg --sauts-admis --sauf terminal-memoire </dev/null"]
+        );
+        assert_eq!(tests(ci, "terminal-memoire"), [APART]);
+        // Joué dans un dossier vide, et seul à laisser des artefacts.
+        let (_, job) = ci.split_once("\n  terminal-memoire:\n").unwrap();
+        let runs = ci_runs(ci, "terminal-memoire");
+        let at = |what: &str| runs.iter().position(|run| run == what);
+        assert!(at(CLEAN).is_some() && at(CLEAN) < at(APART), "{runs:?}");
+        for line in job
+            .lines()
+            .filter(|l| l.contains("target/silex/scenarios/"))
+        {
+            assert!(line.contains("/scenarios/terminal-memoire-*/"), "{line}");
+        }
+        // Ce qui ne s'exécute pas, ou pas là, ne compte pas.
+        for (from, to) in [
+            (APART, format!("# {APART}")),
+            (APART, format!("echo {APART}")),
+            (
+                "      - name: scénario sans KVM\n",
+                "      - name: scénario sans KVM\n        if: false\n".to_string(),
+            ),
+            (
+                "      - name: scénario sans KVM\n",
+                "      - name: scénario sans KVM\n        continue-on-error: true\n".to_string(),
+            ),
+            (
+                "\n  terminal-memoire:\n",
+                "\n  terminal-memoire:\n    if: false\n".to_string(),
+            ),
+            ("\n  terminal-memoire:\n", "\n  autre:\n".to_string()),
+        ] {
+            let broken = ci.replace(from, &to);
+            assert_ne!(broken, ci, "{from}");
+            assert_ne!(tests(&broken, "terminal-memoire"), [APART], "{to}");
+        }
     }
 
     /// Une mémoire du moteur se rend avant l'écran de verrouillage, au journal

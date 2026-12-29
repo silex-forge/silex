@@ -79,6 +79,19 @@ ordinaire de 18 à 20 à 25, une longue liste de 27 ou 28 à 33 ou 34. Une fenê
 et tout en 1360 × 768, sans gain (dettes J-CRANS et J-ATTENTE). Sans carte, le rendu est
 celui d'avant ; il y reste plus rapide en 3840 × 2160.
 
+Silex 0.61.0 adopte Quartz 0.50.0. Livré : le gestionnaire de périphériques borne aussi, par
+fonction PCI et par droit, dans la même fenêtre de 10 s, les demandes de prendre (256), de couper
+la maîtrise du bus (16) et d'épingler (64). Le pilote virtio-gpu épingle à chaque changement de
+définition : au-delà de 64 épingles dans la fenêtre, il reste sans image jusqu'à un
+changement de définition pour lequel une épingle est de nouveau disponible. Reste ouvert : les demandes refusées, ou qui ne coûtent qu'une réponse, n'ont pas de
+borne de nombre. L'image ordinaire et la clé refusent les deux marques d'essai nouvelles. Dans la
+construction d'essai de l'écran Intel, absente de l'image livrée, un prêt abandonné est
+maintenant effacé quand la reprise finit enfin : établi par Quartz sous QEMU, écran feint, jamais
+sur une vraie carte, et l'écriture y reste fermée. Aucun manifeste ne change, donc aucun droit.
+`outils/cle-recente.sh` et `outils/cle-arbre-propre.sh` refusent, avant de rien effacer,
+tout ce qui n'est pas le lien attendu à la place d'une brique, et un `silex` qui n'est pas leur
+arbre de travail.
+
 Silex 0.60.0 adopte Quartz 0.49.1, qui contient la 0.49.0, jamais étiquetée. Un seul changement
 est livré : le gestionnaire de périphériques ne laisse réclamer une fonction PCI que seize fois,
 par fonction et par droit, dans une fenêtre de 10 s ouverte à la première réclamation, et un
@@ -290,7 +303,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; vu sur une machine réelle |
 | Jaspe (bureau, applications) | 0.89.0 | `d91eee5` | **0.89.0** (`v0.89.0`) | fenêtres écrites dans la mémoire prêtée par le moteur de rendu, phrase affichée masquée au premier changement de clavier, touches tenues sans réponse, bureau confié à la carte graphique à la demande, copie qui n'écrase jamais, Terminal réglable, niveaux de maîtrise, aide « ? », un seul verrou |
 | Opale (rendu par carte graphique) | 0.14.0 | `c08ea17` | **0.14.0** (`v0.14.0`) | `opaled` construit contre le Quartz qu'Opale épingle ; sous QEMU avec Venus seulement |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.49.1 | `197de6d` | **0.49.1** (`v0.49.1`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.50.0 | `20be176` | **0.50.0** (`v0.50.0`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
 | Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.14.0 | `8d418e1` | **0.14.0** (`v0.14.0`) | délais et abandon partout, déclassement Wi-Fi refusé, filtre du trafic entrant ; client HTTP, politique et prises réseau non branchés |
 | Onyx (cryptographie) | 0.18.0 | `d86354a` | **0.18.0** (`v0.18.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
@@ -302,8 +315,8 @@ de Silex, à la révision de `v0.5.0` ; Ardoise à celle de `v0.7.0`.
 Hors de l'assemblage, versions publiées au 2026-12-29 : **Pyrite 0.20.1**
 (`v0.20.1`, « Une porte qui reprend »), **Géode 0.5.1**
 (`v0.5.1`, « Miri dans les temps ») et **Obsidienne 0.2.12** (`v0.2.12`,
-« Le verrou »). Dernière version publiée de Silex : **0.59.0** (`v0.59.0`,
-« Ce que cargo a vraiment activé »). La source des révisions épinglées est
+« Le verrou »). Dernière version publiée de Silex : **0.60.0** (`v0.60.0`,
+« Seize fois, pas plus »). La source des révisions épinglées est
 [`dependances.toml`](../dependances.toml) ; le `LISEZMOI.md` de chaque clé
 redit les révisions de son image.
 
@@ -486,7 +499,8 @@ essais de l'hôte, clippy, et les scénarios sous KVM en
 (`outils/cle-arbre-propre.sh`, depuis la 0.45.1 : la clé de la 0.45.0 ne
 se fabriquait pas sans scénario joué avant). En ligne, la CI rejoue la
 porte du code, la clé sans trace d'essai avant les scénarios, les
-scénarios sans KVM et la clé après eux ; la seconde résolution et le reste passent la
+scénarios sans KVM et la clé après eux ; depuis la 0.61.0, `terminal-memoire` se joue dans un
+travail à part, que la clé n'attend pas ; la seconde résolution et le reste passent la
 nuit, sur une seconde machine, sans bloquer.
 
 Entre la 0.22.0 et le 24 décembre 2026, aucune clé n'a de résultat rapporté
