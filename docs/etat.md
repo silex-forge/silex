@@ -79,6 +79,13 @@ ordinaire de 18 à 20 à 25, une longue liste de 27 ou 28 à 33 ou 34. Une fenê
 et tout en 1360 × 768, sans gain (dettes J-CRANS et J-ATTENTE). Sans carte, le rendu est
 celui d'avant ; il y reste plus rapide en 3840 × 2160.
 
+Silex 0.63.0 adopte nacre 0.3.0 : **Terminal a ses commandes de fichiers**, `ls`, `cat`, `cp`,
+`mv`, `rm`, `mkdir`, `rmdir`, `touch`, `head`, `tail`, `wc`, `stat` et `clear`. Elles sont dans le
+shell même, qui ne lance toujours aucun programme, et n'ont que ce qu'il avait déjà : son terminal
+et les fichiers partagés. Pas encore : `-r` et le remplacement d'une destination ; `cp`, `mv`,
+`rm`, `rmdir` et `touch` refusent un chemin qui passe par `..`. Le shell pèse 160 Kio de plus dans
+l'image, à mémoire accordée inchangée. Essayé sous QEMU, pas sur une vraie machine.
+
 Silex 0.62.0 adopte Quartz 0.51.1 et prépare **la reprise de l'écran d'une carte graphique
 Intel, jouée à blanc** : la seconde image d'essai (`cargo xtask intel`), `lecture`, remplace
 l'ancienne `b`. Après l'examen, le pilote y suit le chemin de la reprise pendant dix secondes de
@@ -318,7 +325,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.14.0 | `8d418e1` | **0.14.0** (`v0.14.0`) | délais et abandon partout, déclassement Wi-Fi refusé, filtre du trafic entrant ; client HTTP, politique et prises réseau non branchés |
 | Onyx (cryptographie) | 0.18.0 | `d86354a` | **0.18.0** (`v0.18.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
-| Nacre (shell, port de brush) | 0.2.0 | `f557c1d` | **0.2.0** (`nacre-v0.2.0`) | binaire publié, pris à son empreinte par `outils/shell.sh`, jamais compilé ici |
+| Nacre (shell, port de brush) | 0.3.0 | `5b6b657` | **0.3.0** (`nacre-v0.3.0`) | binaire publié, pris à son empreinte par `outils/shell.sh`, jamais compilé ici |
 | Grès (communs) | 0.7.0 (`gres-gpt`, `gres-crc32`, `gres-pty`, `gres-wipe`) | `bd5691a` | **0.7.0** (`v0.7.0`) | `outils/gres-dependances.sh` construit `gres-dependances` depuis Grès 0.5.2 (`bac927d`) ; une seule révision dans l'assemblage et Ardoise |
 
 Quartz prend aussi Grès (`gres-gpt`, `gres-crc32`), la bibliothèque commune
@@ -326,8 +333,8 @@ de Silex, à la révision de `v0.5.0` ; Ardoise à celle de `v0.7.0`.
 Hors de l'assemblage, versions publiées au 2026-12-29 : **Pyrite 0.20.1**
 (`v0.20.1`, « Une porte qui reprend »), **Géode 0.5.1**
 (`v0.5.1`, « Miri dans les temps ») et **Obsidienne 0.2.12** (`v0.2.12`,
-« Le verrou »). Dernière version publiée de Silex : **0.61.0** (`v0.61.0`,
-« Des bornes et des liens »). La source des révisions épinglées est
+« Le verrou »). Dernière version publiée de Silex : **0.62.0** (`v0.62.0`,
+« Répéter sans toucher »). La source des révisions épinglées est
 [`dependances.toml`](../dependances.toml) ; le `LISEZMOI.md` de chaque clé
 redit les révisions de son image.
 
@@ -486,7 +493,7 @@ redit les révisions de son image.
 | Vitesse du pointeur retrouvée au redémarrage (0.50.0) | oui (`reglages`) ; les cinq autres réglages de la souris et l'échelle : essai de l'hôte | pas essayé |
 | `terminald` muet : attendu 5 s à l'ouverture, 1 s ensuite, dit dans la fenêtre (0.49.0) | essais de l'hôte seulement | pas essayé |
 | Changement de clé non confirmé, réponse perdue, ou ancien secret resté sur le disque : bandeau, clé de secours neuve toujours montrée (0.49.0) | essais de l'hôte ; aucun scénario ne fait refuser le disque | pas essayé |
-| Terminal lance un shell : commande tapée et réponse lue à l'écran, tube entre commandes intégrées, rappel, `^C` sur une ligne et sur une boucle sans fin (le bureau reste vivant), fichier écrit relu sur le disque, troisième fenêtre en repli, fenêtre fermée en pleine sortie sans fin, qui rend sa place | oui (`shell`) ; protocole et sessions par les essais de l'hôte | pas essayé |
+| Terminal lance un shell : commande tapée et réponse lue à l'écran, tube entre commandes intégrées, rappel, `^C` sur une ligne et sur une boucle sans fin (le bureau reste vivant), fichier écrit relu sur le disque, `ls`, `cat`, `mkdir`, `touch`, `rm`, `rmdir` et le refus d'un chemin en `..` (0.63.0), troisième fenêtre en repli, fenêtre fermée en pleine sortie sans fin, qui rend sa place | oui (`shell`) ; protocole et sessions par les essais de l'hôte | pas essayé |
 | Terminal sans shell, ouvert du lanceur sur le journal du noyau : une touche ne change rien, les lignes neuves (pilote PS/2 tué puis relancé) paraissent dans la fenêtre seule | oui (`terminal-journal`) ; relecture, octets perdus et refus par les essais de l'hôte de `silex_pilotes::journal` | pas essayé |
 | Moniteur ouvert du lanceur : la fenêtre change, trois mesures du noyau dont le compte des appels croît, les services attendus dans la liste des processus | oui (`moniteur`) ; lecture des pages de `stats` par les essais de l'hôte de `silex_pilotes::mesures` | pas essayé |
 | `stats` et `log-read` au bureau seul | essais du manifeste, sur les quatre manifestes | — (même image) |
@@ -542,8 +549,9 @@ refusée, jamais écrite) ; des secteurs de 4 096 octets (refusés par
   la classe PCI partagée (L3) et l'inventaire à racines (L4), en 0.42.0 ;
   l'appel sans échéance (L2) en 0.43.0 : un pilote Wi-Fi bloqué retarde
   l'arrêt de 2 s au plus, et le bureau n'attend `arret` que 5 s.
-- Le shell de Terminal n'a aucune commande externe (ni `ls`, ni `cat`, ni `rm`), et partage les
-  fichiers du bureau sans confirmation ; verrouiller le volume le ferme et perd la commande en cours ; pas de presse-papiers du système. Le journal qu'il montre porte ce que les
+- Le shell de Terminal n'a que ses commandes intégrées : aucun programme externe, pas de `-r`,
+  `cp` et `mv` ne remplacent rien, `touch` d'un fichier qui existe échoue. Il partage les
+  fichiers du bureau sans confirmation, et `rm` supprime sans corbeille ; verrouiller le volume le ferme et perd la commande en cours ; pas de presse-papiers du système. Le journal qu'il montre porte ce que les
   services y écrivent. Depuis la 0.48.1, les services de l'assemblage n'y
   mettent ni nom de réseau ni adresse entière ; les pilotes de Quartz
   (`quartz-wifid`, `quartz-netd`) non plus depuis la 0.48.3 (Quartz 0.39.2).

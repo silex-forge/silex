@@ -162,6 +162,12 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          d'essai. Sans résultat rapporté : le rapport d'écran, le choix du mode\n\
          dans le menu, le chiffrement des fichiers, et tout ce qu'apportent les\n\
          clés 0.50 et suivantes, celle-ci comprise.\n\n\
+         ## Ce que la 0.63.0 change : Terminal a ses commandes de fichiers\n\n\
+         Dans « Terminal » : `ls`, `cat`, `cp`, `mv`, `rm`, `mkdir`, `rmdir`, `touch`,\n\
+         `head`, `tail`, `wc`, `stat`, `clear` ; `help` les liste. `rm` supprime tout\n\
+         de suite, sans corbeille ni question. Pas encore : `-r`, ni remplacer un\n\
+         fichier par `cp` ou `mv` ; un chemin qui passe par `..` est refusé par `cp`,\n\
+         `mv`, `rm`, `rmdir` et `touch`. Pas encore essayé sur matériel réel.\n\n\
          ## Ce que la 0.52.0 change : le noyau tient l'heure, à vérifier d'abord\n\n\
          Le noyau rend la main aux programmes à l'heure qu'ils demandent, et non\n\
          plus à son battement de 10 ms. **Ce mode n'a jamais tourné hors de QEMU.**\n\
@@ -205,8 +211,8 @@ fn readme(version: &str, pins: &[(&str, &str)], files: &[(String, &[u8])]) -> St
          fenêtre ; un shell neuf vient avec la phrase si le sien vivait encore.\n\n\
          ## Ce que la 0.49.0 change : Terminal lance un shell\n\n\
          « Terminal », au lanceur, ouvre `nacre`, un shell compatible bash :\n\
-         commandes intégrées, scripts et tubes entre elles, aucun programme externe\n\
-         (ni `ls`, ni `cat`, ni `rm`). Il lit et remplace les fichiers partagés sans\n\
+         commandes intégrées, scripts et tubes entre elles, aucun programme\n\
+         externe. Il lit et remplace les fichiers partagés sans\n\
          rien demander. Il faut de la mémoire (voir plus haut) ; sans shell, la fenêtre montre\n\
          le journal et dit pourquoi. Ses licences, à la racine de\n\
          cette clé : `LICENCE.nacre.txt` (nacre et brush) et `LICENCES-TIERCES.txt`\n\

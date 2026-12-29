@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.63.0 — 2026-12-29 · « Lister, lire, ranger »
+
+- **Terminal a ses commandes de fichiers** (nacre 0.3.0) : `ls`, `cat`, `cp`, `mv`, `rm`, `mkdir`,
+  `rmdir`, `touch`, `head`, `tail`, `wc`, `stat` et `clear`. `help` les liste, `help ls` en décrit
+  une. Elles travaillent sur les fichiers que montre l'application Fichiers.
+- `cat > note` écrit une note au clavier : Ctrl + D finit, Ctrl + C abandonne.
+- **Pas encore** : `-r` (copier ou supprimer un dossier entier) et le remplacement d'un fichier par
+  `cp` ou `mv`, qui refusent une destination existante. `cp`, `mv`, `rm`, `rmdir` et `touch`
+  refusent aussi un chemin qui passe par `..`. `touch` d'un fichier qui existe échoue.
+- **À savoir** : `rm` supprime tout de suite, sans corbeille ni question.
+- Aucun droit de plus : ces commandes sont dans le shell même, qui ne lance toujours aucun
+  programme. L'image grossit de 160 Kio ; la mémoire demandée ne change pas.
+
 ## 0.62.0 — 2026-12-29 · « Répéter sans toucher »
 
 - **L'image d'essai `lecture` joue à blanc la reprise de l'écran d'une carte graphique Intel**

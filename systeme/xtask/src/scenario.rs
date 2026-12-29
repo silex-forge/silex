@@ -822,7 +822,7 @@ const SCENARIOS: [Scenario; 93] = [
         twist: build::Twist::None,
         play: shell,
         then: &[],
-        verify: Some(kept_on_disk),
+        verify: Some(files_commanded),
     },
     Scenario {
         name: "copie-concurrente",
@@ -5470,8 +5470,8 @@ fn two_cells(picture: &Picture, (w, h): (u32, u32), x: u32, y: u32) -> Vec<u32> 
 /// shell. La flèche haut rappelle la ligne, `^C` l'abandonne. `^C` arrête
 /// aussi une boucle sans fin : l'invite revient, et un tube entre commandes
 /// intégrées, `echo 42|(read x;echo $x)`, affiche « 42 ». Une commande écrit
-/// « essai.txt » dans les fichiers partagés ([`kept_on_disk`]). Une
-/// troisième fenêtre, au-delà des deux shells permis, montre le journal ;
+/// « essai.txt » dans les fichiers partagés, puis viennent les commandes de
+/// fichiers ([`file_commands`], [`files_commanded`]). Une troisième fenêtre, au-delà des deux shells permis, montre le journal ;
 /// fermer une fenêtre, même pendant une sortie sans fin, arrête son shell et
 /// rend sa place.
 fn shell(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
@@ -5548,6 +5548,7 @@ fn shell(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     write.push("shift-less");
     write.extend(ESSAI_TXT);
     after_keys(machine, dir, &write, "10-ecrit")?;
+    file_commands(machine, dir, rig)?;
 
     after_keys(machine, dir, &OPEN_TERMINAL, "11-deuxieme")?;
     said_times(machine, TERMINAL_SHELL, 2)?;
@@ -5576,6 +5577,80 @@ fn shell(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     all_said(machine, rig, &[])?;
     ask_power_off(machine)?;
     machine.wait_exit(POWER_OFF_TIMEOUT)
+}
+
+/// Les commandes de fichiers du shell (nacre 0.3.0), à la fenêtre : `/tmp`
+/// créé (la partition n'en a pas), `cat` d'un
+/// fichier qui porte « 42 », lu à l'écran ; puis des sorties redirigées, que
+/// [`files_commanded`] relit sur le disque.
+fn file_commands(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
+    after_line(machine, dir, "clear;ls /;mkdir /tmp\n", "10-ls")?;
+    let typed = Typed::echo_42(machine, dir, rig, "10-fichiers")?;
+    let shown = after_line(machine, dir, " >/tmp/n;cat /tmp/n\n", "10-cat")?;
+    check(typed.answered(&shown, 0), || {
+        "`cat` n'a pas affiché le « 42 » du fichier".to_string()
+    })?;
+    for (line, name) in [
+        ("rm /tmp/n;ls />/tmp/racine\n", "10-racine"),
+        ("cat /Bienvenue.txt>/tmp/lu\n", "10-lu"),
+        (
+            "mkdir /tmp/d;touch /tmp/d/f;ls /tmp/d>/tmp/plein\n",
+            "10-cree",
+        ),
+        (
+            "rm /tmp/d/f;ls /tmp/d>/tmp/vide;rmdir /tmp/d\n",
+            "10-supprime",
+        ),
+        ("cp /tmp/lu /tmp/c;mv /tmp/c /tmp/copie\n", "10-copie"),
+        ("cp /essai.txt /tmp/copie 2>/tmp/existe\n", "10-existe"),
+        ("rm /tmp/../essai.txt 2>/tmp/refus\n", "10-refus"),
+        ("cat >/tmp/note\nsalut\n", "10-note"),
+    ] {
+        after_line(machine, dir, line, name)?;
+    }
+    after_keys(machine, dir, &["ctrl-d"], "10-note-finie")?;
+    Ok(())
+}
+
+/// Ce que [`shell`] laisse sur le disque : le fichier écrit par `echo`, que
+/// `rm` par un chemin en « .. » n'a pas supprimé, et ce que [`file_commands`] a
+/// redirigé.
+fn files_commanded(before: &[u8], after: &[u8]) -> io::Result<()> {
+    kept_on_disk(before, after)?;
+    let read = |path: &str| {
+        let content = disque::spare_file(after, path).map_err(refuse)?;
+        Ok::<_, io::Error>(String::from_utf8_lossy(&content).into_owned())
+    };
+    let welcome = read("home/Bienvenue.txt")?;
+    check(!welcome.is_empty(), || "Bienvenue.txt est vide".to_string())?;
+    for (path, wanted) in [
+        (
+            "home/tmp/racine",
+            "Bienvenue.txt\nDocuments\nessai.txt\ntmp\n",
+        ),
+        ("home/tmp/lu", &welcome),
+        ("home/tmp/copie", &welcome),
+        ("home/tmp/note", "salut\n"),
+        ("home/tmp/plein", "f\n"),
+        ("home/tmp/vide", ""),
+    ] {
+        let found = read(path)?;
+        check(found == wanted, || {
+            format!("{path} porte {found:?} au lieu de {wanted:?}")
+        })?;
+    }
+    let refusal = read("home/tmp/refus")?;
+    check(refusal.contains("the name contains '..'"), || {
+        format!("`rm` d'un chemin en « .. » a dit : {refusal:?}")
+    })?;
+    check(!read("home/tmp/existe")?.is_empty(), || {
+        "`cp` vers un fichier qui existe n'a rien dit".to_string()
+    })?;
+    let gone = ["home/tmp/n", "home/tmp/d", "home/tmp/c"];
+    let (_, found) = disque::spare_state(after, &gone).map_err(refuse)?;
+    check(found == [false; 3], || {
+        format!("{gone:?} encore là : {found:?}")
+    })
 }
 
 /// Entrées du dossier que [`copy_raced`] copie : assez pour que le shell passe
@@ -5696,6 +5771,7 @@ fn azerty(text: &str) -> io::Result<Vec<String>> {
                 '-' => "6",
                 '[' => "alt_r-5",
                 '\\' => "alt_r-8",
+                'B' => "shift-b",
                 '{' => "alt_r-4",
                 '}' => "alt_r-equal",
                 _ => return Err(refuse(format!("« {c} » : touche inconnue"))),

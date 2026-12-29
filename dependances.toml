@@ -105,12 +105,12 @@ chemins = ["systeme/pilotes/Cargo.toml", "systeme/terminal/Cargo.toml", "systeme
 [[dependance]]
 nom = "nacre"
 url = "https://github.com/silex-forge/nacre"
-sha = "f557c1dafd66e94813db77c7fec5812b19dbcc52"
-version = "0.2.0"
-# publication : étiquette `nacre-v0.2.0`
-# binaire : https://github.com/silex-forge/nacre/releases/download/nacre-v0.2.0/nacre-0.2.0-x86_64-silex
-# empreinte : f16526aa22673ad57ba4ec01cb61b7b9eb24749ad1d235aa093ac7113232c1ac
-# licences : https://github.com/silex-forge/nacre/releases/download/nacre-v0.2.0/LICENCES-TIERCES.txt
+sha = "5b6b657dfbaa648f8c39e90199880257b16ae893"
+version = "0.3.0"
+# publication : étiquette `nacre-v0.3.0`
+# binaire : https://github.com/silex-forge/nacre/releases/download/nacre-v0.3.0/nacre-0.3.0-x86_64-silex
+# empreinte : be2807a6b232dce44e5e177b695f30a48f762812c680320de7eeac4706ad3809
+# licences : https://github.com/silex-forge/nacre/releases/download/nacre-v0.3.0/LICENCES-TIERCES.txt
 # empreinte des licences : a4db81f19d7b7c7c05beb86cda122a16c7dac6a238d40200ddc9733515b69c07
 licence = "MIT"
 nature = "programme-separe"
