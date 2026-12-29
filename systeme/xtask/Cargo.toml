@@ -50,5 +50,8 @@ silex-pilotes = { path = "../pilotes" }
 silex-reseau = { path = "../reseau" }
 
 [dev-dependencies]
+# La borne des réclamations du gestionnaire de périphériques, contre laquelle
+# un essai lit les relances du manifeste.
+quartz-wire = { path = "../../freres/quartz/crates/quartz-wire" }
 # La liste de révocation de l'image d'essai, relue comme Tourmaline la prend.
 tourmaline-tls = { path = "../../freres/tourmaline/crates/tourmaline-tls" }

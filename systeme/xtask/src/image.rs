@@ -337,6 +337,7 @@ mod tests {
     use std::path::Path;
 
     use basalte_manifest::{Band, Cap, Service, entry_tag, text};
+    use quartz_wire::registry::{CLAIMS_MAX, CLAIMS_NS};
 
     use super::*;
     use crate::build::{
@@ -366,6 +367,55 @@ mod tests {
             let at = services.iter().position(|s| s.name() == name);
             u8::try_from(at.unwrap_or_else(|| panic!("service {name} absent"))).unwrap()
         }
+    }
+
+    /// Les pilotes de `text` (qui tiennent `registry:`), et ceux que `init`
+    /// pourrait démarrer plus de [`CLAIMS_MAX`] fois dans une fenêtre de
+    /// [`CLAIMS_NS`] : le premier démarrage, puis `count` relances au plus par
+    /// fenêtre de relance entamée.
+    fn drivers_and_hasty(text: &str) -> (Vec<String>, Vec<String>) {
+        use basalte_manifest::Restart;
+        let holds = |s: &&Service| s.caps().iter().any(|c| matches!(c, Cap::Registry(..)));
+        let hasty = |s: &&Service| match s.restart {
+            Restart::Never => false,
+            Restart::Window { count, window_ns } => {
+                let starts = 1 + u64::from(count) * CLAIMS_NS.div_ceil(window_ns);
+                starts > u64::from(CLAIMS_MAX)
+            }
+        };
+        let manifest = text::parse(text).unwrap();
+        let drivers = || manifest.services().iter().filter(holds);
+        let name = |s: &Service| s.name().to_string();
+        (
+            drivers().map(name).collect(),
+            drivers().filter(hasty).map(name).collect(),
+        )
+    }
+
+    /// Le gestionnaire ne laisse réclamer une fonction PCI que [`CLAIMS_MAX`]
+    /// fois par droit, dans une fenêtre de [`CLAIMS_NS`] ouverte à la première
+    /// réclamation. Un pilote réclame une même fonction au plus une fois par
+    /// démarrage : aucun n'est relancé assez vite pour l'atteindre.
+    #[test]
+    fn no_driver_restarts_often_enough_to_be_refused_its_card() {
+        let trial = trial_manifest(BUREAU_MANIFEST, true);
+        for text in [BUREAU_MANIFEST, &trial] {
+            let (drivers, hasty) = drivers_and_hasty(text);
+            assert!(drivers.iter().any(|d| d == "xhci"), "{drivers:?}");
+            assert_eq!(hasty, [""; 0]);
+        }
+        // Le même contrôle, sur le manifeste livré dont un seul service change.
+        let with = |service: &str, restart: &str| {
+            let at = BUREAU_MANIFEST.find(&format!("\n[{service}]\n")).unwrap();
+            let (before, after) = BUREAU_MANIFEST.split_at(at);
+            let changed = after.replacen("restart = 5/30s", restart, 1);
+            drivers_and_hasty(&format!("{before}{changed}")).1
+        };
+        assert_eq!(with("xhci", "restart = 16/10s"), ["xhci"]);
+        assert_eq!(with("gpu", "restart = 16/10s"), ["gpu"]);
+        assert_eq!(with("xhci", "restart = 15/10s"), [""; 0]);
+        // `ps2` ne réclame aucune fonction : la borne ne le regarde pas.
+        assert_eq!(with("ps2", "restart = 16/10s"), [""; 0]);
     }
 
     #[test]

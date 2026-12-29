@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.60.0 — 2026-12-29 · « Seize fois, pas plus »
+
+- **Un pilote ne peut plus occuper le gestionnaire de périphériques en réclamant sa carte sans
+  cesse** (Quartz 0.49.1, qui contient la 0.49.0, jamais étiquetée ; sujet sensible) : seize
+  réclamations au plus, par fonction PCI et par droit, dans une fenêtre de 10 secondes ouverte à
+  la première. Au-delà, il est refusé et garde sa carte. Aucun pilote de Silex n'en approche :
+  chaque pilote réclame une même fonction PCI au plus une fois par démarrage, et n'est relancé
+  que cinq fois au plus en 30 secondes. Prendre une carte, la faire taire et épingler sa mémoire
+  ne sont pas encore bornés.
+- **L'image ordinaire et la clé refusent sept marques d'essai de plus**, celles des nouvelles
+  constructions d'essai de l'affichage Intel (gestionnaire de périphériques et pilote).
+- Le pilote d'affichage Intel reste une construction d'essai, absente de l'image livrée,
+  écriture fermée. Rien de nouveau n'en est exécuté dans Silex, ni sur une vraie carte. Aucun
+  droit ne change.
+
 ## 0.59.0 — 2026-12-29 · « Ce que cargo a vraiment activé »
 
 - **Une image ne peut plus embarquer sans le dire une fonctionnalité d'essai.** Chaque

@@ -1700,6 +1700,13 @@ mod tests {
             "QUARTZ-TEST-BUILD: igd essai-relance",
             "QUARTZ-TEST-BUILD: igd essai-reclamation",
             "QUARTZ-TEST-BUILD: igd essai-emprunt",
+            "QUARTZ-TEST-BUILD: igd essai-insistance",
+            "QUARTZ-TEST-BUILD: igd essai-projections",
+            "QUARTZ-TEST-BUILD: igd essai-refus",
+            "QUARTZ-TEST-BUILD: igd essai-tache",
+            "QUARTZ-TEST-BUILD: devmgr essai-enlisement",
+            "QUARTZ-TEST-BUILD: devmgr essai-tache",
+            "QUARTZ-TEST-BUILD: devmgr essai-refus",
             "SILEX-TEST-BUILD: bureau essai-repris",
             "OPALE-TEST-BUILD: opaled essai-mesure",
         ] {

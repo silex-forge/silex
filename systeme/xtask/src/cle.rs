@@ -1022,6 +1022,13 @@ mod tests {
             "igd essai-relance",
             "igd essai-reclamation",
             "igd essai-emprunt",
+            "igd essai-insistance",
+            "igd essai-projections",
+            "igd essai-refus",
+            "igd essai-tache",
+            "devmgr essai-enlisement",
+            "devmgr essai-tache",
+            "devmgr essai-refus",
             "igd essai-ecriture",
         ] {
             let dir = build::work_dir().join("test-cle-quartz-essai");
