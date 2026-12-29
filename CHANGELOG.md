@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.59.0 — 2026-12-29 · « Ce que cargo a vraiment activé »
+
+- **Une image ne peut plus embarquer sans le dire une fonctionnalité d'essai.** Chaque
+  construction lit ce que cargo a activé dans nos briques, dépendances comprises, et
+  s'arrête si une fonctionnalité n'est ni connue comme livrable, ni demandée pour le
+  programme construit. Une fonctionnalité d'essai demandée n'en autorise aucune autre. Cela
+  couvre `test-hooks` de Basalte, qui ne laisse aucune marque dans un programme : l'image
+  ordinaire et la clé l'auraient accepté. Aucune image livrée ne l'a demandé.
+- **Reprendre une clé interrompue la reconstruit d'abord** : `cargo xtask cle --out <dossier>
+  reprendre` n'accepte la mise à jour préparée que si elle est identique à ce que cet arbre
+  vient de construire, et pose ce qu'il a construit, jamais les fichiers préparés. Préparée par une autre version, ou changée depuis, elle est refusée
+  sans rien déplacer. La reprise demande donc le même arbre et les mêmes options.
+- **Quartz 0.48.1**, seule brique qui change. **Rien n'est différent pour vous** : ce qu'elle
+  ajoute est une construction d'essai, absente de l'image, et personne ne reçoit de droit
+  de plus.
+- **L'image ordinaire et la clé refusent ses six marques d'essai nouvelles**, dont celle de
+  `quartz-pci/essai-leurre`, qui passait inaperçue avec Quartz 0.47.0.
+- Le pilote d'affichage Intel reste absent de l'image, verrou d'écriture fermé. Silex ne
+  l'exécute que dans ses images d'essai, sous émulation sans cette carte, sans aucune de ces
+  fonctionnalités. Ni elles, ni la bascule, ni la reprise de l'écran n'ont jamais été
+  exécutées dans Silex, ni sur une vraie carte.
+
 ## 0.58.0 — 2026-12-28 · « L'essai reste à l'essai »
 
 - **Quartz 0.47.0**, seule brique qui change. **Rien n'est différent pour vous** : ce qu'elle

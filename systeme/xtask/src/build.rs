@@ -60,6 +60,7 @@ fn cargo_args(package: &str, target: &str, features: &[&str], target_dir: &Path)
         "--release",
         "--locked",
         "--offline",
+        "--message-format=json-render-diagnostics",
         "--target-dir",
     ]
     .map(String::from)
@@ -71,6 +72,78 @@ fn cargo_args(package: &str, target: &str, features: &[&str], target_dir: &Path)
         args.push(features.join(","));
     }
     args
+}
+
+/// Les fonctionnalités des briques qui entrent dans ce qui est livré, par
+/// paquet. Toute autre arrête la construction, connue ou non : une
+/// fonctionnalité nouvelle s'ajoute ici après l'avoir jugée livrable, `default`
+/// comprise : du code peut en dépendre.
+const DELIVERED: &[(&str, &[&str])] = &[
+    ("basalte-sys", &["alloc", "spawn", "start"]),
+    ("jaspe-boot", &["atlas"]),
+    ("jaspe-theme", &["system"]),
+    ("jaspe-ui", &["atlas", "default", "engine"]),
+    ("jaspe-widgets", &["atlas", "default", "engine"]),
+    (
+        "onyx-crypto",
+        &[
+            "aead", "default", "kdf", "legacy", "password", "random", "sign", "tls",
+        ],
+    ),
+];
+
+/// Refuse une construction où une brique (tout paquet hors du registre public)
+/// a une fonctionnalité ni livrable ([`DELIVERED`]), ni demandée (`requested`)
+/// pour `package`, le programme construit. `said` est ce que cargo dit de tout
+/// ce qu'il a construit (`--message-format=json`), dépendances comprises. Les
+/// marques jugent les binaires ; ceci voit aussi ce qui n'en porte pas, dont
+/// `test-hooks` de Basalte.
+fn refuse_trial_features(said: &str, package: &str, requested: &[&str]) -> Result<(), String> {
+    let field = |line: &str, start: &str, end: char| {
+        let (_, rest) = line.split_once(start)?;
+        rest.split_once(end).map(|(value, _)| value.to_string())
+    };
+    let silent = "cargo ne dit pas tout de ce qu'il a construit";
+    let mut judged = 0;
+    let mut refused = Vec::new();
+    for line in said.lines().filter(|l| l.contains("\"compiler-artifact\"")) {
+        let id = field(line, "\"package_id\":\"", '"').ok_or(silent)?;
+        let features = field(line, "\"features\":[", ']').ok_or(silent)?;
+        judged += 1;
+        if id.starts_with("registry+") {
+            continue;
+        }
+        // `…/dossier#nom@version`, ou `…/nom#version` quand ils sont égaux.
+        let (path, end) = id.split_once('#').ok_or(silent)?;
+        let name = end
+            .split_once('@')
+            .map_or_else(|| path.rsplit('/').next().unwrap_or(path), |(name, _)| name);
+        let delivered = |feature: &str| {
+            DELIVERED
+                .iter()
+                .any(|(brick, known)| *brick == name && known.contains(&feature))
+        };
+        refused.extend(
+            features
+                .split(',')
+                .map(|feature| feature.trim().trim_matches('"'))
+                .filter(|feature| !feature.is_empty() && !delivered(feature))
+                .filter(|feature| name != package || !requested.contains(feature))
+                .map(|feature| format!("{name}/{feature}")),
+        );
+    }
+    if judged == 0 {
+        return Err(silent.to_string());
+    }
+    refused.sort();
+    refused.dedup();
+    if refused.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{package} construit avec {}, ni livrable ni demandé",
+        refused.join(", ")
+    ))
 }
 
 /// Une construction : où, quoi, comment.
@@ -121,6 +194,12 @@ fn build(job: &Job<'_>) -> io::Result<Vec<u8>> {
             String::from_utf8_lossy(&out.stderr)
         )));
     }
+    refuse_trial_features(
+        &String::from_utf8_lossy(&out.stdout),
+        job.package,
+        job.features,
+    )
+    .map_err(io::Error::other)?;
     fs::read(
         target_dir
             .join(job.target)
@@ -196,7 +275,7 @@ pub fn cut_of(step: &str) -> Option<Cut> {
         _ => return None,
     };
     Some(Cut {
-        features: &[CUT_FEATURE],
+        features: &[CUT_FEATURE, PARTITION_FEATURE],
         step: (CUT_STEP, step),
         target,
         esp,
@@ -529,7 +608,7 @@ pub enum Twist {
 /// Le noyau de l'essai de la carte Intel (Basalte, constructions d'essai) : il
 /// ne dessine pas un point à l'écran, et redémarre la machine 240 s après la
 /// mise en route de sa minuterie, ou aussitôt après une panique.
-const TRIAL_KERNEL: &[&str] = &["trial-quiet-screen", "trial-deadline"];
+const TRIAL_KERNEL: &[&str] = &["trial-quiet-screen", "trial-deadline", "test-build"];
 
 impl Twist {
     /// Une des deux images de l'essai de la carte Intel.
@@ -1414,9 +1493,9 @@ pub fn build_all(
             artifact: "menteur",
             target: TARGET,
             features: if mute {
-                &[MUTE_FEATURE]
+                &[SERVICE_FEATURE, LIAR_FEATURE, MUTE_FEATURE]
             } else {
-                &[LIAR_FEATURE]
+                &[SERVICE_FEATURE, LIAR_FEATURE]
             },
             flags: USER_RUSTFLAGS,
             target_name: if mute { "user-muet" } else { "user-menteur" },
@@ -1589,7 +1668,9 @@ mod tests {
     use super::*;
 
     /// Chaque marque d'essai connue, dans chacun des fichiers de l'image
-    /// ordinaire, la fait refuser ; sans marque, elle passe.
+    /// ordinaire, la fait refuser ; sans marque, elle passe. Les marques sont
+    /// écrites ici : l'essai prouve le filtre et l'endroit où il regarde, pas
+    /// que les programmes construits les portent (la porte de Quartz en juge).
     #[test]
     fn a_test_build_anywhere_makes_no_ordinary_image() {
         let device = |mark: &str| {
@@ -1605,6 +1686,7 @@ mod tests {
         assert!(refuse_test_builds(&esp_files(&clean())).is_ok());
         let named = [("texte".to_string(), b"un essai sans la marque TEST-BUILD")];
         assert!(refuse_test_builds(&named).is_ok());
+        let mut accepted = Vec::new();
         for mark in [
             "BASALTE-TEST-BUILD: test build",
             "BASALTE-TEST-BUILD: debug syscalls",
@@ -1612,6 +1694,12 @@ mod tests {
             "QUARTZ-TEST-BUILD: devmgr essai-reprise",
             "QUARTZ-TEST-BUILD: quartz-igd simulation",
             "QUARTZ-TEST-BUILD: inventory essai-revocation",
+            "QUARTZ-TEST-BUILD: quartz-pci essai-leurre",
+            "QUARTZ-TEST-BUILD: devmgr essai-relance",
+            "QUARTZ-TEST-BUILD: devmgr essai-engagement",
+            "QUARTZ-TEST-BUILD: igd essai-relance",
+            "QUARTZ-TEST-BUILD: igd essai-reclamation",
+            "QUARTZ-TEST-BUILD: igd essai-emprunt",
             "SILEX-TEST-BUILD: bureau essai-repris",
             "OPALE-TEST-BUILD: opaled essai-mesure",
         ] {
@@ -1630,10 +1718,149 @@ mod tests {
                 },
             ];
             for (at, parts) in marked.iter().enumerate() {
-                let refused = refuse_test_builds(&esp_files(parts)).is_err();
-                assert!(refused, "{mark}, fichier {at}");
+                if refuse_test_builds(&esp_files(parts)).is_ok() {
+                    accepted.push((mark, at));
+                }
             }
         }
+        assert!(accepted.is_empty(), "acceptées, et où : {accepted:?}");
+    }
+
+    /// Un artefact comme cargo le dit : son paquet, ses fonctionnalités.
+    fn artifact(id: &str, features: &[&str]) -> String {
+        format!(
+            "{{\"reason\":\"compiler-artifact\",\"package_id\":\"{id}\",\
+             \"target\":{{\"name\":\"x\",\"required-features\":[\"essai-x\"]}},\
+             \"features\":{features:?},\"fresh\":true}}\n"
+        )
+    }
+
+    /// Ce que cargo a activé, et non ce qui est demandé : dans une brique, une
+    /// fonctionnalité ni livrable ni demandée pour le programme construit
+    /// arrête la construction, même inconnue ; une fonctionnalité d'essai
+    /// demandée n'en autorise aucune autre.
+    #[test]
+    fn only_deliverable_or_requested_features_pass() {
+        const SYS: &str = "path+file:///x/user/sys#basalte-sys@0.44.1";
+        const PS2: &str = "path+file:///x/services/quartz-ps2d#0.48.0";
+        const DEP: &str = "registry+https://github.com/rust-lang/crates.io-index#dep@1.0.0";
+        const GRES: &str = "git+https://github.com/silex-forge/gres?rev=bd#gres-gpt@0.7.0";
+        let judge = |said: String, requested: &[&str]| {
+            refuse_trial_features(&said, "quartz-ps2d", requested)
+        };
+        let clean = artifact(DEP, &["simulation", "std"]) + &artifact(SYS, &["alloc", "start"]);
+        assert_eq!(judge(clean.clone(), &[]), Ok(()));
+        let asked = clean.clone() + &artifact(PS2, &["essai-mort"]);
+        assert_eq!(judge(asked, &["essai-mort"]), Ok(()));
+        let mut accepted = Vec::new();
+        for (id, name, trial) in [
+            (SYS, "basalte-sys", "test-hooks"),
+            (
+                "path+file:///x/lib/slab#basalte-slab@0.44.1",
+                "basalte-slab",
+                "sim",
+            ),
+            (
+                "path+file:///x/lib/bootmenu#galet-bootmenu@0.11.2",
+                "galet-bootmenu",
+                "testos",
+            ),
+            (
+                "path+file:///x/quartz-igd#0.48.0",
+                "quartz-igd",
+                "simulation",
+            ),
+            (
+                "path+file:///x/quartz-pci#0.48.0",
+                "quartz-pci",
+                "essai-leurre",
+            ),
+            ("path+file:///x/jaspe-wipe#0.87.0", "jaspe-wipe", "witness"),
+            (GRES, "gres-gpt", "jamais-vue"),
+            // `default` est jugée comme les autres : du code peut en dépendre.
+            (SYS, "basalte-sys", "default"),
+            // Demandée pour le programme, pas pour une dépendance.
+            (SYS, "basalte-sys", "essai-mort"),
+            (PS2, "quartz-ps2d", "essai-autre"),
+        ] {
+            // Une dépendance indirecte, entre deux artefacts sans reproche.
+            let said = clean.clone()
+                + &artifact(id, &[trial])
+                + &artifact(PS2, &["essai-mort"])
+                + "{\"reason\":\"build-finished\",\"success\":true}\n";
+            match judge(said, &["essai-mort"]) {
+                Ok(()) => accepted.push((name, trial)),
+                Err(why) => assert!(why.contains(name) && why.contains(trial), "{why}"),
+            }
+        }
+        assert!(accepted.is_empty(), "acceptées : {accepted:?}");
+        // Rien dit par cargo n'est pas « rien d'activé ».
+        assert!(judge(String::new(), &[]).is_err());
+    }
+
+    /// La garde tient dans [`build`] même : un vrai programme, construit par
+    /// cargo, dont une dépendance indirecte reçoit une fonctionnalité d'essai
+    /// sans marque, n'est pas rendu ; sans elle, il l'est.
+    #[test]
+    fn a_real_build_stops_on_an_indirect_trial_feature() {
+        let dir = work_dir().join("test-garde-cargo");
+        let _ = fs::remove_dir_all(&dir);
+        let put = |path: &str, text: &str| {
+            let to = dir.join(path);
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::write(to, text).unwrap();
+        };
+        let package = |name: &str| {
+            format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n")
+        };
+        put(
+            "Cargo.toml",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"haut\", \"milieu\", \"bas\"]\n",
+        );
+        put(
+            "Cargo.lock",
+            "version = 4\n\n[[package]]\nname = \"bas\"\nversion = \"0.0.0\"\n\n\
+             [[package]]\nname = \"haut\"\nversion = \"0.0.0\"\ndependencies = [\n \"milieu\",\n]\n\n\
+             [[package]]\nname = \"milieu\"\nversion = \"0.0.0\"\ndependencies = [\n \"bas\",\n]\n",
+        );
+        put(
+            "haut/Cargo.toml",
+            &(package("haut") + "[dependencies]\nmilieu = { path = \"../milieu\" }\n"),
+        );
+        put(
+            "haut/src/main.rs",
+            "#![no_std]\n#![no_main]\n#[panic_handler]\nfn stop(_: &core::panic::PanicInfo) -> ! {\n    loop {}\n}\n",
+        );
+        put("milieu/src/lib.rs", "#![no_std]\n");
+        put("bas/src/lib.rs", "#![no_std]\n");
+        put(
+            "bas/Cargo.toml",
+            &(package("bas") + "[features]\ntest-hooks = []\n"),
+        );
+        let built = |features: &str| {
+            let bas = format!("bas = {{ path = \"../bas\", features = [{features}] }}\n");
+            put(
+                "milieu/Cargo.toml",
+                &(package("milieu") + "[dependencies]\n" + &bas),
+            );
+            build(&Job {
+                workspace: &dir,
+                package: "haut",
+                artifact: "haut",
+                target: TARGET,
+                features: &[],
+                flags: USER_RUSTFLAGS,
+                target_name: "test-garde",
+                env: &[],
+            })
+        };
+        assert!(built("").unwrap().starts_with(b"\x7fELF"));
+        // Deux fois : la seconde, cargo n'a plus rien à compiler.
+        for _ in 0..2 {
+            let why = built("\"test-hooks\"").unwrap_err().to_string();
+            assert!(why.contains("test-hooks") && why.contains("bas"), "{why}");
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Des essais lancés ensemble sur un arbre neuf (la CI) voient tous la
@@ -1847,7 +2074,7 @@ mod tests {
         let mut dirs = Vec::new();
         for step in CUT_STEPS {
             let cut = cut_of(step).unwrap();
-            assert_eq!(cut.features, [CUT_FEATURE]);
+            assert_eq!(cut.features, [CUT_FEATURE, PARTITION_FEATURE]);
             assert_eq!(cut.step, (CUT_STEP, step));
             assert!(cut.target.ends_with(step), "{}", cut.target);
             assert!(cut.esp.ends_with(step), "{}", cut.esp);
@@ -1869,7 +2096,8 @@ mod tests {
         let args = cargo_args("p", "t", &[], Path::new("/x")).join(" ");
         assert_eq!(
             args,
-            "build --release --locked --offline --target-dir /x -p p --target t"
+            "build --release --locked --offline --message-format=json-render-diagnostics \
+             --target-dir /x -p p --target t"
         );
         let args = cargo_args("p", "t", &["a", "b"], Path::new("/x")).join(" ");
         assert!(args.ends_with("--features a,b"), "{args}");
@@ -2069,7 +2297,10 @@ mod tests {
         }
         for twist in [Twist::IntelWithout, Twist::IntelWith] {
             let (features, folder) = twist.kernel();
-            assert_eq!(features, ["trial-quiet-screen", "trial-deadline"]);
+            assert_eq!(
+                features,
+                ["trial-quiet-screen", "trial-deadline", "test-build"]
+            );
             assert_ne!(folder, "basalte");
         }
     }

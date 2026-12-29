@@ -593,6 +593,10 @@ pub const BACKUP: &str = "silex-precedente";
 /// Marque d'un remplacement commencé : ses sommes, au format de [`SUMS`].
 pub const MARK: &str = "silex-maj-interrompue";
 
+/// Fichier de [`STAGING`] où la reprise écrit ce qu'elle vient de juger,
+/// avant de le poser d'un coup.
+const JUDGED: &str = ".juge";
+
 /// L'image de démarrage dans le lot.
 const BOOT_IMAGE: &str = "silex/boot.img";
 
@@ -741,8 +745,17 @@ fn finish(dir: &Path, marks: &[(String, String)]) -> io::Result<()> {
 /// par [`write`] : programme d'essai, secrets d'essai (`secrets`) ; rien
 /// n'est déplacé s'il en porte ; puis comme par la construction
 /// ([`build::fit_for_key`], `realtek` : son option). La préparation a pu être faite par une
-/// autre construction, ou changée depuis.
-pub fn resume(dir: &Path, secrets: &Path, realtek: bool) -> io::Result<()> {
+/// autre construction, ou changée depuis : `rebuilt` refait le lot, chaque
+/// programme jugé par la garde de [`build`], et seul un lot identique au sien
+/// est accepté. Ce sont les octets reconstruits qui sont posés, jamais ceux de
+/// la préparation, qui ne sert qu'à décider. Rien de ce que la clé dit
+/// d'elle-même ne sert de preuve.
+pub fn resume(
+    dir: &Path,
+    secrets: &Path,
+    realtek: bool,
+    rebuilt: impl FnOnce() -> io::Result<Vec<(String, Vec<u8>)>>,
+) -> io::Result<()> {
     if !dir.join(MARK).exists() {
         return Err(io::Error::other(format!(
             "{} : aucune mise à jour interrompue",
@@ -752,6 +765,10 @@ pub fn resume(dir: &Path, secrets: &Path, realtek: bool) -> io::Result<()> {
     let marks = marked(dir)?;
     let staging = dir.join(STAGING);
     let backup = dir.join(BACKUP);
+    let staged: Vec<bool> = marks
+        .iter()
+        .map(|(path, _)| staging.join(path).exists())
+        .collect();
     let outgoing = marks
         .iter()
         .map(|(path, _)| {
@@ -775,16 +792,30 @@ pub fn resume(dir: &Path, secrets: &Path, realtek: bool) -> io::Result<()> {
             "reprise refusée, rien n'est déplacé : {e} ; pour refaire la clé entière, effacer {MARK} puis relancer cargo xtask cle"
         ))
     })?;
-    for (path, _) in &marks {
+    let judged = rebuilt()?;
+    if outgoing != judged || marks != self::marks(&judged) {
+        return Err(io::Error::other(format!(
+            "reprise refusée, rien n'est déplacé : la mise à jour préparée n'est pas ce que cet arbre a reconstruit ; pour refaire la clé entière, effacer {MARK} puis relancer cargo xtask cle"
+        )));
+    }
+    // Ce qui est posé est ce qui vient d'être jugé, écrit de la mémoire : les
+    // fichiers de la clé ont pu changer pendant la reconstruction.
+    let judged_file = staging.join(JUDGED);
+    for ((path, content), staged) in judged.iter().zip(staged) {
         let ready = staging.join(path);
-        if !ready.exists() {
-            continue; // déjà posé
-        }
         let current = dir.join(path);
-        if current.exists() {
-            shift(&current, &backup.join(path))?;
+        fs::create_dir_all(&staging)?;
+        fs::write(&judged_file, content)?;
+        if staged {
+            // D'un coup, à la place du préparé : une coupure ici se reprend.
+            shift(&judged_file, &ready)?;
+            if current.exists() {
+                shift(&current, &backup.join(path))?;
+            }
+            shift(&ready, &current)?;
+        } else {
+            shift(&judged_file, &current)?;
         }
-        shift(&ready, &current)?;
     }
     finish(dir, &marks)
 }
@@ -917,6 +948,12 @@ mod tests {
         fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// Le refus vient de la marque d'essai, dans ce fichier, et de rien d'autre.
+    fn refused_for_its_mark(why: &io::Error, path: &str) {
+        let why = why.to_string();
+        assert!(why.starts_with(path) && why.contains("TEST-BUILD"), "{why}");
+    }
+
     #[test]
     fn an_image_with_a_test_program_makes_no_key() {
         let dir = build::work_dir().join("test-cle-essai");
@@ -929,8 +966,9 @@ mod tests {
             boot_image,
             files: Vec::new(),
         };
-        assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err());
-        assert!(!dir.join("silex/boot.img").exists());
+        let why = write(&dir, &parts, "9.8.7", &drawn()).unwrap_err();
+        refused_for_its_mark(&why, BOOT_IMAGE);
+        assert!(!dir.join(BOOT_IMAGE).exists());
     }
 
     /// Le noyau et le chargeur sont jugés comme l'image de démarrage : les
@@ -952,10 +990,14 @@ mod tests {
             loader: b"MZ..GALET-TEST-BUILD: test loader..".to_vec(),
             ..clean()
         };
-        for (what, parts) in [("noyau", kernel), ("chargeur", loader)] {
+        for (path, parts) in [
+            ("silex/kernel.elf", kernel),
+            ("EFI/BOOT/BOOTX64.EFI", loader),
+        ] {
             let _ = fs::remove_dir_all(&dir);
-            assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err(), "{what}");
-            assert!(!dir.join("silex").exists(), "{what} : clé écrite");
+            let why = write(&dir, &parts, "9.8.7", &drawn()).unwrap_err();
+            refused_for_its_mark(&why, path);
+            assert!(!dir.join("silex").exists(), "{path} : clé écrite");
         }
     }
 
@@ -964,6 +1006,7 @@ mod tests {
     /// celles qui prennent ou écrivent dans une carte Intel allumée.
     #[test]
     fn a_test_build_of_quartz_makes_no_key() {
+        let mut accepted = Vec::new();
         for mark in [
             "gpu essai-mort",
             "devmgr essai-reprise",
@@ -973,6 +1016,12 @@ mod tests {
             "devmgr essai-revocation",
             "igd essai-revocation",
             "inventory essai-revocation",
+            "quartz-pci essai-leurre",
+            "devmgr essai-relance",
+            "devmgr essai-engagement",
+            "igd essai-relance",
+            "igd essai-reclamation",
+            "igd essai-emprunt",
             "igd essai-ecriture",
         ] {
             let dir = build::work_dir().join("test-cle-quartz-essai");
@@ -986,9 +1035,13 @@ mod tests {
                 boot_image,
                 files: Vec::new(),
             };
-            assert!(write(&dir, &parts, "9.8.7", &drawn()).is_err(), "{mark}");
-            assert!(!dir.join("silex/boot.img").exists(), "{mark}");
+            match write(&dir, &parts, "9.8.7", &drawn()) {
+                Ok(()) => accepted.push(mark),
+                Err(why) => refused_for_its_mark(&why, BOOT_IMAGE),
+            }
+            assert!(!dir.join(BOOT_IMAGE).exists(), "{mark} : clé écrite");
         }
+        assert!(accepted.is_empty(), "acceptées : {accepted:?}");
     }
 
     /// Des secrets d'essai tirés dans un dossier propre aux essais : les
@@ -1039,7 +1092,7 @@ mod tests {
             cut += 1;
         }
         let before = fs::read(dir.join(&new[0].0)).ok();
-        let refused = resume(&dir, &secrets, false).unwrap_err();
+        let refused = resume(&dir, &secrets, false, || Ok(new.clone())).unwrap_err();
         assert!(refused.to_string().contains("secret d'essai"), "{refused}");
         assert!(dir.join(MARK).exists());
         assert_eq!(fs::read(dir.join(&new[0].0)).ok(), before);
@@ -1085,11 +1138,85 @@ mod tests {
             });
             assert!(cut.is_err() && dir.join(MARK).exists());
             let staged = dir.join(STAGING).join("silex/boot.img");
-            let refused = resume(&dir, &drawn(), false).unwrap_err().to_string();
+            let lot = || Ok(lot(&new, "2.0.0"));
+            let refused = resume(&dir, &drawn(), false, lot).unwrap_err().to_string();
             assert!(refused.contains(why), "{entry} : {refused}");
             assert!(staged.exists() && dir.join(MARK).exists());
         }
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Une préparation d'une autre construction n'est pas reprise, même sans
+    /// marque ni secret : un programme bâti avec `test-hooks` n'a rien qui le
+    /// montre. Seul ce que la garde vient de juger est posé.
+    #[test]
+    fn resuming_lays_only_what_was_just_rebuilt() {
+        let dir = build::work_dir().join("test-cle-reprise-jugee");
+        let old = lot(&parts(1), "1.0.0");
+        let judged = lot(&parts(3), "2.0.0");
+        let staged = lot(&parts(2), "2.0.0");
+        for posed in 0..staged.len() {
+            let _ = fs::remove_dir_all(&dir);
+            update(&dir, &old, &mut |_| Ok(())).unwrap();
+            let mut left = posed;
+            let cut = update(&dir, &staged, &mut |step| {
+                let phase = if posed == 0 { "gardé" } else { "posé" };
+                if !step.starts_with(phase) {
+                    return Ok(());
+                }
+                left = left.saturating_sub(1);
+                if left == 0 {
+                    Err(io::Error::other("coupure"))
+                } else {
+                    Ok(())
+                }
+            });
+            assert!(cut.is_err() && dir.join(MARK).exists(), "{posed}");
+            let before = tree(&dir);
+            let refused = resume(&dir, &drawn(), false, || Ok(judged.clone())).unwrap_err();
+            assert!(refused.to_string().contains("reconstruit"), "{refused}");
+            let failed = resume(&dir, &drawn(), false, || Err(io::Error::other("garde")));
+            assert!(failed.unwrap_err().to_string().contains("garde"));
+            assert_eq!(tree(&dir), before, "{posed} : clé touchée");
+            // Changés pendant la reconstruction, préparés comme déjà posés :
+            // ce qui est posé est ce qui a été jugé.
+            let swapped = || {
+                for (path, _) in &staged {
+                    let ready = dir.join(STAGING).join(path);
+                    let at = if ready.exists() {
+                        ready
+                    } else {
+                        dir.join(path)
+                    };
+                    fs::write(at, b"autre").unwrap();
+                }
+                Ok(staged.clone())
+            };
+            if let Err(why) = resume(&dir, &drawn(), false, swapped) {
+                panic!("{posed} : {why}");
+            }
+            for (path, content) in &staged {
+                assert_eq!(&fs::read(dir.join(path)).unwrap(), content, "{path}");
+                let kept = fs::read(dir.join(BACKUP).join(path)).unwrap();
+                assert!(old.contains(&(path.clone(), kept)), "{path} : secours");
+            }
+            assert!(!dir.join(STAGING).exists() && !dir.join(MARK).exists());
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Chaque fichier sous `dir`, et son contenu.
+    fn tree(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+        let mut found = std::collections::BTreeMap::new();
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                found.extend(tree(&path));
+            } else {
+                found.insert(path.clone(), fs::read(&path).unwrap());
+            }
+        }
+        found
     }
 
     /// Une clé tenue à jour en place : la nouvelle version est préparée
@@ -1148,7 +1275,7 @@ mod tests {
             if dir.join(MARK).exists() {
                 let refused = update(&dir, &new, &mut |_| Ok(())).unwrap_err();
                 assert!(refused.to_string().contains("reprendre"), "{refused}");
-                resume(&dir, &drawn(), false).unwrap();
+                resume(&dir, &drawn(), false, || Ok(new.clone())).unwrap();
                 verify(&dir, &marks(&new)).unwrap();
             } else {
                 verify(&dir, &marks(&old)).unwrap();
@@ -1156,7 +1283,9 @@ mod tests {
             assert!(!dir.join(MARK).exists());
             cut += 1;
         }
-        assert!(resume(&dir, &drawn(), false).is_err(), "rien à reprendre");
+        // Rien à reprendre : dit sans rien reconstruire.
+        let none = resume(&dir, &drawn(), false, || panic!("reconstruit")).unwrap_err();
+        assert!(none.to_string().contains("aucune mise à jour"), "{none}");
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -283,18 +283,14 @@ fn capture(options: &Options) -> io::Result<()> {
 }
 
 /// Construit tout et pose la clé d'essai dans le dossier de `--out` ;
-/// avec `reprendre`, finit d'abord une mise à jour interrompue de la clé.
+/// avec `reprendre`, reconstruit de même et finit une mise à jour interrompue
+/// de la clé, si elle est identique.
 fn key(options: &Options) -> io::Result<()> {
     let Some(out) = &options.out else {
         return Err(io::Error::other(format!(
             "cle : --out <dossier> attendu\n{USAGE}"
         )));
     };
-    if options.rest.first().map(String::as_str) == Some("reprendre") {
-        cle::resume(out, &build::work_dir(), options.wanted.realtek)?;
-        println!("clé d'essai reprise : {}", out.display());
-        return Ok(());
-    }
     // La clé publiée ne porte jamais le micrologiciel d'Intel.
     if options.wanted.intel {
         return Err(io::Error::other(format!(
@@ -303,7 +299,15 @@ fn key(options: &Options) -> io::Result<()> {
             build::INTEL_OPTION
         )));
     }
-    let parts = parts(false, None, build::TestCrl::Revoking, false, options.wanted)?;
+    let version = env!("CARGO_PKG_VERSION");
+    let parts = || parts(false, None, build::TestCrl::Revoking, false, options.wanted);
+    if options.rest.first().map(String::as_str) == Some("reprendre") {
+        let rebuilt = || Ok(cle::lot(&parts()?, version));
+        cle::resume(out, &build::work_dir(), options.wanted.realtek, rebuilt)?;
+        println!("clé d'essai reprise : {}", out.display());
+        return Ok(());
+    }
+    let parts = parts()?;
     if build::fit_for_key(&parts.boot_image, &parts.files, options.wanted.realtek)? {
         println!(
             "clé : micrologiciel Realtek {} et sa licence {} sur la clé (voir {}) ; aucune entrée iwl_ucode ni iwl_pnvm",
@@ -314,7 +318,7 @@ fn key(options: &Options) -> io::Result<()> {
     } else {
         println!("{KEY_WITHOUT_FIRMWARE}");
     }
-    cle::write(out, &parts, env!("CARGO_PKG_VERSION"), &build::work_dir())?;
+    cle::write(out, &parts, version, &build::work_dir())?;
     println!("clé d'essai : {}", out.display());
     Ok(())
 }
