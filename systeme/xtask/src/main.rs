@@ -45,7 +45,7 @@ use qemu::Rig;
 
 const USAGE: &str = "usage : cargo xtask <build | essai | run | capture [fichier.png] | test [scénario…] | cle --out <dossier> [reprendre] | intel --out <dossier> | journal <volume> [n] | revisions>
   essai            ESP de l'image d'essai (sondes, pilote Wi-Fi qui s'éteint au bout de 40 s), sans la lancer
-  intel            deux images d'ESSAI de la carte graphique Intel, dans <dossier>/a et <dossier>/b ; jamais sur une clé
+  intel            deux images d'ESSAI de la carte graphique Intel, dans <dossier>/a et <dossier>/lecture ; jamais sur une clé
   journal          journal gardé par ces images : <volume> est la partition d'essai (ou sa copie), ouverte en lecture seule
 options de run, capture et test :
   --mode <L>x<H>   mode d'écran, le plus grand de sa mémoire vidéo (répétable pour test ; « tous » : 832x624, 1360x768, 1920x1080, 2560x1600)

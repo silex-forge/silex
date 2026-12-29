@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.62.0 — 2026-12-29 · « Répéter sans toucher »
+
+- **L'image d'essai `lecture` joue à blanc la reprise de l'écran d'une carte graphique Intel**
+  (Quartz 0.51.1, sujet sensible) : elle remplace l'image `b` de `cargo xtask intel`. Le pilote
+  examine la carte, puis suit le chemin de la reprise, dix secondes de mire comprises ; la carte
+  n'est que lue, ce qui s'y écrirait va dans de la mémoire ordinaire, et l'écran ne doit pas
+  changer. Le journal, gardé sur la partition d'essai, dit la place des images et les durées.
+- `cargo xtask intel` refuse deux images qui différeraient par autre chose que cette répétition, et
+  toute marque d'essai de Quartz qui n'y est pas prévue ; `lecture` est refusée aussi si elle porte
+  la ligne de journal propre au code qui écrit dans la carte. Le texte joint à chaque image dit celles
+  qu'elle porte.
+- **À savoir** : seule la carte `8086:7d55` est admise à la répétition ; toute autre est refusée,
+  `8086:7d51` comprise. Aucune vraie carte n'a encore servi à la valider, et l'écriture dans la
+  carte reste fermée.
+- **L'image ordinaire et la clé refusent six marques d'essai de plus**, celles de cette répétition
+  et de la carte feinte qui sert à l'éprouver. Aucun de leurs droits ne change.
+
 ## 0.61.0 — 2026-12-29 · « Des bornes et des liens »
 
 - **Trois opérations coûteuses du gestionnaire de périphériques sont plafonnées** (Quartz 0.50.0,

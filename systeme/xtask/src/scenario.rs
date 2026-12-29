@@ -1119,7 +1119,7 @@ const SCENARIOS: [Scenario; 93] = [
         cut: None,
         crl: build::TestCrl::Revoking,
         intel: false,
-        twist: build::Twist::IntelWith,
+        twist: build::Twist::IntelReading,
         play: trial_with_card,
         then: &[trial_with_card],
         verify: Some(two_journals),
@@ -6993,16 +6993,16 @@ fn trial_ends(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<String
     Ok(log)
 }
 
-/// L'image A de l'essai de la carte Intel : le journal gardé, le
+/// L'image `a` de l'essai de la carte Intel : le journal gardé, le
 /// redémarrage, et rien de l'examen de la carte.
 fn trial_without_card(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
     let log = trial_ends(machine, dir, rig)?;
     check(!log.contains("igd"), || {
-        format!("l'image A parle de l'examen de la carte :\n{log}")
+        format!("l'image a parle de l'examen de la carte :\n{log}")
     })
 }
 
-/// L'image B sans carte Intel : `quartz-igdd` le dit et finit, code 0, sans
+/// L'image `lecture` sans carte Intel : `quartz-igdd` le dit et finit, code 0, sans
 /// être relancé, et le bureau continue jusqu'au redémarrage. Aucune de ses
 /// lignes n'est peinte, quel que soit l'ordre : le noyau d'essai ne dessine pas.
 fn trial_with_card(machine: &mut Machine, dir: &Path, rig: &Rig) -> io::Result<()> {
@@ -8975,6 +8975,12 @@ pub fn run(
                 https_failure: scenario.crl.failure(),
                 width,
                 height,
+                // La réserve de l'image `lecture` (740 Mio) ne tient pas dans la
+                // machine ordinaire : son pilote n'y serait pas lancé.
+                memory_mib: match scenario.twist {
+                    build::Twist::IntelReading => rig.memory_mib.max(1024),
+                    _ => rig.memory_mib,
+                },
                 ..*rig
             };
             let kind = (

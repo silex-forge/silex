@@ -114,22 +114,22 @@ priority = service
 restart = 5/30s
 ";
 
-/// L'examen de la carte Intel (Quartz 0.43.0), en lecture seule, la seule
-/// section que l'image B a et que l'image A n'a pas.
+/// L'examen de la carte Intel et la reprise de l'écran jouée à blanc (Quartz
+/// 0.51.1), la seule section que l'image `lecture` a et que l'image `a` n'a pas.
+/// Son quota paie l'image qu'il compose (3840 × 2160 au plus).
 ///
 /// Le noyau peint le journal à l'écran jusqu'à ce que le bureau, dont c'est
 /// le premier geste, prenne le tampon : les lignes de l'examen doivent venir
-/// après. Il part donc après lui, et dans la bande la moins prioritaire, qui
-/// n'a de tour sur un cœur que quand le bureau attend. Avec plusieurs cœurs
-/// ce n'est qu'une avance, pas une garantie : l'essai juge l'ordre au
-/// journal.
+/// après. Il part donc après lui ; ce n'est qu'une avance, pas une garantie :
+/// l'essai juge l'ordre au journal. Dans la bande des services, pour suivre
+/// le balayage de la carte.
 const TRIAL_CARD: &str = "
 [igd]
 source = boot:quartz-igdd
 after = [devmgr, bureau]
 caps = [registry:0x02030000, log]
-quota = 1M
-priority = app
+quota = 40M
+priority = service
 restart = never
 ";
 
@@ -145,18 +145,71 @@ pub const TRIAL_PROGRAMS: [&str; 2] = ["retourd", "quartz-igdd"];
 /// neuvième avant que le plus ancien parte, et son brouillon.
 const TRIAL_CLIENT: (&str, &str, &str, &[&str]) = ("retour", "prive", "2M/16", &[]);
 
+/// Ce que ces images portent en plus des programmes : le shell, et aucun
+/// micrologiciel.
+const TRIAL_ENTRIES: Firmware = Firmware {
+    wifi: false,
+    iwl_ucode: false,
+    iwl_pnvm: false,
+    shell: true,
+};
+
+/// Le quota du gestionnaire de périphériques dans l'image `lecture` : les deux
+/// images de la répétition sont de sa mémoire.
+const READING_DEVMGR: &str = "quota = 69M\n";
+
+/// Ce que Quartz marque dans l'image `lecture`, exactement : la répétition à
+/// blanc et ce que ses fonctionnalités entraînent.
+pub const READING_MARKS: [&str; 5] = [
+    "devmgr essai-repetition",
+    "devmgr essai-reprise",
+    "igd essai-repetition",
+    "igd essai-reprise",
+    "quartz-igd essai-repetition",
+];
+
+/// La ligne de journal de `quartz-devmgr` propre au chemin qui écrit dans la
+/// carte, que la répétition ne compile pas : elle est dans le binaire construit
+/// avec `essai-reprise` seule, et pas avec `essai-repetition`.
+const WRITING_PATH: &[u8] = b"OPENED FOR WRITING";
+
 /// Le manifeste d'une image d'essai de la carte Intel, tiré de celui de
-/// l'image livrée `text` : l'image A, ou B avec `card`.
+/// l'image livrée `text` : l'image `a`, ou `lecture` avec `card`.
 pub fn trial_manifest(text: &str, card: bool) -> String {
-    const RESERVE: &str = "reserve = 627M\n";
-    assert_eq!(text.matches(RESERVE).count(), 1);
-    // La même réserve dans les deux : elles ne diffèrent que par `[igd]`.
-    let mut text = text.replacen(RESERVE, "reserve = 632M\n", 1);
+    let once = |text: &str, from: &str, to: &str| {
+        assert_eq!(text.matches(from).count(), 1, "{from}");
+        text.replacen(from, to, 1)
+    };
+    let mut text = once(text, "reserve = 627M\n", "reserve = 632M\n");
     text.push_str(TRIAL_RETURN);
     if card {
+        text = once(&text, "reserve = 632M\n", "reserve = 740M\n");
+        // Dans la section du gestionnaire seulement : elle finit à la ligne vide.
+        let (before, rest) = text.split_once("\n[devmgr]\n").expect("[devmgr]");
+        let (section, after) = rest.split_once("\n\n").expect("fin de [devmgr]");
+        let section = once(section, "quota = 1M\n", READING_DEVMGR);
+        text = format!("{before}\n[devmgr]\n{section}\n\n{after}");
         text.push_str(TRIAL_CARD);
     }
     text
+}
+
+/// Les marques d'essai de Quartz que porte `image`, sans doublon, triées.
+pub fn quartz_marks(image: &[u8]) -> Vec<String> {
+    const MARK: &[u8] = b"QUARTZ-TEST-BUILD: ";
+    let mut marks: Vec<String> = image
+        .windows(MARK.len())
+        .enumerate()
+        .filter(|(_, window)| *window == MARK)
+        .map(|(at, _)| {
+            let name = &image[at + MARK.len()..];
+            let end = name.iter().position(|b| *b == b'\n').unwrap_or(name.len());
+            String::from_utf8_lossy(&name[..end.min(64)]).into_owned()
+        })
+        .collect();
+    marks.sort_unstable();
+    marks.dedup();
+    marks
 }
 
 /// Le droit de puce des cartes d'affichage Intel, tel que la table l'écrit.
@@ -185,45 +238,69 @@ pub fn trial_traces(image: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// Les images A et B ne diffèrent que par `quartz-igdd` et la section `[igd]`
-/// du manifeste embarqué ; sinon, ce qui est en cause.
-pub fn differ_by_the_card_alone(a: &[u8], b: &[u8]) -> Result<(), String> {
+/// Les images `a` et `lecture` ne diffèrent que par la répétition :
+/// `quartz-igdd`, la construction de `quartz-devmgr`, et au manifeste embarqué
+/// `[igd]`, le quota de `[devmgr]` et la réserve, tels que
+/// [`trial_manifest`] les écrit. `a` ne porte aucune marque d'essai de Quartz,
+/// `lecture` porte [`READING_MARKS`] et aucune autre. Sinon, ce qui est en cause.
+pub fn differ_by_the_rehearsal_alone(a: &[u8], b: &[u8]) -> Result<(), String> {
+    let (of_a, of_b) = (quartz_marks(a), quartz_marks(b));
+    if !of_a.is_empty() || of_b != READING_MARKS {
+        return Err(format!(
+            "marques d'essai de Quartz : [{}] dans a, [{}] dans lecture",
+            of_a.join(", "),
+            of_b.join(", ")
+        ));
+    }
+    if b.windows(WRITING_PATH.len()).any(|w| w == WRITING_PATH) {
+        return Err("lecture porte le code qui peut écrire dans la carte".to_string());
+    }
     let read = |image| {
         basalte_bootimg::Image::parse(image)
             .map_err(|e| format!("image de démarrage illisible : {e:?}"))
     };
     let (a, b) = (read(a)?, read(b)?);
     if a.find("quartz-igdd").is_some() || b.find("quartz-igdd").is_none() {
-        return Err("quartz-igdd doit être dans l'image B seulement".to_string());
+        return Err("quartz-igdd doit être dans l'image lecture seulement".to_string());
     }
+    let own = [
+        "quartz-igdd",
+        "quartz-devmgr",
+        basalte_image::MANIFEST_ENTRY,
+    ];
     let others = |image: &basalte_bootimg::Image<'_>| {
         (0..image.len())
             .filter_map(|i| image.entry(i))
-            .filter(|e| !["quartz-igdd", basalte_image::MANIFEST_ENTRY].contains(&e.name))
+            .filter(|e| !own.contains(&e.name))
             .map(|e| (e.name.to_string(), image.bytes(&e).to_vec()))
             .collect::<Vec<_>>()
     };
-    let services = |image: &basalte_bootimg::Image<'_>| {
+    let embedded = |image: &basalte_bootimg::Image<'_>| {
         let entry = image
             .find(basalte_image::MANIFEST_ENTRY)
             .ok_or("image sans manifeste")?;
         basalte_manifest::Manifest::read(image.bytes(&entry))
             .map_err(|e| format!("manifeste illisible : {e:?}"))
     };
-    let (of_a, of_b) = (services(&a)?, services(&b)?);
-    let alone = of_b
-        .services()
-        .split_last()
-        .is_some_and(|(last, rest)| last.name() == "igd" && rest == of_a.services());
-    if !alone || of_a.reserve != of_b.reserve {
-        return Err("les manifestes de A et B diffèrent par autre chose que [igd]".to_string());
+    let (of_a, of_b) = (embedded(&a)?, embedded(&b)?);
+    let wanted = |card| {
+        let text = trial_manifest(&manifest(false, TRIAL_ENTRIES), card);
+        let parsed = basalte_manifest::text::parse(&text);
+        parsed.map_err(|e| format!("manifeste d'essai illisible : {e:?}"))
+    };
+    let (want_a, want_b) = (wanted(false)?, wanted(true)?);
+    let same = |x: &basalte_manifest::Manifest, y: &basalte_manifest::Manifest| {
+        x.reserve == y.reserve && x.services() == y.services()
+    };
+    if !same(&of_a, &want_a) || !same(&of_b, &want_b) {
+        return Err("les manifestes ne sont pas ceux des deux images d'essai".to_string());
     }
     let (a, b) = (others(&a), others(&b));
     if a.len() != b.len() {
-        return Err("les images A et B n'ont pas les mêmes entrées".to_string());
+        return Err("les images a et lecture n'ont pas les mêmes entrées".to_string());
     }
     match a.iter().zip(&b).find(|(a, b)| a != b) {
-        Some((a, _)) => Err(format!("les images A et B diffèrent par {}", a.0)),
+        Some((a, _)) => Err(format!("les images a et lecture diffèrent par {}", a.0)),
         None => Ok(()),
     }
 }
@@ -336,7 +413,7 @@ mod tests {
     use std::fs;
     use std::path::Path;
 
-    use basalte_manifest::{Band, Cap, Service, entry_tag, text};
+    use basalte_manifest::{Band, Cap, Quota, Service, entry_tag, text};
     use quartz_wire::registry::{CLAIMS_MAX, CLAIMS_NS};
 
     use super::*;
@@ -1162,7 +1239,9 @@ mod tests {
 
     /// Les images d'essai de la carte Intel ajoutent leurs sections et rien
     /// d'autre : chaque service livré garde son rang et ses droits, le pilote
-    /// a exactement les siens, et B ne diffère d'A que par lui.
+    /// a exactement les siens, et le manifeste de `lecture` ne diffère de celui d'`a`
+    /// que par lui et la mémoire de la répétition. Dans l'image, le gestionnaire de
+    /// périphériques change aussi de construction : sa variante de répétition.
     #[test]
     fn the_intel_trial_images_only_add_their_sections() {
         let shipped = text::parse(BUREAU_MANIFEST).unwrap();
@@ -1174,8 +1253,17 @@ mod tests {
         assert_eq!(a_services.len(), count + 1);
         assert_eq!(b_services.len(), count + 2);
         assert_eq!(&a_services[..count], shipped.services());
-        assert_eq!(&b_services[..count + 1], a_services);
-        assert_eq!(parsed_a.reserve, parsed_b.reserve);
+        // En pages.
+        const MIB: u64 = 256;
+        for (a, b) in a_services.iter().zip(b_services) {
+            let mut a = *a;
+            if a.name() == "devmgr" {
+                assert_eq!(a.quota, Quota::Pages(MIB));
+                a.quota = Quota::Pages(69 * MIB);
+            }
+            assert_eq!(&a, b);
+        }
+        assert_eq!(parsed_b.reserve, parsed_a.reserve + 108 * MIB);
         let index = by_name(b_services);
         let back = &b_services[count];
         assert_eq!((back.name(), back.source()), ("retour", "retourd"));
@@ -1190,8 +1278,8 @@ mod tests {
         );
         assert_eq!(card.after, 1 << index("devmgr") | 1 << index("bureau"));
         assert_eq!(card.restart, basalte_manifest::Restart::Never);
-        assert_eq!(card.band, Band::App);
-        assert_eq!(b_services[usize::from(index("bureau"))].band, Band::Session);
+        assert_eq!(card.band, Band::Service);
+        assert_eq!(card.quota, Quota::Pages(40 * MIB));
         // Personne ne l'appelle : le bureau ne le connaît pas.
         for s in b_services {
             assert!(!s.caps().contains(&Cap::Endpoint(index("igd"))));
@@ -1238,33 +1326,73 @@ mod tests {
         assert!(trial_traces(&image(&[("init", b"i"), other])).is_err());
     }
 
+    /// `lecture` diffère d'`a` par le gestionnaire de périphériques, le pilote et
+    /// le manifeste que la répétition demande ; chacune ne porte de Quartz que
+    /// les marques prévues.
     #[test]
     fn the_two_trial_images_are_compared_entry_by_entry() {
         let table = |text: &str| basalte_image::compile_manifest(text, &|_| Some(1)).unwrap();
-        let [ta, tb] = [false, true].map(|card| table(&trial_manifest(BUREAU_MANIFEST, card)));
-        let image = |entries: &[(&str, &[u8])], table: &[u8]| {
-            let mut all = entries.to_vec();
+        let base = manifest(false, TRIAL_ENTRIES);
+        let [ta, tb] = [false, true].map(|card| table(&trial_manifest(&base, card)));
+        let marked = |marks: &[&str]| {
+            let lines = marks.iter().map(|m| format!("..QUARTZ-TEST-BUILD: {m}\n"));
+            lines.collect::<String>().into_bytes()
+        };
+        let image = |bureau: &[u8], devmgr: &[u8], card: Option<&[u8]>, table: &[u8]| {
+            let mut all = vec![
+                ("init", &b"i"[..]),
+                ("bureau", bureau),
+                ("quartz-devmgr", devmgr),
+            ];
+            all.extend(card.map(|bytes| ("quartz-igdd", bytes)));
             all.push((basalte_image::MANIFEST_ENTRY, table));
             basalte_image::pack(&all).unwrap()
         };
-        let card = ("quartz-igdd", b"c".as_slice());
-        let base: [(&str, &[u8]); 2] = [("init", b"i"), ("bureau", b"b")];
-        let with = |more: &[(&'static str, &'static [u8])]| [&base[..], more].concat();
-        let a = image(&base, &ta);
-        let b = image(&with(&[card]), &tb);
-        assert_eq!(differ_by_the_card_alone(&a, &b), Ok(()));
-        assert!(differ_by_the_card_alone(&a, &a).is_err());
-        assert!(differ_by_the_card_alone(&b, &b).is_err());
-        let other = image(&[base[0], ("bureau", b"autre"), card], &tb);
-        let error = differ_by_the_card_alone(&a, &other).unwrap_err();
-        assert!(error.ends_with("bureau"), "{error}");
-        let more = image(&with(&[("x", b"x"), card]), &tb);
-        assert!(differ_by_the_card_alone(&a, &more).is_err());
+        let devmgr = marked(&READING_MARKS[..2]);
+        let card = marked(&READING_MARKS[2..]);
+        let a = image(b"b", b"d", None, &ta);
+        let b = image(b"b", &devmgr, Some(&card), &tb);
+        assert_eq!(quartz_marks(&a), [""; 0]);
+        assert_eq!(quartz_marks(&b), READING_MARKS);
+        assert_eq!(differ_by_the_rehearsal_alone(&a, &b), Ok(()));
+        assert!(differ_by_the_rehearsal_alone(&a, &a).is_err());
+        assert!(differ_by_the_rehearsal_alone(&b, &b).is_err());
+        let refused = |a: &[u8], b: &[u8], why: &str| {
+            let error = differ_by_the_rehearsal_alone(a, b).unwrap_err();
+            assert!(error.contains(why), "{why} : {error}");
+        };
+        refused(&a, &image(b"autre", &devmgr, Some(&card), &tb), "bureau");
+        // Une marque de plus, une de moins, ou une dans `a`.
+        let feigned = marked(&[
+            "devmgr essai-repetition",
+            "devmgr essai-reprise",
+            "devmgr essai-carte-feinte",
+        ]);
+        refused(
+            &a,
+            &image(b"b", &feigned, Some(&card), &tb),
+            "devmgr essai-carte-feinte",
+        );
+        refused(&a, &image(b"b", b"d", Some(&card), &tb), "marques");
+        refused(&image(b"b", &devmgr, None, &ta), &b, "marques");
+        // Le chemin qui écrit dans la carte, même sous les marques prévues.
+        let writes = [&devmgr[..], WRITING_PATH].concat();
+        refused(
+            &a,
+            &image(b"b", &writes, Some(&card), &tb),
+            "écrire dans la carte",
+        );
         // Les manifestes embarqués : sans `[igd]`, ou un autre droit changé.
-        let changed = trial_manifest(BUREAU_MANIFEST, true).replacen("quota = 4M", "quota = 5M", 1);
-        for wrong in [ta.clone(), table(&changed)] {
-            let error = differ_by_the_card_alone(&a, &image(&with(&[card]), &wrong)).unwrap_err();
-            assert!(error.contains("manifestes"), "{error}");
+        let text = trial_manifest(&base, true);
+        let changed = [
+            text.replacen("quota = 4M", "quota = 5M", 1),
+            text.replacen("quota = 40M", "quota = 41M", 1),
+            text.replacen("quota = 69M", "quota = 70M", 1),
+            text.replacen("reserve = 740M", "reserve = 741M", 1),
+            text.replacen("registry:0x02030000, log", "registry:0x02030000", 1),
+        ];
+        for wrong in changed.iter().map(|text| table(text)).chain([ta.clone()]) {
+            refused(&a, &image(b"b", &devmgr, Some(&card), &wrong), "manifestes");
         }
     }
 

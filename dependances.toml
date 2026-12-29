@@ -71,9 +71,9 @@ chemins = ["outils/freres.sh"]
 [[dependance]]
 nom = "quartz"
 url = "https://github.com/silex-forge/quartz"
-sha = "20be176634196e1343a3c6e8e98e6c44388f0c67"
-version = "0.50.0"
-# publication : étiquette `v0.50.0`
+sha = "1a756a6c07c59c7a01db687ad383b2198a8f2472"
+version = "0.51.1"
+# publication : étiquette `v0.51.1`
 licence = "MIT OR Apache-2.0"
 nature = "frere"
 chemins = ["outils/freres.sh"]

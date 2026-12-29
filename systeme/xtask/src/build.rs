@@ -94,7 +94,8 @@ const DELIVERED: &[(&str, &[&str])] = &[
 
 /// Refuse une construction où une brique (tout paquet hors du registre public)
 /// a une fonctionnalité ni livrable ([`DELIVERED`]), ni demandée (`requested`)
-/// pour `package`, le programme construit. `said` est ce que cargo dit de tout
+/// pour `package`, le programme construit, ou pour une dépendance nommée
+/// (`brique/fonctionnalité`). `said` est ce que cargo dit de tout
 /// ce qu'il a construit (`--message-format=json`), dépendances comprises. Les
 /// marques jugent les binaires ; ceci voit aussi ce qui n'en porte pas, dont
 /// `test-hooks` de Basalte.
@@ -129,7 +130,8 @@ fn refuse_trial_features(said: &str, package: &str, requested: &[&str]) -> Resul
                 .map(|feature| feature.trim().trim_matches('"'))
                 .filter(|feature| !feature.is_empty() && !delivered(feature))
                 .filter(|feature| name != package || !requested.contains(feature))
-                .map(|feature| format!("{name}/{feature}")),
+                .map(|feature| format!("{name}/{feature}"))
+                .filter(|named| !requested.contains(&named.as_str())),
         );
     }
     if judged == 0 {
@@ -601,8 +603,9 @@ pub enum Twist {
     /// L'image A de l'essai de la carte Intel : l'image livrée et `retourd`,
     /// qui garde le journal et redémarre la machine.
     IntelWithout,
-    /// L'image B : la même, avec l'examen de la carte (`quartz-igdd`).
-    IntelWith,
+    /// L'image `lecture` : la même, avec `quartz-igdd`, qui examine la carte puis
+    /// joue la reprise de l'écran à blanc, et le gestionnaire qui s'y prête.
+    IntelReading,
 }
 
 /// Le noyau de l'essai de la carte Intel (Basalte, constructions d'essai) : il
@@ -610,11 +613,20 @@ pub enum Twist {
 /// mise en route de sa minuterie, ou aussitôt après une panique.
 const TRIAL_KERNEL: &[&str] = &["trial-quiet-screen", "trial-deadline", "test-build"];
 
+/// La répétition à blanc de Quartz, pour `quartz-devmgr` et `quartz-igdd`, et
+/// ce qu'elle entraîne, dit en entier : [`refuse_trial_features`] refuse le
+/// reste, carte feinte comprise.
+const REHEARSAL: &[&str] = &[
+    "essai-repetition",
+    "essai-reprise",
+    "quartz-igd/essai-repetition",
+];
+
 impl Twist {
     /// Une des deux images de l'essai de la carte Intel.
     #[must_use]
     pub const fn intel(self) -> bool {
-        matches!(self, Self::IntelWithout | Self::IntelWith)
+        matches!(self, Self::IntelWithout | Self::IntelReading)
     }
 
     /// Les fonctionnalités du noyau de cette image, et son dossier : noyau
@@ -624,6 +636,16 @@ impl Twist {
             (TRIAL_KERNEL, "basalte-essai")
         } else {
             (&[], "basalte")
+        }
+    }
+
+    /// Les fonctionnalités de `quartz-devmgr` et de `quartz-igdd` dans cette
+    /// image, et leur dossier : aucune, sauf pour l'image `lecture`.
+    const fn quartz(self) -> (&'static [&'static str], &'static str) {
+        if matches!(self, Self::IntelReading) {
+            (REHEARSAL, "quartz-repetition")
+        } else {
+            (&[], "quartz")
         }
     }
 
@@ -640,7 +662,7 @@ impl Twist {
             Self::EngineLies => "-moteur-menteur",
             Self::EngineMute => "-moteur-muet",
             Self::IntelWithout => "-intel-a",
-            Self::IntelWith => "-intel-b",
+            Self::IntelReading => "-intel-lecture",
         }
     }
 }
@@ -1238,9 +1260,9 @@ pub fn build_all(
         package: "quartz-devmgr",
         artifact: "quartz-devmgr",
         target: TARGET,
-        features: &[],
+        features: wanted.twist.quartz().0,
         flags: USER_RUSTFLAGS,
-        target_name: "quartz",
+        target_name: wanted.twist.quartz().1,
         env: &[],
     })?;
     let inventory = build(&Job {
@@ -1567,17 +1589,15 @@ pub fn build_all(
         })?;
         programs.push(("retourd", back));
     }
-    if wanted.twist == Twist::IntelWith {
-        // Sans fonctionnalité d'essai : ni écriture tentée, ni base physique
-        // au journal.
+    if wanted.twist == Twist::IntelReading {
         let card = build(&Job {
             workspace: &services,
             package: "quartz-igdd",
             artifact: "quartz-igdd",
             target: TARGET,
-            features: &[],
+            features: wanted.twist.quartz().0,
             flags: USER_RUSTFLAGS,
-            target_name: "quartz",
+            target_name: wanted.twist.quartz().1,
             env: &[],
         })?;
         programs.push(("quartz-igdd", card));
@@ -1592,7 +1612,7 @@ pub fn build_all(
     };
     let mut manifest = image::manifest(death, firmware);
     if trial {
-        manifest = image::trial_manifest(&manifest, wanted.twist == Twist::IntelWith);
+        manifest = image::trial_manifest(&manifest, wanted.twist == Twist::IntelReading);
     }
     let boot_image =
         image::boot_image_with_data(&programs, &data, &manifest).map_err(io::Error::other)?;
@@ -1709,6 +1729,12 @@ mod tests {
             "QUARTZ-TEST-BUILD: devmgr essai-refus",
             "QUARTZ-TEST-BUILD: igd essai-enlisement",
             "QUARTZ-TEST-BUILD: inventory essai-demandes",
+            "QUARTZ-TEST-BUILD: devmgr essai-repetition",
+            "QUARTZ-TEST-BUILD: devmgr essai-carte-feinte",
+            "QUARTZ-TEST-BUILD: igd essai-repetition",
+            "QUARTZ-TEST-BUILD: igd essai-carte-feinte",
+            "QUARTZ-TEST-BUILD: quartz-igd essai-repetition",
+            "QUARTZ-TEST-BUILD: quartz-igd essai-carte-feinte",
             "SILEX-TEST-BUILD: bureau essai-repris",
             "OPALE-TEST-BUILD: opaled essai-mesure",
         ] {
@@ -1755,6 +1781,12 @@ mod tests {
             ("igd", "quartz-igdd", "essai-enlisement"),
             ("inventory", "quartz-inventory", "essai-revocation"),
             ("inventory", "quartz-inventory", "essai-demandes"),
+            ("devmgr", "quartz-devmgr", "essai-repetition"),
+            ("devmgr", "quartz-devmgr", "essai-carte-feinte"),
+            ("igd", "quartz-igdd", "essai-repetition"),
+            ("igd", "quartz-igdd", "essai-carte-feinte"),
+            ("quartz-igd", "quartz-igd", "essai-repetition"),
+            ("quartz-igd", "quartz-igd", "essai-carte-feinte"),
         ] {
             let mark = format!("QUARTZ-TEST-BUILD: {dir} {trial}\n");
             let files = [("silex/boot.img".to_string(), mark.as_bytes())];
@@ -1771,6 +1803,48 @@ mod tests {
                     "{package} construit avec {package}/{trial}, ni livrable ni demandé"
                 ))
             );
+        }
+    }
+
+    /// L'image `lecture` demande la répétition à blanc et ce qu'elle entraîne,
+    /// jusque dans la bibliothèque, chacun par son nom : la carte feinte, ou la
+    /// même fonctionnalité pour un programme livré, reste refusée.
+    #[test]
+    fn the_reading_image_asks_for_the_rehearsal_alone() {
+        for twist in [
+            Twist::None,
+            Twist::Counted,
+            Twist::EngineMute,
+            Twist::IntelWithout,
+        ] {
+            assert_eq!(twist.quartz(), (&[][..], "quartz"), "{twist:?}");
+        }
+        let (asked, folder) = Twist::IntelReading.quartz();
+        assert_ne!(folder, "quartz");
+        let lib = |f: &[&str]| artifact("path+file:///x/crates/quartz-igd#0.51.1", f);
+        for package in ["quartz-devmgr", "quartz-igdd"] {
+            let own = |f: &[&str]| artifact(&format!("path+file:///x/d#{package}@0.51.1"), f);
+            let good = own(&["essai-repetition", "essai-reprise"]) + &lib(&["essai-repetition"]);
+            assert_eq!(refuse_trial_features(&good, package, asked), Ok(()));
+            assert!(refuse_trial_features(&good, package, &[]).is_err());
+            for (said, named) in [
+                (
+                    own(&["essai-carte-feinte"]),
+                    format!("{package}/essai-carte-feinte"),
+                ),
+                (
+                    own(&["essai-adoption"]),
+                    format!("{package}/essai-adoption"),
+                ),
+                (
+                    lib(&["essai-carte-feinte"]),
+                    "quartz-igd/essai-carte-feinte".to_string(),
+                ),
+                (lib(&["simulation"]), "quartz-igd/simulation".to_string()),
+            ] {
+                let error = refuse_trial_features(&(good.clone() + &said), package, asked);
+                assert!(error.unwrap_err().contains(&named), "{named}");
+            }
         }
     }
 
@@ -2334,7 +2408,7 @@ mod tests {
         ] {
             assert_eq!(twist.kernel(), (&[][..], "basalte"), "{twist:?}");
         }
-        for twist in [Twist::IntelWithout, Twist::IntelWith] {
+        for twist in [Twist::IntelWithout, Twist::IntelReading] {
             let (features, folder) = twist.kernel();
             assert_eq!(
                 features,
@@ -2357,7 +2431,7 @@ mod tests {
         let image = basalte_image::pack(&[("init", b"x"), (CHIP_RIGHTS_ENTRY, rights)]).unwrap();
         let error = fit_for_key(&image, &[], false).unwrap_err().to_string();
         assert!(error.contains("carte d'affichage Intel"), "{error}");
-        for twist in [Twist::IntelWithout, Twist::IntelWith] {
+        for twist in [Twist::IntelWithout, Twist::IntelReading] {
             let wanted = Wanted {
                 twist,
                 ..Wanted::default()

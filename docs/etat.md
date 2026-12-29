@@ -79,6 +79,17 @@ ordinaire de 18 à 20 à 25, une longue liste de 27 ou 28 à 33 ou 34. Une fenê
 et tout en 1360 × 768, sans gain (dettes J-CRANS et J-ATTENTE). Sans carte, le rendu est
 celui d'avant ; il y reste plus rapide en 3840 × 2160.
 
+Silex 0.62.0 adopte Quartz 0.51.1 et prépare **la reprise de l'écran d'une carte graphique
+Intel, jouée à blanc** : la seconde image d'essai (`cargo xtask intel`), `lecture`, remplace
+l'ancienne `b`. Après l'examen, le pilote y suit le chemin de la reprise pendant dix secondes de
+mire ; la carte n'est que lue, et ce qui s'y écrirait va dans la mémoire du gestionnaire de
+périphériques. Le journal dit la place des images et les durées. Dans Silex, cette image n'a
+tourné que sous QEMU, sans carte Intel, où le pilote s'arrête aussitôt : la répétition n'a été
+jouée que par Quartz, sur une carte feinte. Seule la carte `8086:7d55` y est admise ; toute autre
+est refusée, `8086:7d51` comprise, et aucune vraie carte n'a encore servi à la valider. L'écriture
+dans la carte reste fermée. L'image ordinaire et la clé ne changent ni de programme de plus, ni de
+droit, et refusent les six marques d'essai nouvelles.
+
 Silex 0.61.0 adopte Quartz 0.50.0. Livré : le gestionnaire de périphériques borne aussi, par
 fonction PCI et par droit, dans la même fenêtre de 10 s, les demandes de prendre (256), de couper
 la maîtrise du bus (16) et d'épingler (64). Le pilote virtio-gpu épingle à chaque changement de
@@ -303,7 +314,7 @@ Basalte 0.11.0) ; la partition Linux reste lue en lecture seule, comme en
 | Galet (chargeur) | 0.11.2 | `d6d8fb8` | **0.11.2** (`v0.11.2`) | mode du menu tenu jusqu'au noyau ; vu sur une machine réelle |
 | Jaspe (bureau, applications) | 0.89.0 | `d91eee5` | **0.89.0** (`v0.89.0`) | fenêtres écrites dans la mémoire prêtée par le moteur de rendu, phrase affichée masquée au premier changement de clavier, touches tenues sans réponse, bureau confié à la carte graphique à la demande, copie qui n'écrase jamais, Terminal réglable, niveaux de maîtrise, aide « ? », un seul verrou |
 | Opale (rendu par carte graphique) | 0.14.0 | `c08ea17` | **0.14.0** (`v0.14.0`) | `opaled` construit contre le Quartz qu'Opale épingle ; sous QEMU avec Venus seulement |
-| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.50.0 | `20be176` | **0.50.0** (`v0.50.0`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
+| Quartz (pilotes, inventaire, disque, réseau, Wi-Fi, carte graphique) | 0.51.1 | `1a756a6` | **0.51.1** (`v0.51.1`) | mémoire prêtée au moteur de rendu reprise à tout instant, réserve de la carte réemployée ; ni nom de réseau ni adresse entière au journal ; `quartz-iwld` (Intel AX211) : ALIVE, PNVM donné, NVM lue, arrêt propre, sur une vraie carte par le banc de Quartz ; sans carte, il s'arrête ; micrologiciel et PNVM Intel absents de la clé publiée, entrées posées seulement si on les désigne à la construction |
 | Ardoise (fichiers, ext4) | 0.22.0 | `9be8124` | **0.22.0** (`v0.22.0`) | ancien secret effacé après un changement de clé, ou dit ; dossiers privés liés au nom de leur client (volumes chiffrés activés depuis cette version), falsifications hors ligne refusées ; ses services prennent `quartz-wire` dans le Quartz qu'elle épingle |
 | Tourmaline (réseau, TLS) | 0.14.0 | `8d418e1` | **0.14.0** (`v0.14.0`) | délais et abandon partout, déclassement Wi-Fi refusé, filtre du trafic entrant ; client HTTP, politique et prises réseau non branchés |
 | Onyx (cryptographie) | 0.18.0 | `d86354a` | **0.18.0** (`v0.18.0`) | remplace par `[patch]` la 0.16.1 que Tourmaline prend par `git` |
@@ -315,8 +326,8 @@ de Silex, à la révision de `v0.5.0` ; Ardoise à celle de `v0.7.0`.
 Hors de l'assemblage, versions publiées au 2026-12-29 : **Pyrite 0.20.1**
 (`v0.20.1`, « Une porte qui reprend »), **Géode 0.5.1**
 (`v0.5.1`, « Miri dans les temps ») et **Obsidienne 0.2.12** (`v0.2.12`,
-« Le verrou »). Dernière version publiée de Silex : **0.60.0** (`v0.60.0`,
-« Seize fois, pas plus »). La source des révisions épinglées est
+« Le verrou »). Dernière version publiée de Silex : **0.61.0** (`v0.61.0`,
+« Des bornes et des liens »). La source des révisions épinglées est
 [`dependances.toml`](../dependances.toml) ; le `LISEZMOI.md` de chaque clé
 redit les révisions de son image.
 
